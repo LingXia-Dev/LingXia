@@ -43,8 +43,18 @@ function isPatternTargetIdentifier(node) {
   return false;
 }
 
+// One tree asks for a scope's declarations and reassignments once per closure inside it.
+const declarationsOf = new WeakMap();
+const reassignedIn = new WeakMap();
+
 /** Names `scope` (a function or the module) declares itself, not inside the functions it holds. */
 function ownDeclarations(scope) {
+  let names = declarationsOf.get(scope);
+  if (!names) declarationsOf.set(scope, names = scopeDeclarations(scope));
+  return names;
+}
+
+function scopeDeclarations(scope) {
   const names = new Map();
   for (const parameter of scope.params ?? []) bindingNames(parameter, names, parameter, 'parameter');
   const visit = node => {
@@ -117,6 +127,14 @@ function freeNames(fn) {
 
 /** Whether `name` is assigned anywhere inside `scope`. */
 function reassigned(scope, name) {
+  let answers = reassignedIn.get(scope);
+  if (!answers) reassignedIn.set(scope, answers = new Map());
+  let found = answers.get(name);
+  if (found === undefined) answers.set(name, found = assignedIn(scope, name));
+  return found;
+}
+
+function assignedIn(scope, name) {
   let found = false;
   const target = node => {
     node = unwrapParens(node);
