@@ -801,15 +801,11 @@ pub(super) fn set_terminal_panel_maximized_by_user(panel_id: &str, maximized: bo
     let _ = (panel_id, maximized);
 }
 
+#[cfg(feature = "terminal-runtime")]
 pub(super) fn set_terminal_panel_presentation(panel_id: &str, is_main: bool) {
-    #[cfg(feature = "terminal-runtime")]
-    {
-        if let Some(panel) = windows_terminal_panels().get_mut(panel_id) {
-            panel.presentation_main = is_main;
-        }
+    if let Some(panel) = windows_terminal_panels().get_mut(panel_id) {
+        panel.presentation_main = is_main;
     }
-    #[cfg(not(feature = "terminal-runtime"))]
-    let _ = (panel_id, is_main);
 }
 
 #[cfg(feature = "terminal-runtime")]
