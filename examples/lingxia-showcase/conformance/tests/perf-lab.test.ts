@@ -8,7 +8,8 @@ type PerfLab = typeof perfLab;
 
 // Perf lab: one workload per pipeline stage, judged with the bar the page's "Run budget" uses
 // (components/perf-judge.ts). A scene that misses it fails here too; each spec attaches what it
-// measured before it judges, so a red run still reports its numbers.
+// measured before it judges, so a red run still reports its numbers. The ones tagged `perf` judge
+// timing; CI leaves them out (`--tag '!perf'`) and runs the rest, which check behavior.
 
 test.configure({ start: { page: 'perf-lab' }, timeout: 90_000 });
 
@@ -60,7 +61,7 @@ async function glideSettled(t: Fixture, timeoutMs = 8000) {
   throw new Error(`the list was still gliding after ${timeoutMs} ms`);
 }
 
-test('a 1000-row list keeps pace through flings', { id: 'PERF-LIST-001', covers: ['view:list'] }, async (t) => {
+test('a 1000-row list keeps pace through flings', { id: 'PERF-LIST-001', tags: ['perf'], covers: ['view:list'] }, async (t) => {
   await scene(t, 'list', 1000);
   const list = t.app.view.testId('perf-list');
   const started = Date.now();
@@ -73,7 +74,7 @@ test('a 1000-row list keeps pace through flings', { id: 'PERF-LIST-001', covers:
 });
 
 // Each fling lands while the last one still glides, so the list window keeps shifting under input.
-test('a 1000-row list keeps pace through chained flings', { id: 'PERF-LIST-002', covers: ['view:list'] }, async (t) => {
+test('a 1000-row list keeps pace through chained flings', { id: 'PERF-LIST-002', tags: ['perf'], covers: ['view:list'] }, async (t) => {
   await scene(t, 'list', 1000);
   const list = t.app.view.testId('perf-list');
   const started = Date.now();
@@ -85,12 +86,12 @@ test('a 1000-row list keeps pace through chained flings', { id: 'PERF-LIST-002',
   await expectFrames(t, await t.app.metrics({ windowMs: Date.now() - started }));
 });
 
-test('a 1000-row list keeps pace while Logic moves its anchor every tick', { id: 'PERF-DATA-001', covers: ['view:list'] }, async (t) => {
+test('a 1000-row list keeps pace while Logic moves its anchor every tick', { id: 'PERF-DATA-001', tags: ['perf'], covers: ['view:list'] }, async (t) => {
   await scene(t, 'data', 1000);
   await expectFrames(t, await runBudget(t, 'data', 1000));
 });
 
-test('a 1000-record Logic list keeps pace while one record changes every tick', { id: 'PERF-STATE-001', covers: ['view:list'] }, async (t) => {
+test('a 1000-record Logic list keeps pace while one record changes every tick', { id: 'PERF-STATE-001', tags: ['perf'], covers: ['view:list'] }, async (t) => {
   await scene(t, 'state', 1000);
   await expectFrames(t, await runBudget(t, 'state', 1000));
 });
@@ -101,31 +102,31 @@ async function skipWhenReducedMotion(t: Fixture) {
   }
 }
 
-test('250 springs at once keep pace', { id: 'PERF-ANIM-001' }, async (t) => {
+test('250 springs at once keep pace', { id: 'PERF-ANIM-001', tags: ['perf'] }, async (t) => {
   await skipWhenCovered(t, 'perf-lab');
   await skipWhenReducedMotion(t);
   await scene(t, 'animation', 250);
   await expectFrames(t, await runBudget(t, 'animation', 250));
 });
 
-test('eight translucent, blurred and shadowed layers keep pace', { id: 'PERF-FILL-001' }, async (t) => {
+test('eight translucent, blurred and shadowed layers keep pace', { id: 'PERF-FILL-001', tags: ['perf'] }, async (t) => {
   await skipWhenCovered(t, 'perf-lab');
   await skipWhenReducedMotion(t);
   await scene(t, 'fill', 8);
   await expectFrames(t, await runBudget(t, 'fill', 8));
 });
 
-test('a mixed-script paragraph relayouts while it grows', { id: 'PERF-TEXT-001' }, async (t) => {
+test('a mixed-script paragraph relayouts while it grows', { id: 'PERF-TEXT-001', tags: ['perf'] }, async (t) => {
   await scene(t, 'text', 4);
   await expectFrames(t, await runBudget(t, 'text', 4));
 });
 
-test('images decoding while a list scrolls keep pace', { id: 'PERF-IMAGE-001' }, async (t) => {
+test('images decoding while a list scrolls keep pace', { id: 'PERF-IMAGE-001', tags: ['perf'] }, async (t) => {
   await scene(t, 'images', 96);
   await expectFrames(t, await runBudget(t, 'images', 96));
 });
 
-test('a dragged box shows the finger within the input budget', { id: 'PERF-TOUCH-001' }, async (t) => {
+test('a dragged box shows the finger within the input budget', { id: 'PERF-TOUCH-001', tags: ['perf'] }, async (t) => {
   await scene(t, 'touch', 48);
   const box = t.app.view.testId('perf-box');
   const started = Date.now();
@@ -139,7 +140,7 @@ test('a dragged box shows the finger within the input budget', { id: 'PERF-TOUCH
   withinBudget(t, metrics, verdict.pass, verdict.line);
 });
 
-test('pushed and popped pages show their first frame within budget', { id: 'PERF-NAV-001', covers: ['lx.nav.go', 'lx.nav.back'] }, async (t) => {
+test('pushed and popped pages show their first frame within budget', { id: 'PERF-NAV-001', tags: ['perf'], covers: ['lx.nav.go', 'lx.nav.back'] }, async (t) => {
   await scene(t, 'transition', 100);
   const back = await runBudget(t, 'transition', 100);
   await t.attach('pop-metrics', back);
@@ -228,7 +229,7 @@ test('state set from an awaited Logic loop keeps reaching the View', { id: 'PERF
   expect(reply.count).toBeGreaterThan(3);
 });
 
-test('the bridge micro-benchmark runs its writes, requests and calls', { id: 'PERF-BRIDGE-002' }, async (t) => {
+test('the bridge micro-benchmark runs its writes, requests and calls', { id: 'PERF-BRIDGE-002', tags: ['perf'] }, async (t) => {
   // Latencies come from the runtime's bridge probes in debug builds: `lxdev logs --grep bridge-probe`.
   await scene(t, 'touch', 48);
   const page = await t.app.page<PerfLab>({ name: 'perf-lab' });

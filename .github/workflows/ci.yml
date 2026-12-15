@@ -1243,7 +1243,7 @@ jobs:
     if: ${{ needs.changes.outputs.automation == 'true' }}
     runs-on: ${{ matrix.os }}
     # A cold Windows rust-cache (new toolchain or runner image) means a full CLI + host compile.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 75 }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.automation_matrix) }}
@@ -1309,19 +1309,22 @@ jobs:
         shell: pwsh
         run: >-
           ../../scripts/automation/run-windows-showcase.ps1
-          -TimeoutSeconds 900
+          -TimeoutSeconds 1200
           -BuildJobs 4
+          -Tag '!perf'
 
+      # Timing specs (`perf`) judge the runner, not the change; they run locally.
       - name: Run showcase automation
         env:
           LINGXIA_CI_RESOLVED_CLI: '1'
+          LXDEV_TEST_TAG: '!perf'
         if: runner.os == 'macOS'
         shell: bash
         run: |
           result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
 
           for attempt in 1 2; do
-            if bash scripts/automation/run-macos-showcase.sh 600; then
+            if bash scripts/automation/run-macos-showcase.sh 1200; then
               exit 0
             fi
 

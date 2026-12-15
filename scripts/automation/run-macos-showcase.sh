@@ -3,6 +3,7 @@
 set -euo pipefail
 
 timeout_seconds=${1:-600}
+# LXDEV_TEST_TAG, when set, is passed as `lxdev test --tag` (CI: '!perf').
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 showcase_root="$repo_root/examples/lingxia-showcase"
 conformance_root="$showcase_root/conformance"
@@ -59,6 +60,7 @@ set +e
   # platform arg.
   "$lxdev" --session "$session_name" test --preset macos \
     --timeout-secs "$timeout_seconds" \
+    ${LXDEV_TEST_TAG:+--tag "$LXDEV_TEST_TAG"} \
     ${fixture_base:+--arg "httpBase=$fixture_base"} \
     --output-dir "test-results/automation/macos"
 )

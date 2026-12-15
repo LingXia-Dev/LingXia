@@ -3,7 +3,9 @@ param(
   [int]$TimeoutSeconds = 900,
   [ValidateRange(1, 64)]
   [int]$BuildJobs = 2,
-  [string]$Grep
+  [string]$Grep,
+  # Passed as `lxdev test --tag` (CI: '!perf').
+  [string]$Tag
 )
 
 $ErrorActionPreference = 'Stop'
@@ -271,6 +273,9 @@ function Invoke-ShowcaseSuite {
   )
   if (-not [string]::IsNullOrWhiteSpace($Grep)) {
     $testArguments += @('--grep', $Grep)
+  }
+  if (-not [string]::IsNullOrWhiteSpace($Tag)) {
+    $testArguments += @('--tag', $Tag)
   }
   & $lxdev @testArguments | Out-Host
   return $LASTEXITCODE
