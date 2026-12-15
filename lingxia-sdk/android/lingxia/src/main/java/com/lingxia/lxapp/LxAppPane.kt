@@ -80,6 +80,8 @@ internal class LxAppPane(
         private const val RETIRED_GPU_CONTAINER = "retired_gpu_container"
         /** Most tabs a floating bar holds: five 60 dp cells clear a fold's crease. */
         private const val FLOATING_TAB_BAR_MAX_ITEMS = 5
+        /** Max wait for an outgoing resized surface preview before falling back to a window cover. */
+        private const val OUTGOING_CAPTURE_TIMEOUT_MS = 300L
     }
 
     lateinit var appId: String
@@ -1379,13 +1381,19 @@ internal class LxAppPane(
         }
         val waiters = mutableListOf(version to navigate)
         outgoingCapture = previous to waiters
-        previous.captureReadyPreview { preview ->
+        var settled = false
+        fun finishCapture(preview: android.graphics.Bitmap?) {
+            if (settled) {
+                preview?.recycle()
+                return
+            }
+            settled = true
             if (outgoingCapture?.second === waiters) outgoingCapture = null
             val current = waiters.filter { it.first == gpuTransitionVersion }
             LxLog.d(NAV_TAG, "outgoing preview ${previous.getWebTag()} ready=${preview != null} for ${waiters.map { "v${it.first}" }} now v$gpuTransitionVersion")
             if (current.isEmpty() || activity.isFinishing || activity.destroyed) {
                 preview?.recycle()
-                return@captureReadyPreview
+                return
             }
             // A page that never drew still gets a cover: without one the incoming page slides
             // in on its own, a surface with no frame yet, which shows as a black card.
@@ -1393,10 +1401,16 @@ internal class LxAppPane(
             val committed = Runnable {
                 webViewContainer.postOnAnimation { current.forEach { it.second.run() } }
             }
-            if (Build.VERSION.SDK_INT >= 29 && webViewContainer.isHardwareAccelerated) {
+            if (Build.VERSION.SDK_INT >= 29 && webViewContainer.isHardwareAccelerated && gpuTransitionCover != null) {
                 webViewContainer.viewTreeObserver.registerFrameCommitCallback(committed)
                 webViewContainer.invalidate()
             } else webViewContainer.postOnAnimation(committed)
+        }
+        val fallback = Runnable { finishCapture(null) }
+        webViewContainer.postDelayed(fallback, OUTGOING_CAPTURE_TIMEOUT_MS)
+        previous.captureReadyPreview { preview ->
+            webViewContainer.removeCallbacks(fallback)
+            finishCapture(preview)
         }
     }
 
@@ -1551,6 +1565,10 @@ internal class LxAppPane(
      * A null [frame]: the page has none, and shows the window through its surface.
      */
     internal fun showGpuTransitionFrame(frame: android.graphics.Bitmap?, source: View, passThrough: Boolean = false) {
+        if (root.width <= 0 || root.height <= 0) {
+            frame?.recycle()
+            return
+        }
         val origin = IntArray(2)
         val rootOrigin = IntArray(2)
         source.getLocationInWindow(origin)

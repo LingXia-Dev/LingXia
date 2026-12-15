@@ -727,9 +727,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     }
     public void pause() {
         nativeGpuActive(false);
-        surface.cancelRefreshGesture(); finishSurfaceRedraws();
+        surface.cancelRefreshGesture();
         active = false; frozen = false; staged = false; factsStale(); updateSurfaceVisibility(); ime.clear(true);
         cancel();
+        // An inactive page presents nothing on screen; release anyone waiting on its next frame or cover.
+        finishPresentation(false);
+        runCoverWaiters();
     }
     public void park() {
         if (destroyed) return;
@@ -1206,7 +1209,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         host = 0;
         nativeHostRelease(released);
         // A disposed page presents nothing more; its waiters must not wait forever.
-        answerPresentationWaiters(false);
+        finishPresentation(false);
         runCoverWaiters();
     }
     @Override public void surfaceCreated(SurfaceHolder holder) { surfaceRefusals = 0; updateCaretActivity(); updateSurfaceVisibility(); }
