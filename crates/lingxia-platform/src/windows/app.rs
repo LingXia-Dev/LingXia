@@ -960,82 +960,6 @@ impl Platform {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn app_state_is_keyed_by_app_id_and_moves_once_from_the_product_folder() {
-        use super::{DEFAULT_APP_IDENTIFIER, LEGACY_STATE_MARKER, app_state_root};
-
-        let base = std::env::temp_dir().join(format!("lingxia-state-root-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(&base).unwrap();
-        let base = base.as_path();
-        let marker = |dir: &std::path::Path| {
-            let file = dir.join(LEGACY_STATE_MARKER);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, b"db").unwrap();
-        };
-
-        // Fresh install: the app id, whatever the display name.
-        assert_eq!(
-            app_state_root(base, "com.example.app", "Example"),
-            base.join("com.example.app")
-        );
-
-        // State from an earlier version moves once, then the old folder is gone.
-        marker(&base.join("Old Name"));
-        let root = app_state_root(base, "com.example.moved", "Old Name");
-        assert_eq!(root, base.join("com.example.moved"));
-        assert!(root.join(LEGACY_STATE_MARKER).is_file());
-        assert!(!base.join("Old Name").exists());
-
-        // An unrelated folder sharing the product name is never taken.
-        std::fs::create_dir_all(base.join("Notes/data")).unwrap();
-        assert_eq!(
-            app_state_root(base, "com.example.notes", "Notes"),
-            base.join("com.example.notes")
-        );
-        assert!(base.join("Notes/data").is_dir());
-
-        // Existing app-id state wins over a leftover product folder.
-        marker(&base.join("Kept"));
-        std::fs::create_dir_all(base.join("com.example.kept")).unwrap();
-        assert_eq!(
-            app_state_root(base, "com.example.kept", "Kept"),
-            base.join("com.example.kept")
-        );
-        assert!(base.join("Kept").exists());
-
-        // Without an explicit app id, apps stay apart by product name.
-        assert_eq!(
-            app_state_root(base, DEFAULT_APP_IDENTIFIER, "Shared"),
-            base.join("Shared")
-        );
-        std::fs::remove_dir_all(base).unwrap();
-    }
-
-    use super::*;
-
-    #[test]
-    fn registrations_never_use_extracted_portable_path() {
-        let current = std::env::current_exe().unwrap();
-        assert_eq!(launch_executable().unwrap(), current);
-        let extracted = Path::new("extracted/app.exe");
-        assert_eq!(
-            resolve_launch_executable(extracted, true, Some(&current)).unwrap(),
-            current
-        );
-        assert!(resolve_launch_executable(extracted, true, None).is_err());
-        assert!(
-            resolve_launch_executable(extracted, true, Some(Path::new("relative.exe"))).is_err()
-        );
-        assert_eq!(
-            resolve_launch_executable(extracted, false, Some(&current)).unwrap(),
-            extracted
-        );
-    }
-}
-
 use crate::traits::capabilities::{
     BadgeCapabilities, Capabilities, DesktopCapabilities, HostCapabilities, Os, PermissionKinds,
     PickerCapabilities,
@@ -1115,5 +1039,79 @@ impl Permissions for Platform {
         }
         let word = crate::rt::blocking(|| windows_location_permission(true)).await?;
         PermissionState::from_native(&word)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_state_is_keyed_by_app_id_and_moves_once_from_the_product_folder() {
+        let base = std::env::temp_dir().join(format!("lingxia-state-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let base = base.as_path();
+        let marker = |dir: &std::path::Path| {
+            let file = dir.join(LEGACY_STATE_MARKER);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"db").unwrap();
+        };
+
+        // Fresh install: the app id, whatever the display name.
+        assert_eq!(
+            app_state_root(base, "com.example.app", "Example"),
+            base.join("com.example.app")
+        );
+
+        // State from an earlier version moves once, then the old folder is gone.
+        marker(&base.join("Old Name"));
+        let root = app_state_root(base, "com.example.moved", "Old Name");
+        assert_eq!(root, base.join("com.example.moved"));
+        assert!(root.join(LEGACY_STATE_MARKER).is_file());
+        assert!(!base.join("Old Name").exists());
+
+        // An unrelated folder sharing the product name is never taken.
+        std::fs::create_dir_all(base.join("Notes/data")).unwrap();
+        assert_eq!(
+            app_state_root(base, "com.example.notes", "Notes"),
+            base.join("com.example.notes")
+        );
+        assert!(base.join("Notes/data").is_dir());
+
+        // Existing app-id state wins over a leftover product folder.
+        marker(&base.join("Kept"));
+        std::fs::create_dir_all(base.join("com.example.kept")).unwrap();
+        assert_eq!(
+            app_state_root(base, "com.example.kept", "Kept"),
+            base.join("com.example.kept")
+        );
+        assert!(base.join("Kept").exists());
+
+        // Without an explicit app id, apps stay apart by product name.
+        assert_eq!(
+            app_state_root(base, DEFAULT_APP_IDENTIFIER, "Shared"),
+            base.join("Shared")
+        );
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn registrations_never_use_extracted_portable_path() {
+        let current = std::env::current_exe().unwrap();
+        assert_eq!(launch_executable().unwrap(), current);
+        let extracted = Path::new("extracted/app.exe");
+        assert_eq!(
+            resolve_launch_executable(extracted, true, Some(&current)).unwrap(),
+            current
+        );
+        assert!(resolve_launch_executable(extracted, true, None).is_err());
+        assert!(
+            resolve_launch_executable(extracted, true, Some(Path::new("relative.exe"))).is_err()
+        );
+        assert_eq!(
+            resolve_launch_executable(extracted, false, Some(&current)).unwrap(),
+            extracted
+        );
     }
 }

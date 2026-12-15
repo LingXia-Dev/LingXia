@@ -24,8 +24,10 @@ const appPoints = new Set([
   'Split/Resizable: width=300',
 ]);
 
-/** Lengths measured from the text they hold, which follow a pack through it: a sideways table is as wide as its columns' floors. */
-const measured = line => /^Table\/(Wide|Selectable|Totals|Loading)[A-Za-z]*: (width|insetInlineStart)=/.test(line);
+/** Lengths measured from content or symbol geometry: sideways table column floors and QRCode logo cutouts derived from module count. */
+const measured = line =>
+  /^Table\/(Wide|Selectable|Totals|Loading)[A-Za-z]*: (width|insetInlineStart)=/.test(line) ||
+  /^QRCode\/[A-Za-z]+: (width|height)=/.test(line);
 
 /** Lengths Liuli cannot state in a step yet: the info button centered on a label's line mixes a space step and a type leading. */
 const mixedScales = new Set(['Field/Info: marginBottom=-7', 'Field/Info: marginTop=-7']);

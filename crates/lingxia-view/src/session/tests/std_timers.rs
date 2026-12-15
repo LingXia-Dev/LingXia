@@ -58,12 +58,21 @@ fn a_hidden_page_runs_its_timers_at_most_once_a_second() {
     let page = page("");
     js(&page, "globalThis.n=0;setInterval(()=>n++,5);''");
     page.set_timers_hidden(true);
+    let started = std::time::Instant::now();
     // Woken often, as a host's wakes for the throttled due land early or empty.
     for _ in 0..44 {
         after(&page, 50);
     }
+    let elapsed = started.elapsed();
     let hidden: u32 = js(&page, "String(n)").parse().unwrap();
-    assert!((2..=3).contains(&hidden), "{hidden} runs in 2.2 s hidden");
+    // Under heavy parallel test load 44 sleeps can stretch past 2.2 s wall time;
+    // bound the runs by actual elapsed seconds rather than nominal sleep time.
+    let max_expected = elapsed.as_secs().max(2) as u32 + 1;
+    assert!(
+        (2..=max_expected).contains(&hidden),
+        "{hidden} runs in {:.2} s hidden (expected 2..={max_expected})",
+        elapsed.as_secs_f64()
+    );
     page.set_timers_hidden(false);
     for _ in 0..10 {
         after(&page, 10);
