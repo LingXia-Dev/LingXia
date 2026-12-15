@@ -206,16 +206,7 @@ impl Renderer {
         // surface background changes that, never a filled control's.
         let mut surfaces: Vec<Role> = Vec::with_capacity(records.len());
         for record in records {
-            let own = record
-                .string(field::BACKGROUND)
-                .and_then(|value| match crate::theme::parse(value) {
-                    Ok(lingxia_theme::Color::Role(role, _)) => Some(role),
-                    _ => None,
-                })
-                .filter(|role| {
-                    matches!(role, Role::Surface | Role::Canvas)
-                        || Role::Line.under(*role) != Role::Line
-                });
+            let own = surface_role(record.string(field::BACKGROUND));
             let inherited = record
                 .parent
                 .map_or(Role::Surface, |parent| surfaces[parent]);
@@ -2503,6 +2494,27 @@ pub(crate) fn trim_ink(
     *pass += 1;
 }
 
+/// A surface fill, at any alpha, scopes descendant `line` roles; non-surface control fills
+/// inherit their enclosing surface. A wash such as `surface/80` inside an overlay still resets:
+/// what shows through is mostly that surface.
+pub(crate) fn surface_role(background: Option<&str>) -> Option<Role> {
+    background
+        .and_then(|value| match crate::theme::parse(value) {
+            Ok(lingxia_theme::Color::Role(role, _)) => Some(role),
+            _ => None,
+        })
+        .filter(|role| {
+            matches!(
+                role,
+                Role::Canvas
+                    | Role::Surface
+                    | Role::SurfaceSunken
+                    | Role::SurfaceRaised
+                    | Role::SurfaceOverlay
+            ) || Role::Line.under(*role) != Role::Line
+        })
+}
+
 /// The identity an `anchorTo` names: the element carrying that anchor name, else the name itself.
 fn anchor_identity(
     records: &[crate::protocol::Record],
@@ -2518,4 +2530,36 @@ fn anchor_identity(
         })
         .flatten()
         .map_or_else(|| target.to_owned(), |other| identities[other].to_string())
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::surface_role;
+    use lingxia_theme::Role;
+
+    #[test]
+    fn surface_roles_switch_the_enclosing_surface_context() {
+        assert_eq!(
+            surface_role(Some("surface-overlay")),
+            Some(Role::SurfaceOverlay)
+        );
+        assert_eq!(
+            surface_role(Some("surface-sunken")),
+            Some(Role::SurfaceSunken)
+        );
+        assert_eq!(
+            surface_role(Some("surface-raised")),
+            Some(Role::SurfaceRaised)
+        );
+        assert_eq!(surface_role(Some("canvas")), Some(Role::Canvas));
+        assert_eq!(surface_role(Some("surface")), Some(Role::Surface));
+        // Alpha does not change the scope; filled controls inherit their parent surface.
+        assert_eq!(
+            surface_role(Some("surface-raised/90")),
+            Some(Role::SurfaceRaised)
+        );
+        assert_eq!(surface_role(Some("surface/80")), Some(Role::Surface));
+        assert_eq!(surface_role(Some("accent")), None);
+        assert_eq!(surface_role(Some("#ffffff")), None);
+    }
 }

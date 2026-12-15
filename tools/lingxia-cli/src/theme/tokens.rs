@@ -31,6 +31,11 @@ pub struct Names {
 /// the names map that file's `names` points at. Leaves an unchanged file alone, so a watcher
 /// sees no edit.
 pub fn write(root: &Path) -> Result<()> {
+    write_changed(root).map(|_| ())
+}
+
+/// Like [`write`], returning whether `.lingxia/theme/tokens.css` actually changed on disk.
+pub fn write_changed(root: &Path) -> Result<bool> {
     let theme = root.join(THEME_PATH);
     let theme = theme.is_file().then_some(theme);
     let pack = load(theme.as_deref())?;
@@ -41,10 +46,11 @@ pub fn write(root: &Path) -> Result<()> {
     let css = stylesheet(&pack, names.as_ref())?;
     let out = root.join(TOKENS_PATH);
     if fs::read_to_string(&out).is_ok_and(|current| current == css) {
-        return Ok(());
+        return Ok(false);
     }
     fs::create_dir_all(out.parent().context("tokens directory")?)?;
-    fs::write(&out, css).with_context(|| format!("write {}", out.display()))
+    fs::write(&out, css).with_context(|| format!("write {}", out.display()))?;
+    Ok(true)
 }
 
 /// The names map a theme file's `names` points at: a file relative to it (`./names.json`), or a

@@ -786,6 +786,14 @@ test('text on a gradient over an app color names its pair and reads against ever
     };
     await fails('bg-linear-to-r from-brand-band to-accent-soft text-on-brand-band',
       'VIEW_COLOR: text-on-brand-band is 1.11:1 on to-accent-soft in light; text on a gradient needs 4.5:1 against every stop');
+    await fails('bg-linear-to-r from-brand-band to-accent text-on-brand-band hover:to-accent-soft',
+      'VIEW_COLOR: text-on-brand-band is 1.11:1 on hover:to-accent-soft in light; text on a gradient needs 4.5:1 against every stop');
+    await fails('sm:bg-linear-to-r sm:from-brand-band sm:to-accent-soft sm:text-on-brand-band',
+      'VIEW_COLOR: sm:text-on-brand-band is 1.11:1 on sm:to-accent-soft in light; text on a gradient needs 4.5:1 against every stop');
+    await fails('bg-linear-to-r from-brand-band/80 to-accent text-on-brand-band',
+      'VIEW_COLOR: text-on-brand-band on a gradient with translucent stop from-brand-band/80 cannot be checked; use opaque stops under text');
+    await fails('bg-linear-to-r from-brand-band/80 to-accent text-text',
+      "VIEW_COLOR: text-text on a gradient over an app color cannot be checked; name the stop's pair, such as text-on-brand-band");
     await fails('bg-linear-to-r from-brand-band to-accent text-text',
       "VIEW_COLOR: text-text on a gradient over an app color cannot be checked; name the stop's pair, such as text-on-brand-band");
     await writeFile(join(root, 'page.tsx'), 'export function render() { return <text className="bg-clip-text text-transparent bg-linear-to-r from-brand-band to-accent">A</text>; }');

@@ -894,11 +894,24 @@ impl DevServerState {
                 return;
             }
         };
-        // GPU pages take the steps from the pack; the tokens serve editors and the next WebView build.
-        if let Err(error) = crate::theme::tokens::write(root) {
-            eprintln!("  ✗ tokens of {app_id}: {error:#}");
-        }
-        let output = self.build_dir(app_id).join(crate::theme::THEME_PATH);
+        // GPU pages take the steps from the pack; the tokens serve editors and WebView builds.
+        let tokens_changed = match crate::theme::tokens::write_changed(root) {
+            Ok(changed) => changed,
+            Err(error) => {
+                eprintln!("  ✗ tokens of {app_id}: {error:#}");
+                false
+            }
+        };
+        let build_dir = self.build_dir(app_id);
+        let output = build_dir.join(crate::theme::THEME_PATH);
+        let previous_pack = std::fs::read_to_string(&output)
+            .ok()
+            .and_then(|text| serde_json::from_str::<lingxia_theme::Pack>(&text).ok());
+        let webview_css_changed = tokens_changed
+            || previous_pack.as_ref().is_some_and(|prev| {
+                prev.typography.family != pack.typography.family
+                    || prev.colors.keys().ne(pack.colors.keys())
+            });
         let shipped = serde_json::to_string(&pack)
             .map_err(anyhow::Error::from)
             .and_then(|text| {
@@ -910,6 +923,23 @@ impl DevServerState {
             return;
         }
         self.push_theme(Some(app_id), &pack, &format!("theme of {app_id}"));
+        if webview_css_changed
+            && let Some(pages) = super::webview_swap::all_pages(root, &build_dir)
+        {
+            match self.rebuild_webview_pages(app_id, root, false, &pages) {
+                Ok(true) => {
+                    let paths: Vec<String> = pages
+                        .iter()
+                        .map(|page| super::gpu_swap::page_path(page))
+                        .collect();
+                    if let Err(error) = self.reload_web_pages(app_id, &paths) {
+                        eprintln!("  ✗ WebView theme reload of {app_id}: {error:#}");
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => eprintln!("  ✗ WebView theme rebuild of {app_id}: {error:#}"),
+            }
+        }
     }
 
     /// A saved host `themes/<id>.json`: the product's theme, checked, pushed to every open page

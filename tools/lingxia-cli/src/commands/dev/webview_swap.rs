@@ -60,6 +60,17 @@ pub(super) fn plan(dir: &Path, build: &Path, changed: &BTreeSet<PathBuf>) -> Opt
     (!chosen.is_empty()).then(|| chosen.into_iter().collect())
 }
 
+/// Every WebView page (`pages/x/index.tsx`) recorded by the session's last full build of `dir`.
+pub(super) fn all_pages(dir: &Path, build: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(crate::lxapp::session_record(build, "webview")).ok()?;
+    let pages: BTreeMap<String, Vec<String>> = serde_json::from_str(&text).ok()?;
+    let existing: Vec<String> = pages
+        .into_keys()
+        .filter(|page| dir.join(page).is_file())
+        .collect();
+    (!existing.is_empty()).then_some(existing)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +224,18 @@ mod tests {
         assert_eq!(
             plan(&app.root, &app.build, &app.changed(&["shared/button.tsx"])),
             None
+        );
+    }
+
+    #[test]
+    fn all_pages_lists_every_recorded_webview_page_still_on_disk() {
+        let app = app();
+        assert_eq!(
+            all_pages(&app.root, &app.build),
+            Some(vec![
+                "pages/cart/index.tsx".to_string(),
+                "pages/home/index.tsx".to_string(),
+            ])
         );
     }
 }
