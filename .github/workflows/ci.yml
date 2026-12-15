@@ -1100,8 +1100,8 @@ jobs:
         run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap
 
   runner:
-    needs: [changes, build-cli-macos]
-    if: ${{ needs.changes.outputs.runner == 'true' }}
+    needs: [changes, build-cli-macos, view-unit-tests]
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.runner == 'true' }}
     name: runner-macos-arm64
     runs-on: macos-latest
     timeout-minutes: 45
@@ -1363,7 +1363,7 @@ jobs:
         run: node tools/lingxia-cli/tests/templates.mjs target/debug/lingxia
 
   showcase-automation:
-    needs: [changes, fmt, workflow-lint, build-cli-macos, build-cli-windows]
+    needs: [changes, fmt, workflow-lint, build-cli-macos, build-cli-windows, view-unit-tests]
     name: automation-${{ matrix.platform }}-${{ matrix.profile }}${{ matrix.shard != '' && format(' ({0})', matrix.shard) || '' }}
     if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation == 'true' }}
     runs-on: ${{ matrix.os }}
@@ -1526,9 +1526,9 @@ jobs:
           if-no-files-found: warn
 
   ios:
-    needs: [changes, build-cli-macos]
+    needs: [changes, build-cli-macos, view-corpus]
     name: example-ios
-    if: ${{ needs.changes.outputs.ios == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.ios == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 75
     steps:

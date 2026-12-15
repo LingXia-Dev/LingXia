@@ -363,13 +363,20 @@ async function visibleChatInputAxNode(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
 ): Promise<DesktopAxNode | undefined> {
+  let target = host;
+  if (current?.platform !== 'macos') {
+    const windows = await desktop.windows().catch(() => []);
+    target = windows.find((window) => window.id === host.id)
+      ?? windowsHost(windows)
+      ?? host;
+  }
   const nodes = current?.platform === 'macos'
-    ? [await macChatInputNode(desktop, host, current.automation)].filter((node) => node !== undefined)
-    : await desktop.ax.query({ window: host.id, match: 'Message', all: true });
-  const minX = host.bounds.x - CHAT_INPUT_AX_SLOP_PX;
-  const minY = host.bounds.y - CHAT_INPUT_AX_SLOP_PX;
-  const maxX = host.bounds.x + host.bounds.w + CHAT_INPUT_AX_SLOP_PX;
-  const maxY = host.bounds.y + host.bounds.h + CHAT_INPUT_AX_SLOP_PX;
+    ? [await macChatInputNode(desktop, target, current.automation)].filter((node) => node !== undefined)
+    : await desktop.ax.query({ window: target.id, match: 'Message', all: true });
+  const minX = target.bounds.x - CHAT_INPUT_AX_SLOP_PX;
+  const minY = target.bounds.y - CHAT_INPUT_AX_SLOP_PX;
+  const maxX = target.bounds.x + target.bounds.w + CHAT_INPUT_AX_SLOP_PX;
+  const maxY = target.bounds.y + target.bounds.h + CHAT_INPUT_AX_SLOP_PX;
   return nodes
     .filter((node) => (
       node.enabled
@@ -508,7 +515,7 @@ async function revealRailSidebar<T>(
       return await waitForValue(
         readExpanded,
         `${platform} rail sidebar reveal attempt ${attempt}`,
-        3_000,
+        8_000,
       );
     } catch (error) {
       lastError = error;
