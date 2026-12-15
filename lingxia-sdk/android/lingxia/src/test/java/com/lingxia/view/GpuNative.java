@@ -24,12 +24,21 @@ final class GpuNative {
         loaded = true;
     }
 
-    /** A page module over the bundled native-test runtime. */
+    /** A page module over the bundled native-test runtime, under the manifest the compiler writes. */
     static String module(String render) throws Exception {
         // Gradle runs unit tests from the module directory; the shared target may live in another checkout.
-        String runtime = new String(Files.readAllBytes(Paths.get(System.getProperty("user.dir"))
-            .resolve("../../../crates/lingxia-view/src/session/tests/runtime.js").normalize()), StandardCharsets.UTF_8);
-        return runtime + "\n" + render + "\n__lingxiaPublish(render);";
+        java.nio.file.Path view = Paths.get(System.getProperty("user.dir")).resolve("../../../crates/lingxia-view/src").normalize();
+        String runtime = new String(Files.readAllBytes(view.resolve("session/tests/runtime.js")), StandardCharsets.UTF_8);
+        String body = runtime + "\n" + render + "\n__lingxiaPublish(render);";
+        // The host runs only a module built for its exact View contract.
+        String protocol = new String(Files.readAllBytes(view.resolve("protocol/generated.rs")), StandardCharsets.UTF_8);
+        java.util.regex.Matcher abi = java.util.regex.Pattern.compile("pub const VIEW_ABI: u32 = (\\d+);").matcher(protocol);
+        java.util.regex.Matcher contract = java.util.regex.Pattern.compile("pub const VIEW_CONTRACT: &str = \"([0-9a-f]+)\";").matcher(protocol);
+        if (!abi.find() || !contract.find()) throw new IllegalStateException("protocol/generated.rs names no VIEW_ABI or VIEW_CONTRACT");
+        int checkpoints = body.split(java.util.regex.Pattern.quote("if(--__lx_b<0&&__lx_cp())throw __lx_abort;"), -1).length - 1;
+        return "// LingXia View module; {\"viewAbi\":" + abi.group(1) + ",\"contract\":\"" + contract.group(1)
+            + "\",\"compiler\":\"test\",\"checkpoints\":" + checkpoints + "}\n"
+            + "(function (require, module, exports, __lx_abort) {\"use strict\";\n" + body + "\n})";
     }
 
     /** Run main-looper work the View worker posts until {@code done} holds. */

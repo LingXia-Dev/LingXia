@@ -48,7 +48,9 @@ public class GpuViewEnvironmentTest {
         android.view.SurfaceView surface = (android.view.SurfaceView) field.get(view);
         org.robolectric.shadows.ShadowSurfaceView.FakeSurfaceHolder holder =
                 org.robolectric.Shadows.shadowOf(surface).getFakeSurfaceHolder();
-        assertEquals(android.graphics.PixelFormat.RGBA_8888, holder.getRequestedFormat());
+        // 8888 rows, not the holder's RGB_565 default; a CPU-only page is opaque.
+        assertEquals(view.drawsOnCpu() ? android.graphics.PixelFormat.RGBX_8888 : android.graphics.PixelFormat.RGBA_8888,
+            holder.getRequestedFormat());
         view.dispose();
     }
 

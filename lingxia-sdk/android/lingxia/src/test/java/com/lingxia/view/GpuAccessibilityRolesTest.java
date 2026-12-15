@@ -29,7 +29,7 @@ public class GpuAccessibilityRolesTest {
         JSONArray pending = new JSONObject(GpuView.nativeSemanticRoots(host)).getJSONArray("roots");
         for (int i = 0; i < pending.length(); i++) {
             JSONObject node = new JSONObject(GpuView.nativeSemanticNode(host, pending.getInt(i)));
-            found.put(node.optString("test_id"), node);
+            found.put(node.optString("testId"), node);
             JSONArray children = node.optJSONArray("children");
             for (int c = 0; children != null && c < children.length(); c++) pending.put(children.getInt(c));
         }
@@ -80,7 +80,7 @@ public class GpuAccessibilityRolesTest {
             GpuView.nativeLoad(host, GpuNative.module(
                 "function render(){const n=useLocal(0);return h('view',{},"
                 + "h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1),style:{height:60}},'Add'),"
-                + "h('text',{'data-testid':'h',role:'heading',headingLevel:3},'Plans'),"
+                + "h('text',{'data-testid':'h',role:'heading','aria-level':3},'Plans'),"
                 + "h('view',{'data-testid':'list',role:'list'},h('view',{style:{flexDirection:'row'},'data-testid':'a',role:'listitem'},h('text',{},'Water')),h('view',{style:{flexDirection:'row'},'data-testid':'b',role:'listitem'},h('text',{},'Power'))),"
                 + "h('dialog',{'data-testid':'d',open:n.value>1,'aria-label':'Confirm'},h('text',{},'Sure?')),"
                 + "h('text',{'data-testid':'s',role:'status'},'Saved '+n.value),"
@@ -113,18 +113,18 @@ public class GpuAccessibilityRolesTest {
 
     /** Authored pressed, selected, expanded, busy and scroll states reach the node info. */
     @Test public void authoredStatesMapToNodeInfo() throws Exception {
-        JSONObject toggle = new JSONObject().put("role", "button").put("name", "Bold").put("text", "B").put("clickable", true)
-            .put("enabled", true).put(GpuSemantics.KEY_PRESSED, true).put(GpuSemantics.KEY_SELECTED, true);
+        JSONObject toggle = GpuFixtures.semantic("button").put("name", "Bold").put("text", "B").put("clickable", true)
+            .put(GpuSemantics.KEY_PRESSED, true).put(GpuSemantics.KEY_SELECTED, true);
         AccessibilityNodeInfo info = info(toggle);
         assertTrue(info.isCheckable()); assertTrue(info.isChecked()); assertTrue(info.isSelected());
-        JSONObject disclosure = new JSONObject().put("role", "button").put("name", "More").put("clickable", true)
-            .put("enabled", true).put(GpuSemantics.KEY_EXPANDED, false).put(GpuSemantics.KEY_BUSY, true);
+        JSONObject disclosure = GpuFixtures.semantic("button").put("name", "More").put("clickable", true)
+            .put(GpuSemantics.KEY_EXPANDED, false).put(GpuSemantics.KEY_BUSY, true);
         AccessibilityNodeInfo more = info(disclosure);
         assertTrue(more.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND));
         assertEquals("More, Busy", more.getContentDescription().toString());
         assertEquals(GpuAccessibility.CLICK, GpuAccessibility.action(AccessibilityNodeInfo.ACTION_EXPAND));
-        JSONObject region = new JSONObject().put("role", "scroll-view").put(GpuSemantics.KEY_SCROLL,
-            new JSONObject().put("offset", 0).put("max_offset", 300).put("horizontal", false));
+        JSONObject region = GpuFixtures.semantic("scroll-view").put("scrollable", true).put(GpuSemantics.KEY_SCROLL,
+            new JSONObject().put("offset", 0).put("maxOffset", 300).put("horizontal", false));
         assertTrue(info(region).isScrollable());
     }
 

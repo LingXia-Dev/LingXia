@@ -22,14 +22,14 @@ public class GpuStaticSelectionTest {
     private static JSONObject selected(GpuNativeLoadTest.Fake fake) throws Exception {
         JSONArray nodes = new JSONObject(fake.frames.get(fake.frames.size() - 1)).getJSONArray("nodes");
         for (int i = 0; i < nodes.length(); i++)
-            if (nodes.getJSONObject(i).optJSONObject("text_selection") != null) return nodes.getJSONObject(i);
+            if (nodes.getJSONObject(i).optJSONObject("textSelection") != null) return nodes.getJSONObject(i);
         return null;
     }
 
     private static JSONObject node(GpuNativeLoadTest.Fake fake, String id) throws Exception {
         JSONArray nodes = new JSONObject(fake.frames.get(fake.frames.size() - 1)).getJSONArray("nodes");
         for (int i = 0; i < nodes.length(); i++)
-            if (id.equals(nodes.getJSONObject(i).optString("test_id"))) return nodes.getJSONObject(i);
+            if (id.equals(nodes.getJSONObject(i).optString("testId"))) return nodes.getJSONObject(i);
         return null;
     }
 

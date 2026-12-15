@@ -13,7 +13,7 @@ public class GpuHighlightTest {
     @org.junit.Before public void loadCore() { GpuNative.load(); }
 
     @Test public void independentOwnCornersMatchTouchesAndHighlight() throws Exception {
-        JSONObject node=new JSONObject("{bounds:[0,0,100,80],visible_bounds:[0,0,100,80],radius:24,radii:[[24,24],[24,24],[6,6],[24,24]]}");
+        JSONObject node=new JSONObject("{bounds:[0,0,100,80],visibleBounds:[0,0,100,80],radius:24,radii:[[24,24],[24,24],[6,6],[24,24]]}");
         // The shared core answers hit geometry; this checks the JNI wiring.
         assertFalse(GpuHighlight.contains(node,98,2,true));
         assertTrue(GpuHighlight.contains(node,98,78,true));
@@ -24,12 +24,12 @@ public class GpuHighlightTest {
     }
     @Test public void highlightRetainsOriginalBoundsWhileMaskingTheVisibleRegion() throws Exception {
         GpuHighlight.Highlight highlight = new GpuHighlight.Highlight();
-        highlight.setNode(new JSONObject("{bounds:[10,-20,100,100],visible_bounds:[10,0,100,60],clips:[{bounds:[10,-20,100,80],radius:30}]}"),2);
+        highlight.setNode(new JSONObject("{bounds:[10,-20,100,100],visibleBounds:[10,0,100,60],radius:0,clips:[{bounds:[10,-20,100,80],radius:30}]}"),2);
         assertEquals(new android.graphics.Rect(20,-40,220,160),highlight.getBounds());
     }
     @Test @Config(sdk=31) @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     public void asymmetricInnerCornersMaskHighlights() throws Exception {
-        JSONObject node = new JSONObject("{bounds:[0,0,100,80],visible_bounds:[8,2,88,72],clips:[{bounds:[8,2,88,72],radius:0,radii:[[12,18],[16,18],[16,14],[12,14]]}]}");
+        JSONObject node = new JSONObject("{bounds:[0,0,100,80],visibleBounds:[8,2,88,72],radius:0,clips:[{bounds:[8,2,88,72],radius:0,radii:[[12,18],[16,18],[16,14],[12,14]]}]}");
         GpuHighlight.Highlight highlight = new GpuHighlight.Highlight();
         highlight.setNode(node,2);
         java.lang.reflect.Field masks=GpuHighlight.Highlight.class.getDeclaredField("masks");masks.setAccessible(true);

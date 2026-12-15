@@ -16,7 +16,7 @@ import static org.junit.Assert.*;
 public class GpuInputConnectionTest {
     @Test public void undoWaitsForAuthoritativeStateAndRejectsEditsAgainstOldOffsets() throws Exception {
         Client c=new Client("hello",5,5);
-        c.connection.acceptFrame(0,state("hello",5,5).put("can_undo",true));
+        c.connection.acceptFrame(0,state("hello",5,5).put("canUndo",true));
         assertTrue(c.connection.canUndo());
         assertTrue(c.connection.performContextMenuAction(android.R.id.undo));
         assertEquals("undo",c.batches.get(0).getJSONObject(0).getString("op"));
@@ -26,7 +26,7 @@ public class GpuInputConnectionTest {
         assertFalse(c.connection.performEditorAction(0)); assertFalse(c.connection.performContextMenuAction(android.R.id.copy));
         c.connection.acceptFrame(0,state("old frame",0,0)); assertEquals("hello",c.text());
         assertFalse(c.connection.acknowledge(0,state("old reply",0,0)));
-        assertTrue(c.connection.acknowledge(1,state("",0,0).put("can_redo",true)));
+        assertTrue(c.connection.acknowledge(1,state("",0,0).put("canRedo",true)));
         assertEquals("",c.text()); assertTrue(c.connection.canRedo());
         assertFalse(c.connection.canUndo()); assertTrue(c.connection.commitText("fresh",1));
         assertEquals("fresh",c.text()); assertFalse(c.connection.canRedo());
@@ -35,15 +35,15 @@ public class GpuInputConnectionTest {
         Client c=new Client("hi",2,2);
         android.view.KeyEvent undo=new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,android.view.KeyEvent.META_CTRL_ON);
         assertFalse(c.connection.sendKeyEvent(undo));
-        c.connection.acceptFrame(0,state("hi",2,2).put("can_undo",true));
+        c.connection.acceptFrame(0,state("hi",2,2).put("canUndo",true));
         c.connection.beginBatchEdit(); assertFalse(c.connection.sendKeyEvent(undo)); c.connection.endBatchEdit();
         assertTrue(c.connection.sendKeyEvent(undo));
-        c.connection.acknowledge(1,state("",0,0).put("can_redo",true));
+        c.connection.acknowledge(1,state("",0,0).put("canRedo",true));
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,
             android.view.KeyEvent.META_CTRL_ON|android.view.KeyEvent.META_SHIFT_ON)));
         assertEquals("redo",c.batches.get(1).getJSONObject(0).getString("op"));
         c.connection.closeConnection();
-        assertFalse(c.connection.acknowledge(2,state("hi",2,2).put("can_undo",true)));
+        assertFalse(c.connection.acknowledge(2,state("hi",2,2).put("canUndo",true)));
         assertFalse(c.connection.canUndo()); assertFalse(c.connection.canRedo());
     }
     private static android.view.KeyEvent deletion(int code) { return new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,code); }
@@ -60,7 +60,7 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertEquals("compose ",c.text()); assertEquals(-1,c.connection.composeStart());
         JSONArray batch=c.batches.get(c.batches.size()-1);
-        assertEquals(3,batch.length()); assertEquals("finish_composition",batch.getJSONObject(0).getString("op"));
+        assertEquals(3,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         c=new Client("keep",4,4); c.connection.beginBatchEdit();
         for(int i=0;i<63;i++) assertTrue(c.connection.setSelection(4,4));
         assertFalse(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
@@ -120,7 +120,7 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.performContextMenuAction(android.R.id.cut));
         assertEquals("ac",c.text()); assertEquals(1,c.connection.focus());
         JSONArray batch=c.batches.get(c.batches.size()-1);
-        assertEquals(2,batch.length()); assertEquals("finish_composition",batch.getJSONObject(0).getString("op"));
+        assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         assertTrue(c.connection.performContextMenuAction(android.R.id.paste));
         assertEquals("a\ud83d\ude00bc",c.text());
         c.connection.setComposingRegion(0,1);
@@ -182,7 +182,7 @@ public class GpuInputConnectionTest {
         assertEquals("first\nsecond",c.text());
     }
     private static JSONObject state(String text,int anchor,int focus) throws Exception {
-        return new JSONObject().put("text",text).put("selection",new JSONArray(new int[]{anchor,focus}));
+        return GpuFixtures.edit(text,anchor,focus);
     }
     @Test public void submitOnEnterPreservesShiftNewlineAndPreeditConfirmation() throws Exception {
         Client c=new Client("hello",5,5); c.connection.multiline=true;
@@ -215,7 +215,7 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_A)));
         assertEquals("linea",c.text()); assertEquals(-1,c.connection.composeStart());
         JSONArray batch=c.batches.get(c.batches.size()-1);
-        assertEquals(2,batch.length()); assertEquals("finish_composition",batch.getJSONObject(0).getString("op"));
+        assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         c.connection.setComposingRegion(0,5); c.connection.multiline=true; c.connection.returnInsertsNewline=true;
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_ENTER)));
         assertEquals("linea\n",c.text()); assertFalse(c.submit);

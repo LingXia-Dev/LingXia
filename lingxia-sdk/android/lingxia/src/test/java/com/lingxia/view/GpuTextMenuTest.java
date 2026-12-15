@@ -63,18 +63,18 @@ public class GpuTextMenuTest {
     }
     @Test public void drawsTheCoreActionsAndFollowsTheAnchor() throws Exception {
         Client c=new Client();
-        c.menu.show(Client.menu("text",10,"copy","select_all"),2); Mode mode=c.view.latest;
+        c.menu.show(Client.menu("text",10,"copy","selectAll"),2); Mode mode=c.view.latest;
         assertNotNull(mode.menu.findItem(android.R.id.copy)); assertNotNull(mode.menu.findItem(android.R.id.selectAll));
         assertNull(mode.menu.findItem(android.R.id.cut));
         Rect rect=new Rect(); mode.callback.onGetContentRect(mode,c.view,rect); assertEquals(new Rect(20,40,120,60),rect);
-        c.menu.show(Client.menu("text",10,"select_all"),2);
+        c.menu.show(Client.menu("text",10,"selectAll"),2);
         assertSame("the same mode updates",mode,c.view.latest); assertEquals(0,mode.rectInvalidations);
         assertNull(mode.menu.findItem(android.R.id.copy));
-        c.menu.show(Client.menu("text",30,"select_all"),2); assertEquals(1,mode.rectInvalidations);
+        c.menu.show(Client.menu("text",30,"selectAll"),2); assertEquals(1,mode.rectInvalidations);
         c.coreRuns=true; assertTrue(mode.click(android.R.id.selectAll));
-        assertEquals(java.util.Arrays.asList("core:select_all"),c.calls);
+        assertEquals(java.util.Arrays.asList("core:selectAll"),c.calls);
         c.menu.show(null,2); assertTrue(mode.finished);
-        assertEquals("closing for the core is not a user dismissal",java.util.Arrays.asList("core:select_all"),c.calls);
+        assertEquals("closing for the core is not a user dismissal",java.util.Arrays.asList("core:selectAll"),c.calls);
     }
     @Test public void editorActionRunsAfterTheCoreClosesTheMenu() throws Exception {
         Client c=new Client(); c.coreCloses=true;

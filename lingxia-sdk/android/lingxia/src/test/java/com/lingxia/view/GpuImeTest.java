@@ -33,18 +33,12 @@ public class GpuImeTest {
         }
     }
     private static JSONObject state(String text) throws Exception {
-        return new JSONObject().put("text",text).put("selection",new JSONArray(new int[]{text.length(),text.length()}));
+        return GpuFixtures.edit(text,text.length(),text.length());
     }
-    /** The core's keyboard configuration for a plain single-line editor. */
-    private static JSONObject ime() throws Exception {
-        return new JSONObject().put("keyboard","text").put("secure",false).put("multiline",false).put("capitalize","none")
-            .put("suggestions",true).put("return_key","done").put("return_inserts_newline",false).put("hide_on_submit",true)
-            .put("picker",JSONObject.NULL).put("auto_complete",JSONObject.NULL).put("max_length",JSONObject.NULL);
-    }
+    private static JSONObject ime() throws Exception { return GpuFixtures.ime(); }
     private static JSONObject node(long token,String text) throws Exception {
-        return new JSONObject().put("identity","editor").put("tag","input").put("input",new JSONObject()
-            .put("enabled",true).put("keyboard","text").put("edit_token",token).put("edit",state(text)).put("ime",ime())
-            .put("raise_keyboard",token > 0));
+        return new JSONObject().put("identity","editor").put("tag","input").put("input",GpuFixtures.input(state(text))
+            .put("editToken",token).put("raiseKeyboard",token > 0));
     }
     private static JSONObject ime(JSONObject node) { return node.optJSONObject("input").optJSONObject("ime"); }
     private static JSONObject frame(long token,String text) throws Exception { return new JSONObject().put("nodes",new JSONArray().put(node(token,text))); }
@@ -53,11 +47,11 @@ public class GpuImeTest {
     @Test public void multilineSubmitOptionUpdatesKeyboardActionAndPreservesMultiline() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
         JSONObject node=node(7,"hello").put("tag","textarea");
-        ime(node).put("multiline",true).put("return_key","newline").put("return_inserts_newline",true).put("hide_on_submit",false);
+        ime(node).put("multiline",true).put("returnKey","newline").put("returnInsertsNewline",true).put("hideOnSubmit",false);
         JSONObject frame=new JSONObject().put("nodes",new JSONArray().put(node));
         ime.presented(frame,ime.capture()); EditorInfo info=new EditorInfo(); ime.create(info);
         assertEquals(EditorInfo.IME_ACTION_NONE,info.imeOptions & EditorInfo.IME_MASK_ACTION);
-        ime(node).put("return_key","send").put("return_inserts_newline",false);
+        ime(node).put("returnKey","send").put("returnInsertsNewline",false);
         ime.presented(frame,ime.capture()); info=new EditorInfo(); InputConnection connection=ime.create(info);
         assertEquals(EditorInfo.IME_ACTION_SEND,info.imeOptions & EditorInfo.IME_MASK_ACTION);
         assertNotEquals(0,info.inputType & android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -88,7 +82,7 @@ public class GpuImeTest {
 
     @Test public void searchUsesSearchActionAndKeepsTheEditingConnectionAfterSubmit() throws Exception {
         Host host=new Host();GpuIme ime=ime(host);
-        JSONObject node=node(7,"coffee").put("tag","search");ime(node).put("keyboard","search").put("return_key","search").put("hide_on_submit",false);
+        JSONObject node=node(7,"coffee").put("tag","search");ime(node).put("keyboard","search").put("returnKey","search").put("hideOnSubmit",false);
         ime.presented(new JSONObject().put("nodes",new JSONArray().put(node)),ime.capture());
         EditorInfo info=new EditorInfo();InputConnection connection=ime.create(info);
         assertEquals(EditorInfo.IME_ACTION_SEARCH,info.imeOptions & EditorInfo.IME_MASK_ACTION);
@@ -102,10 +96,10 @@ public class GpuImeTest {
 
     @Test public void undoReplyInvalidatesOldImeWrapperAndCancelledReplyCannotEditReplacement() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host); JSONObject initial=frame(7,"hello");
-        initial.getJSONArray("nodes").getJSONObject(0).getJSONObject("input").getJSONObject("edit").put("can_undo",true);
+        initial.getJSONArray("nodes").getJSONObject(0).getJSONObject("input").getJSONObject("edit").put("canUndo",true);
         ime.presented(initial,ime.capture()); InputConnection old=ime.create(new EditorInfo());
         assertTrue(old.performContextMenuAction(android.R.id.undo));
-        host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("").put("can_redo",true)));
+        host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("").put("canRedo",true)));
         assertFalse(old.commitText("late composition",1)); assertEquals("",ime.menuText());
         InputConnection fresh=ime.create(new EditorInfo()); assertTrue(fresh.performContextMenuAction(android.R.id.redo));
         ime.reset(); ime.presented(frame(8,"other"),ime.capture());
@@ -122,8 +116,8 @@ public class GpuImeTest {
         assertTrue(host.requests.isEmpty());
         assertEquals(GpuIme.EDIT_APPLIED,ime.accessibilityEdit(node,12,"你好",0,0));
         JSONArray edits=host.requests.get(0).getJSONArray("edits");
-        assertEquals(3,edits.length()); assertEquals("finish_composition",edits.getJSONObject(0).getString("op"));
-        assertEquals("select_all",edits.getJSONObject(1).getString("op"));
+        assertEquals(3,edits.length()); assertEquals("finishComposition",edits.getJSONObject(0).getString("op"));
+        assertEquals("selectAll",edits.getJSONObject(1).getString("op"));
         assertEquals("你好",edits.getJSONObject(2).getString("text"));
         assertEquals("你好",ime.menuText());
         // The core holds the next edit until a frame shows this one, so the mirror never refuses it.
@@ -195,13 +189,13 @@ public class GpuImeTest {
         ime.presented(new JSONObject().put("nodes",new JSONArray().put(edited)),ime.capture());
         InputConnection input=ime.create(new EditorInfo());
         ime.touch(edited,12,20,30,true);
-        assertEquals("hit_test",host.requests.get(0).optString("op"));
+        assertEquals("hitTest",host.requests.get(0).optString("op"));
         assertEquals(12,host.requests.get(0).optLong("generation"));
         assertEquals(20,host.requests.get(0).getJSONArray("point").getInt(0));
         host.replies.get(0).accept(new JSONObject().put("selection",new JSONArray(new int[]{0,5})));
         assertEquals("hello",input.getSelectedText(0));
         JSONArray edits=host.requests.get(1).getJSONArray("edits");
-        assertEquals(2,edits.length()); assertEquals("finish_composition",edits.getJSONObject(0).getString("op"));
+        assertEquals(2,edits.length()); assertEquals("finishComposition",edits.getJSONObject(0).getString("op"));
         assertEquals("selection",edits.getJSONObject(1).getString("op"));
     }
     @Test public void touchQueriesCannotOverwriteTypingOrNewerTouchOrBlur() throws Exception {
@@ -265,7 +259,7 @@ public class GpuImeTest {
         assertTrue(second.commitText("a",1));
         assertEquals(1,host.requests.size());
         first.commitText("stale",1); assertEquals(1,host.requests.size());
-        host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("a")).put("needs_view_render",true));
+        host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("a")).put("needsViewRender",true));
         assertEquals("a",second.getTextBeforeCursor(10,0)); assertTrue(host.rebuild);
         ime.clear(true);
         assertEquals("blur",host.requests.get(1).optString("op"));
@@ -305,8 +299,8 @@ public class GpuImeTest {
 
     @Test public void editorAttributesShapeTheKeyboardAndAutofillHint() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
-        JSONObject node=node(7,""); ime(node).put("return_key","next").put("capitalize","words")
-            .put("suggestions",false).put("auto_complete","one-time-code").put("max_length",3);
+        JSONObject node=node(7,""); ime(node).put("returnKey","next").put("capitalize","words")
+            .put("suggestions",false).put("autoComplete","one-time-code").put("maxLength",3);
         ime.presented(new JSONObject().put("nodes",new JSONArray().put(node)),ime.capture());
         EditorInfo info=new EditorInfo(); InputConnection input=ime.create(info);
         assertEquals(EditorInfo.IME_ACTION_NEXT,info.imeOptions & EditorInfo.IME_MASK_ACTION);
@@ -326,13 +320,13 @@ public class GpuImeTest {
     @Test public void nextActionRetargetsTheKeyboardToTheEditorFocusMovedTo() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
         JSONObject first=node(7,"a"), second=node(0,"").put("identity","second");
-        second.getJSONObject("input").remove("edit_token"); second.getJSONObject("input").remove("edit");
-        ime(first).put("return_key","next");
+        second.getJSONObject("input").remove("editToken"); second.getJSONObject("input").remove("edit");
+        ime(first).put("returnKey","next");
         ime.presented(new JSONObject().put("nodes",new JSONArray().put(first).put(second)),ime.capture());
         InputConnection input=ime.create(new EditorInfo());
         assertTrue(input.performEditorAction(EditorInfo.IME_ACTION_NEXT));
         assertTrue(host.requests.get(0).getBoolean("submit"));
-        host.replies.get(0).accept(new JSONObject().put("moved_to","second").put("token",9).put("state",state("")));
+        host.replies.get(0).accept(new JSONObject().put("movedTo","second").put("token",9).put("state",state("")));
         assertTrue(ime.hasFocus());
         InputConnection moved=ime.create(new EditorInfo());
         assertTrue(moved.commitText("b",1));
@@ -356,7 +350,7 @@ public class GpuImeTest {
     /** Whether a focused editor raises the keyboard is the core's call, per frame. */
     @Test public void aFocusedEditorConnectsOnlyWhenTheFrameRaisesTheKeyboard() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
-        JSONObject held=node(7,""); held.getJSONObject("input").put("raise_keyboard",false);
+        JSONObject held=node(7,""); held.getJSONObject("input").put("raiseKeyboard",false);
         ime.presented(new JSONObject().put("nodes",new JSONArray().put(held)),ime.capture());
         assertFalse("the user ended editing; the page's own focus shows no keyboard",ime.hasFocus());
         ime.presented(frame(7,""),ime.capture());

@@ -36,7 +36,7 @@ public class GpuAutomationTest {
     private static String text(GpuNativeLoadTest.Fake fake, String id) throws Exception {
         org.json.JSONArray nodes = new JSONObject(fake.frames.get(fake.frames.size() - 1)).getJSONArray("nodes");
         for (int i = 0; i < nodes.length(); i++)
-            if (id.equals(nodes.getJSONObject(i).optString("test_id"))) return nodes.getJSONObject(i).optString("text");
+            if (id.equals(nodes.getJSONObject(i).optString("testId"))) return nodes.getJSONObject(i).optString("text");
         return null;
     }
 

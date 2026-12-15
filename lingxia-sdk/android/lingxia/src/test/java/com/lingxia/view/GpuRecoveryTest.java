@@ -96,7 +96,7 @@ public class GpuRecoveryTest {
     @Test public void aFailedLoadShowsTheHostsRecoveryAndAReloadClearsIt() throws Exception {
         GpuNative.load();
         AtomicInteger errors = new AtomicInteger(), loads = new AtomicInteger();
-        GpuView view = new GpuView(RuntimeEnvironment.getApplication(), "throw Error('broken module')", "test:recovery", new GpuView.Listener() {
+        GpuView view = new GpuView(RuntimeEnvironment.getApplication(), GpuNative.module("throw Error('broken module')"), "test:recovery", new GpuView.Listener() {
             public void onLoaded() { loads.incrementAndGet(); }
             public void onFrame() { }
             public void onError(Throwable error) { errors.incrementAndGet(); }

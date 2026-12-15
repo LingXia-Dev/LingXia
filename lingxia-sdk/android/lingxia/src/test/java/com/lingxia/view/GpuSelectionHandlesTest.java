@@ -31,13 +31,13 @@ public class GpuSelectionHandlesTest {
         public void request(JSONObject request,Consumer<JSONObject> reply) { requests.add(request); replies.add(reply); }
         public void render(boolean rebuild) { }
         public void editingChanged() { handles.update(); }
-        JSONObject state(int anchor,int focus) throws Exception { return new JSONObject().put("text","abcdef").put("selection",new JSONArray(new int[]{anchor,focus})); }
+        JSONObject state(int anchor,int focus) throws Exception { return GpuFixtures.edit("abcdef",anchor,focus); }
         void present(int anchor,int focus,double ax,double fx) throws Exception {
             JSONObject geometry=new JSONObject().put("anchor",new JSONArray(new double[]{ax,15,1.5,20}))
-                .put("caret",new JSONArray(new double[]{fx,15,1.5,20})).put("content_bounds",new JSONArray(new int[]{10,10,100,40}));
-            JSONObject input=new JSONObject().put("enabled",true).put("edit_token",7).put("edit",state(anchor,focus)).put("geometry",geometry).put("raise_keyboard",true);
+                .put("caret",new JSONArray(new double[]{fx,15,1.5,20})).put("contentBounds",new JSONArray(new int[]{10,10,100,40}));
+            JSONObject input=GpuFixtures.input(state(anchor,focus)).put("editToken",7).put("geometry",geometry).put("raiseKeyboard",true);
             JSONObject node=new JSONObject().put("identity","editor").put("tag","input").put("input",input)
-                .put("bounds",new JSONArray(new int[]{0,0,120,70})).put("visible_bounds",new JSONArray(new int[]{0,0,120,70}));
+                .put("bounds",new JSONArray(new int[]{0,0,120,70})).put("visibleBounds",new JSONArray(new int[]{0,0,120,70}));
             frame=new JSONObject().put("generation",frame==null ? 1 : frame.optLong("generation")+1).put("nodes",new JSONArray().put(node));
             ime.presented(frame,ime.capture()); handles.update();
         }
@@ -53,7 +53,7 @@ public class GpuSelectionHandlesTest {
         assertTrue(c.touch(MotionEvent.ACTION_MOVE,90,43)); assertEquals(1,c.requests.size());
         c.touch(MotionEvent.ACTION_MOVE,100,43); assertEquals(1,c.requests.size());
         c.hit(0,4); assertEquals(2,c.requests.size()); // Discard the first position and query the latest.
-        assertEquals("drag_hit_test",c.requests.get(1).getString("op"));
+        assertEquals("dragHitTest",c.requests.get(1).getString("op"));
         c.touch(MotionEvent.ACTION_UP,100,43); c.hit(1,5);
         assertEquals(3,c.requests.size());
         JSONObject edit=c.requests.get(2).getJSONArray("edits").getJSONObject(0);
@@ -66,7 +66,7 @@ public class GpuSelectionHandlesTest {
         Client c=new Client(); c.touch(MotionEvent.ACTION_DOWN,80.75f,43);
         c.touch(MotionEvent.ACTION_MOVE,-30,43);
         JSONObject query=c.requests.get(0);
-        assertEquals("drag_hit_test",query.getString("op")); assertEquals(7,query.getLong("token"));
+        assertEquals("dragHitTest",query.getString("op")); assertEquals(7,query.getLong("token"));
         assertEquals(-1,query.getJSONArray("edge").getInt(0));
         assertEquals(0,query.getJSONArray("edge").getInt(1));
         assertEquals(10.5,query.getJSONArray("point").getDouble(0),0.01);
@@ -140,6 +140,6 @@ public class GpuSelectionHandlesTest {
     @Test public void handlesTakeTheirColourFromTheFrame() throws Exception {
         JSONObject frame=new JSONObject().put("feedback",new JSONObject().put("selectionHandle",0xFF8C9BFFL));
         assertEquals(0xFF8C9BFF,GpuSelectionHandles.handleColor(frame));
-        assertEquals("no style, nothing drawn",0,GpuSelectionHandles.handleColor(new JSONObject()));
+        assertEquals("no frame, nothing drawn",0,GpuSelectionHandles.handleColor(null));
     }
 }
