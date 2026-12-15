@@ -75,6 +75,8 @@ pub(crate) struct Inputs {
     selection_mark: u64,
     /// A `focus()` request moved the focus in the last decoration; the session reveals the editor.
     focus_requested: bool,
+    /// A user activation ran in this frame, allowing `autoFocus` or `focus()` to raise the keyboard.
+    user_activation: bool,
 }
 
 /// A static-text selection: the anchor in one selectable text, the focus in the same or a
@@ -203,6 +205,7 @@ impl Inputs {
         self.focused = None;
         self.token = self.token.saturating_add(1);
         self.keyboard_held = false;
+        self.user_activation = false;
         self.text_selection = None;
         self.committed.clear();
         self.selection_due.clear();
@@ -210,6 +213,10 @@ impl Inputs {
     /// The platform blurred (`true`) or the user focused (`false`) an editor.
     pub fn hold_keyboard(&mut self, held: bool) {
         self.keyboard_held = held;
+    }
+    /// Marks whether a user activation (`Dispatch::Click`) is driving the next decoration.
+    pub fn set_user_activation(&mut self, active: bool) {
+        self.user_activation = active;
     }
 
     fn advance(&mut self) -> Result<(), String> {
@@ -492,6 +499,7 @@ impl Inputs {
         renderer: &mut Renderer,
     ) -> Result<(), String> {
         if self.entries.is_empty() && self.focused.is_none() {
+            self.user_activation = false;
             if let Some(selection) = &self.text_selection
                 && !display.decorate_selection(selection)
             {
@@ -525,8 +533,11 @@ impl Inputs {
                 && entry.visible
             {
                 entry.autofocus = false;
-                if self.focused.is_none() {
-                    self.focus(&node.identity, renderer)?;
+                if self.focused.is_none()
+                    && self.focus(&node.identity, renderer)?
+                    && self.user_activation
+                {
+                    self.keyboard_held = false;
                 }
             }
         }
@@ -539,11 +550,20 @@ impl Inputs {
         });
         if let Some(node) = requested {
             let identity = node.identity.clone();
-            self.focus_requested |= self.focus(&identity, renderer)?;
+            let already_focused = self.focused.as_deref() == Some(&*identity);
+            let focused = self.focus(&identity, renderer)?;
+            self.focus_requested |= focused;
+            if focused && self.user_activation {
+                self.keyboard_held = false;
+                if already_focused {
+                    self.advance()?;
+                }
+            }
         }
         for entry in self.entries.values_mut() {
             entry.refocus &= !entry.sized;
         }
+        self.user_activation = false;
         for node in std::sync::Arc::make_mut(&mut display.nodes) {
             // A shown, enabled date or time editor asks the host to open its picker, as a tap does.
             if let (Some(input), Some(entry)) =

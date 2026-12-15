@@ -9962,3 +9962,104 @@ fn a_frame_callback_queued_by_a_task_that_changed_nothing_runs() {
         assert_eq!(last(&host), ["n 1"], "{name}: its frame callback ran");
     }
 }
+
+#[test]
+fn a_user_tap_that_mounts_or_focuses_an_editor_raises_the_keyboard_after_blur_while_a_timer_does_not()
+ {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const active=useLocal('a'),text=useLocal('');return h('view',{},active.value==='a'?h('textarea',{key:'a','data-testid':'a',bind:text,autoFocus:true,style:{height:40}}):null,active.value==='b'?h('textarea',{key:'b','data-testid':'b',bind:text,autoFocus:true,style:{height:40}}):null,active.value==='c'?h('textarea',{key:'c','data-testid':'c',bind:text,autoFocus:true,style:{height:40}}):null,h('button',{'data-testid':'noop',onClick:()=>{setTimeout(()=>active.set('c'),50)},style:{height:40}},'Later'),h('button',{'data-testid':'open-b',onClick:()=>active.set('b'),style:{height:40}},'Edit B'))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+
+    let find_editor = |id: &str| {
+        let frame = host.snapshot().unwrap().frame.clone();
+        frame
+            .nodes
+            .iter()
+            .find(|n| n.test_id == id)
+            .cloned()
+            .unwrap()
+    };
+    let blur = |id: &str| {
+        let node = find_editor(id);
+        let token = node.input.as_ref().unwrap().edit_token.unwrap();
+        let identity = node.identity.to_string();
+        let done = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let slot = done.clone();
+        host.input(
+            serde_json::json!({"op": "blur", "identity": identity, "token": token}).to_string(),
+            move |reply| *slot.lock().unwrap() = Some(reply),
+        );
+        platform.settle(&[&host]);
+        assert_eq!(
+            done.lock().unwrap().as_ref().unwrap().as_deref(),
+            Some("true")
+        );
+    };
+
+    assert!(
+        find_editor("a").input.as_ref().unwrap().raise_keyboard,
+        "autoFocus on open raises the keyboard"
+    );
+    blur("a");
+
+    // Tapping a button that does NOT mount/focus an editor immediately must not re-enable
+    // keyboard raising for a later timer-driven autoFocus.
+    // The fake host draws at scale 2, so taps land in device pixels.
+    let noop_bounds = host
+        .snapshot()
+        .unwrap()
+        .frame
+        .nodes
+        .iter()
+        .find(|n| n.test_id == "noop")
+        .unwrap()
+        .bounds;
+    tap(
+        &host,
+        (noop_bounds[0] + noop_bounds[2] / 2.0) * 2.0,
+        (noop_bounds[1] + noop_bounds[3] / 2.0) * 2.0,
+    );
+    platform.settle(&[&host]);
+    platform.advance_clocked(&[&host], Duration::from_secs(1));
+    platform.settle(&[&host]);
+    let c_input = find_editor("c").input.unwrap();
+    assert!(c_input.edit_token.is_some());
+    assert!(
+        !c_input.raise_keyboard,
+        "a timer-mounted autoFocus after dismiss keeps the keyboard held"
+    );
+
+    blur("c");
+
+    // Directly tapping a block/control whose click handler mounts an autoFocus editor
+    // IS a user gesture and must raise the keyboard.
+    let open_b_bounds = host
+        .snapshot()
+        .unwrap()
+        .frame
+        .nodes
+        .iter()
+        .find(|n| n.test_id == "open-b")
+        .unwrap()
+        .bounds;
+    tap(
+        &host,
+        (open_b_bounds[0] + open_b_bounds[2] / 2.0) * 2.0,
+        (open_b_bounds[1] + open_b_bounds[3] / 2.0) * 2.0,
+    );
+    platform.settle(&[&host]);
+    let b_input = find_editor("b").input.unwrap();
+    assert!(b_input.edit_token.is_some());
+    assert!(
+        b_input.raise_keyboard,
+        "a user tap that mounts an autoFocus editor raises the keyboard"
+    );
+}

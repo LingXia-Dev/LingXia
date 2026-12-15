@@ -57,6 +57,13 @@ impl ViewSession {
         self.dispatch_handle(handle, None)
     }
 
+    fn set_input_user_activation(&mut self, active: bool) {
+        self.inputs.set_user_activation(active);
+        if let Some(pending) = &mut self.pending_inputs {
+            pending.set_user_activation(active);
+        }
+    }
+
     /// A tap on `identity` in the presented frame. If a newer View superseded that frame,
     /// the same control's current callback runs: a stale frame never costs a tap. Only a
     /// control that is gone or no longer clickable drops it.
@@ -73,7 +80,14 @@ impl ViewSession {
             .and_then(|point| self.text_at(identity, point));
         let detail = click_detail(click, text);
         if handle == 0 || self.presented_commit(generation) || identity.is_empty() {
-            return self.click_naming(generation, handle, detail);
+            if handle != 0 {
+                self.set_input_user_activation(true);
+            }
+            let result = self.click_naming(generation, handle, detail);
+            if !matches!(result, Ok(true)) {
+                self.set_input_user_activation(false);
+            }
+            return result;
         }
         let current = self.retained.as_ref().and_then(|retained| {
             retained
@@ -84,7 +98,17 @@ impl ViewSession {
         });
         match current {
             Some(Some(handle)) if handle != 0 => {
-                let ran = self.dispatch_handle(handle, Some(detail))?;
+                self.set_input_user_activation(true);
+                let ran = match self.dispatch_handle(handle, Some(detail)) {
+                    Ok(ran) => ran,
+                    Err(err) => {
+                        self.set_input_user_activation(false);
+                        return Err(err);
+                    }
+                };
+                if !ran {
+                    self.set_input_user_activation(false);
+                }
                 self.record_click(generation, true, Ok(ran));
                 Ok(ran)
             }
