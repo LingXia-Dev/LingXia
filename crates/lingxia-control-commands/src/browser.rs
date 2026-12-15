@@ -2035,10 +2035,8 @@ mod tests {
         file_url_from_path, local_file_url, network_capture_may_be_supported, normalize_open_url,
         normalize_open_url_for_target, wait_request,
     };
-    use super::{BrowserContext, execute};
-    use anyhow::Result;
     use lingxia_control_protocol::methods;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     fn no_page_wait() -> PageWait {
         PageWait {
