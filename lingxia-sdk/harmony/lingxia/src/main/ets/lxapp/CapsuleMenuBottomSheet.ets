@@ -170,32 +170,39 @@ export struct CapsuleMenuBottomSheetComponent {
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.palette().title)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
 
             Text(' · ')
               .fontSize(16)
               .fontColor(this.palette().body)
-              .margin({ left: 4, right: 4 })
+              .maxLines(1)
 
             Row() {
               Text(this.appInfo.version)
                 .fontSize(14)
                 .fontColor(this.palette().body)
+                .maxLines(1)
 
               if (this.releaseBadge()) {
                 Text(this.releaseBadge()?.text ?? '')
                   .fontSize(10)
-                  .fontWeight(FontWeight.Medium)
+                  .fontWeight(600)
                   .fontColor(this.releaseBadge()?.textColor ?? this.palette().title)
                   .backgroundColor(this.releaseBadge()?.backgroundColor ?? this.palette().secondaryFill)
                   .borderRadius(8)
-                  .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                  .margin({ left: 4, top: -8 })
+                  .padding({ left: 6, right: 6 })
+                  .height(16)
+                  .constraintSize({ minWidth: 34 })
+                  .textAlign(TextAlign.Center)
+                  .margin({ left: 4 })
               }
             }
             .alignItems(VerticalAlign.Center)
           }
           .width('100%')
-          .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+          .padding({ top: 16, bottom: 12 })
           .alignItems(VerticalAlign.Center)
 
           Divider()

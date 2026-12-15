@@ -1292,7 +1292,10 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     private var capsuleSheetDimmed: NSView?
     private var capsuleSheetSurface: NSView?
     private var capsuleSheetTitle: NSTextField?
+    private var capsuleSheetDot: NSTextField?
     private var capsuleSheetVersion: NSTextField?
+    private var capsuleSheetBadge: NSView?
+    private var capsuleSheetBadgeLabel: NSTextField?
     private var capsuleSheetSeparator: NSView?
     private var capsuleSheetActionButtons: [NSButton] = []
 
@@ -1307,7 +1310,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         let appName = info.app_name.toString()
         let displayName = appName.isEmpty ? appId : appName
         let appVersion = info.version.toString()
-        let versionText = appVersion.isEmpty ? "—" : "v\(appVersion)"
+        let versionText = appVersion.isEmpty ? "—" : appVersion
         let releaseType = info.release_type.toString().lowercased()
 
         let palette = CapsuleOverlayPalette.current()
@@ -1332,9 +1335,16 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
         let name = NSTextField(labelWithString: displayName)
         name.font = .boldSystemFont(ofSize: 16)
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         name.translatesAutoresizingMaskIntoConstraints = false
+        let dot = NSTextField(labelWithString: " · ")
+        dot.font = .systemFont(ofSize: 16)
+        dot.setContentCompressionResistancePriority(.required, for: .horizontal)
+        dot.translatesAutoresizingMaskIntoConstraints = false
         let ver = NSTextField(labelWithString: versionText)
-        ver.font = .systemFont(ofSize: 13)
+        ver.font = .systemFont(ofSize: 14)
+        ver.setContentCompressionResistancePriority(.required, for: .horizontal)
         ver.translatesAutoresizingMaskIntoConstraints = false
 
         let separator = NSView()
@@ -1369,6 +1379,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         }
 
         sheet.addSubview(name)
+        sheet.addSubview(dot)
         sheet.addSubview(ver)
         sheet.addSubview(separator)
         sheet.addSubview(actions)
@@ -1380,8 +1391,11 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
             name.topAnchor.constraint(equalTo: sheet.topAnchor, constant: 16),
             name.leadingAnchor.constraint(equalTo: sheet.leadingAnchor, constant: 20),
+            dot.firstBaselineAnchor.constraint(equalTo: name.firstBaselineAnchor),
+            dot.leadingAnchor.constraint(equalTo: name.trailingAnchor),
             ver.firstBaselineAnchor.constraint(equalTo: name.firstBaselineAnchor),
-            ver.leadingAnchor.constraint(equalTo: name.trailingAnchor, constant: 8),
+            ver.leadingAnchor.constraint(equalTo: dot.trailingAnchor),
+            ver.trailingAnchor.constraint(lessThanOrEqualTo: sheet.trailingAnchor, constant: -20),
 
             separator.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 12),
             separator.leadingAnchor.constraint(equalTo: sheet.leadingAnchor),
@@ -1395,18 +1409,21 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         ])
 
         if let badge = Self.makeReleaseBadge(releaseType) {
-            sheet.addSubview(badge)
+            sheet.addSubview(badge.pill)
             NSLayoutConstraint.activate([
-                badge.leadingAnchor.constraint(equalTo: ver.trailingAnchor, constant: 6),
-                badge.centerYAnchor.constraint(equalTo: ver.centerYAnchor),
-                badge.trailingAnchor.constraint(lessThanOrEqualTo: sheet.trailingAnchor, constant: -20),
+                badge.pill.leadingAnchor.constraint(equalTo: ver.trailingAnchor, constant: 4),
+                badge.pill.centerYAnchor.constraint(equalTo: ver.centerYAnchor),
+                badge.pill.trailingAnchor.constraint(lessThanOrEqualTo: sheet.trailingAnchor, constant: -20),
             ])
+            capsuleSheetBadge = badge.pill
+            capsuleSheetBadgeLabel = badge.label
         }
 
         capsuleSheetOverlay = overlay
         capsuleSheetDimmed = dimmed
         capsuleSheetSurface = sheet
         capsuleSheetTitle = name
+        capsuleSheetDot = dot
         capsuleSheetVersion = ver
         capsuleSheetSeparator = separator
         capsuleSheetActionButtons = actionButtons
@@ -1418,7 +1435,15 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         capsuleSheetDimmed?.layer?.backgroundColor = palette.scrim.cgColor
         capsuleSheetSurface?.layer?.backgroundColor = palette.surface.cgColor
         capsuleSheetTitle?.textColor = palette.title
+        capsuleSheetDot?.textColor = palette.secondary
         capsuleSheetVersion?.textColor = palette.secondary
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        capsuleSheetBadgeLabel?.textColor = dark
+            ? NSColor(srgbRed: 0.58, green: 0.77, blue: 0.99, alpha: 1)
+            : NSColor(srgbRed: 0.11, green: 0.31, blue: 0.85, alpha: 1)
+        capsuleSheetBadge?.layer?.backgroundColor = (dark
+            ? NSColor(srgbRed: 0.12, green: 0.23, blue: 0.37, alpha: 1)
+            : NSColor(srgbRed: 0.86, green: 0.92, blue: 0.99, alpha: 1)).cgColor
         capsuleSheetSeparator?.layer?.backgroundColor = palette.separator.cgColor
         for button in capsuleSheetActionButtons {
             styleCapsuleSheetButton(button, palette: palette)
@@ -1427,27 +1452,18 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
     /// A DFT channel pill for the capsule sheet, mirroring iOS's release
     /// badge (colors match LxAppCapsuleMenu.releaseBadge). Nil for Release.
-    private static func makeReleaseBadge(_ releaseType: String) -> NSView? {
-        let style: (text: String, fg: NSColor, bg: NSColor)?
-        if releaseType == "draft" {
-            style = ("DFT", NSColor(srgbRed: 0.11, green: 0.31, blue: 0.85, alpha: 1),
-                     NSColor(srgbRed: 0.86, green: 0.92, blue: 0.99, alpha: 1))
-        } else {
-            style = nil
-        }
-        guard let style else { return nil }
+    private static func makeReleaseBadge(_ releaseType: String) -> (pill: NSView, label: NSTextField)? {
+        guard releaseType == "draft" else { return nil }
 
-        let label = NSTextField(labelWithString: style.text)
+        let label = NSTextField(labelWithString: "DFT")
         label.font = .systemFont(ofSize: 10, weight: .semibold)
-        label.textColor = style.fg
         label.alignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false
 
         let pill = NSView()
         pill.translatesAutoresizingMaskIntoConstraints = false
         pill.wantsLayer = true
-        pill.layer?.backgroundColor = style.bg.cgColor
-        pill.layer?.cornerRadius = 4
+        pill.layer?.cornerRadius = 8
         pill.addSubview(label)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 5),
@@ -1455,7 +1471,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 2),
             label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -2),
         ])
-        return pill
+        return (pill, label)
     }
 
     private func makeCapsuleSheetButton(
@@ -1572,7 +1588,10 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         capsuleSheetDimmed = nil
         capsuleSheetSurface = nil
         capsuleSheetTitle = nil
+        capsuleSheetDot = nil
         capsuleSheetVersion = nil
+        capsuleSheetBadge = nil
+        capsuleSheetBadgeLabel = nil
         capsuleSheetSeparator = nil
         capsuleSheetActionButtons = []
     }
