@@ -3565,11 +3565,15 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     };
 
     // A sidebar tab of the main is an intent to see main: the aside goes back
-    // to its dock and the main switches to that tab.
+    // to its dock and the main switches to that tab. On narrow VM screens the
+    // sidebar may have folded to its icon rail beside the docked aside, so
+    // expand the rail if the tab label is not already visible.
     await maximize('sidebar tab');
-    const apiTab = await waitForValue(
+    const apiTab = await revealRailSidebar(
+      desktop,
+      'macos',
+      host!,
       () => sidebarTabItem(desktop, host!, ['接口', 'API']),
-      'API tab in the sidebar',
     );
     await desktop.window.focus({ window: host.id });
     await desktop.pointer.click({ at: [
@@ -3581,9 +3585,11 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       (await app.nav.current()).name === 'api' ? true : undefined
     ), 'main on the API tab');
     // The page the aside covered comes back with its full frame.
-    const homeTab = await waitForValue(
+    const homeTab = await revealRailSidebar(
+      desktop,
+      'macos',
+      host!,
       () => sidebarTabItem(desktop, host!, ['首页', 'Home']),
-      'Home tab in the sidebar',
     );
     await desktop.window.focus({ window: host.id });
     await desktop.pointer.click({ at: [

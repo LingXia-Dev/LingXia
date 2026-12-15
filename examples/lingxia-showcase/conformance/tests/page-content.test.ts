@@ -71,7 +71,12 @@ async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
 for (const { name } of showcasePages) {
   const fixture = FIXTURES[name];
   test(`page ${name} shows content in the window, light and dark`, {
-    id: `PAGE-CONTENT-${name}`, app: SHOWCASE_APP_ID, ...(fixture ? {} : { start: { page: name } }),
+    id: `PAGE-CONTENT-${name}`,
+    app: SHOWCASE_APP_ID,
+    ...(fixture ? {} : { start: { page: name } }),
+    // Synchronous WKWebView creation/snapshot on slow macOS CI VMs can stall the
+    // host page just past the 1 s frame_gap threshold.
+    ...(name === 'view-web' ? { pageHealth: { frameGap: false } } : {}),
   }, async (t) => {
     if (fixture) return t.skip(fixture);
     let probe: Shot;

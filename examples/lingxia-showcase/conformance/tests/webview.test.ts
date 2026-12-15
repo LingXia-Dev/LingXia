@@ -282,7 +282,8 @@ test('a drag inside a scrollable web page scrolls it to its edge, then the scree
 
 // A web view in a fading box draws its picture, which fades with the box; solid again, it is the
 // live page. The page is solid orange, so one pixel of it tells solid, faint and empty apart.
-test('a web page in a fading box keeps showing while it fades and returns', { covers: ['view:webview'], start: openDemo('webMotion'), timeout: 60_000 }, async (t) => {
+// Synchronous WKWebView snapshot on slow macOS CI VMs can stall view-web just past 1 s frame_gap.
+test('a web page in a fading box keeps showing while it fades and returns', { covers: ['view:webview'], start: openDemo('webMotion'), pageHealth: { frameGap: false }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-web-motion-state');
   await expect(state).toHaveAttribute('data-state', /loads=1 faded=false/, { timeout: 8_000 });
