@@ -1923,6 +1923,16 @@ jobs:
         working-directory: examples/lingxia-showcase/conformance
         run: npm ci
 
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+
+      # The corpus builds pages with each lxapp's compiled catalogues, which a check writes.
+      - name: Compile the lxapps' catalogues
+        run: |
+          (cd examples/lingxia-showcase/lxapp && ../../../target/debug/lingxia check)
+          (cd examples/lingxia-showcase/conformance && ../../../target/debug/lingxia check)
+
       - name: Render the corpus against its budgets
         run: node packages/lingxia-view/corpus/run.mjs
 
