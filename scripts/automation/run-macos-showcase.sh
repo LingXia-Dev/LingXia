@@ -61,6 +61,7 @@ set +e
   "$lxdev" --session "$session_name" test --preset macos \
     --timeout-secs "$timeout_seconds" \
     ${LXDEV_TEST_TAG:+--tag "$LXDEV_TEST_TAG"} \
+    ${LXDEV_TEST_SHARD:+--shard "$LXDEV_TEST_SHARD"} \
     ${fixture_base:+--arg "httpBase=$fixture_base"} \
     --output-dir "test-results/automation/macos"
 )

@@ -36,11 +36,13 @@ assert_case() {
   fi
 }
 
-windows='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase"}'
-macos='{"platform":"macos","os":"macos-latest","exe":"","profile":"showcase"}'
+windows_1='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"1/2","shard_index":1}'
+windows_2='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"2/2","shard_index":2}'
+macos='{"platform":"macos","os":"macos-latest","exe":"","profile":"showcase","shard":"","shard_index":1}'
+windows="$windows_1,$windows_2"
 
 assert_case none false \
-  '{"include":[{"platform":"windows","os":"windows-latest","exe":".exe","profile":"skipped"}]}'
+  '{"include":[{"platform":"windows","os":"windows-latest","exe":".exe","profile":"skipped","shard":"","shard_index":1}]}'
 assert_case cross-platform true \
   "{\"include\":[$windows,$macos]}" CROSS_PLATFORM=true
 assert_case macos-contract-change true \

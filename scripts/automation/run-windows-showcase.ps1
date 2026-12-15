@@ -5,7 +5,9 @@ param(
   [int]$BuildJobs = 2,
   [string]$Grep,
   # Passed as `lxdev test --tag` (CI: '!perf').
-  [string]$Tag
+  [string]$Tag,
+  # Passed as `lxdev test --shard` (e.g. '1/2').
+  [string]$Shard
 )
 
 $ErrorActionPreference = 'Stop'
@@ -298,6 +300,9 @@ function Invoke-ShowcaseSuite {
   if (-not [string]::IsNullOrWhiteSpace($Tag)) {
     $testArguments += @('--tag', $Tag)
   }
+  if (-not [string]::IsNullOrWhiteSpace($Shard)) {
+    $testArguments += @('--shard', $Shard)
+  }
   & $lxdev @testArguments | Out-Host
   return $LASTEXITCODE
 }
@@ -367,7 +372,8 @@ try {
         }
 
         New-Item -ItemType Directory -Force -Path $resultDirectory | Out-Null
-        if ($testExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($Grep)) {
+        $runRelaunchStress = [string]::IsNullOrWhiteSpace($Shard) -or $Shard.StartsWith('1/')
+        if ($testExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($Grep) -and $runRelaunchStress) {
           Write-Host "Running same-route relaunch stress..."
           Invoke-SameRouteRelaunchStress
         }
