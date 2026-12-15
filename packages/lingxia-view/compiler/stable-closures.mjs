@@ -127,43 +127,40 @@ function freeNames(fn) {
 
 /** Whether `name` is assigned anywhere inside `scope`. */
 function reassigned(scope, name) {
-  let answers = reassignedIn.get(scope);
-  if (!answers) reassignedIn.set(scope, answers = new Map());
-  let found = answers.get(name);
-  if (found === undefined) answers.set(name, found = assignedIn(scope, name));
-  return found;
+  let names = reassignedIn.get(scope);
+  if (!names) reassignedIn.set(scope, names = assignedNamesIn(scope));
+  return names.has(name);
 }
 
-function assignedIn(scope, name) {
-  let found = false;
-  const target = node => {
+function assignedNamesIn(scope) {
+  const names = new Set();
+  const collectTarget = node => {
     node = unwrapParens(node);
-    if (!node) return false;
-    if (node.type === 'Identifier') return node.name === name;
-    if (node.type === 'AssignmentPattern') return target(node.left);
-    if (node.type === 'RestElement' || node.type === 'SpreadElement') return target(node.argument);
+    if (!node) return;
+    if (node.type === 'Identifier') { names.add(node.name); return; }
+    if (node.type === 'AssignmentPattern') { collectTarget(node.left); return; }
+    if (node.type === 'RestElement' || node.type === 'SpreadElement') { collectTarget(node.argument); return; }
     if (node.type === 'ArrayPattern' || node.type === 'ArrayExpression') {
-      return node.elements.some(element => element && target(element));
+      for (const element of node.elements) if (element) collectTarget(element);
+      return;
     }
     if (node.type === 'ObjectPattern' || node.type === 'ObjectExpression') {
-      return node.properties.some(property =>
-        property.type === 'RestElement' || property.type === 'SpreadElement'
-          ? target(property.argument)
-          : property.shorthand
-            ? property.key.name === name
-            : target(property.value));
+      for (const property of node.properties) {
+        if (property.type === 'RestElement' || property.type === 'SpreadElement') collectTarget(property.argument);
+        else if (property.shorthand) names.add(property.key.name);
+        else collectTarget(property.value);
+      }
     }
-    return false;
   };
   const visit = node => {
-    if (found || isTypeNode(node)) return;
-    if (node.type === 'AssignmentExpression' && target(node.left)) found = true;
-    else if (node.type === 'UpdateExpression' && (node.operator === '++' || node.operator === '--') && target(node.argument)) found = true;
-    else if ((node.type === 'ForOfStatement' || node.type === 'ForInStatement') && node.left.type !== 'VariableDeclaration' && target(node.left)) found = true;
-    else forEachChild(node, visit);
+    if (isTypeNode(node)) return;
+    if (node.type === 'AssignmentExpression') collectTarget(node.left);
+    else if (node.type === 'UpdateExpression' && (node.operator === '++' || node.operator === '--')) collectTarget(node.argument);
+    else if ((node.type === 'ForOfStatement' || node.type === 'ForInStatement') && node.left.type !== 'VariableDeclaration') collectTarget(node.left);
+    forEachChild(node, visit);
   };
   visit(scope);
-  return found;
+  return names;
 }
 
 /**
