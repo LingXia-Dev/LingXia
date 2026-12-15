@@ -98,6 +98,7 @@ import {
   lastListItem,
   leavesField,
   type BlockEditorCallbacks,
+  type InlineFieldHandle,
 } from './BlockEditors';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 import { cjkSpaceInserts, findMatches, findPattern, replacementFor, spaceCjkShorthand, type FindPattern } from './textTools';
@@ -1046,6 +1047,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const draftText = useLocal<string>('');
   const openEditorTyped = useLocal(false);
   const draftBaseRef = useRef<{ id: string | null; block: JinshuBlock | null; baseText: string; base: number }>({ id: null, block: null, baseText: '', base: 0 });
+  const inlineFieldRef = useRef<InlineFieldHandle | null>(null);
   const docHold = useRef<{ doc: JinshuDocument | null; received: { readonly doc: JinshuDocument; readonly revision: number } | null }>({ doc: null, received: null });
   const showDoc = (doc: JinshuDocument, patch: Partial<EditorLiveState> = {}) => {
     docHold.current.doc = doc;
@@ -1986,16 +1988,31 @@ function DocumentEditor(props: JinshuEditorProps) {
     slashQuery.set('');
     slashIndex.set(0);
   };
+  const nestedInline = (): InlineFieldHandle | null => {
+    const h = inlineFieldRef.current;
+    return h && activeId.value === h.id ? h : null;
+  };
+
   /** Mod+K: the format bar's link panel, holding the selected words. */
   const openLink = () => {
-    if (!activeTextBlock() || !allows({ mark: 'link' })) return;
-    const { start, end } = caretRange();
-    if (start < end) linkLabel.set(draftText.value.slice(start, end).trim());
-    linkPlace.set(env.pointer === 'fine' && start < end ? 'bubble' : 'toolbar');
+    const nested = nestedInline();
+    if ((!activeTextBlock() && !nested) || !allows({ mark: 'link' })) return;
+    const text = nested ? nested.text() : draftText.value;
+    const { start, end } = nested ? nested.range() : caretRange();
+    if (start < end) linkLabel.set(text.slice(start, end).trim());
+    linkPlace.set(!nested && env.pointer === 'fine' && start < end ? 'bubble' : 'toolbar');
     linkOpen.set(true);
   };
 
   const applyFormatButton = (mark: string) => {
+    const nested = nestedInline();
+    if (nested) {
+      if (nested.inHeading && (mark === '**' || mark === '^' || mark === '~')) return;
+      const next = toggleMarkAt(nested.text(), nested.range(), mark, seed.text);
+      nested.place(next.text, next);
+      nested.focus();
+      return;
+    }
     const blk = activeTextBlock();
     if (!blk) return;
     const next = toggleMarkAt(draftText.value, caretRange(), mark, seed.text);
@@ -2004,6 +2021,15 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   const insertInlineSnippet = (snippet: string) => {
     if (!doc) return;
+    const nested = nestedInline();
+    if (nested) {
+      const { start, end } = nested.range();
+      const text = nested.text();
+      const caret = start + snippet.length;
+      nested.place(text.slice(0, start) + snippet + text.slice(end), { start: caret, end: caret });
+      nested.focus();
+      return;
+    }
     const blk = activeTextBlock();
     if (blk) {
       const { start, end } = caretRange();
@@ -2018,6 +2044,13 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   const insertLink = (href: string, label: string) => {
+    const nested = nestedInline();
+    if (nested) {
+      const next = linkAt(nested.text(), nested.range(), href, label);
+      nested.place(next.text, next);
+      nested.focus();
+      return;
+    }
     const blk = activeTextBlock();
     if (!blk) {
       insertInlineSnippet(`[${label || href}](${href})`);
@@ -2029,6 +2062,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   const blockCb: BlockEditorCallbacks = {
+    idScope: scope,
     testScope: props['data-testid'],
     format: docFormat,
     ...(chan ? { revision: liveState.revision } : {}),
@@ -2051,6 +2085,13 @@ function DocumentEditor(props: JinshuEditorProps) {
         };
         held.set(blockId, { close: () => void (present() && close()), save: () => void (present() && save?.()) });
       },
+      holdInline(handle: InlineFieldHandle | null) {
+        inlineFieldRef.current = handle;
+      },
+      onInlineSelection(id: string, text: string, range: TextRange) {
+        const key = `${range.start < range.end ? 1 : 0}|${MARKS.filter(mark => markSpanAt(text, range, mark)).join(' ')}|${id}`;
+        if (caretMarks.value !== key) caretMarks.set(key);
+      },
       onTyping() {
         openEditorTyped.set(true);
         if ((live.value as EditorLiveState).autoSave) sendMsg({ t: 'typing' });
@@ -2061,10 +2102,20 @@ function DocumentEditor(props: JinshuEditorProps) {
         activeId.set(blockId);
         sendMsg({ t: 'focus', blockIds: [blockId] });
       },
-      onBlurBlock() {
+      onBlurBlock(blurredId?: string) {
         openEditorTyped.set(false);
         opening.set(null);
-        sendMsg({ t: 'focus', blockIds: [] });
+        const curId = activeId.value;
+        const curDoc = currentDoc();
+        const sameOwner =
+          !blurredId ||
+          curId === blurredId ||
+          (curDoc !== null && curId !== null && topLevelOf(curId, curDoc) === (topLevelOf(blurredId, curDoc) ?? blurredId));
+        if (sameOwner) {
+          inlineFieldRef.current = null;
+          activeId.set(null);
+          sendMsg({ t: 'focus', blockIds: [] });
+        }
       },
       onEditParagraph(blockId: string, text = '', caret = 0) {
         opening.set(null);
@@ -2211,8 +2262,10 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   const activeBlock = doc && activeId.value ? doc.blocks.find(b => b.id === activeId.value) ?? null : null;
-  if (activeId.value || selectedNonTextId.value) lastWorked.set(activeId, (activeId.value ?? selectedNonTextId.value)!);
-  const canFormatInline = Boolean(activeBlock && (activeBlock.type === 'paragraph' || activeBlock.type === 'heading'));
+  const activeTopId = doc && activeId.value ? topLevelOf(activeId.value, doc) : null;
+  const activeNestedInline = inlineFieldRef.current && inlineFieldRef.current.id === activeId.value ? inlineFieldRef.current : null;
+  if (activeId.value || selectedNonTextId.value) lastWorked.set(activeId, (activeTopId ?? activeId.value ?? selectedNonTextId.value)!);
+  const canFormatInline = Boolean((activeBlock && (activeBlock.type === 'paragraph' || activeBlock.type === 'heading')) || activeNestedInline !== null);
   const outlineHeadings = doc ? extractOutline(doc) : [];
 
   const hasMedia = liveState.hasMedia === true;
@@ -2367,10 +2420,35 @@ function DocumentEditor(props: JinshuEditorProps) {
   const isChangeShown = (shown: ReadonlySet<string> | undefined) => shown !== undefined && latestOrder.length > 0 && latestOrder.every(id => shown.has(id));
   const changeShown = isChangeShown(shownBlocks.get(changeCursor));
   const shownPrefix = `jinshu-${scope}-r-`;
+  const blockPrefix = blockElementId(scope, '');
   const onBlocksShown = (event: VisibleChangeEvent) => {
     const shown = new Set(event.items.flatMap(item => (item.ratio > 0 && item.id.startsWith(shownPrefix) ? [item.id.slice(shownPrefix.length)] : [])));
     shownBlocks.set(changeCursor, shown);
     if (isChangeShown(shown) !== changeShown) shownEpoch.set(shownEpoch.value + 1);
+    if (props.nav && doc && outlineHeadings.length > 0) {
+      const headingIds = new Set(outlineHeadings.map(h => h.id));
+      const visibleItems = event.items
+        .filter(item => item.ratio > 0 && (item.id.startsWith(shownPrefix) || item.id.startsWith(blockPrefix)))
+        .map(item => ({
+          id: item.id.startsWith(shownPrefix) ? item.id.slice(shownPrefix.length) : item.id.slice(blockPrefix.length),
+          top: item.top ?? 0,
+        }))
+        .sort((a, b) => a.top - b.top);
+      const directHeading = visibleItems.find(item => headingIds.has(item.id));
+      if (directHeading) {
+        props.nav.setActiveHeading(directHeading.id);
+      } else if (visibleItems.length > 0) {
+        const firstTop = topLevelOf(visibleItems[0].id, doc) ?? visibleItems[0].id;
+        let lastSeen: string | null = outlineHeadings[0]?.id ?? null;
+        for (const top of doc.blocks) {
+          walkBlocks([top], b => {
+            if (headingIds.has(b.id)) lastSeen = b.id;
+          });
+          if (top.id === firstTop) break;
+        }
+        props.nav.setActiveHeading(lastSeen);
+      }
+    }
   };
   if (props.nav) setNavReader(props.nav, 'editor', onBlocksShown);
   const nextChange = () => {
@@ -2537,7 +2615,8 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   // Like a line-start rule: an empty line becomes the block, else it goes below; text blocks open empty.
   const workedId = lastWorked.get(activeId);
-  const insertAfter = activeBlock?.id ?? (workedId && doc?.blocks.some(b => b.id === workedId) ? workedId : null);
+  const resolvedWorkedTop = workedId && doc ? topLevelOf(workedId, doc) : null;
+  const insertAfter = activeTopId ?? resolvedWorkedTop;
   // A toolbar press leaves focus where it was: an open block saves and closes before the insert.
   const closeOpenEditors = () => {
     const held = openEditors.get(activeId);
@@ -2849,7 +2928,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     source.set(pending ? { ...cur, warnings: undefined, refused: undefined, pending } : null);
   };
   const previewImage = doc && previewId.value ? doc.blocks.find((b): b is Extract<JinshuBlock, { type: 'image' }> => b.id === previewId.value && b.type === 'image') : undefined;
-  const isEditingText = !readOnly && activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math';
+  const isEditingText = !readOnly && ((activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math') || activeNestedInline !== null);
   const isKeyboardBar = !isDesktop && isEditingText;
   const isMobileDock = !isWide && stickyToolbar && floatsDock && !props.scrollable;
   const showFormatInPill = isWide || isEditingText;
@@ -3237,7 +3316,7 @@ function DocumentEditor(props: JinshuEditorProps) {
           {/* The blocks alone, so a child's place is the block's index. */}
           <view onReorder={reorderBlocks} className={e.blocks.base} data-testid={props['data-testid'] && `${props['data-testid']}-blocks`}>
           {doc.blocks.map((block, idx) => {
-            const isActive = !readOnly && activeId.value === block.id;
+            const isActive = !readOnly && (activeId.value === block.id || activeTopId === block.id);
             const isHovered = !readOnly && hoveredId.value === block.id;
             const isSlashOpen = !readOnly && slashAfterId.value === block.id;
             const isFindMatch = matchingBlockIds.has(block.id);
@@ -3357,7 +3436,12 @@ function DocumentEditor(props: JinshuEditorProps) {
                       />
                     ) : !readOnly && block.type === 'list' ? (
                       // Opened at an item from outside (a Backspace from below), the editor starts over to take it.
-                      <ListBlockEditor key={opening.value?.id === block.id ? `open-${opening.value.item ?? ''}` : 'list'} block={block} cb={blockCb} />
+                      <ListBlockEditor
+                        key={opening.value?.id === block.id ? `open-${opening.value.item ?? ''}` : 'list'}
+                        block={block}
+                        cb={blockCb}
+                        renderFallback={child => <view>{renderBlock(child, null, renderCtx)}</view>}
+                      />
                     ) : !readOnly && block.type === 'callout' ? (
                       <CalloutBlockEditor block={block} cb={blockCb} />
                     ) : !readOnly && block.type === 'quote' ? (
@@ -3368,7 +3452,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                       <CodeBlockEditor block={block} cb={blockCb} />
                     ) : isActive && block.type === 'math' ? (
                       /* The rendered formula stays live above its LaTeX source */
-                      <view className={e.mathEditor.base}>
+                      <view id={blockElementId(scope, block.id)} className={e.mathEditor.base}>
                         <scroll className={e.mathEditor.scroll}>
                           <view className={e.mathEditor.preview}>
                             <MathFormulaView latex={draftText.value || block.latex} />
@@ -3399,7 +3483,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                         </view>
                       </view>
                     ) : isActive && isInlineTextBlock(block) ? (
-                      <view className={e.textEditor.base} onLayout={props.typewriterMode ? ({ height }) => void (fieldHeight.current = height) : undefined}>
+                      <view id={blockElementId(scope, block.id)} className={e.textEditor.base} onLayout={props.typewriterMode ? ({ height }) => void (fieldHeight.current = height) : undefined}>
                       {props.typewriterMode && (
                         <view
                           aria-hidden

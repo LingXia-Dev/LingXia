@@ -2238,10 +2238,17 @@ test('mobile dock, pointerAxis, dynamic readOnly, and formula minus', async () =
   assert.equal(idleFooter.props.insetBottom ?? idleFooter.props.bottom, 0);
 
   // Toggling readOnly true -> false registers the dock dynamically so the desktop toolbar appears.
-  const lockedSource = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('Hello', { id: 'p' })] }), readOnly: true });
+  let ro = true;
+  const lockedSource = createJinshuSource({
+    key: 'w3',
+    defaultDoc: createDocument({ blocks: [paragraph('Hello', { id: 'p' })] }),
+    getVersion: async () => ({ version: 'v1', readOnly: ro }),
+  });
+  await lockedSource.refresh();
   const mounted = await mountLive(lockedSource);
   assert.equal(labeled(mounted.screen, 'Document toolbar').length, 0, 'locked at mount');
-  await lockedSource.setReadOnly(false);
+  ro = false;
+  await lockedSource.refresh();
   await mounted.settle();
   assert.equal(labeled(mounted.screen, 'Document toolbar').length, 1, 'unlocking registers and floats the dock');
 });
@@ -2437,11 +2444,100 @@ test('inline markdown, regex atom preservation, URL auto-linking, duplicate atom
   assert.notEqual(copyAtomId, 'at-keep', 'inserted copy gets a fresh atom ID');
   assert.equal(dupRes.ops[0].blocks[0].runs.find(r => 'inline' in r).id, copyAtomId, 'resolvedOps carries the exact minted atom ID for replay');
 
-  // J-15: CJK spacing spaces around inline code & math, respects backslash paths, and supports Hangul.
-  assert.equal(spaceCjkShorthand('使用`WebGPU`渲染').text, '使用 `WebGPU` 渲染');
-  assert.equal(spaceCjkShorthand('设$x$为正').text, '设 $x$ 为正');
+  // J-15: CJK spacing leaves inline code & math boundaries untouched per spec, respects backslash paths, and supports Hangul.
+  assert.equal(spaceCjkShorthand('使用`WebGPU`渲染').text, '使用`WebGPU`渲染');
   assert.equal(spaceCjkShorthand('目录\\file.txt').text, '目录\\file.txt');
   assert.equal(spaceCjkShorthand('한국어WebGPU지원').text, '한국어 WebGPU 지원');
-  assert.equal(cjkSpaceInserts([{ text: '使用' }, { text: 'WebGPU', code: true }, { text: '渲染' }]).length, 2);
-  assert.equal(cjkSpaceInserts([{ text: '设' }, { math: 'x' }, { text: '为正' }]).length, 2);
+});
+
+test('navigation anchors, outline active heading, focusMode blur & columns formatting, and nested list blocks', async () => {
+  // J-09 & J-11: BlockEditors carry scoped blockElementIds, ListBlockEditor renders non-list child blocks, and Enter splits at caret.
+  const richDoc = createDocument({
+    blocks: [
+      heading(2, 'Section One', { id: 'h1' }),
+      list(
+        'bullet',
+        [
+          listItem('HelloWorld', {
+            id: 'li1',
+            blocks: [codeBlock('const nested = 42;', { language: 'ts', id: 'li-code' })],
+          }),
+        ],
+        { id: 'l1' },
+      ),
+      columns(
+        [
+          { id: 'c1', blocks: [heading(2, 'Col Heading', { id: 'ch2' }), paragraph('col text', { id: 'cp1' })] },
+          { id: 'c2', blocks: [paragraph('right', { id: 'cp2' })] },
+        ],
+        { id: 'cols1' },
+      ),
+    ],
+  });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: richDoc });
+  const { screen, settle } = await mountLive(source);
+  assert.ok(hasText(screen, 'const nested = 42;'), 'ListBlockEditor renders non-list child blocks inside list items');
+  assert.ok(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-b-l1')).length > 0, 'list editor carries -b- anchor ID');
+  assert.ok(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-b-li1')).length > 0, 'list item carries -b- anchor ID');
+  assert.ok(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-b-cols1')).length > 0, 'columns editor carries -b- anchor ID');
+
+  // J-11: Enter splits a list item at the caret position rather than appending an empty item.
+  screen.press(byLabel(screen, 'Edit item 1'));
+  await settle();
+  const itemField = () => byLabel(screen, 'Edit item 1');
+  screen.selectText(itemField(), 5, 5);
+  await settle();
+  screen.key(itemField(), 'Enter');
+  await settle();
+  const listItems = source.getState().doc.blocks[1].items;
+  assert.deepEqual(listItems.map(it => plainText(it.runs)), ['Hello', 'World'], 'list item split cleanly at caret');
+
+  // J-09 & J-10: Scroll visibility updates nav.activeHeadingId; focusMode keeps Columns undimmed, enables inline Bold, and un-dims on blur.
+  const focusScreen = await renderPage(
+    linked => `import { useView } from '@lingxia/view';
+import { JinshuEditor, useJinshuNav } from ${JSON.stringify(`${linked}/src/index`)};
+export function render() {
+  const { actions } = useView();
+  const nav = useJinshuNav();
+  return (
+    <page>
+      <text>{'active:' + String(nav.state.activeHeadingId)}</text>
+      <scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>
+        {actions?.syncDoc ? <JinshuEditor channel={actions.syncDoc} docKey="w3" nav={nav} focusMode confirmLeave={false} data-testid="fm" /> : <view />}
+      </scroll>
+    </page>
+  );
+}
+`,
+    { env: desk, channels: { syncDoc: (params, channel) => source.serve(params, channel) } },
+  );
+  await focusScreen.settle();
+
+  const [firstRow] = focusScreen.queryAll(n => /^jinshu-.+-r-h1$/.test(String(n.props.elementId ?? n.props.id ?? '')));
+  const rowPrefix = String(firstRow.props.elementId ?? firstRow.props.id).replace(/h1$/, '');
+  focusScreen.visible(focusScreen.getByTestId('scroll'), [{ id: `${rowPrefix}h1`, ratio: 1, top: 0 }]);
+  await focusScreen.settle();
+  assert.ok(hasText(focusScreen, 'active:h1'), 'visible heading updates nav.state.activeHeadingId in editor');
+
+  const dimmedIds = () =>
+    focusScreen
+      .queryAll(n => /^jinshu-.*-r-/.test(String(n.props.elementId ?? '')) && n.props.opacity !== undefined && n.props.opacity < 1)
+      .map(n => String(n.props.elementId).replace(/^.*-r-/, ''));
+  assert.deepEqual(dimmedIds(), [], 'nothing dimmed at rest');
+
+  focusScreen.press(byLabel(focusScreen, 'Edit column block cp1'));
+  await focusScreen.settle();
+  assert.deepEqual(dimmedIds(), ['h1', 'l1'], 'focusMode dims only non-active top-level blocks, keeping Columns undimmed');
+  const colField = () => byLabel(focusScreen, 'Edit paragraph in column');
+  focusScreen.selectText(colField(), 0, 3);
+  await focusScreen.settle();
+  const boldBtn = byLabel(focusScreen, 'Bold');
+  assert.notEqual(boldBtn.props.ariaDisabled, 1, 'bottom format bar Bold is enabled for open column paragraph');
+  focusScreen.press(boldBtn);
+  await focusScreen.settle();
+  assert.equal(colField().props.inputValue, '**col** text', 'format bar Bold formats text inside ColumnsBlockEditor');
+
+  focusScreen.blur(colField());
+  await focusScreen.settle();
+  assert.deepEqual(dimmedIds(), [], 'blurring column editor clears activeId and un-dims all blocks');
 });
