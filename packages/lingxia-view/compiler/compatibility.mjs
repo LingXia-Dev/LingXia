@@ -1,5 +1,5 @@
 import { viewAbi, viewContract } from '../src/generated/wire.js';
-import { countCheckpoints, insertCheckpoints } from './checkpoints.mjs';
+import { CHECKPOINT, insertCheckpoints } from './checkpoints.mjs';
 
 /** Lines `wrapScript` puts before the body: the manifest and the wrapper's opening line. */
 export const PREFIX_LINES = 2;
@@ -29,7 +29,9 @@ export function wrapScript(manifest, body) {
 (function (require, module, exports, __lx_abort) {"use strict"; {const host = globalThis.__lingxiaViewHost; if (!host || host.viewAbi !== ${manifest.viewAbi} || host.contract !== ${JSON.stringify(manifest.contract)}) throw Error('VIEW_COMPAT: this View bundle needs View contract ${manifest.viewAbi}/${manifest.contract}, but the native host has ' + (host ? host.viewAbi + '/' + host.contract : 'none') + '; build the lxapp and the app with the same LingXia version');}
 ${body}${body.endsWith('\n') ? '' : '\n'}})
 `;
-  const found = countCheckpoints(text);
+  // The statement as inserted, counted as text: parsing the whole bundle again cost an
+  // interpreting engine (QuickJS) as much as building it. The tests count by syntax.
+  const found = text.split(CHECKPOINT).length - 1;
   if (found !== manifest.checkpoints) throw Error(`View compiler: the built module holds ${found} abort checkpoints, not the ${manifest.checkpoints} inserted`);
   return text;
 }

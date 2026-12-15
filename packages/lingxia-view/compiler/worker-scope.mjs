@@ -13,7 +13,8 @@ export function workerScope() {
   return table ??= JSON.parse(readFileSync(WORKER_SCOPE, 'utf8'));
 }
 
-const denied = () => new Set(workerScope().denied);
+let deniedNames;
+const denied = () => deniedNames ??= new Set(workerScope().denied);
 
 /** The build error for a reference to `name`, a global `lib.webworker` types and View lacks; or undefined. */
 export function deniedGlobal(name) {
