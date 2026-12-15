@@ -518,12 +518,102 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+  # Resolve/build the release lingxia + lxdev binaries ONCE per OS and share them
+  # via short-lived workflow artifacts so downstream jobs download in ~3s instead
+  # of compiling lingxia-cli in parallel across 15+ jobs.
+  build-cli-linux:
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' || needs.changes.outputs.automation_types == 'true' || needs.changes.outputs.templates == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.sdk_android == 'true' || needs.changes.outputs.harmony == 'true' || needs.changes.outputs.npm == 'true' }}
+    name: Build CLI (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-cli-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/build-web-runtime
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            target/debug/lingxia
+            target/debug/lxdev
+            target/debug/.lingxia-cli-fingerprint
+
+  build-cli-macos:
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || (needs.changes.outputs.automation == 'true' && inputs.focus != 'automation-windows') }}
+    name: Build CLI (macos)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-cli-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/build-web-runtime
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            target/debug/lingxia
+            target/debug/lxdev
+            target/debug/.lingxia-cli-fingerprint
+
+  build-cli-windows:
+    needs: changes
+    if: ${{ needs.changes.outputs.automation == 'true' }}
+    name: Build CLI (windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-cli-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/build-web-runtime
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            target/debug/lingxia.exe
+            target/debug/lxdev.exe
+            target/debug/.lingxia-cli-fingerprint
+
   # i18n + CLI compile on Linux (the linux-x64 CLI job already ships this
   # binary). Keep this off macOS so it does not take a hosted slot away from
   # Clippy / example / automation. Workspace-wide typecheck stays on the
   # macOS Clippy job — runtime crates have no plain-linux-gnu host backend.
   rust-check:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' }}
     name: Check
     runs-on: ubuntu-latest
@@ -555,6 +645,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       # The showcase native crate is its own workspace with its own lockfile.
       # A manifest bump that leaves the lock behind makes every example build
@@ -968,7 +1059,7 @@ jobs:
   # Kept separate from Clippy so static lint errors never mask view/supervision test failures,
   # and clippy stays a fast pure-lint gate.
   view-unit-tests:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.rust == 'true' }}
     name: View unit tests
     runs-on: macos-latest
@@ -995,6 +1086,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Install the showcase
         working-directory: examples/lingxia-showcase/lxapp
@@ -1008,7 +1100,7 @@ jobs:
         run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap
 
   runner:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.runner == 'true' }}
     name: runner-macos-arm64
     runs-on: macos-latest
@@ -1037,6 +1129,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1097,7 +1190,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: changes
+    needs: [changes, build-cli-macos]
     name: example-macos
     if: ${{ needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
@@ -1121,6 +1214,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1144,7 +1238,7 @@ jobs:
           if-no-files-found: warn
 
   showcase-automation-types:
-    needs: changes
+    needs: [changes, build-cli-linux]
     name: automation-types
     if: ${{ needs.changes.outputs.automation_types == 'true' }}
     runs-on: ubuntu-latest
@@ -1163,6 +1257,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Put the CLI on PATH
         run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
@@ -1243,7 +1338,7 @@ jobs:
   # Every `lingxia new` variant, scaffolded from this checkout, must check and build: the
   # templates are the starter, and nearly every API or CLI change touches them.
   templates:
-    needs: changes
+    needs: [changes, build-cli-linux]
     name: Templates
     if: ${{ needs.changes.outputs.templates == 'true' }}
     runs-on: ubuntu-latest
@@ -1262,12 +1357,13 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Scaffold, check and build every template variant
         run: node tools/lingxia-cli/tests/templates.mjs target/debug/lingxia
 
   showcase-automation:
-    needs: [changes, fmt, workflow-lint]
+    needs: [changes, fmt, workflow-lint, build-cli-macos, build-cli-windows]
     name: automation-${{ matrix.platform }}-${{ matrix.profile }}${{ matrix.shard != '' && format(' ({0})', matrix.shard) || '' }}
     if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation == 'true' }}
     runs-on: ${{ matrix.os }}
@@ -1304,6 +1400,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1429,7 +1526,7 @@ jobs:
           if-no-files-found: warn
 
   ios:
-    needs: changes
+    needs: [changes, build-cli-macos]
     name: example-ios
     if: ${{ needs.changes.outputs.ios == 'true' }}
     runs-on: macos-latest
@@ -1458,6 +1555,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1472,7 +1570,7 @@ jobs:
           if-no-files-found: warn
 
   android:
-    needs: changes
+    needs: [changes, build-cli-linux]
     name: example-android
     if: ${{ needs.changes.outputs.android == 'true' }}
     runs-on: ubuntu-latest
@@ -1497,6 +1595,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-android-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1523,7 +1622,7 @@ jobs:
   # tests (lingxia-transfer wall-clock ordering, live-shell terminal sessions).
   # PR gates skip it so it cannot occupy a macOS slot behind Clippy / examples.
   rust-test:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.rust_test == 'true' }}
     name: Test
     runs-on: macos-latest
@@ -1548,6 +1647,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Install the showcase
         working-directory: examples/lingxia-showcase/lxapp
@@ -1563,7 +1663,7 @@ jobs:
 
   # SDK packaging and compatibility contracts are required, independently scoped gates.
   sdk-android:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.sdk_android == 'true' }}
     name: Android SDK Build
     runs-on: ubuntu-latest
@@ -1599,6 +1699,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Build Android SDK release artifact
         env:
@@ -1616,7 +1717,7 @@ jobs:
           -PlingxiaViewNative=${{ github.workspace }}/target/debug/liblingxia_view_android.so
 
   sdk-apple:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.sdk_apple == 'true' }}
     name: Apple SDK Source Package
     runs-on: macos-latest
@@ -1643,6 +1744,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Build Apple SDK release artifact
         env:
@@ -1653,7 +1755,7 @@ jobs:
         run: bash scripts/ci/control-security-gates.sh apple
 
   harmony-native:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.harmony == 'true' }}
     name: example-harmony-native
     runs-on: ubuntu-latest
@@ -1724,6 +1826,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-harmony-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1866,7 +1969,7 @@ jobs:
   # Liuli is source-distributed TSX on @lingxia/view; its tests render each example
   # through View's compiler, and its contrast tables come from the resolved palette.
   liuli:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.npm == 'true' }}
     name: Liuli
     runs-on: ubuntu-latest
@@ -1910,6 +2013,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Put lingxia on PATH
         run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
@@ -1935,7 +2039,7 @@ jobs:
   # the showcase at phone and tablet size in both appearances, and fails on a page that does not
   # render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
   view-corpus:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' }}
     name: View corpus
     runs-on: macos-latest
@@ -1965,6 +2069,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       # The corpus builds pages with each lxapp's compiled catalogues, which a check writes.
       - name: Compile the lxapps' catalogues
@@ -2107,6 +2212,9 @@ jobs:
       - changes
       - workflow-lint
       - fmt
+      - build-cli-linux
+      - build-cli-macos
+      - build-cli-windows
       - rust-check
       - control-security
       - rust-android-target

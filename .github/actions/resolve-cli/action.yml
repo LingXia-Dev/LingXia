@@ -8,11 +8,28 @@ inputs:
   fingerprint:
     description: Output of scripts/ci/cli-fingerprint.sh for this tree
     required: true
+  use-artifact:
+    description: Download CLI binaries from the workflow's build-cli-* artifact instead of building
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
+    - name: Download prebuilt CLI binaries from workflow artifact
+      if: inputs.use-artifact == 'true'
+      uses: actions/download-artifact@v7
+      with:
+        name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+        path: target/debug
+
+    - name: Restore executable permissions on downloaded CLI binaries
+      if: inputs.use-artifact == 'true' && runner.os != 'Windows'
+      shell: bash
+      run: chmod +x target/debug/lingxia target/debug/lxdev
+
     - id: restore
+      if: inputs.use-artifact != 'true'
       uses: actions/cache/restore@v5
       with:
         path: |
@@ -27,17 +44,18 @@ runs:
     # bash step Git's MSYS perl shadows Strawberry Perl and lacks the modules
     # Configure needs, so point openssl-src at the runner's Strawberry Perl.
     - name: Use Strawberry Perl for the vendored OpenSSL build
-      if: runner.os == 'Windows'
+      if: inputs.use-artifact != 'true' && runner.os == 'Windows'
       shell: bash
       run: printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
 
     - name: Resolve lingxia and lxdev
+      if: inputs.use-artifact != 'true'
       shell: bash
       run: bash scripts/ci/resolve-cli.sh --dest target/debug --profile release
 
     # Only main saves: PR-scoped entries are invisible to other PRs and churn
     # the 10 GB budget, while PRs still restore main's entry for the same fingerprint.
-    - if: github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
+    - if: inputs.use-artifact != 'true' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
         path: |
