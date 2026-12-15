@@ -9,10 +9,31 @@
 // A public API refactor may span several commits and carry one note for the
 // range. A breaking commit is different: each one must state its own migration.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { readCommits } from '../release/changelog.mjs';
 
 export const PUBLIC_SURFACE = 'packages/lingxia-test/src/catalogue.ts';
+
+/**
+ * Breaking commits that shipped without a note before this gate saw them; a
+ * new one is never added here.
+ */
+const BASELINE = fileURLToPath(new URL('./release-notes-baseline.txt', import.meta.url));
+
+export function baseline(file = BASELINE) {
+  try {
+    return new Set(
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .map((line) => line.split(' ')[0].trim())
+        .filter((hash) => /^[0-9a-f]{40}$/.test(hash)),
+    );
+  } catch {
+    return new Set();
+  }
+}
 
 /**
  * The commit both refs share. `base..HEAD` is only the PR's own commits when
@@ -66,7 +87,8 @@ function main(argv) {
   }
   const range = `${shared}..${head}`;
   const commits = readCommits(range);
-  const unnotedBreaking = commits.filter((commit) => commit.breaking && !commit.note);
+  const known = baseline();
+  const unnotedBreaking = commits.filter((commit) => commit.breaking && !commit.note && !known.has(commit.hash));
   if (unnotedBreaking.length > 0) {
     process.stderr.write(
       [
