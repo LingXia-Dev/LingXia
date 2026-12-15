@@ -1807,13 +1807,6 @@ jobs:
       - name: Check every semantic role has a native mapping
         run: node scripts/ci/check-semantic-roles.mjs
 
-      - name: Check showcase contracts and Logic
-        working-directory: examples/lingxia-showcase/lxapp
-        run: |
-          npm ci
-          npm run typecheck
-          node --experimental-strip-types --test ../tests/*.test.mjs
-
       - name: Test (@lingxia/test)
         working-directory: packages
         run: npm test --workspace @lingxia/test
@@ -1884,6 +1877,14 @@ jobs:
       - name: Put lingxia on PATH
         run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
+      # Its typecheck is `lingxia check` too.
+      - name: Check showcase contracts and Logic
+        working-directory: examples/lingxia-showcase/lxapp
+        run: |
+          npm ci
+          npm run typecheck
+          node --experimental-strip-types --test ../tests/*.test.mjs
+
       - name: Typecheck core and gallery
         working-directory: packages
         run: |
@@ -1894,10 +1895,8 @@ jobs:
   # they used to ride on the showcase automation job, which a release-plumbing
   # PR never triggers.
   # Renders the View renderer fixtures (crates/lingxia-view/tests/fixtures) and every GPU page of
-  # the showcase at phone and tablet size in both appearances, and fails on a VIEW_* error or any
-  # deterministic cost counter above its lane's budgets.json.
-  # Glyph counts follow the system fonts the budgets were recorded with, hence macOS; timings are
-  # printed for information only.
+  # the showcase at phone and tablet size in both appearances, and fails on a page that does not
+  # render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
   view-corpus:
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' }}

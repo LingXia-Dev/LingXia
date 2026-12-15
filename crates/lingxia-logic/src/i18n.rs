@@ -387,7 +387,7 @@ mod tests {
         };
         for (reason, _) in lingxia_error::REASONS
             .iter()
-            .filter(|(reason, _)| !numbered(*reason))
+            .filter(|(reason, _)| !numbered(reason))
         {
             assert!(
                 raised.iter().any(|name| name == reason),
