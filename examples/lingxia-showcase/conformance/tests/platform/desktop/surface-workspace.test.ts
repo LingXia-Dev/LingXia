@@ -3441,21 +3441,33 @@ async function mainWebArea(
     .sort((a, b) => a.rect.x - b.rect.x)[0];
 }
 
-/** A tab item of the showcase's sidebar group, by its label. */
+/** A tab item of the showcase's sidebar group, by its label (expanded text or rail button). */
 async function sidebarTabItem(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
   labels: string[],
 ): Promise<DesktopAxNode | undefined> {
+  const maxX = host.bounds.x + nativeWindowExtent('macos', host, 240);
   for (const label of labels) {
-    const nodes = await desktop.ax.query({ window: host.id, match: `value:${label}`, all: true })
+    const textNodes = await desktop.ax.query({ window: host.id, match: `value:${label}`, all: true })
       .catch(() => [] as DesktopAxNode[]);
-    const item = nodes.find((node) => (
+    const textItem = textNodes.find((node) => (
       node.role === 'statictext'
       && node.rect.w > 0
-      && node.rect.x < host.bounds.x + nativeWindowExtent('macos', host, 240)
+      && node.rect.x < maxX
     ));
-    if (item) return item;
+    if (textItem) return textItem;
+
+    // On narrow VM screens the sidebar folds into a rail whose tab icons carry the
+    // label on their accessibility name rather than a visible statictext child.
+    const railNodes = await desktop.ax.query({ window: host.id, match: `name:${label}`, all: true })
+      .catch(() => [] as DesktopAxNode[]);
+    const railItem = railNodes.find((node) => (
+      node.role === 'button'
+      && node.rect.w > 0
+      && node.rect.x < maxX
+    ));
+    if (railItem) return railItem;
   }
   return undefined;
 }

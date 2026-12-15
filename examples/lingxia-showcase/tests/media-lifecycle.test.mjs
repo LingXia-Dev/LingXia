@@ -39,7 +39,7 @@ async function fixture() {
         const result = deferred();
         previews.push({ sources, options, result });
         options.signal.addEventListener('abort', () => result.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' })));
-        return { result: result.promise };
+        return result.promise;
       },
     },
   });

@@ -79,9 +79,43 @@ set +e
 
   (cd "$showcase_root" && "$lxdev" logs --jsonl --limit 5000) > "$result_dir/session.jsonl"
   error_logs=$(cd "$showcase_root" && "$lxdev" logs --level error --jsonl --limit 1000)
-  if [[ -n "$error_logs" ]]; then
+  # Filter error-level logs that the conformance specs intentionally provoke:
+  # - canvas negative tests (VIEW_CANVAS: ... was ignored (invalid|valid CSS, not supported))
+  # - page failure & recovery tests (spec-fault, spec-unloadable, spec-stall, spec-break)
+  # - View budget timeout recovery test (PERF-FAIL-001 on perf-lab)
+  unexpected_errors=$(printf '%s\n' "$error_logs" | node -e '
+    const fs = require("node:fs");
+    const lines = fs.readFileSync(0, "utf8").split(/\r?\n/).filter(Boolean);
+    const expected = (entry) => {
+      const data = entry?.data ?? {};
+      const target = String(data.target ?? "");
+      const message = String(data.message ?? "");
+      const path = String(data.path ?? "");
+      if (target === "lingxia_view" && /^VIEW_CANVAS: .* was ignored \((invalid|valid CSS, not supported)\)/.test(message)) {
+        return true;
+      }
+      if (path === "pages/spec-style/index.js" && message.startsWith("VIEW_COLOR: ")) {
+        return true;
+      }
+      if (target === "lingxia::page_failed") {
+        if (/^pages\/spec-(fault|unloadable|stall|break)\//.test(path)) return true;
+        if (path === "pages/perf-lab/index.js" && message.includes("VIEW_TIMEOUT")) return true;
+      }
+      return false;
+    };
+    const out = [];
+    for (const line of lines) {
+      try {
+        if (!expected(JSON.parse(line))) out.push(line);
+      } catch {
+        out.push(line);
+      }
+    }
+    if (out.length) process.stdout.write(out.join("\n") + "\n");
+  ')
+  if [[ -n "$unexpected_errors" ]]; then
     echo "Unexpected error-level macOS session logs:" >&2
-    echo "$error_logs" >&2
+    echo "$unexpected_errors" >&2
     exit 1
   fi
   if (( test_status != 0 )); then

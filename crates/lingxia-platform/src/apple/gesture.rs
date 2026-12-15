@@ -1024,22 +1024,54 @@ mod mac {
     }
 
     pub(super) async fn orient_window(landscape: bool) -> Result<[f64; 2], Error> {
-        use objc2_foundation::{NSRect, NSSize};
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
         on_main(move || unsafe {
             let app: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
             let window = resolve_page_window(app).ok_or("no NSWindow available")?;
             let content: *mut AnyObject = msg_send![window, contentView];
-            let bounds: NSRect = msg_send![content, bounds];
-            let (w, h) = (bounds.size.width, bounds.size.height);
             // The page decides the orientation, not the window: the sidebar and
-            // navigation bar make a squarish window's page portrait.
-            let (pw, ph) = largest_page_view(content).map_or((w, h), |page| {
-                let page: NSRect = msg_send![page, bounds];
-                (page.size.width, page.size.height)
-            });
-            if (pw > ph) != landscape {
-                let size = NSSize::new(ph + (w - pw), pw + (h - ph));
+            // navigation bar make a squarish window's page portrait, and shrinking
+            // the window can fold the sidebar into a rail. Re-measure after each turn.
+            for _ in 0..3 {
+                let bounds: NSRect = msg_send![content, bounds];
+                let (w, h) = (bounds.size.width, bounds.size.height);
+                let (pw, ph) = largest_page_view(content).map_or((w, h), |page| {
+                    let page: NSRect = msg_send![page, bounds];
+                    (page.size.width, page.size.height)
+                });
+                if (pw > ph) == landscape {
+                    break;
+                }
+                let frame: NSRect = msg_send![window, frame];
+                let screen: *mut AnyObject = msg_send![window, screen];
+                let visible: NSRect = if !screen.is_null() {
+                    msg_send![screen, visibleFrame]
+                } else {
+                    frame
+                };
+                let chrome_w = w - pw;
+                let chrome_h = h - ph;
+                let title_h = (frame.size.height - h).max(0.0);
+                // macOS caps a window at the screen's visible frame: a page too tall
+                // to turn on a small VM display shrinks proportionally until it fits.
+                let avail_w = (visible.size.width - chrome_w).max(1.0);
+                let avail_h = (visible.size.height - title_h - chrome_h).max(1.0);
+                let fit = (avail_w / ph.max(1.0)).min(avail_h / pw.max(1.0)).min(1.0);
+                let target_w = (chrome_w + ph * fit).round();
+                let target_h = (chrome_h + pw * fit).round();
+                let size = NSSize::new(target_w, target_h);
                 let _: () = msg_send![window, setContentSize: size];
+                let updated: NSRect = msg_send![window, frame];
+                let max_x = (visible.origin.x + visible.size.width - updated.size.width)
+                    .max(visible.origin.x);
+                let max_y = (visible.origin.y + visible.size.height - updated.size.height)
+                    .max(visible.origin.y);
+                let origin = NSPoint::new(
+                    updated.origin.x.clamp(visible.origin.x, max_x),
+                    updated.origin.y.clamp(visible.origin.y, max_y),
+                );
+                let _: () = msg_send![window, setFrameOrigin: origin];
+                let _: () = msg_send![content, layoutSubtreeIfNeeded];
             }
             let bounds: NSRect = msg_send![content, bounds];
             Ok([bounds.size.width, bounds.size.height])

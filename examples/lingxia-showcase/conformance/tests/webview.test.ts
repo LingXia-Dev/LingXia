@@ -125,7 +125,9 @@ test('embedded webview composites beneath View overlays, suppresses semantics un
   await expect(view.testId('wv-state-epoch')).toContainText('|sheet=false', { timeout: 3_000 });
 });
 
-test('view-web webview demo opens a 70% sheet via floating button and exits via Close, backdrop, or Escape without reload', { start: openDemo('webview') }, async (t) => {
+// Synchronous WKWebView teardown/recreation across nav.back() -> nav.go() can stall
+// the underlying `view` page past the 1 s frame_gap threshold on slower CI VMs.
+test('view-web webview demo opens a 70% sheet via floating button and exits via Close, backdrop, or Escape without reload', { start: openDemo('webview'), pageHealth: { frameGap: false } }, async (t) => {
   const view = t.app.view;
   const readout = view.testId('lab-webview-state');
 

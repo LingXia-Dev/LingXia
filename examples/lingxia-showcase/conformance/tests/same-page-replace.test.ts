@@ -36,8 +36,6 @@ test('same-page replace creates a fresh GPU View and Logic instance', {
   await view.testId('spec-replace-bump-logic').click();
   await expect(view.testId('spec-replace-logic-count')).toHaveText('2');
 
-  const beforeMetrics = await app.metrics({ page: 'spec-replace' });
-
   // Replace the current page with itself and new params.
   await view.testId('spec-replace-go').click();
 
@@ -50,8 +48,10 @@ test('same-page replace creates a fresh GPU View and Logic instance', {
   expect(secondInst).toBeGreaterThan(firstInst);
 
   // Verify the new page actually presented a frame (not blank / white screen).
+  // `lastPresentAt` is relative to this page instance's open time, so a non-null
+  // value on the replaced instance proves it has presented.
   const afterMetrics = await t.waitFor(() => app.metrics({ page: 'spec-replace' }), {
-    until: m => (m.lastPresentAt ?? 0) > (beforeMetrics.lastPresentAt ?? 0),
+    until: m => m.lastPresentAt !== null,
     timeout: 5_000,
   });
   expect(afterMetrics.lastPresentAt).not.toBeNull();

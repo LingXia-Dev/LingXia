@@ -187,7 +187,28 @@ function Invoke-SameRouteRelaunchStress {
 }
 
 function Test-BenignWindowsSessionError {
-  param([string]$Message)
+  param($Entry)
+  $Message = [string]$Entry.data.message
+  $Target = [string]$Entry.data.target
+  $Path = [string]$Entry.data.path
+  # Conformance specs intentionally provoke these error-level logs:
+  # - canvas negative tests (VIEW_CANVAS: ... was ignored (invalid|valid CSS, not supported))
+  # - page failure & recovery tests (spec-fault, spec-unloadable, spec-stall, spec-break)
+  # - View budget timeout recovery test (PERF-FAIL-001 on perf-lab)
+  if ($Target -eq 'lingxia_view' -and $Message -match '^VIEW_CANVAS: .* was ignored \((invalid|valid CSS, not supported)\)') {
+    return $true
+  }
+  if ($Path -eq 'pages/spec-style/index.js' -and $Message -match '^VIEW_COLOR: ') {
+    return $true
+  }
+  if ($Target -eq 'lingxia::page_failed') {
+    if ($Path -match '^pages/spec-(fault|unloadable|stall|break)/') {
+      return $true
+    }
+    if ($Path -eq 'pages/perf-lab/index.js' -and $Message -match 'VIEW_TIMEOUT') {
+      return $true
+    }
+  }
   # setData already landed in this.data. These WebView races recover on the
   # next snapshot and have been failing otherwise-green Windows CI.
   if ($Message -match 'Error in setData:.*(WebView not ready|WebView UI thread did not reply|timed out waiting on channel)') {
@@ -236,7 +257,7 @@ function Get-UnexpectedWindowsSessionErrors {
   }
 
   $unexpected = @(
-    $entries | Where-Object { -not (Test-BenignWindowsSessionError ([string]$_.data.message)) }
+    $entries | Where-Object { -not (Test-BenignWindowsSessionError $_) }
   )
   if ($unexpected.Count -eq 0) { return $null }
   ($unexpected | ConvertTo-Json -Compress -Depth 8)
