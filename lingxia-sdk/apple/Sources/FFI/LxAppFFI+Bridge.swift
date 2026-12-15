@@ -1005,7 +1005,7 @@ extension LxApp {
             guard let page = WebViewManager.page(appId: appIdString, webtag: webtagString) else {
                 // Closing an app or popping a page can race with a queued navigate; returning false
                 // lets Rust drop the stale transition without surfacing a spurious host error.
-                LXLog.warning("navigate: no page for \(webtagString)", category: "LxAppFFI")
+                LXLog.warn("navigate: no page for \(webtagString)", category: "LxAppFFI")
                 return false
             }
             if let controller = LxAppActiveHost.activeController,

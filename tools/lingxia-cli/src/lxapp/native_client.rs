@@ -440,7 +440,7 @@ fn library_route_crates(
         .collect();
     let metadata = |offline: bool| {
         let mut command = Command::new("cargo");
-        command.args(["metadata", "--format-version", "1"]);
+        command.args(["metadata", "--color", "never", "--format-version", "1"]);
         if offline {
             command.arg("--offline");
         }
