@@ -882,6 +882,14 @@ mod back_press_tests {
         )
         .unwrap();
         app.is_home_lxapp = true;
+        // The root is the initial route: Back elsewhere goes home first.
+        *app.config.lock().unwrap() =
+            crate::lxapp::config::LxAppConfig::from_value(serde_json::json!({
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [{ "name": "home", "path": "pages/home" }]
+            }))
+            .unwrap();
         let app = TestApp(Arc::new(app));
         app.bind_arc();
         let home = app.get_or_create_page("pages/home");

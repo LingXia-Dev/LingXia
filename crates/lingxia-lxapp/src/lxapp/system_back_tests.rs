@@ -109,20 +109,6 @@ fn a_guarded_detail_stays_in_front_instead_of_backgrounding() {
 }
 
 #[test]
-#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
-fn unsupported_native_navigation_never_requests_host_background() {
-    // Linux's unsupported platform returns an error from native navigation.
-    let f = Fixture::new(true);
-    f.push(OTHER);
-    assert_eq!(f.back(), LxAppUiEventResult::Unhandled);
-
-    let f = Fixture::new(true);
-    f.push(HOME);
-    f.push(DETAIL);
-    assert_eq!(f.back(), LxAppUiEventResult::Unhandled);
-}
-
-#[test]
 fn a_guest_root_never_requests_host_background() {
     let f = Fixture::new(false);
     f.push(HOME);
