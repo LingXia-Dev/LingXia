@@ -303,7 +303,9 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
         build_dev_local_plugins(project, options)?;
     }
 
-    if options.release {
+    // A dev session keeps its GPU pages hot-swappable (source maps, dev chunk) even with
+    // `--release`; hardening is for shippable builds, not that session.
+    if options.release && !options.dev_session {
         crate::lxapp::hardening::harden_release_output(project)?;
     }
     Ok(())
