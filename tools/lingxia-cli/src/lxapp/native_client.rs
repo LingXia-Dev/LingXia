@@ -584,7 +584,9 @@ fn library_route_crates(
 /// Whether an offline `cargo metadata` failed only for want of crates not yet downloaded.
 fn missing_download(stderr: &str) -> bool {
     stderr.lines().any(|line| {
-        line.starts_with("error: failed to download") || line.contains("--offline was specified")
+        line.starts_with("error: failed to download")
+            || line.contains("--offline")
+            || line.contains("offline mode")
     })
 }
 
