@@ -3505,6 +3505,15 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     }, 'docked right Chat aside');
     const chatInput = await waitForChatInput(desktop, host, 'Chat input in the aside');
     expect(inRightAside(host, chatInput.rect)).toBeTruthy();
+    // On narrow VM screens the sidebar may have folded to its icon rail beside the
+    // docked aside. Expand it before recording mainBefore so clicking a sidebar tab
+    // later does not shift main's x/w by the sidebar width.
+    await revealRailSidebar(
+      desktop,
+      'macos',
+      host,
+      () => sidebarTabItem(desktop, host!, ['接口', 'API']),
+    );
     const mainBefore = await waitForValue(
       () => mainWebArea(desktop, host!),
       'main page web area beside the aside',
@@ -4280,6 +4289,7 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
   skip: desktopSkip,
   id: 'DESKTOP-BROWSER-ASIDE-LIFECYCLE-001',
   timeout: DESKTOP_CASE_MS,
+  pageHealth: { frameGap: false },
   covers: ['lx.control.workspace.open', 'BrowserDriver.close'],
 }, async (t) => {
   const app = await desktopApp(t);

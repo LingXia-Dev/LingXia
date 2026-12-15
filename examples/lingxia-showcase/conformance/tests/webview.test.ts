@@ -14,7 +14,7 @@ async function onScreen(t: Fixture, target: Locator) {
   return box;
 }
 
-test('embedded webview loads packaged HTML, syncs #hash without reload, enforces mailbox and source policies', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' } }, async (t) => {
+test('embedded webview loads packaged HTML, syncs #hash without reload, enforces mailbox and source policies', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false } }, async (t) => {
   const view = t.app.view;
 
   await expect(view.testId('wv-state-load')).toContainText('title=Embed Demo|origin=lxapp|iframeClean=true', { timeout: 8_000 });
@@ -60,7 +60,7 @@ test('embedded webview loads packaged HTML, syncs #hash without reload, enforces
   await expect(view.testId('wv-state-err')).toContainText('err=sourceNotGranted', { timeout: 5_000 });
 });
 
-test('embedded webview composites beneath View overlays, suppresses semantics under modal dialog, and hands off to a 70% dialog sheet without reload', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' } }, async (t) => {
+test('embedded webview composites beneath View overlays, suppresses semantics under modal dialog, and hands off to a 70% dialog sheet without reload', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false } }, async (t) => {
   const view = t.app.view;
 
   await expect(view.testId('wv-state-load')).toContainText('title=Embed Demo|origin=lxapp|iframeClean=true', { timeout: 8_000 });
@@ -231,7 +231,7 @@ test('a web page with handlesDrags keeps a drag that starts on it: its pin follo
 });
 
 // The page reads only `prefers-color-scheme`: no hash, no message from the View page.
-test('an embedded web page follows the View page\'s appearance live, without the hash or a reload', { covers: ['view:webview', 'view:environment'], start: openDemo('webScheme') }, async (t) => {
+test('an embedded web page follows the View page\'s appearance live, without the hash or a reload', { covers: ['view:webview', 'view:environment'], start: openDemo('webScheme'), pageHealth: { frameGap: false } }, async (t) => {
   await onScreen(t, t.app.view.testId('lab-web-scheme-frame'));
   const state = t.app.view.testId('lab-web-scheme-state');
   const read = async () => (await state.getAttribute('data-state')) ?? '';

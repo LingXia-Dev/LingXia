@@ -309,15 +309,20 @@ test('request permission and replace local notifications by id', {
     // the answer is already known.
     const requested = permission === 'prompt' ? null : await lx.device.permission.request('notifications');
     let immediate = null;
-    try {
-      immediate = await n.show({
-        id: 'automation-local',
-        title: 'LingXia automation',
-        message: 'suppressed while frontmost',
-        silent: true,
-      });
-    } catch (error) {
-      if (permission === 'granted') throw error;
+    // Skip n.show() while permission is undecided: if the host loses focus on a
+    // headless CI VM, macOS falls through to requestAuthorization() and blocks
+    // waiting for a system prompt nobody can answer.
+    if (permission !== 'prompt') {
+      try {
+        immediate = await n.show({
+          id: 'automation-local',
+          title: 'LingXia automation',
+          message: 'suppressed while frontmost',
+          silent: true,
+        });
+      } catch (error) {
+        if (permission === 'granted') throw error;
+      }
     }
     let scheduled = null;
     let replaced = null;
