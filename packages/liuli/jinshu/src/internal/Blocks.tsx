@@ -169,6 +169,15 @@ const SPACIOUS = new Set(['callout', 'code', 'table', 'image', 'video', 'audio',
 
 // LingXia caps one <text> at 256 runs; leave headroom for the trailing newlines.
 const CODE_RUN_BUDGET = 220;
+const codeLinesCache = new WeakMap<object, { readonly code: string; readonly lines: readonly string[] }>();
+
+function splitCodeLines(block: Pick<CodeBlock, 'code'>): readonly string[] {
+  const hit = codeLinesCache.get(block);
+  if (hit && hit.code === block.code) return hit.lines;
+  const lines = block.code.split('\n');
+  codeLinesCache.set(block, { code: block.code, lines });
+  return lines;
+}
 
 /** A code block's frame, shared by the reader and the editor: one header (file · language, then an action), numbered lines. */
 export function CodeFrame({
@@ -186,7 +195,7 @@ export function CodeFrame({
   action?: Child;
   className?: string;
 }) {
-  const lines = block.code.split('\n');
+  const lines = splitCodeLines(block);
   const marked = new Set(block.highlightLines ?? []);
   const hasMarks = marked.size > 0;
 
@@ -239,11 +248,26 @@ export function codeTitle(block: Pick<CodeBlock, 'language' | 'filename'>): stri
   return block.filename ? `${block.filename} · ${language}` : language;
 }
 
+const LINE_NUMBERS_CACHE_MAX = 256;
+const lineNumbersCache = new Map<number, string>();
+function cachedLineNumbers(count: number): string {
+  const n = Math.max(1, count);
+  const cached = lineNumbersCache.get(n);
+  if (cached !== undefined) return cached;
+  const built = Array.from({ length: n }, (_, idx) => `${idx + 1}`).join('\n');
+  if (lineNumbersCache.size >= LINE_NUMBERS_CACHE_MAX) {
+    const oldest = lineNumbersCache.keys().next().value;
+    if (oldest !== undefined) lineNumbersCache.delete(oldest);
+  }
+  lineNumbersCache.set(n, built);
+  return built;
+}
+
 /** The line-number gutter; the editor puts the same one beside its field. */
 export function CodeLineNumbers({ count, testId }: { count: number; testId?: string }) {
   return (
     <text aria-hidden data-testid={testId} className={r.code.numbers}>
-      {Array.from({ length: Math.max(1, count) }, (_, idx) => `${idx + 1}`).join('\n')}
+      {cachedLineNumbers(count)}
     </text>
   );
 }

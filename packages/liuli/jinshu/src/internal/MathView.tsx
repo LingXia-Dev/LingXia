@@ -445,10 +445,47 @@ function nodesToInlineString(nodes: readonly MathNode[]): string {
   return out.replace(/\s{2,}/g, ' ').trim();
 }
 
+const MATH_CACHE_MAX = 256;
+const MATH_CACHE_MAX_LEN = 2048;
+const parsedLatexCache = new Map<string, readonly MathNode[]>();
+const inlineLatexCache = new Map<string, string>();
+
+function parseLatexCached(latex: string): readonly MathNode[] {
+  if (latex.length > MATH_CACHE_MAX_LEN) return new LatexParser(latex).parseSequence();
+  const cached = parsedLatexCache.get(latex);
+  if (cached !== undefined) {
+    parsedLatexCache.delete(latex);
+    parsedLatexCache.set(latex, cached);
+    return cached;
+  }
+  const parsed = new LatexParser(latex).parseSequence();
+  if (parsedLatexCache.size >= MATH_CACHE_MAX) {
+    const oldest = parsedLatexCache.keys().next().value;
+    if (oldest !== undefined) parsedLatexCache.delete(oldest);
+  }
+  parsedLatexCache.set(latex, parsed);
+  return parsed;
+}
+
 /** Converts inline LaTeX (e.g. `E = mc^2`, `\ce{H2SO4}`, `\mathbb{R}^n`) into clean Unicode math text. */
 export function formatInlineLatex(latex: string): string {
-  const nodes = new LatexParser(latex).parseSequence();
-  return nodesToInlineString(nodes) || latex;
+  if (latex.length <= MATH_CACHE_MAX_LEN) {
+    const cached = inlineLatexCache.get(latex);
+    if (cached !== undefined) {
+      inlineLatexCache.delete(latex);
+      inlineLatexCache.set(latex, cached);
+      return cached;
+    }
+  }
+  const formatted = nodesToInlineString(parseLatexCached(latex)) || latex;
+  if (latex.length <= MATH_CACHE_MAX_LEN) {
+    if (inlineLatexCache.size >= MATH_CACHE_MAX) {
+      const oldest = inlineLatexCache.keys().next().value;
+      if (oldest !== undefined) inlineLatexCache.delete(oldest);
+    }
+    inlineLatexCache.set(latex, formatted);
+  }
+  return formatted;
 }
 
 function envDelimiters(envName: string): { left: string | null; right: string | null } {
@@ -674,7 +711,7 @@ function renderMathNodes(nodes: readonly MathNode[], keyPrefix: string, compact 
  * piecewise `cases`, `aligned` equations, big operators & `\lim`, `\ce{...}` chemistry, and full symbol table.
  */
 export function MathFormulaView({ latex }: { readonly latex: string }) {
-  const nodes = new LatexParser(latex).parseSequence();
+  const nodes = parseLatexCached(latex);
   return (
     <view className={m.root.base}>
       {nodes.length > 0 ? renderMathNodes(nodes, 'm') : <text className={m.text.base}>{latex}</text>}

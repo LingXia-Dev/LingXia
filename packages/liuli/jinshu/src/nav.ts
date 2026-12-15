@@ -1,5 +1,6 @@
 import { reveal, useId, useLocal, type VisibleChangeEvent } from '@lingxia/view';
 import type { JinshuDocument } from './schema/types';
+import { revealOwnerId } from './internal/topOwners';
 
 /** A block's element id in the instance `scope`; ids are only unique per page, so each instance scopes its own. */
 export function blockElementId(scope: string, blockId: string): string {
@@ -11,30 +12,7 @@ export function blockElementId(scope: string, blockId: string): string {
  * have their own; an inline atom resolves to the block, item or row that holds it.
  */
 export function revealTargetId(doc: JinshuDocument, id: string): string | undefined {
-  const visit = (node: unknown, owner: string | undefined): string | undefined => {
-    if (Array.isArray(node)) {
-      for (const child of node) {
-        const hit = visit(child, owner);
-        if (hit) return hit;
-      }
-      return undefined;
-    }
-    if (!node || typeof node !== 'object') return undefined;
-    const rec = node as Record<string, unknown>;
-    const isAtom = typeof rec.inline === 'string';
-    if (rec.id === id) return isAtom ? owner : id;
-    const next = !isAtom && typeof rec.id === 'string' ? rec.id : owner;
-    for (const key in rec) {
-      if (key === 'attributes') continue;
-      const value = rec[key];
-      if (value && typeof value === 'object') {
-        const hit = visit(value, next);
-        if (hit) return hit;
-      }
-    }
-    return undefined;
-  };
-  return visit(doc.blocks, undefined);
+  return revealOwnerId(doc, id);
 }
 
 /**

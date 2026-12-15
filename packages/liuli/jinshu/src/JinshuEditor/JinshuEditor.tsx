@@ -103,6 +103,7 @@ import {
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 import { cjkSpaceInserts, findMatches, findPattern, replacementFor, spaceCjkShorthand, type FindPattern } from './textTools';
 import { stableCallbacks } from '../internal/stable';
+import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
 import {
   linkAt,
   markSpanAt,
@@ -539,6 +540,8 @@ const SAVED_PATH = [
   { d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' },
 ] as const;
 
+const FOCUS_DIM_STYLE = { opacity: 0.4 } as const;
+
 // No label: the person editing is named in their own language when drawn.
 const HUMAN_ORIGIN: Origin = { kind: 'human', id: 'editor' };
 
@@ -553,60 +556,18 @@ function noteText(item: { readonly note?: string; readonly noteWord?: NoteWord }
   return item.noteWord ? jinshuText(item.noteWord.key, item.noteWord.args) : item.note;
 }
 
-const topOwnerCache = new WeakMap<JinshuDocument, ReadonlyMap<string, string>>();
-function topOwnersOf(doc: JinshuDocument): ReadonlyMap<string, string> {
-  const cached = topOwnerCache.get(doc);
-  if (cached) return cached;
-  const map = new Map<string, string>();
-  const markInlines = (inlines: readonly Inline[] | undefined, topId: string) => {
-    for (const item of inlines ?? []) {
-      const atom = item as { inline?: unknown; id?: unknown };
-      if (typeof atom.inline === 'string' && typeof atom.id === 'string') map.set(atom.id, topId);
-    }
-  };
-  const visit = (blk: JinshuBlock, topId: string) => {
-    map.set(blk.id, topId);
-    if ('runs' in blk && Array.isArray(blk.runs)) markInlines(blk.runs, topId);
-    if (blk.type === 'callout') {
-      markInlines(blk.title, topId);
-      for (const child of blk.blocks) visit(child, topId);
-    } else if (blk.type === 'quote') {
-      for (const child of blk.blocks) visit(child, topId);
-    } else if (blk.type === 'details') {
-      markInlines(blk.summary, topId);
-      for (const child of blk.blocks) visit(child, topId);
-    } else if (blk.type === 'list') {
-      for (const item of blk.items) {
-        map.set(item.id, topId);
-        markInlines(item.runs, topId);
-        for (const child of item.blocks ?? []) visit(child, topId);
-      }
-    } else if (blk.type === 'table') {
-      for (const row of blk.rows) {
-        map.set(row.id, topId);
-        for (const cell of row.cells) markInlines(cell.runs, topId);
-      }
-    } else if (blk.type === 'columns') {
-      for (const col of blk.columns) {
-        map.set(col.id, topId);
-        for (const child of col.blocks) visit(child, topId);
-      }
-    } else if (blk.type === 'image' || blk.type === 'video') {
-      markInlines(blk.caption, topId);
-    } else if (blk.type === 'audio') {
-      for (const child of blk.transcript ?? []) visit(child, topId);
-    } else if ('blocks' in blk && Array.isArray(blk.blocks)) {
-      for (const child of blk.blocks as readonly JinshuBlock[]) visit(child, topId);
-    }
-  };
-  for (const top of doc.blocks) visit(top, top.id);
-  topOwnerCache.set(doc, map);
-  return map;
+const markdownProfileErrorCache = new WeakMap<JinshuDocument, ReturnType<typeof checkMarkdownProfile>>();
+function cachedMarkdownProfileErrors(doc: JinshuDocument) {
+  const hit = markdownProfileErrorCache.get(doc);
+  if (hit) return hit;
+  const errors = checkMarkdownProfile(doc).filter(p => p.severity === 'error');
+  markdownProfileErrorCache.set(doc, errors);
+  return errors;
 }
 
 /** The top-level block that holds `id`, for marks and jumps on nested changes. */
 function topLevelOf(id: string, doc: JinshuDocument): string | null {
-  return topOwnersOf(doc).get(id) ?? null;
+  return topLevelBlockId(doc, id);
 }
 
 /** Blocks an unselected tap selects on a coarse pointer, instead of reaching their own controls. */
@@ -1011,12 +972,12 @@ function marksAt(runs: readonly Inline[], offset: number): Omit<InlineRun, 'text
  * - Floating `<Popover>` / `<Menu>` for block handles (`+` / `⋮`), Link insertion, Formula live preview, History, and `+ Add` Table Grid Picker.
  * - Direct in-place editing with auto-growing `<textarea maxRows>`, table edge bars with a danger preview, and in-place AI suggestion diff review.
  */
-export function JinshuEditor(props: JinshuEditorProps) {
+export function JinshuEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   // Keyed by the document, so another document starts with fresh editor state.
-  return <DocumentEditor key={props.docKey ?? 'default'} {...props} />;
+  return <DocumentEditor key={props.docKey ?? 'default'} {...props} focusMode={focusMode} />;
 }
 
-function DocumentEditor(props: JinshuEditorProps) {
+function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const env = useEnv();
   const ownScope = useId();
   // Driven by a nav, the editor takes its scope so the nav's `scrollTo` finds the blocks.
@@ -1487,10 +1448,14 @@ function DocumentEditor(props: JinshuEditorProps) {
    * Turning `block` into `kind`, with the open field's text written in first, as ops and the block they
    * make; null when it would lose content or the format cannot hold the result.
    */
-  const turnIntoPlan = (block: JinshuBlock, kind: string): { readonly ops: readonly AnyJinshuOp[]; readonly made: JinshuBlock } | null => {
+  const turnIntoPlan = (
+    block: JinshuBlock,
+    kind: string,
+    precomputedTyped?: readonly AnyJinshuOp[],
+  ): { readonly ops: readonly AnyJinshuOp[]; readonly made: JinshuBlock } | null => {
     const op = turnIntoOp(block, kind);
     if (!op || !doc) return null;
-    const typed = block.id === activeId.value ? draftOps(block, draftText.value) : [];
+    const typed = precomputedTyped ?? (block.id === activeId.value ? draftOps(block, draftText.value) : []);
     const ops = typed.length > 0 ? [{ ...typed[0], noteWord: op.noteWord }, op] : [op];
     // The block alone is enough: a conversion never depends on the rest of the document.
     const res = applyOps({ ...doc, blocks: [block] }, ops, undefined, { format: docFormat });
@@ -2255,7 +2220,32 @@ function DocumentEditor(props: JinshuEditorProps) {
     refreshOpenField(open);
   };
 
-  const renderCtx: BlockRenderContext = {
+  const renderCtxMemo = useRef<BlockRenderContext | null>(null);
+  const coarseViewCtxMemo = useRef<BlockRenderContext | null>(null);
+  const findCacheRef = useRef<{
+    doc: JinshuDocument;
+    query: string;
+    matchCase: boolean;
+    regex: boolean;
+    hits: FindHit[];
+  } | null>(null);
+
+  const stableRenderCallbacks = stableCallbacks(live, {
+    resolveSrc: props.resolveSrc,
+    onLinkClick: props.onLinkClick,
+    onInPageLink: (id: string) => {
+      const held = currentDoc();
+      if (held) scrollToInPage(held, id, scope, props.nav);
+    },
+    onFileClick: props.onFileClick,
+    onOpenImage: readOnly ? undefined : (blockId: string) => selectBlock(selectedNonTextId.value === blockId ? null : blockId),
+    onUpdateCustomAttributes: readOnly
+      ? undefined
+      : (blockId: string, attributes: Record<string, unknown>) => {
+          dispatchOps([{ op: 'update', id: blockId, attributes, noteWord: note('@jinshu.note.custom') }]);
+        },
+  });
+  const renderCtx = shallowMemoObject<BlockRenderContext>(renderCtxMemo, {
     mode: readOnly ? 'view' : 'edit',
     idScope: scope,
     testScope: props['data-testid'],
@@ -2265,22 +2255,13 @@ function DocumentEditor(props: JinshuEditorProps) {
     customInlines: props.customInlines,
     isSelectable: true,
     targetBlockId: props.nav?.state.targetBlockId,
-    ...stableCallbacks(live, {
-      resolveSrc: props.resolveSrc,
-      onLinkClick: props.onLinkClick,
-      onInPageLink: (id: string) => {
-        const held = currentDoc();
-        if (held) scrollToInPage(held, id, scope, props.nav);
-      },
-      onFileClick: props.onFileClick,
-      onOpenImage: readOnly ? undefined : (blockId: string) => selectBlock(selectedNonTextId.value === blockId ? null : blockId),
-      onUpdateCustomAttributes: readOnly
-        ? undefined
-        : (blockId: string, attributes: Record<string, unknown>) => {
-            dispatchOps([{ op: 'update', id: blockId, attributes, noteWord: note('@jinshu.note.custom') }]);
-          },
-    }),
-  };
+    ...stableRenderCallbacks,
+  });
+  const coarseViewCtx = shallowMemoObject<BlockRenderContext>(coarseViewCtxMemo, {
+    ...renderCtx,
+    mode: 'view',
+    onOpenImage: undefined,
+  });
 
   const activeBlock = doc && activeId.value ? doc.blocks.find(b => b.id === activeId.value) ?? null : null;
   const activeTopId = doc && activeId.value ? topLevelOf(activeId.value, doc) : null;
@@ -2291,16 +2272,39 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   const hasMedia = liveState.hasMedia === true;
   const uploads = liveState.uploads ?? {};
-  const filteredSlash = SLASH_ITEMS.filter(item => {
-    if (item.media && !hasMedia) return false;
-    if (!allows({ block: blockOfKind(item.id) })) return false;
-    const q = slashQuery.value.toLowerCase();
-    return q === '' || blockTypeLabel(item.id).toLowerCase().includes(q) || item.keywords.includes(q);
-  });
+  const filteredSlash = slashAfterId.value === null
+    ? []
+    : SLASH_ITEMS.filter(item => {
+        if (item.media && !hasMedia) return false;
+        if (!allows({ block: blockOfKind(item.id) })) return false;
+        const q = slashQuery.value.toLowerCase();
+        return q === '' || blockTypeLabel(item.id).toLowerCase().includes(q) || item.keywords.includes(q);
+      });
 
   // Matches by top-level block, counting text inside lists, tables, containers and columns.
   const findPat = showFind.value ? findOf() : null;
-  const foundAll = findPat?.ok && doc ? findHits(doc, findPat, FIND_CAP + 1) : [];
+  let foundAll: FindHit[] = [];
+  if (findPat?.ok && doc) {
+    const prevFind = findCacheRef.current;
+    if (
+      prevFind &&
+      prevFind.doc === doc &&
+      prevFind.query === findQuery.value &&
+      prevFind.matchCase === matchCase.value &&
+      prevFind.regex === findRegex.value
+    ) {
+      foundAll = prevFind.hits;
+    } else {
+      foundAll = findHits(doc, findPat, FIND_CAP + 1);
+      findCacheRef.current = {
+        doc,
+        query: findQuery.value,
+        matchCase: matchCase.value,
+        regex: findRegex.value,
+        hits: foundAll,
+      };
+    }
+  }
   const findCapped = foundAll.length > FIND_CAP;
   const found = findCapped ? foundAll.slice(0, FIND_CAP) : foundAll;
   const currentHit = found.length > 0 ? found[Math.min(findAt.value, found.length - 1)] : undefined;
@@ -2589,12 +2593,13 @@ function DocumentEditor(props: JinshuEditorProps) {
   const turnIntoLabel = blockTypeLabel(TURN_INTO.find(t => t.id === turnIntoValue)?.id ?? 'paragraph');
   const turnIntoKinds = TURN_INTO.filter(t => allows({ block: blockOfKind(t.id) }));
   /** The turn-into choices for `block`: one that would lose content is shown disabled, saying so. */
-  const turnIntoEntries = (block: JinshuBlock, current: string | null, withCurrent: boolean) =>
-    turnIntoKinds
+  const turnIntoEntries = (block: JinshuBlock, current: string | null, withCurrent: boolean) => {
+    const typed = block.id === activeId.value ? draftOps(block, draftText.value) : [];
+    return turnIntoKinds
       .filter(t => withCurrent || t.id !== current)
       .map(t => {
         const isCurrent = t.id === current;
-        const blocked = !isCurrent && turnIntoPlan(block, t.id) === null;
+        const blocked = !isCurrent && turnIntoPlan(block, t.id, typed) === null;
         return {
           id: `turn-${t.id}`,
           label: blockTypeLabel(t.id),
@@ -2605,15 +2610,17 @@ function DocumentEditor(props: JinshuEditorProps) {
           },
         };
       });
-  const turnIntoItems: MenuEntry[] = !canTurnInto
-    ? []
-    : activeBlock
-      ? turnIntoEntries(activeBlock, turnIntoValue, true)
-      : turnIntoKinds.map(t => ({
-          id: `turn-${t.id}`,
-          label: blockTypeLabel(t.id),
-          onClick: () => quickInsert(t.id),
-        }));
+  };
+  const buildTurnIntoItems = (): MenuEntry[] =>
+    !canTurnInto
+      ? []
+      : activeBlock
+        ? turnIntoEntries(activeBlock, turnIntoValue, true)
+        : turnIntoKinds.map(t => ({
+            id: `turn-${t.id}`,
+            label: blockTypeLabel(t.id),
+            onClick: () => quickInsert(t.id),
+          }));
 
   const [spanNoted, marksHere, markedIn] = caretMarks.value.split('|');
   const isHere = markedIn === (activeId.value ?? '');
@@ -2719,16 +2726,17 @@ function DocumentEditor(props: JinshuEditorProps) {
     />
   );
 
-  const quickInserts = QUICK_INSERTS.filter(item => (item.id === 'image' ? hasMedia : true) && allows({ block: blockOfKind(item.id) })).map(item => (
-    <Tooltip key={item.id} content={jinshuText('@jinshu.editor.insert.quick', { kind: blockTypeLabel(item.id) })} placement="top"><IconButton
-      label={jinshuText('@jinshu.editor.insert.quick', { kind: blockTypeLabel(item.id) })}
-      icon={item.icon}
-      size="sm"
-      disabled={!inBlockMode}
-      onClick={() => quickInsert(item.id)}
-      data-testid={props['data-testid'] && `${props['data-testid']}-quick-${item.id}`}
-    /></Tooltip>
-  ));
+  const buildQuickInserts = () =>
+    QUICK_INSERTS.filter(item => (item.id === 'image' ? hasMedia : true) && allows({ block: blockOfKind(item.id) })).map(item => (
+      <Tooltip key={item.id} content={jinshuText('@jinshu.editor.insert.quick', { kind: blockTypeLabel(item.id) })} placement="top"><IconButton
+        label={jinshuText('@jinshu.editor.insert.quick', { kind: blockTypeLabel(item.id) })}
+        icon={item.icon}
+        size="sm"
+        disabled={!inBlockMode}
+        onClick={() => quickInsert(item.id)}
+        data-testid={props['data-testid'] && `${props['data-testid']}-quick-${item.id}`}
+      /></Tooltip>
+    ));
 
   const linkPopover = (place: 'toolbar' | 'bubble') => (
     <Popover
@@ -2859,9 +2867,9 @@ function DocumentEditor(props: JinshuEditorProps) {
   );
 
   /** Block type and inline marks in the bottom pill (matching `[🖼 ⊞ | Paragraph ▾ | B I <> S … | +]`). */
-  const formatControls = (
+  const buildFormatControls = () => (
     <>
-      <Menu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" items={turnIntoItems}>
+      <Menu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" items={buildTurnIntoItems()}>
         <Button label={turnIntoLabel} endIcon="chevron-down" size="sm" variant="ghost" disabled={!canTurnInto} data-testid={props['data-testid'] && `${props['data-testid']}-turn-into`} />
       </Menu>
       <ToolbarSep />
@@ -2910,7 +2918,8 @@ function DocumentEditor(props: JinshuEditorProps) {
     else activeId.set(null);
   };
 
-  const profileProblems = doc && docFormat === 'json' ? checkMarkdownProfile(doc).filter(p => p.severity === 'error') : [];
+  const needsSourceCheck = doc !== null && docFormat === 'json' && (tools.has('source') || sourceState !== null);
+  const profileProblems = needsSourceCheck && doc ? cachedMarkdownProfileErrors(doc) : [];
   const canSource = doc !== null && !readOnly && profileProblems.length === 0;
   const enterSource = () => {
     if (!doc) return;
@@ -2968,7 +2977,9 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   const barOverflows = barWidths.value.row > barWidths.value.frame + 0.5;
   const barUnder = !barOverflows ? undefined : barEdges.value.start ? 'end' : barEdges.value.end ? 'start' : 'both';
-  const toolbarPill = (
+  const rendersToolbarPill = !readOnly && (floatsDock || isKeyboardBar);
+  const quickInserts = rendersToolbarPill && showFormatInPill ? buildQuickInserts() : [];
+  const toolbarPill = rendersToolbarPill && (
     <view
       role="toolbar"
       aria-label={jinshuText('@jinshu.editor.toolbar')}
@@ -2995,7 +3006,7 @@ function DocumentEditor(props: JinshuEditorProps) {
           )}
           {showFormatInPill && (
             <>
-              {formatControls}
+              {buildFormatControls()}
               <ToolbarSep />
             </>
           )}
@@ -3349,56 +3360,57 @@ function DocumentEditor(props: JinshuEditorProps) {
             const spacing = blockTopSpacing(prevType, block.type);
             const showGutter = !readOnly && isDesktop && (isHovered || isActive || gutterAddId.value === block.id);
 
-            const blockMenuEntries: MenuEntry[] = [
-              // Worked out only where the menu can open: each choice is tried on the block.
-              ...(currentTurnInto(block) !== null && (showGutter || isNonTextSelected)
-                ? ([
-                    {
-                      type: 'group',
-                      label: jinshuText('@jinshu.editor.blockMenu.turnInto'),
-                      items: turnIntoEntries(block, currentTurnInto(block), false).map(entry => ({ ...entry, id: entry.id.replace('turn-', 't-') })),
+            const blockMenuEntries: MenuEntry[] = showGutter || isNonTextSelected
+              ? [
+                  ...(currentTurnInto(block) !== null
+                    ? ([
+                        {
+                          type: 'group',
+                          label: jinshuText('@jinshu.editor.blockMenu.turnInto'),
+                          items: turnIntoEntries(block, currentTurnInto(block), false).map(entry => ({ ...entry, id: entry.id.replace('turn-', 't-') })),
+                        },
+                        { type: 'divider' },
+                      ] as MenuEntry[])
+                    : []),
+                  ...(idx > 0
+                    ? [{ id: 'mv-up', label: jinshuText('@jinshu.editor.blockMenu.moveUp'), icon: 'arrow-up' as const, onClick: () => dispatchOps([{ op: 'move', id: block.id, to: { before: doc.blocks[idx - 1].id }, noteWord: note('@jinshu.note.moveUp') }]) }]
+                    : []),
+                  ...(idx < doc.blocks.length - 1
+                    ? [{ id: 'mv-dn', label: jinshuText('@jinshu.editor.blockMenu.moveDown'), icon: 'arrow-down' as const, onClick: () => dispatchOps([{ op: 'move', id: block.id, to: { after: doc.blocks[idx + 1].id }, noteWord: note('@jinshu.note.moveDown') }]) }]
+                    : []),
+                  {
+                    id: 'dup',
+                    label: jinshuText('@jinshu.editor.blockMenu.duplicate'),
+                    icon: 'copy',
+                    onClick: () => dispatchOps([{ op: 'insert', at: { after: block.id }, blocks: [duplicateBlockInput(block)], noteWord: note('@jinshu.note.duplicate') }]),
+                  },
+                  ...(isObjectBlock(block) && !isNonTextSelected
+                    ? [{ id: 'sel', label: jinshuText('@jinshu.editor.blockMenu.properties'), icon: 'edit' as const, onClick: () => { selectBlock(block.id); inspecting.set(isMediaBlock(block)); } }]
+                    : []),
+                  ...(block.type === 'details'
+                    ? [{
+                        id: 'det-open',
+                        label: jinshuText('@jinshu.editor.blockMenu.detailsStart', { open: block.defaultOpen ? 'yes' : 'no' }),
+                        icon: 'chevron-down' as const,
+                        onClick: () => dispatchOps([{ op: 'update', id: block.id, attributes: { defaultOpen: block.defaultOpen ? null : true }, noteWord: note('@jinshu.note.detailsStart') }]),
+                      }]
+                    : []),
+                  ...(props.onAskAgent
+                    ? [{ id: 'ask', label: jinshuText('@jinshu.editor.blockMenu.askAgent'), icon: 'message' as const, onClick: () => props.onAskAgent?.([block.id]) }]
+                    : []),
+                  { type: 'divider' },
+                  {
+                    id: 'del',
+                    label: jinshuText('@jinshu.editor.blockMenu.delete'),
+                    icon: 'delete',
+                    variant: 'destructive',
+                    onClick: () => {
+                      dispatchOps([{ op: 'delete', id: block.id, noteWord: note('@jinshu.note.delete') }]);
+                      if (activeId.value === block.id) activeId.set(null);
                     },
-                    { type: 'divider' },
-                  ] as MenuEntry[])
-                : []),
-              ...(idx > 0
-                ? [{ id: 'mv-up', label: jinshuText('@jinshu.editor.blockMenu.moveUp'), icon: 'arrow-up' as const, onClick: () => dispatchOps([{ op: 'move', id: block.id, to: { before: doc.blocks[idx - 1].id }, noteWord: note('@jinshu.note.moveUp') }]) }]
-                : []),
-              ...(idx < doc.blocks.length - 1
-                ? [{ id: 'mv-dn', label: jinshuText('@jinshu.editor.blockMenu.moveDown'), icon: 'arrow-down' as const, onClick: () => dispatchOps([{ op: 'move', id: block.id, to: { after: doc.blocks[idx + 1].id }, noteWord: note('@jinshu.note.moveDown') }]) }]
-                : []),
-              {
-                id: 'dup',
-                label: jinshuText('@jinshu.editor.blockMenu.duplicate'),
-                icon: 'copy',
-                onClick: () => dispatchOps([{ op: 'insert', at: { after: block.id }, blocks: [duplicateBlockInput(block)], noteWord: note('@jinshu.note.duplicate') }]),
-              },
-              ...(isObjectBlock(block) && !isNonTextSelected
-                ? [{ id: 'sel', label: jinshuText('@jinshu.editor.blockMenu.properties'), icon: 'edit' as const, onClick: () => { selectBlock(block.id); inspecting.set(isMediaBlock(block)); } }]
-                : []),
-              ...(block.type === 'details'
-                ? [{
-                    id: 'det-open',
-                    label: jinshuText('@jinshu.editor.blockMenu.detailsStart', { open: block.defaultOpen ? 'yes' : 'no' }),
-                    icon: 'chevron-down' as const,
-                    onClick: () => dispatchOps([{ op: 'update', id: block.id, attributes: { defaultOpen: block.defaultOpen ? null : true }, noteWord: note('@jinshu.note.detailsStart') }]),
-                  }]
-                : []),
-              ...(props.onAskAgent
-                ? [{ id: 'ask', label: jinshuText('@jinshu.editor.blockMenu.askAgent'), icon: 'message' as const, onClick: () => props.onAskAgent?.([block.id]) }]
-                : []),
-              { type: 'divider' },
-              {
-                id: 'del',
-                label: jinshuText('@jinshu.editor.blockMenu.delete'),
-                icon: 'delete',
-                variant: 'destructive',
-                onClick: () => {
-                  dispatchOps([{ op: 'delete', id: block.id, noteWord: note('@jinshu.note.delete') }]);
-                  if (activeId.value === block.id) activeId.set(null);
-                },
-              },
-            ];
+                  },
+                ]
+              : [];
 
             return (
               <view
@@ -3420,7 +3432,8 @@ function DocumentEditor(props: JinshuEditorProps) {
                 }
                 onPointerEnter={isDesktop ? () => hoveredId.set(block.id) : undefined}
                 onPointerLeave={isDesktop ? () => { if (hoveredId.value === block.id) hoveredId.set(null); } : undefined}
-                className={cx(spacing, e.block.base, isFindMatch && (isFindCurrent ? e.block.findCurrent : e.block.findMatch), props.focusMode && activeId.value !== null && !isActive && e.block.dimmed)}
+                style={focusMode && activeId.value !== null && !isActive ? FOCUS_DIM_STYLE : undefined}
+                className={cx(spacing, e.block.base, focusMode && e.block.focusable, isFindMatch && (isFindCurrent ? e.block.findCurrent : e.block.findMatch))}
               >
                 {markByBlock.has(block.id) && <view className={cx(hasGutter && e.gutter.indent)}>{renderActivity(markByBlock.get(block.id)!, false)}</view>}
                 <view className={e.row.base}>
@@ -3661,7 +3674,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                         <view className={cx(e.objectBlock.base, isNonTextSelected && e.objectBlock.selected)}>
                           {isCoarse && !isNonTextSelected ? (
                             <>
-                              {renderBlock(block, null, { ...renderCtx, mode: 'view', onOpenImage: undefined })}
+                              <BlockBody block={block} ctx={coarseViewCtx} />
                               {/* Laid over the block, not around it: a table's scroll cannot sit inside a button. */}
                               <button
                                 aria-label={jinshuText('@jinshu.editor.selection.select')}

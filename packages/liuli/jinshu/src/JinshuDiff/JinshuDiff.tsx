@@ -1,10 +1,9 @@
-import { cx, reveal, useId, useLocal } from '@lingxia/view';
+import { cx, reveal, useId, useLocal, useRef } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { diffDocuments, type BlockDiffEntry, type DiffMode, type DocumentDiff } from '../schema/diff';
-import { plainText } from '../schema/helpers';
 import type { JinshuBlock, JinshuDocument } from '../schema/types';
-import { renderBlock, type BlockRenderContext } from '../internal/Blocks';
+import { BlockBody, type BlockRenderContext } from '../internal/Blocks';
 import { jinshuText } from '../i18n/text';
 import { jinshuDiffRecipe as r } from './JinshuDiff.recipe';
 
@@ -25,7 +24,12 @@ type RenderGroup =
   | { readonly kind: 'entry'; readonly entry: BlockDiffEntry; readonly changeIdx: number }
   | { readonly kind: 'collapsed'; readonly key: string; readonly entries: readonly Extract<BlockDiffEntry, { kind: 'unchanged' }>[] };
 
-function groupEntries(entries: readonly BlockDiffEntry[]): RenderGroup[] {
+const groupedCache = new WeakMap<DocumentDiff, readonly RenderGroup[]>();
+
+function groupEntries(diff: DocumentDiff): readonly RenderGroup[] {
+  const cached = groupedCache.get(diff);
+  if (cached) return cached;
+
   const groups: RenderGroup[] = [];
   let unchangedRun: Extract<BlockDiffEntry, { kind: 'unchanged' }>[] = [];
   let changeIdx = 0;
@@ -36,7 +40,7 @@ function groupEntries(entries: readonly BlockDiffEntry[]): RenderGroup[] {
     unchangedRun = [];
   };
 
-  for (const entry of entries) {
+  for (const entry of diff.entries) {
     if (entry.kind === 'unchanged') {
       unchangedRun.push(entry);
     } else {
@@ -46,10 +50,11 @@ function groupEntries(entries: readonly BlockDiffEntry[]): RenderGroup[] {
     }
   }
   flushUnchanged();
+  groupedCache.set(diff, groups);
   return groups;
 }
 
-const READ_CTX: BlockRenderContext = { mode: 'view', isSelectable: false };
+const READ_CTX: BlockRenderContext = Object.freeze({ mode: 'view', isSelectable: false });
 
 function blockTypeLabel(block: JinshuBlock): string {
   return jinshuText('@jinshu.blockType', { type: block.type, level: block.type === 'heading' ? block.level : 0 });
@@ -62,14 +67,29 @@ export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', c
   const scope = useId();
   const expandedGroups = useLocal<Record<string, boolean>>({});
   const activeChange = useLocal(0);
+  const diffMemo = useRef<{
+    before: JinshuDocument;
+    after: JinshuDocument;
+    mode: DiffMode;
+    result: DocumentDiff;
+  } | null>(null);
 
-  const computed = precomputed ?? (before && after ? diffDocuments(before, after, { mode }) : null);
+  let computed: DocumentDiff | null = precomputed ?? null;
+  if (!computed && before && after) {
+    const prev = diffMemo.current;
+    if (prev && prev.before === before && prev.after === after && prev.mode === mode) {
+      computed = prev.result;
+    } else {
+      computed = diffDocuments(before, after, { mode });
+      diffMemo.current = { before, after, mode, result: computed };
+    }
+  }
   if (!computed) {
     return <text className={r.empty.base}>{jinshuText('@jinshu.diff.noData')}</text>;
   }
 
   const totalChanges = computed.stats.added + computed.stats.removed + computed.stats.modified + computed.stats.moved;
-  const groups = groupEntries(computed.entries);
+  const groups = groupEntries(computed);
 
   const jumpTo = (nextIdx: number) => {
     if (totalChanges === 0) return;
@@ -122,7 +142,7 @@ export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', c
               <view key={group.key} className={r.unchanged.base}>
                 {group.entries.map((u, idx) => (
                   <view key={u.id} className={r.unchangedBlock.base}>
-                    {renderBlock(u.block, idx > 0 ? group.entries[idx - 1].block.type : null, READ_CTX)}
+                    <BlockBody block={u.block} prevType={idx > 0 ? group.entries[idx - 1].block.type : null} ctx={READ_CTX} />
                   </view>
                 ))}
               </view>
@@ -143,7 +163,7 @@ export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', c
                   <Badge label={jinshuText('@jinshu.diff.added')} tone="success" size="sm" />
                   <text className={r.blockId.base}>{entry.id}</text>
                 </view>
-                {renderBlock(entry.block, null, READ_CTX)}
+                <BlockBody block={entry.block} ctx={READ_CTX} />
               </view>
             );
           }
@@ -159,7 +179,9 @@ export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', c
                   <Badge label={jinshuText('@jinshu.diff.removed')} tone="danger" size="sm" />
                   <text className={r.blockId.base}>{entry.id}</text>
                 </view>
-                <view className={r.removedBlock.base}>{renderBlock(entry.block, null, READ_CTX)}</view>
+                <view className={r.removedBlock.base}>
+                  <BlockBody block={entry.block} ctx={READ_CTX} />
+                </view>
               </view>
             );
           }
@@ -175,7 +197,7 @@ export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', c
                   <Badge label={jinshuText('@jinshu.diff.moved', { from: entry.fromIndex + 1, to: entry.toIndex + 1 })} tone="info" size="sm" />
                   <text className={r.blockId.base}>{entry.id}</text>
                 </view>
-                {renderBlock(entry.block, null, READ_CTX)}
+                <BlockBody block={entry.block} ctx={READ_CTX} />
               </view>
             );
           }
@@ -220,11 +242,11 @@ export function JinshuDiff({ before, after, diff: precomputed, mode = 'smart', c
                 <view className={r.sides.base}>
                   <view className={r.side.before}>
                     <text className={r.sideLabel.before}>{jinshuText('@jinshu.diff.before')}</text>
-                    {renderBlock(entry.before, null, READ_CTX)}
+                    <BlockBody block={entry.before} ctx={READ_CTX} />
                   </view>
                   <view className={r.side.after}>
                     <text className={r.sideLabel.after}>{jinshuText('@jinshu.diff.after')}</text>
-                    {renderBlock(entry.after, null, READ_CTX)}
+                    <BlockBody block={entry.after} ctx={READ_CTX} />
                   </view>
                 </view>
               )}

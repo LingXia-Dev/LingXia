@@ -21,6 +21,10 @@ const IDENT_START_RE = /[A-Za-z_$]/;
 const IDENT_PART_RE = /[A-Za-z0-9_$]/;
 const DIGIT_RE = /[0-9]/;
 
+const TOKEN_CACHE_MAX = 512;
+const TOKEN_CACHE_MAX_LINE_LEN = 512;
+const tokenLineCache = new Map<string, CodeToken[]>();
+
 /**
  * Zero-dependency, single-line lexical tokenizer for GPU code blocks.
  * Respects LingXia's `<= 256` runs per `<text>` hard cap by merging adjacent plain runs
@@ -30,6 +34,16 @@ export function tokenizeCodeLine(line: string, language?: string, maxTokens = 56
   const lang = (language ?? '').toLowerCase();
   if (!line || lang === 'text' || lang === 'plain' || lang === 'txt') {
     return [{ kind: 'plain', text: line }];
+  }
+
+  const cacheKey = line.length <= TOKEN_CACHE_MAX_LINE_LEN ? `${lang}\u0000${maxTokens}\u0000${line}` : undefined;
+  if (cacheKey !== undefined) {
+    const cached = tokenLineCache.get(cacheKey);
+    if (cached !== undefined) {
+      tokenLineCache.delete(cacheKey);
+      tokenLineCache.set(cacheKey, cached);
+      return cached;
+    }
   }
 
   const out: CodeToken[] = [];
@@ -142,6 +156,13 @@ export function tokenizeCodeLine(line: string, language?: string, maxTokens = 56
     i += 1;
   }
 
+  if (cacheKey !== undefined) {
+    if (tokenLineCache.size >= TOKEN_CACHE_MAX) {
+      const oldest = tokenLineCache.keys().next().value;
+      if (oldest !== undefined) tokenLineCache.delete(oldest);
+    }
+    tokenLineCache.set(cacheKey, out);
+  }
+
   return out;
 }
-

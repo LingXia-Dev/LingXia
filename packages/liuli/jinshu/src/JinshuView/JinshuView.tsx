@@ -39,6 +39,7 @@ import { jinshuText } from '../i18n/text';
 import { BlockBody, JinshuSkeleton, type BlockRenderContext, type CustomBlockRenderer, type ResumeMedia } from '../internal/Blocks';
 import { selectCost } from '../internal/select';
 import { stableCallbacks } from '../internal/stable';
+import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
 import { jinshuViewRecipe as r } from './JinshuView.recipe';
 
 export { JinshuProvider, type JinshuChannelAction, type JinshuProviderProps } from '../channel';
@@ -127,6 +128,7 @@ interface ListOpen {
 // The row before the blocks: title and resume. Not a block id, which never holds `#`.
 const HEAD = Object.freeze({ id: '#head' });
 type Row = typeof HEAD | JinshuBlock;
+const EMPTY_RESUME_MEDIA: Readonly<Record<string, ResumeMedia>> = Object.freeze({});
 
 /** What agents are doing, as a live reader hears it. */
 interface AgentFeedback {
@@ -215,18 +217,12 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
   );
 }
 
-/** The top-level block that holds `id`, for marks and jumps on nested changes; null once deleted. */
-function topLevelOf(id: string, doc: JinshuDocument): string | null {
-  if (doc.blocks.some(b => b.id === id)) return id;
-  return doc.blocks.find(b => JSON.stringify(b).includes(`"id":"${id}"`))?.id ?? null;
-}
-
 /** Changed top-level blocks in document order. */
 function changedTopIds(batches: readonly AgentBatch[], doc: JinshuDocument): string[] {
   const ids = new Set<string>();
   for (const batch of batches) {
     for (const id of batch.blockIds) {
-      const top = topLevelOf(id, doc);
+      const top = topLevelBlockId(doc, id);
       if (top) ids.add(top);
     }
   }
@@ -272,6 +268,8 @@ function ControlledJinshuView({
   const list = useList();
   // Where View is in the latest batch's changed blocks.
   const changeCursor = useLocal({ batch: '', at: 0 });
+  const ctxMemo = useRef<BlockRenderContext | null>(null);
+  const resumeMediaMemo = useRef<{ source: JinshuProgress['media']; map: Readonly<Record<string, ResumeMedia>> } | null>(null);
   const live = liveOf(obsSeq);
   const env = useEnv();
   // Timers count only the page's shown time, so these ticks keep a hidden stretch out of dwell.
@@ -320,15 +318,28 @@ function ControlledJinshuView({
   const resumeTarget = resumeBlockId ? findBlockById(doc, resumeBlockId) : undefined;
   const resumeLabel =
     resumeTarget && (resumeTarget.type === 'heading' || resumeTarget.type === 'paragraph') ? plainText(resumeTarget.runs).slice(0, 24) : '';
-  const resumeMedia: Record<string, ResumeMedia> = {};
-  for (const [id, m] of Object.entries(resume?.media ?? {})) {
-    resumeMedia[id] = { src: m.src, positionMs: m.positionMs, playedMs: m.played.reduce((most, [, end]) => Math.max(most, end), 0) };
+  let resumeMedia: Readonly<Record<string, ResumeMedia>> = EMPTY_RESUME_MEDIA;
+  const rawMedia = resume?.media;
+  if (rawMedia) {
+    if (resumeMediaMemo.current && resumeMediaMemo.current.source === rawMedia) {
+      resumeMedia = resumeMediaMemo.current.map;
+    } else {
+      const entries = Object.entries(rawMedia);
+      if (entries.length > 0) {
+        const built: Record<string, ResumeMedia> = {};
+        for (const [id, m] of entries) {
+          built[id] = { src: m.src, positionMs: m.positionMs, playedMs: m.played.reduce((most, [, end]) => Math.max(most, end), 0) };
+        }
+        resumeMedia = built;
+      }
+      resumeMediaMemo.current = { source: rawMedia, map: resumeMedia };
+    }
   }
 
   const target = nav ? nav.state.targetBlockId : ownTarget.value;
   // A scrollable reader's row holding a block: the title row comes first.
   const rowOf = (id: string) => {
-    const top = topLevelOf(id, doc);
+    const top = topLevelBlockId(doc, id);
     return top ? doc.blocks.findIndex(b => b.id === top) + 1 : 0;
   };
   const jump = (id: string) => {
@@ -351,7 +362,7 @@ function ControlledJinshuView({
   const latestBatch = batches[batches.length - 1];
   const latestOrder = latestBatch ? changedTopIds([latestBatch], doc) : [];
   // What View steps through, plus blocks the batch deleted.
-  const latestCount = latestOrder.length + (latestBatch ? latestBatch.blockIds.filter(id => topLevelOf(id, doc) === null).length : 0);
+  const latestCount = latestOrder.length + (latestBatch ? latestBatch.blockIds.filter(id => topLevelBlockId(doc, id) === null).length : 0);
   const nextChange = () => {
     if (!latestBatch || latestOrder.length === 0) return;
     const at = changeCursor.value.batch === latestBatch.batchId ? changeCursor.value.at % latestOrder.length : 0;
@@ -363,7 +374,7 @@ function ControlledJinshuView({
   const topMarks: AgentActivity[] = [];
   for (const act of agent?.activities ?? []) {
     if (act.kind !== 'writing') continue;
-    const top = act.blockIds.length > 0 ? topLevelOf(act.blockIds[0], doc) : null;
+    const top = act.blockIds.length > 0 ? topLevelBlockId(doc, act.blockIds[0]) : null;
     if (top && !markByBlock.has(top)) markByBlock.set(top, act);
     else if (!top) topMarks.push(act);
   }
@@ -422,9 +433,9 @@ function ControlledJinshuView({
     });
   }
 
-  // Each block is its own component: its callbacks keep their identity, so a parent's re-render
-  // that changed nothing a block shows does not draw it again.
-  const ctx: BlockRenderContext = {
+  // Each block is its own component: its callbacks and context object keep their identity, so a parent's
+  // re-render that changed nothing a block shows recalls it with a single Object.is pointer check.
+  const ctx = shallowMemoObject<BlockRenderContext>(ctxMemo, {
     mode: 'view',
     idScope: scope,
     testScope: testId,
@@ -465,7 +476,7 @@ function ControlledJinshuView({
         }, at);
       },
     }),
-  };
+  });
 
   const title = hasTitle && doc.title && (
     <text role="heading" aria-level={1} className={r.docTitle.base}>

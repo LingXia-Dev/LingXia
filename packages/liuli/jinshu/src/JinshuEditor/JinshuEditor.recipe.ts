@@ -209,9 +209,8 @@ export const jinshuEditorRecipe = {
     empty: 'text-faint',
   },
   block: {
-    base: 'gap-1.5 transition-opacity duration-base motion-reduce:transition-none',
-    /** Focus mode: a block other than the one being edited. */
-    dimmed: 'opacity-40',
+    base: 'gap-1.5',
+    focusable: 'transition-opacity duration-base motion-reduce:transition-none',
     // Every match's block faintly, the current one more strongly; its text is marked where it is drawn.
     findMatch: 'bg-warning-soft/30 rounded-control',
     findCurrent: 'bg-warning-soft rounded-control',

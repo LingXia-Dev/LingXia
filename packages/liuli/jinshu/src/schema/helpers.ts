@@ -487,12 +487,18 @@ export function documentTitle(doc: JinshuDocument): string {
   return head?.type === 'heading' && head.level === 1 ? plainText(head.runs).replace(/\s+/g, ' ').trim() : '';
 }
 
+const outlineCache = new WeakMap<JinshuDocument, OutlineItem[]>();
+
 export function extractOutline(doc: JinshuDocument): OutlineItem[] {
-  return listBlocks(doc, 'heading').map(h => ({
+  const cached = outlineCache.get(doc);
+  if (cached) return cached;
+  const items = listBlocks(doc, 'heading').map(h => ({
     id: h.id,
     level: h.level,
     label: plainText(h.runs),
   }));
+  outlineCache.set(doc, items);
+  return items;
 }
 
 /** Simple deterministic FNV-1a content hash for block change detection / observation contentHash. */
