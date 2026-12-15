@@ -1903,8 +1903,8 @@ pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
         env!("CARGO_PKG_VERSION")
     );
     #[cfg(target_os = "android")]
-    if record.starts_with(super::sentinel::MALEOON_910) && maleoon::has_workarounds() {
-        // Both compiler and Vulkan layout workarounds must be linked to enter probation.
+    if super::sentinel::is_maleoon_910(&record) && maleoon::has_workarounds() {
+        // All three compiler and Vulkan layout workarounds must be linked to enter probation.
         return format!("{record}|lod0+bflags+flatac");
     }
     record

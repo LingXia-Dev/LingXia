@@ -144,6 +144,12 @@ fn only_the_tested_maleoon_driver_with_all_workarounds_can_enter_probation() {
     );
     assert!(known_crashing(&patched.replace("B221", "B222")));
     assert!(known_crashing(&patched.replace("910", "920")));
+    let suffixed = patched.replace("B221", "B221.5cd68d95315e3cece69a81c878716db9ef4ece94");
+    assert!(
+        !known_crashing(&suffixed),
+        "a B221 build carrying a driver hash is the tested driver"
+    );
+    assert!(known_crashing(&suffixed.replace("|lod0+bflags+flatac", "")));
     crash_twice(&disk, &patched);
     assert!(Sentinel::new(Box::new(disk)).blocked(&patched));
 }

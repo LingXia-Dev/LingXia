@@ -272,8 +272,15 @@ fn one_line(adapter: &str) -> String {
     adapter.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub(super) const MALEOON_910: &str =
-    "Vulkan|19e5:10001000|Maleoon 910|Maleoon 910|V100R001C10B221|";
+pub(super) const MALEOON_910: &str = "Vulkan|19e5:10001000|Maleoon 910|Maleoon 910|V100R001C10B221";
+
+/// The tested Maleoon 910 driver build, including builds that carry a hash suffix
+/// after the build number (for example `V100R001C10B221.5cd68d...`).
+pub(crate) fn is_maleoon_910(adapter: &str) -> bool {
+    adapter
+        .strip_prefix(MALEOON_910)
+        .is_some_and(|rest| rest.starts_with('|') || rest.starts_with('.'))
+}
 
 /// Drivers whose shader compiler or descriptor-layout path crashes on stock wgpu.
 /// Huawei Maleoon (vendor 0x19e5) Vulkan requires both the constant-lod0 shader workaround and
@@ -281,7 +288,7 @@ pub(super) const MALEOON_910: &str =
 fn known_crashing(adapter: &str) -> bool {
     adapter.starts_with("Vulkan|19e5:")
         && adapter.contains("|Maleoon")
-        && !(adapter.starts_with(MALEOON_910) && adapter.ends_with("|lod0+bflags+flatac"))
+        && !(is_maleoon_910(adapter) && adapter.ends_with("|lod0+bflags+flatac"))
 }
 
 static INSTALLED: OnceLock<Sentinel> = OnceLock::new();
