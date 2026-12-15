@@ -3,9 +3,17 @@ import type { PageChannel } from '../page.js';
 import { LxError } from '../error.js';
 import { LX_MOCK_SHAPE } from './lx-mock-shape.js';
 
+/**
+ * `F`, or one function standing in for both of its overloads (`lx.pick.file`'s): each argument
+ * takes either overload's, optional where the first overload's is, and it returns either result.
+ */
+type MockOf<F> = F extends { (...args: infer A1): infer R1; (...args: infer A2): infer R2 }
+  ? (...args: { [I in keyof A1]: A1[I] | (I extends keyof A2 ? A2[I] : never) }) => R1 | R2
+  : F;
+
 /** `T` with every namespace optional, down to its members; a function is given whole or not at all. */
 export type LxMockOverrides<T = Lx> = {
-  [K in keyof T]?: T[K] extends (...args: never[]) => unknown ? T[K] : T[K] extends object ? LxMockOverrides<T[K]> : T[K];
+  [K in keyof T]?: T[K] extends (...args: never[]) => unknown ? MockOf<T[K]> : T[K] extends object ? LxMockOverrides<T[K]> : T[K];
 };
 
 function notSupported(path: string): LxError {
