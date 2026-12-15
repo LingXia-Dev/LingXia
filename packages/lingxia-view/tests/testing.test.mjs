@@ -214,9 +214,12 @@ test('a compiled page is kept on disk and built again once a file it read change
     await writeFile(join(root, 'label.ts'), `export const label = 'one';`);
     await writeFile(join(root, 'page.tsx'), `import { label } from './label';\nexport function render() { return <text data-testid="t">{label}</text>; }\n`);
     assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'one');
-    const records = await readdir(join(root, '.lingxia/cache/view-test'));
+    // One directory per View package digest, one record per page in it.
+    const [digest, ...others] = await readdir(join(root, '.lingxia/cache/view-test'));
+    assert.deepEqual(others, []);
+    const records = await readdir(join(root, '.lingxia/cache/view-test', digest));
     assert.equal(records.length, 1);
-    const kept = JSON.parse(await readFile(join(root, '.lingxia/cache/view-test', records[0]), 'utf8'));
+    const kept = JSON.parse(await readFile(join(root, '.lingxia/cache/view-test', digest, records[0]), 'utf8'));
     assert.ok(Object.keys(kept.inputs).includes('label.ts'), 'an imported file is an input');
     assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'one');
     await writeFile(join(root, 'label.ts'), `export const label = 'two';`);
