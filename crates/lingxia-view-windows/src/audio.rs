@@ -318,17 +318,18 @@ fn audio_thread(
 
         // SAFETY: both handles stay live for the loop's lifetime.
         let wait = unsafe { WaitForMultipleObjects(&handles, false, INFINITE) };
-        if wait == WAIT_OBJECT_0 && started {
-            if let Err(err) = fill_available(
+        if wait == WAIT_OBJECT_0
+            && started
+            && let Err(err) = fill_available(
                 &opened.client,
                 &opened.render_client,
                 opened.buffer_frames,
                 &mut render,
-            ) {
-                log::warn!(target: "lingxia_view", "VIEW_AUDIO: WASAPI render failed: {err}");
-                shared.failed.store(true, Ordering::Release);
-                break;
-            }
+            )
+        {
+            log::warn!(target: "lingxia_view", "VIEW_AUDIO: WASAPI render failed: {err}");
+            shared.failed.store(true, Ordering::Release);
+            break;
         }
     }
 
