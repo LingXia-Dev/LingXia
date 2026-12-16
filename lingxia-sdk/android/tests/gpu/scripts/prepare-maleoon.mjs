@@ -1,4 +1,5 @@
-// Local Android host builds until the pinned Naga release folds constant level zero.
+// Local Android host builds until the pinned Naga release folds constant level zero
+// and flattens wrapped storage-buffer access chains.
 // Keep the Cargo registry immutable and verify the same archive as Cargo.lock.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,21 +40,35 @@ mkdirSync(dir, { recursive: true });
 const tmp = mkdtempSync(join(dir, 'prepare-'));
 try {
   execFileSync('tar', ['-xzf', archive, '-C', tmp]);
-  const crate = 'naga-31.0.1', file = 'src/back/spv/image.rs';
-  const source = readFileSync(join(tmp, crate, file), 'utf8');
-  const anchor = '                // Find the number of mipmap levels in this image.';
-  if (source.split('\n').filter(line => line === anchor).length !== 1) throw Error('Naga code changed');
-  const patched = source.replace(anchor, `                // Every image view exposes level zero. Avoid a redundant OpImageQueryLevels
+  const crate = 'naga-31.0.1';
+  const patchNaga = (file, anchor, replacement) => {
+    const source = readFileSync(join(tmp, crate, file), 'utf8');
+    if (source.split('\n').filter(line => line === anchor).length !== 1) throw Error('Naga code changed');
+    const patched = source.replace(anchor, replacement);
+    writeFileSync(join(tmp, crate, file), patched);
+    return [file, patched];
+  };
+  const level = '                // Find the number of mipmap levels in this image.';
+  const nagaFiles = [patchNaga('src/back/spv/image.rs', level, `                // Every image view exposes level zero. Avoid a redundant OpImageQueryLevels
                 // that crashes the Maleoon 910 driver while compiling the pipeline.
                 if level_id == self.writer.get_constant_scalar(crate::Literal::I32(0))
                     || level_id == self.writer.get_constant_scalar(crate::Literal::U32(0))
                 {
                     return Ok(level_id);
                 }
-${anchor}`);
-  writeFileSync(join(tmp, crate, file), patched);
+${level}`), patchNaga('src/back/spv/block.rs', '                    break gv.access_id;', `                    // Index a wrapped global from its OpVariable: Maleoon 910 crashes when
+                    // OpAtomic* receives an OpAccessChain based on another OpAccessChain.
+                    if gv.access_id != gv.var_id && !self.temp_list.is_empty() {
+                        let var_id = gv.var_id;
+                        let zero = self.get_index_constant(0);
+                        self.temp_list.push(zero);
+                        break var_id;
+                    }
+                    break gv.access_id;`)];
   if (!existsSync(join(dir, crate))) renameSync(join(tmp, crate), join(dir, crate));
-  else if (readFileSync(join(dir, crate, file), 'utf8') !== patched) throw Error('Existing local Naga differs');
+  else if (nagaFiles.some(([file, patched]) => readFileSync(join(dir, crate, file), 'utf8') !== patched)) {
+    throw Error('Existing local Naga differs');
+  }
   const hal = join(dir, 'wgpu');
   const device = 'wgpu-hal/src/vulkan/device.rs';
   const chain = '        let vk_info = vk_info.push_next(&mut binding_flag_info);';
