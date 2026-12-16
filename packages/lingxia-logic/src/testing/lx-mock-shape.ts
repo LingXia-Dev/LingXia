@@ -125,6 +125,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.fs.exists": "async",
   "lx.fs.file": "sync",
   "lx.fs.handle": "async",
+  "lx.fs.handles": "async",
   "lx.fs.mkdir": "async",
   "lx.fs.readDir": "async",
   "lx.fs.remove": "async",

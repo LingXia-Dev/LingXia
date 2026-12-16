@@ -168,6 +168,13 @@ pub struct FakeFileHandleEntry {
     pub writable: bool,
     pub location: Option<String>,
     pub revoked: bool,
+    /// Reported on every stamp, as iOS does after re-minting a stale bookmark.
+    pub refreshed_grant: Option<String>,
+    /// Reported on open and save, as iOS does for a file whose every pick mints a new grant.
+    pub identity: Option<String>,
+    /// The mtime every write leaves, as a whole-second clock does for writes within one tick;
+    /// `None` moves it 1 ms per write.
+    pub write_mtime: Option<i128>,
 }
 
 impl FakeFileHandleEntry {
@@ -181,6 +188,9 @@ impl FakeFileHandleEntry {
             writable: true,
             location: Some("/fake/docs".to_string()),
             revoked: false,
+            refreshed_grant: None,
+            identity: None,
+            write_mtime: None,
         }
     }
 
@@ -198,6 +208,7 @@ impl FakeFileHandleEntry {
             digest,
             writable: self.writable,
             location: self.location.clone(),
+            refreshed_grant: self.refreshed_grant.clone().map(FileHandleGrant),
         }
     }
 }
@@ -223,6 +234,7 @@ struct State {
     next_open_handle: Option<String>,
     next_save_handle: Option<String>,
     file_handle_reads: usize,
+    retained_file_handles: Vec<String>,
     dark: bool,
 }
 
@@ -353,6 +365,11 @@ impl FakePlatform {
     /// Scripts the grant created/updated by the next `save_file_handle` call.
     pub fn set_next_save_file_handle(&self, grant: Option<String>) {
         self.state().next_save_handle = grant;
+    }
+
+    /// Grants currently retained across restarts, in retain order.
+    pub fn retained_file_handle_grants(&self) -> Vec<String> {
+        self.state().retained_file_handles.clone()
     }
 
     /// Number of `read_file_handle` calls executed on this fake.
@@ -904,6 +921,7 @@ impl FileHandles for FakePlatform {
                 grant: FileHandleGrant(grant),
                 name: entry.name.clone(),
                 mime_type: entry.mime_type.clone(),
+                identity: entry.identity.clone(),
             }))
         });
         async move { result }
@@ -925,12 +943,21 @@ impl FileHandles for FakePlatform {
                 SavePayload::StreamFrom(path) => std::fs::read(&path)
                     .map_err(|err| Error::io(format!("read save source failed: {err}")))?,
             };
-            let entry = FakeFileHandleEntry::new(req.suggested_name, bytes);
+            // Saving over a file keeps its identity.
+            let identity = state
+                .file_handles
+                .get(&grant)
+                .and_then(|e| e.identity.clone());
+            let entry = FakeFileHandleEntry {
+                identity,
+                ..FakeFileHandleEntry::new(req.suggested_name, bytes)
+            };
             let stamp = entry.to_stamp();
             let opened = OpenedFileHandle {
                 grant: FileHandleGrant(grant.clone()),
                 name: entry.name.clone(),
                 mime_type: entry.mime_type.clone(),
+                identity: entry.identity.clone(),
             };
             state.file_handles.insert(grant, entry);
             Ok(crate::traits::UserChoice::Chosen((opened, stamp)))
@@ -1003,10 +1030,50 @@ impl FileHandles for FakePlatform {
                 );
             }
             entry.bytes = data;
-            if let Some(ns) = entry.modified_ns.as_mut() {
+            if entry.write_mtime.is_some() {
+                entry.modified_ns = entry.write_mtime;
+            } else if let Some(ns) = entry.modified_ns.as_mut() {
                 *ns += 1_000_000;
             }
             Ok(entry.to_stamp())
+        });
+        async move { result }
+    }
+
+    fn retain_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+    ) -> impl Future<Output = Result<FileHandleGrant, Error>> + Send {
+        let result = self.other("retain_file_handle").map(|()| {
+            let mut state = self.state();
+            if !state.retained_file_handles.contains(&grant.0) {
+                state.retained_file_handles.push(grant.0.clone());
+            }
+            grant.clone()
+        });
+        async move { result }
+    }
+
+    fn release_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("release_file_handle").map(|()| {
+            self.state().retained_file_handles.retain(|g| g != &grant.0);
+        });
+        async move { result }
+    }
+
+    fn retained_file_handles(
+        &self,
+    ) -> impl Future<Output = Result<Vec<FileHandleGrant>, Error>> + Send {
+        let result = self.other("retained_file_handles").map(|()| {
+            self.state()
+                .retained_file_handles
+                .iter()
+                .cloned()
+                .map(FileHandleGrant)
+                .collect()
         });
         async move { result }
     }

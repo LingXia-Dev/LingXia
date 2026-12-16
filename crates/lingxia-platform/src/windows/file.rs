@@ -268,6 +268,18 @@ impl FileHandles for Platform {
         let path = PathBuf::from(&grant.0);
         crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data)).await
     }
+
+    async fn retain_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleGrant, Error> {
+        Ok(grant.clone())
+    }
+
+    async fn release_file_handle(&self, _grant: &FileHandleGrant) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn retained_file_handles(&self) -> Result<Vec<FileHandleGrant>, Error> {
+        Ok(Vec::new())
+    }
 }
 
 async fn pick(dialog: OpenDialog) -> Result<PickedFiles, Error> {

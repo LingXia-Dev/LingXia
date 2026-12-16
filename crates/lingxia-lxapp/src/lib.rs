@@ -17,6 +17,7 @@ pub mod dialogs;
 mod error;
 mod executor;
 pub mod feedback;
+pub mod file_handle_store;
 pub mod host;
 pub mod lifecycle;
 pub mod log {

@@ -213,6 +213,18 @@ impl FileHandles for Platform {
         let path = std::path::PathBuf::from(&grant.0);
         crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data)).await
     }
+
+    async fn retain_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleGrant, Error> {
+        Ok(grant.clone())
+    }
+
+    async fn release_file_handle(&self, _grant: &FileHandleGrant) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn retained_file_handles(&self) -> Result<Vec<FileHandleGrant>, Error> {
+        Ok(Vec::new())
+    }
 }
 
 #[cfg(target_os = "ios")]
@@ -328,5 +340,18 @@ impl FileHandles for Platform {
         });
         let payload = ios_file_handle_call("replace", args).await?;
         crate::file_handle_bridge::parse_stamp_response(&payload)
+    }
+
+    // A bookmark grant outlives the process by itself; a stale one is re-minted on resolve.
+    async fn retain_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleGrant, Error> {
+        Ok(grant.clone())
+    }
+
+    async fn release_file_handle(&self, _grant: &FileHandleGrant) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn retained_file_handles(&self) -> Result<Vec<FileHandleGrant>, Error> {
+        Ok(Vec::new())
     }
 }

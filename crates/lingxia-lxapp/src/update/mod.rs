@@ -533,17 +533,21 @@ impl UpdateManager {
             let _ = metadata::plugins_remove_all_for_fingermark(&fingermark);
         }
 
-        if let Some(rec) = metadata::get(lxappid, release_type)? {
-            let storage_file = self
-                .lxapp
-                .platform
-                .app_data_dir()
-                .join(LINGXIA_DIR)
-                .join(STORAGE_DIR)
-                .join(format!("{}.redb", rec.fingermark));
-            if storage_file.exists() {
-                let _ = fs::remove_file(&storage_file);
-            }
+        let record = metadata::get(lxappid, release_type)?;
+        let fingermark = record
+            .as_ref()
+            .map(|rec| rec.fingermark.clone())
+            .unwrap_or_else(|| lxapp_fingermark(lxappid, release_type));
+        let storage_file = self
+            .lxapp
+            .platform
+            .app_data_dir()
+            .join(LINGXIA_DIR)
+            .join(STORAGE_DIR)
+            .join(format!("{fingermark}.redb"));
+        crate::file_handle_store::forget_all(&self.lxapp.platform, &storage_file);
+        if record.is_some() && storage_file.exists() {
+            let _ = fs::remove_file(&storage_file);
         }
 
         Ok(())

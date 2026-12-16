@@ -112,6 +112,7 @@ pub const REASONS: &[(&str, &str)] = &[
     ("accessRevoked", code::PERMISSION_DENIED),
     ("fileReadOnly", code::PERMISSION_DENIED),
     ("fileTooLarge", code::QUOTA),
+    ("handleForgotten", code::NOT_FOUND),
 ];
 
 /// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it

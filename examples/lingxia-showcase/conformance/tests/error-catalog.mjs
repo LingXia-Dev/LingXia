@@ -29,7 +29,8 @@ export const families = [
       'storageFull',
       'elementNotFound', 'automationWaitTimedOut',
       'evalTimedOut', 'webviewNotReady', 'ambiguousTarget', 'staleTarget', 'desktopUnavailable',
-      'pageNotFound', 'hostRunRequired', 'accessRevoked', 'fileReadOnly', 'fileTooLarge'],
+      'pageNotFound', 'hostRunRequired', 'accessRevoked', 'fileReadOnly', 'fileTooLarge',
+      'handleForgotten'],
     remaining: 'The table maps business codes to reasons; placement, takedown, package-compatibility, audio and most business failures are not induced on a device here.',
   },
   {

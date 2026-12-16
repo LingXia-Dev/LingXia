@@ -49,7 +49,11 @@ mod declared_panel;
 pub mod extension_channel;
 #[cfg(any(target_os = "windows", test))]
 mod extension_modules;
-#[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
+#[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos", test))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", target_env = "ohos")),
+    allow(dead_code)
+)]
 pub(crate) mod file_handle_bridge;
 pub mod path_file_handle;
 pub(crate) mod rt;

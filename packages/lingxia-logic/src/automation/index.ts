@@ -1312,6 +1312,8 @@ export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "
 /** System UI dialog kinds whose platform edge can be answered in dev test builds. */
 export type SystemDialogKind =
   | 'pick.file'
+  | 'pick.file.readwrite'
+  | 'pick.saveFile'
   | 'openFile'
   | 'pick.media'
   | 'pick.capture'

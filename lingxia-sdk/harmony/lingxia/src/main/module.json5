@@ -90,6 +90,9 @@
         }
       },
       {
+        "name": "ohos.permission.FILE_ACCESS_PERSIST"
+      },
+      {
         "name": "ohos.permission.STORE_PERSISTENT_DATA"
       }
     ]

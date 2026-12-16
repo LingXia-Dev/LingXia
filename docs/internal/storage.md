@@ -131,6 +131,49 @@ must free beyond LingXia's caches. Room is made in the usercache root
 - **Packages** (lxapp and plugin updates, host-app updates) keep their `.part`
   on a full device, free what they can once and resume, then fail `storageFull`.
 
+## File handles
+
+`FileHandle` records live in `<kv store stem>.file-handles.json` beside the
+app's `lx.storage` file (one per app, channel and data profile), not in it:
+`lx.storage.clear()` and the KV quota never reach them. Writes are atomic
+renames. A record holds the opaque OS grant, which never leaves the core, and
+the first content seen under a racy mtime (within 2 s of this device's clock),
+so a later edit in that tick conflicts even across a restart; `stat` reads
+content while the mtime is that recent. A provider whose clock is 2 s or more
+behind the device's makes no record, so a same-tick edit there goes unseen.
+Where the grant is not stable, it also holds the file's identity. The in-memory
+registry in `lingxia-logic` is a cache that loads a store on first touch; every
+change to it writes the store, except `lastUsedMs`, which reaches disk at most
+every ten minutes.
+
+- Limits: 64 stored handles per (app, plugin), 100 per host; Android's SDK
+  keeps at most 28 read-only pick grants, so all stay under its 128 persisted
+  URI grants. A new handle is retained first, then evicts the least recently
+  used one not used this launch, or else demotes the least recently used live
+  one to this launch only (its grant is released by the next reconcile).
+- A grant is retained (`retain_file_handle`) after the record enters the
+  registry, and released only when no store or live handle names it: the OS
+  grant belongs to the host, not one lxapp. Picking a known file retains again,
+  which promotes a launch-only handle. A known file has the same grant or, since
+  iOS mints a new bookmark per pick, the same identity (its document identifier
+  on the volume's UUID, else its path). That pick's grant serves I/O at once and
+  replaces the stored one once retained; a refused retain keeps the stored one.
+  The replaced grant may serve an I/O call in flight, so the next reconcile
+  releases it. Once per process, before the first retain, retained grants no
+  store names are released. Android lists only the grants its SDK ledger
+  recorded, never ones the host app took itself.
+- A store that does not parse is renamed `*.unreadable` and its app's handles
+  last this launch; while any store is unreadable nothing is released.
+- Entering, leaving, restoring or removing a data profile invalidates its
+  cached store.
+- A restored handle is retained again before its first I/O in a process, once,
+  retried after a failure (HarmonyOS activates persisted policies per process;
+  it persists only a policy activation reports as not persisted). A grant the
+  platform re-mints on resolve (an iOS stale bookmark) replaces the stored one,
+  unless a pick replaced it first.
+- Uninstall removes each channel's store, drops it from the registry and
+  releases its grants. An update keeps it.
+
 ## HTTP store
 
 Bytes LingXia fetches for itself (remote GPU page images, `lx.audio` sounds,

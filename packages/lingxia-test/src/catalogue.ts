@@ -99,6 +99,7 @@ export const FILE_SYSTEM_API = [
   'exists',
   'file',
   'handle',
+  'handles',
   'mkdir',
   'readDir',
   'remove',

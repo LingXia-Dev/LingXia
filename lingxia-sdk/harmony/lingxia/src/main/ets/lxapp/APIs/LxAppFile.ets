@@ -10,6 +10,7 @@ import { LocalFileChooserOverlayManager, resolveLocalFileChooserRoot } from './f
 import { MediaPreviewOverlayManager, MediaPreviewPageParams, MediaPreviewItem } from './media/MediaPreviewOverlay';
 import fileUri from '@ohos.file.fileuri';
 import fs from '@ohos.file.fs';
+import { fileShare } from '@kit.CoreFileKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -124,11 +125,12 @@ export class LxAppFile {
     const mapError = (rawError: Object): void => {
       const err = rawError as BusinessError;
       if (err?.code === 13900002) {
-        emitError('E_NOT_FOUND', undefined, err.message ?? 'file not found');
+        emitError('E_NOT_FOUND', undefined, 'file not found');
       } else if (err?.code === 13900012) {
-        emitError('E_PERMISSION_DENIED', 'accessRevoked', err.message ?? 'access revoked');
+        emitError('E_PERMISSION_DENIED', 'accessRevoked', 'access revoked');
       } else {
-        emitError('E_IO', undefined, err?.message ?? String(rawError));
+        // Provider messages can carry the file's URI: only fixed text leaves here.
+        emitError('E_IO', undefined, 'file operation failed');
       }
     };
 
@@ -216,6 +218,64 @@ export class LxAppFile {
     }
 
     const grant = String(args['grant'] ?? '');
+    if (op === 'retain' || op === 'release') {
+      if (!grant) {
+        emitError('E_INVALID_ARG', undefined, `${op} grant: missing grant`);
+        return true;
+      }
+      if (!canIUse('SystemCapability.FileManagement.AppFileService.FolderAuthorization')) {
+        // Nothing was ever persisted here, so a release has nothing to give back.
+        if (op === 'release') {
+          onCallback(id, true, '{}');
+        } else {
+          emitError('E_NOT_SUPPORTED', undefined, 'retain grant: no FolderAuthorization on this device');
+        }
+        return true;
+      }
+      const policy: fileShare.PolicyInfo = {
+        uri: grant,
+        operationMode: fileShare.OperationMode.READ_MODE | fileShare.OperationMode.WRITE_MODE,
+      };
+      // A persisted grant reaches the file only once activated in this process: activate first,
+      // and persist only a grant not persisted yet (a fresh pick). A refusal leaves the handle
+      // launch-only.
+      let step = op === 'retain' ? 'activate' : 'revoke';
+      const call: Promise<void> = op === 'retain'
+        ? fileShare.activatePermission([policy]).catch((rawError: Object): Promise<void> => {
+          if (!isNotPersisted(rawError)) {
+            throw rawError as Error;
+          }
+          step = 'persist';
+          return fileShare.persistPermission([policy]).then((): Promise<void> => {
+            step = 'activate after persist';
+            return fileShare.activatePermission([policy]);
+          });
+        })
+        : fileShare.revokePermission([policy]).catch((rawError: Object): void => {
+          // A grant never persisted has nothing to revoke.
+          if (!isNotPersisted(rawError)) {
+            throw rawError as Error;
+          }
+        });
+      call
+        .then((): void => {
+          onCallback(id, true, op === 'retain' ? JSON.stringify({ grant: grant }) : '{}');
+        })
+        .catch((rawError: Object): void => {
+          const failure = grantError(rawError);
+          const message = `${op} grant failed at ${step}: ${failure.message}`;
+          LxLog.w(TAG, message);
+          emitError(failure.code, undefined, message);
+        });
+      return true;
+    }
+
+    if (op === 'retained') {
+      // HarmonyOS cannot list persisted grants.
+      onCallback(id, true, JSON.stringify({ grants: [] }));
+      return true;
+    }
+
     if (op === 'stat') {
       statGrant(grant)
         .then((stamp: Record<string, Object>): void => {
@@ -442,6 +502,38 @@ const COPY_CHUNK_BYTES = 64 * 1024;
 interface GrantReadOutcome {
   stamp?: Record<string, Object>;
   tooLarge: boolean;
+}
+
+interface GrantFailure {
+  code: string;
+  message: string;
+}
+
+/** A fileShare refusal as its codes alone, for the log and the wire: its text can name the file. */
+function grantError(rawError: Object): GrantFailure {
+  const err = rawError as BusinessError<Array<fileShare.PolicyErrorResult>>;
+  const policies = Array.isArray(err?.data)
+    ? ` policies=[${err.data.map((r: fileShare.PolicyErrorResult) => r.code).join(',')}]`
+    : '';
+  const message = `code=${err?.code}${policies}`;
+  // 201: the permission check failed; 13900001: a policy refused (codes above); 801: no capability.
+  if (err?.code === 201 || err?.code === 13900001) {
+    return { code: 'E_PERMISSION_DENIED', message: message };
+  }
+  if (err?.code === 801) {
+    return { code: 'E_NOT_SUPPORTED', message: message };
+  }
+  return { code: 'E_IO', message: message };
+}
+
+// `fileShare.PolicyErrorCode.PERMISSION_NOT_PERSISTED`; the device's runtime enum does not carry it.
+const POLICY_NOT_PERSISTED = 4;
+
+/** `activatePermission` or `revokePermission` refused only because the grant was never persisted. */
+function isNotPersisted(rawError: Object): boolean {
+  const err = rawError as BusinessError<Array<fileShare.PolicyErrorResult>>;
+  return err?.code === 13900001 && Array.isArray(err.data) &&
+    err.data.some((r: fileShare.PolicyErrorResult) => r.code === POLICY_NOT_PERSISTED);
 }
 
 async function closeQuietly(file: fs.File | null): Promise<void> {

@@ -785,20 +785,13 @@ class LxAppActivity : AppCompatActivity() {
     }
 
     private fun persistDocumentReadPermission(data: Intent, uri: Uri) {
-        val flags = data.flags and
-            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) {
+        // A write grant is an editable pick: the core retains it as a FileHandle, or not at all.
+        if (data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0 ||
+            data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+        ) {
             return
         }
-        try {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        } catch (_: Throwable) {
-            // Not every provider/result supports persistable grants. The immediate grant
-            // is still enough for same-session use such as sharing right after chooseFile.
-        }
+        com.lingxia.lxapp.APIs.file.PersistedGrantLedger.retainReadOnly(this, uri)
     }
 
     /**

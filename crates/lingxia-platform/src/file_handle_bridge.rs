@@ -110,6 +110,7 @@ impl WireStamp {
             digest: self.digest,
             writable: self.writable,
             location: self.location,
+            refreshed_grant: None,
         }
     }
 }
@@ -121,6 +122,7 @@ fn map_wire_error(err: WireError) -> Error {
         "E_QUOTA" => Error::new(lingxia_error::code::QUOTA, err.message),
         "E_INVALID_ARG" => Error::invalid_arg(err.message),
         "E_NOT_SUPPORTED" => Error::not_supported(err.message),
+        "E_INVALID_STATE" => Error::invalid_state(err.message),
         _ => Error::io(err.message),
     };
     match err.reason.as_deref() {
@@ -145,6 +147,8 @@ struct OpenWireResponse {
     mime_type: Option<String>,
     #[serde(default)]
     error: Option<WireError>,
+    identity: Option<String>,
+    #[serde(default)]
 }
 
 pub(crate) fn parse_open_response(payload: &str) -> Result<UserChoice<OpenedFileHandle>, Error> {
@@ -165,6 +169,7 @@ pub(crate) fn parse_open_response(payload: &str) -> Result<UserChoice<OpenedFile
         name,
         mime_type: parsed.mime_type,
     }))
+        identity: parsed.identity,
 }
 
 #[derive(Deserialize)]
@@ -180,6 +185,8 @@ struct SaveWireResponse {
     mime_type: Option<String>,
     #[serde(default)]
     stamp: Option<WireStamp>,
+    identity: Option<String>,
+    #[serde(default)]
     #[serde(default)]
     error: Option<WireError>,
 }
@@ -209,6 +216,7 @@ pub(crate) fn parse_save_response(
             name,
             mime_type: parsed.mime_type,
         },
+            identity: parsed.identity,
         stamp,
     )))
 }
@@ -217,6 +225,9 @@ pub(crate) fn parse_save_response(
 struct StampWireResponse {
     #[serde(default)]
     stamp: Option<WireStamp>,
+    /// Set when the platform re-minted the grant while resolving it.
+    #[serde(default)]
+    grant: Option<String>,
     #[serde(default)]
     error: Option<WireError>,
 }
@@ -227,8 +238,91 @@ pub(crate) fn parse_stamp_response(payload: &str) -> Result<FileHandleStamp, Err
     if let Some(err) = parsed.error {
         return Err(map_wire_error(err));
     }
-    parsed
+    let mut stamp = parsed
         .stamp
         .map(WireStamp::into_stamp)
-        .ok_or_else(|| Error::internal("fileHandle response missing stamp"))
+        .ok_or_else(|| Error::internal("fileHandle response missing stamp"))?;
+    stamp.refreshed_grant = parsed.grant.map(FileHandleGrant);
+    Ok(stamp)
+}
+
+#[derive(Deserialize)]
+struct RetainWireResponse {
+    #[serde(default)]
+    grant: Option<String>,
+    #[serde(default)]
+    error: Option<WireError>,
+}
+
+pub(crate) fn parse_retain_response(
+    payload: &str,
+    requested: &FileHandleGrant,
+) -> Result<FileHandleGrant, Error> {
+    let parsed: RetainWireResponse = serde_json::from_str(payload)
+        .map_err(|e| Error::internal(format!("parse fileHandle retain response failed: {e}")))?;
+    if let Some(err) = parsed.error {
+        return Err(map_wire_error(err));
+    }
+    Ok(parsed
+        .grant
+        .map(FileHandleGrant)
+        .unwrap_or_else(|| requested.clone()))
+}
+
+#[derive(Deserialize)]
+struct UnitWireResponse {
+    #[serde(default)]
+    error: Option<WireError>,
+}
+
+pub(crate) fn parse_unit_response(payload: &str) -> Result<(), Error> {
+    let parsed: UnitWireResponse = serde_json::from_str(payload)
+        .map_err(|e| Error::internal(format!("parse fileHandle response failed: {e}")))?;
+    parsed.error.map_or(Ok(()), |err| Err(map_wire_error(err)))
+}
+
+#[derive(Deserialize)]
+struct RetainedWireResponse {
+    #[serde(default)]
+    grants: Vec<String>,
+    #[serde(default)]
+    error: Option<WireError>,
+}
+
+pub(crate) fn parse_retained_response(payload: &str) -> Result<Vec<FileHandleGrant>, Error> {
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_and_save_replies_carry_the_identity() {
+        let UserChoice::Chosen(opened) =
+            parse_open_response(r#"{"grant":"bookmark:a","name":"n.md","identity":"doc:v:7"}"#)
+                .unwrap()
+        else {
+            panic!("dismissed");
+        };
+        assert_eq!(opened.identity.as_deref(), Some("doc:v:7"));
+        let UserChoice::Chosen(opened) =
+            parse_open_response(r#"{"grant":"content://a","name":"n.md"}"#).unwrap()
+        else {
+            panic!("dismissed");
+        };
+        assert_eq!(opened.identity, None);
+
+        let saved = r#"{"grant":"bookmark:b","identity":"path:/d/n.md",
+            "stamp":{"name":"n.md","size":1,"modifiedNs":"1"}}"#;
+        let UserChoice::Chosen((opened, _)) = parse_save_response(saved).unwrap() else {
+            panic!("dismissed");
+        };
+        assert_eq!(opened.identity.as_deref(), Some("path:/d/n.md"));
+    }
+}
+    let parsed: RetainedWireResponse = serde_json::from_str(payload)
+        .map_err(|e| Error::internal(format!("parse fileHandle retained response failed: {e}")))?;
+    if let Some(err) = parsed.error {
+        return Err(map_wire_error(err));
+    }
+    Ok(parsed.grants.into_iter().map(FileHandleGrant).collect())
 }

@@ -108,6 +108,7 @@ fn stamp_from_metadata(path: &Path, meta: &Metadata) -> FileHandleStamp {
         digest: None,
         writable: is_path_writable(path, meta),
         location: location_of(path),
+        refreshed_grant: None,
     }
 }
 
@@ -116,6 +117,7 @@ pub fn opened_from_path(path: &Path) -> OpenedFileHandle {
         grant: FileHandleGrant(path.to_string_lossy().into_owned()),
         name: file_name_of(path),
         mime_type: None,
+        identity: None,
     }
 }
 

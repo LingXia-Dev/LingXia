@@ -2117,6 +2117,14 @@ pub(crate) fn plugin_fs_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSR
     )?;
     let p = pid.clone();
     ns.set(
+        "handles",
+        JSFunc::new(ctx, move |ctx| {
+            crate::file_handle::fs_handles_scoped(ctx, Some(p.clone()))
+        })?
+        .name("handles")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
         "exists",
         JSFunc::new(ctx, move |ctx, path| {
             fs_exists_scoped(ctx, Some(p.clone()), path)
@@ -2248,6 +2256,7 @@ rong::js_api! {
         const userCache: "'lx://usercache'" = "lx://usercache";
         fn file(ts_params = "path: ManagedPath", ts_return = "LxFile") = fs_file;
         fn handle(ts_params = "id: string", ts_return = "Promise<FileHandle>") = crate::file_handle::fs_handle;
+        fn handles(ts_return = "Promise<readonly FileHandle[]>") = crate::file_handle::fs_handles;
         fn exists(ts_params = "path: ManagedPath") = fs_exists;
         fn stat(ts_params = "path: ManagedPath") = fs_stat;
         fn readDir(

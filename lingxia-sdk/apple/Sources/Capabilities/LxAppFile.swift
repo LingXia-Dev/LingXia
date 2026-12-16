@@ -1,4 +1,5 @@
 #if os(iOS)
+import FileProvider
 import Foundation
 import QuickLook
 import UIKit
@@ -918,14 +919,15 @@ private func emitFileHandleError(_ callbackId: UInt64, code: String, reason: Str
 }
 
 private enum GrantResolution {
-    case resolved(URL, isBookmark: Bool)
+    /// `stale`: the bookmark still resolves but must be re-minted while access is held.
+    case resolved(URL, isBookmark: Bool, stale: Bool)
     case missing
     case revoked
 }
 
 private func resolveBookmarkGrant(_ grant: String) -> GrantResolution {
     guard grant.hasPrefix("bookmark:") else {
-        return .resolved(URL(fileURLWithPath: grant), isBookmark: false)
+        return .resolved(URL(fileURLWithPath: grant), isBookmark: false, stale: false)
     }
     let b64 = String(grant.dropFirst("bookmark:".count))
     guard let data = Data(base64Encoded: b64) else { return .revoked }
@@ -936,10 +938,14 @@ private func resolveBookmarkGrant(_ grant: String) -> GrantResolution {
         if url.pathComponents.contains(".Trash") {
             return .missing
         }
-        return .resolved(url, isBookmark: true)
+        return .resolved(url, isBookmark: true, stale: stale)
     } catch let err as NSError {
         if err.domain == NSCocoaErrorDomain,
            err.code == NSFileNoSuchFileError || err.code == NSFileReadNoSuchFileError {
+            return .missing
+        }
+        // A removed File Provider item fails as noSuchItem; a revoked grant fails as no permission.
+        if err.domain == NSFileProviderErrorDomain, err.code == NSFileProviderError.noSuchItem.rawValue {
             return .missing
         }
         return .revoked
@@ -953,6 +959,19 @@ private func notFoundError() -> NSError {
 private func makeBookmarkGrant(for url: URL) throws -> String {
     let data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
     return "bookmark:" + data.base64EncodedString()
+}
+
+/// Names the file across picks, which each mint new bookmark bytes: its document identifier,
+/// kept across renames, on its volume's UUID (identifiers count per volume, and two drives can
+/// mount under one name), else its path.
+private func fileIdentity(for url: URL) -> String {
+    var url = url
+    url.removeAllCachedResourceValues()
+    let values = try? url.resourceValues(forKeys: [.documentIdentifierKey, .volumeUUIDStringKey])
+    if let document = values?.documentIdentifier, let volume = values?.volumeUUIDString {
+        return "doc:\(volume):\(document)"
+    }
+    return "path:" + url.standardizedFileURL.resolvingSymlinksInPath().path
 }
 
 private func buildIOSStamp(for url: URL) throws -> [String: Any] {
@@ -1012,6 +1031,7 @@ private func handleFileHandleIO(
 ) {
     let url: URL
     let isBookmark: Bool
+    let isStale: Bool
     switch resolveBookmarkGrant(grant) {
     case .missing:
         emitFileHandleError(callbackId, code: "E_NOT_FOUND", reason: nil, message: "file not found")
@@ -1019,9 +1039,10 @@ private func handleFileHandleIO(
     case .revoked:
         emitFileHandleError(callbackId, code: "E_PERMISSION_DENIED", reason: "accessRevoked", message: "access to the file was revoked")
         return
-    case .resolved(let resolved, let bookmark):
+    case .resolved(let resolved, let bookmark, let stale):
         url = resolved
         isBookmark = bookmark
+        isStale = stale
     }
     let accessed = url.startAccessingSecurityScopedResource()
     defer {
@@ -1037,6 +1058,11 @@ private func handleFileHandleIO(
             emitFileHandleError(callbackId, code: "E_PERMISSION_DENIED", reason: "accessRevoked", message: "access to the file was revoked")
         }
         return
+    }
+    // The core stores the re-minted grant in place of the stale one.
+    var refreshedGrant: String?
+    if isStale && accessed {
+        refreshedGrant = try? makeBookmarkGrant(for: url)
     }
 
     let coordinator = NSFileCoordinator(filePresenter: nil)
@@ -1112,11 +1138,16 @@ private func handleFileHandleIO(
     }
     if let err = innerError ?? coordError {
         let (code, reason) = classifyIOSError(err)
-        emitFileHandleError(callbackId, code: code, reason: reason, message: err.localizedDescription)
+        // A localized description can name the file: only fixed text leaves here.
+        emitFileHandleError(callbackId, code: code, reason: reason, message: "file operation failed")
         return
     }
     if let stamp = resultStamp {
-        emitFileHandleJson(callbackId, ["stamp": stamp])
+        var reply: [String: Any] = ["stamp": stamp]
+        if let refreshedGrant {
+            reply["grant"] = refreshedGrant
+        }
+        emitFileHandleJson(callbackId, reply)
     } else {
         emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "missing file stamp")
     }
@@ -1164,14 +1195,14 @@ private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDe
                 }
                 stagedTempURL = tempDir
             } catch {
-                emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: error.localizedDescription)
+                emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "stage save payload failed")
                 finish()
                 return true
             }
             controller = UIDocumentPickerViewController(forExporting: [stagedURL], asCopy: false)
         }
 
-        if !startIn.isEmpty, case .resolved(let startURL, let isBookmark) = resolveBookmarkGrant(startIn) {
+        if !startIn.isEmpty, case .resolved(let startURL, let isBookmark, _) = resolveBookmarkGrant(startIn) {
             // A bookmark is always a file handle; checking it on disk would need its scoped access.
             if isBookmark {
                 controller.directoryURL = startURL.deletingLastPathComponent()
@@ -1209,6 +1240,7 @@ private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDe
         }
         do {
             let grant = try makeBookmarkGrant(for: url)
+            let identity = fileIdentity(for: url)
             let name = url.lastPathComponent
             let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
             switch mode {
@@ -1216,6 +1248,7 @@ private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDe
                 var payload: [String: Any] = [
                     "canceled": false,
                     "grant": grant,
+                    "identity": identity,
                     "name": name,
                 ]
                 if let mimeType { payload["mimeType"] = mimeType }
@@ -1225,6 +1258,7 @@ private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDe
                 var payload: [String: Any] = [
                     "canceled": false,
                     "grant": grant,
+                    "identity": identity,
                     "name": name,
                     "stamp": stamp,
                 ]
@@ -1233,7 +1267,7 @@ private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDe
             }
         } catch let err as NSError {
             let (code, reason) = classifyIOSError(err)
-            emitFileHandleError(callbackId, code: code, reason: reason, message: err.localizedDescription)
+            emitFileHandleError(callbackId, code: code, reason: reason, message: "save failed")
         }
         finish()
     }

@@ -412,6 +412,28 @@ impl crate::traits::file_handle::FileHandles for Platform {
     {
         async { not_supported("replace_file_handle") }
     }
+
+    fn retain_file_handle(
+        &self,
+        _grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> impl Future<Output = Result<crate::traits::file_handle::FileHandleGrant, Error>> + Send
+    {
+        async { not_supported("retain_file_handle") }
+    }
+
+    fn release_file_handle(
+        &self,
+        _grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        async { not_supported("release_file_handle") }
+    }
+
+    fn retained_file_handles(
+        &self,
+    ) -> impl Future<Output = Result<Vec<crate::traits::file_handle::FileHandleGrant>, Error>> + Send
+    {
+        async { Ok(Vec::new()) }
+    }
 }
 
 impl Location for Platform {

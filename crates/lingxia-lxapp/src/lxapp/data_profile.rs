@@ -47,12 +47,30 @@ pub fn get(appid: &str) -> Option<PathBuf> {
     overrides().get(appid).map(|entry| entry.value().clone())
 }
 
+/// Storage files of every live profile.
+pub(crate) fn live_storage_files() -> Vec<PathBuf> {
+    overrides()
+        .iter()
+        .map(|entry| paths(entry.value()).storage_file)
+        .collect()
+}
+
 pub(crate) fn set(appid: &str, root: PathBuf) {
+    invalidate_handles(&root);
     overrides().insert(appid.to_string(), root);
 }
 
 pub(crate) fn clear(appid: &str) {
-    overrides().remove(appid);
+    if let Some((_, root)) = overrides().remove(appid) {
+        invalidate_handles(&root);
+    }
+}
+
+/// The `FileHandle` store under `root` changes wholesale: its cached records no longer hold.
+fn invalidate_handles(root: &Path) {
+    if let Some(store) = crate::file_handle_store::store_path(&paths(root).storage_file) {
+        crate::file_handle_store::invalidate(&store);
+    }
 }
 
 /// Data paths of an lxapp whose data lives in a profile.
@@ -256,6 +274,7 @@ impl RunProfile {
     }
 
     pub fn remove(&self) -> Result<(), lingxia_error::Error> {
+        invalidate_handles(&self.live());
         match fs::remove_dir_all(&self.dir) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -327,6 +346,7 @@ impl RunProfile {
             fs::remove_dir_all(&live)?;
         }
         fs::rename(&staged, &live)?;
+        invalidate_handles(&live);
         Ok(kept.into_keys().collect())
     }
 }

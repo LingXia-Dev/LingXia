@@ -282,6 +282,37 @@ impl crate::traits::file_handle::FileHandles for Platform {
         let payload = android_file_handle_call("replace", args).await?;
         crate::file_handle_bridge::parse_stamp_response(&payload)
     }
+
+    async fn retain_file_handle(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> Result<crate::traits::file_handle::FileHandleGrant, Error> {
+        if grant.0.starts_with('/') {
+            return Ok(grant.clone());
+        }
+        let payload =
+            android_file_handle_call("retain", serde_json::json!({ "grant": grant.0 })).await?;
+        crate::file_handle_bridge::parse_retain_response(&payload, grant)
+    }
+
+    async fn release_file_handle(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> Result<(), Error> {
+        if grant.0.starts_with('/') {
+            return Ok(());
+        }
+        let payload =
+            android_file_handle_call("release", serde_json::json!({ "grant": grant.0 })).await?;
+        crate::file_handle_bridge::parse_unit_response(&payload)
+    }
+
+    async fn retained_file_handles(
+        &self,
+    ) -> Result<Vec<crate::traits::file_handle::FileHandleGrant>, Error> {
+        let payload = android_file_handle_call("retained", serde_json::json!({})).await?;
+        crate::file_handle_bridge::parse_retained_response(&payload)
+    }
 }
 
 #[derive(Deserialize)]

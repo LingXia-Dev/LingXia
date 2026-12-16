@@ -23,6 +23,7 @@ import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.APIs.document.PdfViewerActivity
 import com.lingxia.lxapp.APIs.document.LingxiaDocumentProvider
 import com.lingxia.lxapp.APIs.file.LocalFileChooserActivity
+import com.lingxia.lxapp.APIs.file.PersistedGrantLedger
 import com.lingxia.lxapp.APIs.media.MediaPreviewFragment
 import com.lingxia.lxapp.APIs.media.PreviewMediaPayload
 import java.io.File
@@ -505,14 +506,17 @@ internal object LxAppFile {
         return when (op) {
             "open" -> openEditableHandle(callbackId, args)
             "save" -> saveEditableHandle(callbackId, args)
-            "stat", "read", "replace" -> {
+            "stat", "read", "replace", "retain", "release", "retained" -> {
                 val context = Lingxia.applicationContext()
                 if (context == null) {
                     emitHandleError(callbackId, "E_IO", null, "applicationContext unavailable")
                     return true
                 }
                 Thread {
-                    handleSafIO(context, callbackId, op, args)
+                    when (op) {
+                        "retain", "release", "retained" -> handleGrantCall(context, callbackId, op, args)
+                        else -> handleSafIO(context, callbackId, op, args)
+                    }
                 }.start()
                 true
             }
@@ -549,7 +553,11 @@ internal object LxAppFile {
         val startIn = args.optString("startIn", "")
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
             type = "*/*"
             val mimeTypes = parseMimeTypes(filtersJson)
             if (mimeTypes.isNotEmpty()) {
@@ -592,7 +600,11 @@ internal object LxAppFile {
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
             type = mime
             putExtra(Intent.EXTRA_TITLE, suggestedName)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && startIn.startsWith("content://")) {
@@ -626,7 +638,7 @@ internal object LxAppFile {
                     try {
                         DocumentsContract.deleteDocument(activity.contentResolver, uri)
                     } catch (_: Throwable) {}
-                    emitHandleError(callbackId, "E_IO", null, e.message ?: "save write failed")
+                    emitHandleError(callbackId, "E_IO", null, "save write failed")
                 }
             }.start()
         }
@@ -769,6 +781,37 @@ internal object LxAppFile {
         return Pair(total, sha256Hex(md.digest()))
     }
 
+    /**
+     * Durable handles hold persisted URI grants recorded in [PersistedGrantLedger]; only those are
+     * listed or released. A provider that will not persist read+write answers E_NOT_SUPPORTED: the
+     * core keeps that handle for this launch only. Messages never carry the URI.
+     */
+    private fun handleGrantCall(context: Context, callbackId: Long, op: String, args: JSONObject) {
+        try {
+            when (op) {
+                "retain" -> {
+                    val grant = args.optString("grant", "")
+                    if (PersistedGrantLedger.retainHandle(context, Uri.parse(grant))) {
+                        NativeApi.onCallback(callbackId, true, JSONObject().put("grant", grant).toString())
+                    } else {
+                        emitHandleError(callbackId, "E_NOT_SUPPORTED", null, "grant not persistable")
+                    }
+                }
+                "release" -> {
+                    PersistedGrantLedger.releaseHandle(context, Uri.parse(args.optString("grant", "")))
+                    NativeApi.onCallback(callbackId, true, "{}")
+                }
+                "retained" -> {
+                    val grants = JSONArray()
+                    PersistedGrantLedger.handleGrants(context).forEach { grants.put(it) }
+                    NativeApi.onCallback(callbackId, true, JSONObject().put("grants", grants).toString())
+                }
+            }
+        } catch (_: Throwable) {
+            emitHandleError(callbackId, "E_IO", null, "grant call failed")
+        }
+    }
+
     private fun handleSafIO(context: Context, callbackId: Long, op: String, args: JSONObject) {
         val grant = args.optString("grant", "")
         val uri = Uri.parse(grant)
@@ -816,11 +859,11 @@ internal object LxAppFile {
                 }
             }
         } catch (e: java.io.FileNotFoundException) {
-            emitHandleError(callbackId, "E_NOT_FOUND", null, e.message ?: "file not found")
+            emitHandleError(callbackId, "E_NOT_FOUND", null, "file not found")
         } catch (e: SecurityException) {
-            emitHandleError(callbackId, "E_PERMISSION_DENIED", "accessRevoked", e.message ?: "access revoked")
+            emitHandleError(callbackId, "E_PERMISSION_DENIED", "accessRevoked", "access revoked")
         } catch (e: Throwable) {
-            emitHandleError(callbackId, "E_IO", null, e.message ?: "SAF operation failed")
+            emitHandleError(callbackId, "E_IO", null, "file operation failed")
         }
     }
 

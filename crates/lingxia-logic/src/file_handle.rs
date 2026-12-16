@@ -1,10 +1,11 @@
-//! Editable external file handles (`FileHandle`), per-app registry, version hashing,
-//! `lx.pick.file({ mode: 'readwrite' })`, `lx.pick.saveFile`, and `lx.fs.handle`.
+//! Editable external file handles (`FileHandle`): the durable per-app registry, version hashing,
+//! `lx.pick.file({ mode: 'readwrite' })`, `lx.pick.saveFile`, `lx.fs.handle` and `lx.fs.handles`.
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use lingxia_error::Error;
@@ -15,9 +16,10 @@ use lingxia_platform::traits::file_handle::{
     SaveFileHandle, SavePayload,
 };
 use lxapp::LxApp;
+use lxapp::file_handle_store::{self as store, StoredHandle, StoredRacy};
 use rong::{
-    Class, HostError, JSArrayBuffer, JSContext, JSContextService, JSObject, JSResult, JSTypedArray,
-    JSValue, js_class, js_method,
+    Class, HostError, JSArrayBuffer, JSContext, JSObject, JSResult, JSTypedArray, JSValue,
+    js_class, js_method,
 };
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -26,208 +28,810 @@ use crate::dismissal::canceled;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 
 pub(crate) const FILE_HANDLE_MAX_BYTES: u64 = 16 * 1024 * 1024;
-/// An observation this close to the file's mtime cannot rule out a later same-size edit inside
-/// the same timestamp tick (whole seconds on FAT, HFS+ and HarmonyOS).
+/// An observation this close to the file's mtime cannot rule out a later edit inside the same
+/// timestamp tick (whole seconds on FAT, HFS+ and HarmonyOS). Measured on this device's clock: a
+/// provider this far or more behind it makes no record, and a same-tick edit there goes unseen.
 const RACY_WINDOW_NS: i128 = 2_000_000_000;
-
-/// Who a handle belongs to: one lxapp session, and the plugin inside it if any.
-#[derive(Debug, Clone, Copy)]
-struct Scope<'a> {
-    appid: &'a str,
-    session_id: u64,
-    plugin_id: Option<&'a str>,
-}
-
-impl<'a> Scope<'a> {
-    fn of(lxapp: &'a LxApp, plugin_id: Option<&'a str>) -> Self {
-        Self {
-            appid: &lxapp.appid,
-            session_id: lxapp.session_id(),
-            plugin_id,
-        }
-    }
-
-    fn key(&self, id: &str) -> RegistryKey {
-        RegistryKey {
-            appid: self.appid.to_string(),
-            session_id: self.session_id,
-            plugin_id: self.plugin_id.map(str::to_string),
-            id: id.to_string(),
-        }
-    }
-}
+/// Stored handles per (app, plugin) and per host. On Android the SDK bounds read-only picks' grants
+/// so both stay under the OS's 128 persisted URI grants.
+const MAX_SCOPE_HANDLES: usize = 64;
+const MAX_HOST_HANDLES: usize = 100;
+/// A use moves `lastUsedMs` in memory at once, on disk at most this often.
+const LAST_USED_WRITE_MS: u64 = 10 * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct RegistryKey {
-    appid: String,
-    session_id: u64,
-    plugin_id: Option<String>,
-    id: String,
+enum StoreId {
+    /// The app's `file-handles.json`: one per app, channel and data profile.
+    File(PathBuf),
+    /// An app without storage: its handles last this launch.
+    Memory(String),
 }
 
-/// Content seen at a racy observation, kept so a same-stamp edit is told apart by its bytes.
-#[derive(Debug, Clone)]
+/// Who a handle belongs to: an app's store, and the plugin inside it if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Scope {
+    store: StoreId,
+    plugin: Option<String>,
+}
+
+impl Scope {
+    fn of(lxapp: &LxApp, plugin_id: Option<&str>) -> Self {
+        let store = store::store_path(&lxapp.storage_file_path)
+            .map(StoreId::File)
+            .unwrap_or_else(|| StoreId::Memory(lxapp.appid.clone()));
+        Self {
+            store,
+            plugin: plugin_id.map(str::to_string),
+        }
+    }
+}
+
+fn host_stores(lxapp: &LxApp) -> Vec<PathBuf> {
+    store::host_store_paths(&lxapp.app_data_dir())
+}
+
+/// The first content seen under a racy mtime, kept so a later edit in its tick is told apart by
+/// its bytes whatever its size.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct RacyObservation {
     modified_ns: i128,
-    size: u64,
     digest: String,
 }
 
-pub(crate) struct RegisteredHandle {
+#[derive(Debug)]
+struct HandleState {
     grant: FileHandleGrant,
+    /// The file's name as last picked or reported; a rename reaches it.
     name: String,
+    /// The retained grant the store keeps naming until a re-pick's `grant` is retained.
+    stored_grant: Option<FileHandleGrant>,
+    identity: Option<String>,
+    racy: Option<RacyObservation>,
+    last_used_ms: u64,
+    stored_used_ms: u64,
+    /// Retained and recorded in the store; otherwise it lasts this launch.
+    durable: bool,
+    /// Used this launch: evicted only after every handle that was not.
+    live: bool,
+    /// Forgotten or evicted: a `FileHandle` still holding it rejects `E_NOT_FOUND`.
+    gone: bool,
+    /// Grant or racy observation changed since the last store write.
+    dirty: bool,
+}
+
+impl HandleState {
+    fn set_name(&mut self, name: String) {
+        if !name.is_empty() && self.name != name {
+            self.name = name;
+            self.dirty = true;
+        }
+    }
+}
+
+pub(crate) struct RegisteredHandle {
+    id: String,
+    scope: Scope,
     mime_type: String,
-    racy: Mutex<Option<RacyObservation>>,
+    state: Mutex<HandleState>,
+    /// Whether the grant was retained in this process; async so concurrent first uses share one
+    /// retain, set only once one succeeds.
+    activated: futures::lock::Mutex<bool>,
 }
 
 impl RegisteredHandle {
-    fn new(opened: OpenedFileHandle) -> Self {
+    fn new(scope: Scope, opened: OpenedFileHandle, now_ms: u64) -> Self {
         let mime_type = opened
             .mime_type
             .filter(|m| !m.trim().is_empty())
             .unwrap_or_else(|| mime_from_name(&opened.name));
         Self {
-            grant: opened.grant,
-            name: opened.name,
+            id: Uuid::new_v4().to_string(),
+            scope,
             mime_type,
-            racy: Mutex::new(None),
+            state: Mutex::new(HandleState {
+                grant: opened.grant,
+                name: opened.name,
+                stored_grant: None,
+                identity: opened.identity,
+                racy: None,
+                last_used_ms: now_ms,
+                stored_used_ms: now_ms,
+                durable: false,
+                live: true,
+                gone: false,
+                dirty: false,
+            }),
+            // A fresh pick's grant is live in this process.
+            activated: futures::lock::Mutex::new(true),
         }
     }
 
-    fn racy(&self) -> std::sync::MutexGuard<'_, Option<RacyObservation>> {
-        self.racy.lock().unwrap_or_else(|e| e.into_inner())
+    fn restored(store: &StoreId, record: StoredHandle) -> Self {
+        let racy = record.racy.and_then(|r| {
+            Some(RacyObservation {
+                modified_ns: r.modified_ns.parse().ok()?,
+                digest: r.digest,
+            })
+        });
+        Self {
+            id: record.id,
+            scope: Scope {
+                store: store.clone(),
+                plugin: record.plugin,
+            },
+            mime_type: record.mime,
+            state: Mutex::new(HandleState {
+                grant: FileHandleGrant(record.grant),
+                name: record.name,
+                stored_grant: None,
+                identity: record.identity,
+                racy,
+                last_used_ms: record.last_used_ms,
+                stored_used_ms: record.last_used_ms,
+                durable: true,
+                live: false,
+                gone: false,
+                dirty: false,
+            }),
+            activated: futures::lock::Mutex::new(false),
+        }
     }
 
-    /// Records content read or written at wall time `now_ns`. `digest` runs only when racy; `None`
-    /// leaves nothing to verify against.
+    fn state(&self) -> MutexGuard<'_, HandleState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn grant(&self) -> FileHandleGrant {
+        self.state().grant.clone()
+    }
+
+    fn persisted(&self) -> bool {
+        let state = self.state();
+        state.durable && !state.gone
+    }
+
+    /// Replaces `from` with `to`; false when a later pick replaced `from` first.
+    fn swap_grant(&self, from: &FileHandleGrant, to: FileHandleGrant) -> bool {
+        let mut state = self.state();
+        if state.grant != *from {
+            return false;
+        }
+        if state.grant != to {
+            state.grant = to;
+            state.dirty = true;
+        }
+        true
+    }
+
+    /// The platform retained `requested` as `got`, so the store may name it; false when a later
+    /// pick replaced `requested` first.
+    fn take_retained(&self, requested: &FileHandleGrant, got: FileHandleGrant) -> bool {
+        if !self.swap_grant(requested, got) {
+            return false;
+        }
+        let mut state = self.state();
+        if state.stored_grant.take().is_some() {
+            state.dirty = true;
+        }
+        true
+    }
+
+    /// Every grant this handle names: the one in use and the one its record keeps.
+    fn names(&self, grant: &FileHandleGrant) -> bool {
+        let state = self.state();
+        state.grant == *grant || state.stored_grant.as_ref() == Some(grant)
+    }
+
+    /// The store record, marked written; [`write_store`] marks it unwritten again on failure.
+    fn record(&self) -> Option<StoredHandle> {
+        let mut state = self.state();
+        if !state.durable || state.gone {
+            return None;
+        }
+        state.stored_used_ms = state.last_used_ms;
+        state.dirty = false;
+        Some(StoredHandle {
+            id: self.id.clone(),
+            plugin: self.scope.plugin.clone(),
+            grant: state
+                .stored_grant
+                .as_ref()
+                .unwrap_or(&state.grant)
+                .0
+                .clone(),
+            name: state.name.clone(),
+            mime: self.mime_type.clone(),
+            last_used_ms: state.last_used_ms,
+            racy: state.racy.as_ref().map(|r| StoredRacy {
+                modified_ns: r.modified_ns.to_string(),
+                digest: r.digest.clone(),
+            }),
+            identity: state.identity.clone(),
+        })
+    }
+
+    fn unwritten(&self) {
+        let mut state = self.state();
+        state.dirty = true;
+        state.stored_used_ms = 0;
+    }
+
+    /// Marks a use this launch; true when the store is due a write.
+    fn touch(&self, now_ms: u64) -> bool {
+        let mut state = self.state();
+        state.live = true;
+        state.last_used_ms = state.last_used_ms.max(now_ms);
+        state.durable
+            && (state.dirty
+                || state.last_used_ms.saturating_sub(state.stored_used_ms) >= LAST_USED_WRITE_MS)
+    }
+
+    fn ensure_present(&self) -> Result<(), Error> {
+        if self.state().gone {
+            return Err(Error::not_found("FileHandle was forgotten").with_reason("handleForgotten"));
+        }
+        Ok(())
+    }
+
+    /// Takes a re-pick's grant for I/O at once; the record keeps the retained one until the new
+    /// grant is retained, so a refused retain leaves the store as it was.
+    fn adopt(&self, grant: FileHandleGrant, name: String, identity: Option<String>) {
+        let mut state = self.state();
+        state.set_name(name);
+        if identity.is_some() && state.identity != identity {
+            state.identity = identity;
+            state.dirty = true;
+        }
+        if state.grant == grant {
+            return;
+        }
+        let old = std::mem::replace(&mut state.grant, grant);
+        if state.durable && state.stored_grant.is_none() {
+            state.stored_grant = Some(old);
+        }
+        state.dirty = true;
+    }
+
+    fn name(&self) -> String {
+        self.state().name.clone()
+    }
+
+    /// Takes the stamp's name, and a grant the platform re-minted while resolving `used`.
+    fn take_refreshed(&self, used: &FileHandleGrant, stamp: &FileHandleStamp) {
+        self.state().set_name(stamp.name.clone());
+        if let Some(grant) = &stamp.refreshed_grant {
+            self.swap_grant(used, grant.clone());
+        }
+    }
+
+    fn set_racy(&self, racy: Option<RacyObservation>) {
+        let mut state = self.state();
+        if state.racy != racy {
+            state.racy = racy;
+            state.dirty = true;
+        }
+    }
+
+    /// The version of the content seen under `stamp` at wall time `now_ns`. The first content
+    /// seen under a racy mtime keeps the stamp's version; other content under it gets its own, so
+    /// a holder of the first conflicts. `digest` runs only when racy; `None` (content unknown)
+    /// leaves the record as it is.
     fn observe(
         &self,
         stamp: &FileHandleStamp,
         now_ns: i128,
         digest: impl FnOnce() -> Option<String>,
-    ) {
-        let observation = stamp
-            .modified_ns
-            .filter(|&mtime| now_ns - mtime < RACY_WINDOW_NS)
-            .and_then(|modified_ns| {
-                Some(RacyObservation {
-                    modified_ns,
-                    size: stamp.size,
-                    digest: digest()?,
-                })
-            });
-        *self.racy() = observation;
-    }
-
-    /// Records a picker save onto this handle's file and returns its version. A same-stamp overwrite
-    /// of content seen racily keeps the old digest, so a reader holding the old version conflicts.
-    fn observe_saved(
-        &self,
-        stamp: &FileHandleStamp,
-        now_ns: i128,
-        digest: Option<String>,
     ) -> String {
-        if let Some(new) = digest.as_deref()
-            && self.racy().as_ref().is_some_and(|r| {
-                Some(r.modified_ns) == stamp.modified_ns && r.size == stamp.size && r.digest != new
-            })
-        {
-            return salted_version(stamp, new);
+        let first = self.recorded(stamp);
+        let fresh = racy_mtime(stamp, now_ns);
+        if first.is_none() && fresh.is_none() {
+            self.set_racy(None);
+            return stamp_version(stamp);
         }
-        self.observe(stamp, now_ns, || digest);
-        stamp_version(stamp)
-    }
-
-    fn needs_verify(&self, stamp: &FileHandleStamp) -> bool {
-        self.racy()
-            .as_ref()
-            .is_some_and(|r| Some(r.modified_ns) == stamp.modified_ns && r.size == stamp.size)
-    }
-
-    /// Version of `stamp` given its current content `digest`; only differing content under a
-    /// racy-matching stamp changes it.
-    fn verified_version(&self, stamp: &FileHandleStamp, digest: &str, now_ns: i128) -> String {
-        let mut racy = self.racy();
-        let Some((same_content, settled)) = racy
-            .as_ref()
-            .filter(|r| Some(r.modified_ns) == stamp.modified_ns && r.size == stamp.size)
-            .map(|r| (r.digest == digest, now_ns - r.modified_ns >= RACY_WINDOW_NS))
-        else {
+        let Some(digest) = digest() else {
             return stamp_version(stamp);
         };
-        if !same_content {
-            return salted_version(stamp, digest);
+        if first.as_ref().is_some_and(|first| *first != digest) {
+            return salted_version(stamp, &digest);
         }
-        // Past the window, a later edit must move the mtime: stop re-reading.
-        if settled {
-            *racy = None;
-        }
+        // Racy: remember the first content. Settled: a later edit must move the mtime.
+        self.set_racy(fresh.map(|modified_ns| RacyObservation {
+            modified_ns,
+            digest,
+        }));
         stamp_version(stamp)
     }
+
+    /// The first content recorded under `stamp`'s mtime.
+    fn recorded(&self, stamp: &FileHandleStamp) -> Option<String> {
+        self.state()
+            .racy
+            .as_ref()
+            .filter(|r| Some(r.modified_ns) == stamp.modified_ns)
+            .map(|r| r.digest.clone())
+    }
 }
 
-static HANDLE_REGISTRY: OnceLock<Mutex<HashMap<RegistryKey, Arc<RegisteredHandle>>>> =
-    OnceLock::new();
+/// `stamp`'s mtime while too recent for a later edit in its tick to move it; one ahead of this
+/// device's clock counts.
+fn racy_mtime(stamp: &FileHandleStamp, now_ns: i128) -> Option<i128> {
+    stamp
+        .modified_ns
+        .filter(|&mtime| now_ns - mtime < RACY_WINDOW_NS)
+}
 
-fn registry() -> std::sync::MutexGuard<'static, HashMap<RegistryKey, Arc<RegisteredHandle>>> {
-    HANDLE_REGISTRY
-        .get_or_init(|| Mutex::new(HashMap::new()))
+#[derive(Default)]
+struct Bucket {
+    entries: Vec<Arc<RegisteredHandle>>,
+    /// Its file did not parse: nothing is written to it, and no grant is released while its
+    /// records are unknown.
+    unreadable: bool,
+}
+
+/// A store's records taken under the registry lock, written after it is dropped.
+struct Snapshot {
+    path: PathBuf,
+    generation: u64,
+    records: Vec<StoredHandle>,
+    entries: Vec<Arc<RegisteredHandle>>,
+}
+
+/// Every handle this process knows, a cache over the stores: a store loads on first touch.
+#[derive(Default)]
+struct Registry {
+    stores: HashMap<StoreId, Bucket>,
+}
+
+/// What [`Registry::make_room`] took: evicted handles whose grants may go, and stores to write.
+#[derive(Default)]
+struct Room {
+    evicted: Vec<Arc<RegisteredHandle>>,
+    touched: Vec<StoreId>,
+}
+
+impl Registry {
+    fn bucket(&mut self, store: &StoreId) -> &mut Bucket {
+        self.stores
+            .entry(store.clone())
+            .or_insert_with(|| match store {
+                StoreId::File(path) => match store::load(path) {
+                    Ok(records) => Bucket {
+                        entries: records
+                            .into_iter()
+                            .map(|record| Arc::new(RegisteredHandle::restored(store, record)))
+                            .collect(),
+                        unreadable: false,
+                    },
+                    Err(err) => {
+                        log::warn!("file handle store unreadable: {:?}", err.kind());
+                        Bucket {
+                            entries: Vec::new(),
+                            unreadable: true,
+                        }
+                    }
+                },
+                StoreId::Memory(_) => Bucket::default(),
+            })
+    }
+
+    fn load_host(&mut self, host_stores: &[PathBuf]) {
+        for path in host_stores {
+            self.bucket(&StoreId::File(path.clone()));
+        }
+    }
+
+    fn any_unreadable(&self) -> bool {
+        self.stores.values().any(|bucket| bucket.unreadable)
+    }
+
+    fn in_scope<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+    ) -> impl Iterator<Item = &'a Arc<RegisteredHandle>> + 'a {
+        self.bucket(&scope.store)
+            .entries
+            .iter()
+            .filter(move |entry| entry.scope.plugin == scope.plugin)
+    }
+
+    fn find(&mut self, scope: &Scope, id: &str) -> Option<Arc<RegisteredHandle>> {
+        self.in_scope(scope).find(|entry| entry.id == id).cloned()
+    }
+
+    /// Whether `grant` may be given back: no other handle this process knows names it, and no store
+    /// is unreadable.
+    fn may_release(&self, grant: &FileHandleGrant, except: Option<&RegisteredHandle>) -> bool {
+        !self.any_unreadable()
+            && !self
+                .stores
+                .values()
+                .flat_map(|bucket| bucket.entries.iter())
+                .filter(|entry| except.is_none_or(|e| !std::ptr::eq(entry.as_ref(), e)))
+                .any(|entry| !entry.state().gone && entry.names(grant))
+    }
+
+    fn remove(&mut self, entry: &RegisteredHandle) {
+        entry.state().gone = true;
+        if let Some(bucket) = self.stores.get_mut(&entry.scope.store) {
+            bucket
+                .entries
+                .retain(|other| !std::ptr::eq(other.as_ref(), entry));
+        }
+    }
+
+    fn snapshot(&mut self, store_id: &StoreId) -> Option<Snapshot> {
+        let StoreId::File(path) = store_id else {
+            return None;
+        };
+        let bucket = self.bucket(store_id);
+        if bucket.unreadable {
+            return None;
+        }
+        static GENERATION: AtomicU64 = AtomicU64::new(0);
+        let entries = bucket.entries.clone();
+        Some(Snapshot {
+            path: path.clone(),
+            generation: GENERATION.fetch_add(1, Ordering::Relaxed),
+            records: entries.iter().filter_map(|entry| entry.record()).collect(),
+            entries,
+        })
+    }
+
+    /// Room for `entry` among stored handles. A full scope or host first evicts the least recently
+    /// used handle not used this launch, then demotes the least recently used live one to this
+    /// launch only; a demoted grant is released by the next launch's reconcile, since this one may
+    /// still be reading through it.
+    fn make_room(
+        &mut self,
+        entry: &Arc<RegisteredHandle>,
+        host_stores: &[PathBuf],
+    ) -> Option<Room> {
+        self.load_host(host_stores);
+        let durable =
+            |other: &&Arc<RegisteredHandle>| !Arc::ptr_eq(other, entry) && other.persisted();
+        let by_age = |mut entries: Vec<Arc<RegisteredHandle>>| {
+            entries.sort_by_key(|other| {
+                let state = other.state();
+                (state.live, state.last_used_ms)
+            });
+            entries
+        };
+        let mut victims: Vec<Arc<RegisteredHandle>> = Vec::new();
+        let in_scope: Vec<_> = self
+            .in_scope(&entry.scope)
+            .filter(durable)
+            .cloned()
+            .collect();
+        if in_scope.len() >= MAX_SCOPE_HANDLES {
+            let need = in_scope.len() + 1 - MAX_SCOPE_HANDLES;
+            victims.extend(by_age(in_scope).into_iter().take(need));
+        }
+        let on_host: Vec<_> = self
+            .stores
+            .iter()
+            .filter(|(id, _)| matches!(id, StoreId::File(_)))
+            .flat_map(|(_, bucket)| bucket.entries.iter())
+            .filter(durable)
+            .filter(|other| !victims.iter().any(|v| Arc::ptr_eq(v, other)))
+            .cloned()
+            .collect();
+        if on_host.len() >= MAX_HOST_HANDLES {
+            let need = on_host.len() + 1 - MAX_HOST_HANDLES;
+            let candidates = by_age(on_host);
+            if candidates.len() < need {
+                return None;
+            }
+            victims.extend(candidates.into_iter().take(need));
+        }
+        let mut room = Room::default();
+        for victim in victims {
+            if !room.touched.contains(&victim.scope.store) {
+                room.touched.push(victim.scope.store.clone());
+            }
+            if victim.state().live {
+                victim.state().durable = false;
+            } else {
+                self.remove(&victim);
+                room.evicted.push(victim);
+            }
+        }
+        Some(room)
+    }
+
+    /// Drops a store whose file changed behind the cache.
+    fn invalidate(&mut self, path: &Path) {
+        if let Some(bucket) = self.stores.remove(&StoreId::File(path.to_path_buf())) {
+            for entry in bucket.entries {
+                entry.state().gone = true;
+            }
+        }
+    }
+}
+
+fn lock(registry: &Mutex<Registry>) -> MutexGuard<'_, Registry> {
+    registry.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn registry() -> &'static Mutex<Registry> {
+    static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        store::set_invalidate_observer(|path| lock(registry()).invalidate(path));
+        Mutex::new(Registry::default())
+    })
+}
+
+/// Writes a snapshot outside the registry lock; a write older than one already on disk is dropped.
+fn write_store(snapshot: Snapshot) {
+    static WRITTEN: OnceLock<Mutex<HashMap<PathBuf, u64>>> = OnceLock::new();
+    let mut written = WRITTEN
+        .get_or_init(Default::default)
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
-}
-
-/// A file picked again in the same scope keeps its handle, so every opener edits one document.
-fn register(scope: Scope<'_>, opened: OpenedFileHandle) -> (String, Arc<RegisteredHandle>) {
-    let mut handles = registry();
-    let probe = scope.key("");
-    if let Some((key, entry)) = handles.iter().find(|(key, entry)| {
-        key.appid == probe.appid
-            && key.session_id == probe.session_id
-            && key.plugin_id == probe.plugin_id
-            && entry.grant == opened.grant
-    }) {
-        return (key.id.clone(), entry.clone());
+        .unwrap_or_else(|e| e.into_inner());
+    if written
+        .get(&snapshot.path)
+        .is_some_and(|&last| last > snapshot.generation)
+    {
+        return;
     }
-    let id = Uuid::new_v4().to_string();
-    let entry = Arc::new(RegisteredHandle::new(opened));
-    handles.insert(scope.key(&id), entry.clone());
-    (id, entry)
-}
-
-fn lookup(scope: Scope<'_>, id: &str) -> Option<Arc<RegisteredHandle>> {
-    registry().get(&scope.key(id)).cloned()
-}
-
-fn clear_session_handles(appid: &str, session_id: u64) {
-    registry().retain(|k, _| k.appid != appid || k.session_id != session_id);
-}
-
-/// Drops a session's handles when its Logic context shuts down.
-#[derive(Clone)]
-struct FileHandleSessionScope {
-    appid: String,
-    session_id: u64,
-}
-
-impl JSContextService for FileHandleSessionScope {
-    fn on_shutdown(&self) {
-        clear_session_handles(&self.appid, self.session_id);
+    match store::save(&snapshot.path, &snapshot.records) {
+        Ok(()) => {
+            written.insert(snapshot.path, snapshot.generation);
+        }
+        Err(err) => {
+            log::warn!("write file handle store failed: {:?}", err.kind());
+            for entry in &snapshot.entries {
+                entry.unwritten();
+            }
+        }
     }
 }
 
-fn register_handle(
-    ctx: &JSContext,
-    lxapp: &LxApp,
-    plugin_id: Option<&str>,
+fn persist(registry: &Mutex<Registry>, store_id: &StoreId) {
+    let snapshot = lock(registry).snapshot(store_id);
+    if let Some(snapshot) = snapshot {
+        write_store(snapshot);
+    }
+}
+
+/// Gives back `grant` unless something else still names it; a failure only costs an OS grant slot.
+async fn release_if_unused<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    grant: &FileHandleGrant,
+    except: Option<&RegisteredHandle>,
+) {
+    if !lock(registry).may_release(grant, except) {
+        return;
+    }
+    if let Err(err) = platform.release_file_handle(grant).await {
+        log::warn!("release file handle grant failed: {}", err.code());
+    }
+}
+
+/// Releases retained grants no store names, e.g. a crash between retain and the store write, or a
+/// handle demoted last launch. Only a grant listed before the registry is read can be released,
+/// and every handle enters the registry before its grant is retained, so one being registered is
+/// never caught.
+async fn reconcile<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    host_stores: &[PathBuf],
+) {
+    let Ok(retained) = platform.retained_file_handles().await else {
+        return;
+    };
+    if retained.is_empty() {
+        return;
+    }
+    let orphans: Vec<FileHandleGrant> = {
+        let mut registry = lock(registry);
+        registry.load_host(host_stores);
+        retained
+            .into_iter()
+            .filter(|grant| registry.may_release(grant, None))
+            .collect()
+    };
+    for grant in orphans {
+        if let Err(err) = platform.release_file_handle(&grant).await {
+            log::warn!("release orphaned file handle grant failed: {}", err.code());
+        }
+    }
+}
+
+static RECONCILED: AtomicBool = AtomicBool::new(false);
+
+/// Retains `grant` for `entry` and stores it, making room first; a grant there is no room for is
+/// given back and the handle lasts this launch. Already stored, it only takes the grant retained
+/// anew. A grant a later pick replaced meanwhile is left to the next reconcile.
+async fn retain_and_store<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    entry: &Arc<RegisteredHandle>,
+    grant: &FileHandleGrant,
+    host_stores: &[PathBuf],
+) {
+    if lock(registry).bucket(&entry.scope.store).unreadable {
+        return;
+    }
+    if !RECONCILED.swap(true, Ordering::SeqCst) {
+        reconcile(platform, registry, host_stores).await;
+    }
+    let retained = match platform.retain_file_handle(grant).await {
+        Ok(grant) => grant,
+        Err(err) => {
+            log::info!("file handle kept for this launch only: {}", err.code());
+            return;
+        }
+    };
+    enum Taken {
+        Gone,
+        Replaced,
+        Room(Option<Room>),
+    }
+    let taken = {
+        let mut reg = lock(registry);
+        if entry.state().gone {
+            Taken::Gone
+        } else if !entry.take_retained(grant, retained.clone()) {
+            Taken::Replaced
+        } else if entry.state().durable {
+            Taken::Room(Some(Room::default()))
+        } else {
+            let room = reg.make_room(entry, host_stores);
+            if room.is_some() {
+                let mut state = entry.state();
+                state.durable = true;
+                state.dirty = true;
+            }
+            Taken::Room(room)
+        }
+    };
+    let room = match taken {
+        Taken::Replaced => return,
+        Taken::Gone => None,
+        Taken::Room(room) => {
+            *entry.activated.lock().await = true;
+            room
+        }
+    };
+    let Some(room) = room else {
+        release_if_unused(platform, registry, &retained, Some(entry)).await;
+        return;
+    };
+    for store_id in &room.touched {
+        persist(registry, store_id);
+    }
+    persist(registry, &entry.scope.store);
+    for evicted in room.evicted {
+        release_if_unused(platform, registry, &evicted.grant(), None).await;
+    }
+}
+
+/// A file picked again in the same scope keeps its handle, so every opener edits one document: the
+/// same grant or, where each pick mints a new grant (iOS), the same identity. The pick's grant is
+/// used at once and retained, which promotes a handle kept for this launch only; a grant it
+/// replaces may still serve an I/O call in flight, so the next reconcile gives it back. A handle is
+/// stored once the platform retains its grant; otherwise it lasts this launch.
+async fn register<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    scope: &Scope,
     opened: OpenedFileHandle,
-) -> (String, Arc<RegisteredHandle>) {
-    if ctx.get_service::<FileHandleSessionScope>().is_none() {
-        ctx.set_service(FileHandleSessionScope {
-            appid: lxapp.appid.clone(),
-            session_id: lxapp.session_id(),
+    host_stores: &[PathBuf],
+    now_ms: u64,
+) -> Arc<RegisteredHandle> {
+    let (entry, grant) = {
+        let mut reg = lock(registry);
+        let same_grant = reg
+            .in_scope(scope)
+            .find(|entry| entry.state().grant == opened.grant)
+            .cloned();
+        let existing = same_grant.or_else(|| {
+            let identity = opened.identity.as_ref()?;
+            reg.in_scope(scope)
+                .find(|entry| entry.state().identity.as_ref() == Some(identity))
+                .cloned()
         });
+        match existing {
+            Some(existing) => {
+                existing.touch(now_ms);
+                let grant = opened.grant.clone();
+                existing.adopt(opened.grant, opened.name, opened.identity);
+                (existing, grant)
+            }
+            None => {
+                let grant = opened.grant.clone();
+                let entry = Arc::new(RegisteredHandle::new(scope.clone(), opened, now_ms));
+                reg.bucket(&scope.store).entries.push(entry.clone());
+                (entry, grant)
+            }
+        }
+    };
+    if let StoreId::File(_) = scope.store {
+        retain_and_store(platform, registry, &entry, &grant, host_stores).await;
     }
-    register(Scope::of(lxapp, plugin_id), opened)
+    entry
+}
+
+fn lookup(scope: &Scope, id: &str, now_ms: u64) -> Option<Arc<RegisteredHandle>> {
+    lookup_in(registry(), scope, id, now_ms)
+}
+
+fn lookup_in(
+    registry: &Mutex<Registry>,
+    scope: &Scope,
+    id: &str,
+    now_ms: u64,
+) -> Option<Arc<RegisteredHandle>> {
+    let entry = lock(registry).find(scope, id)?;
+    if entry.touch(now_ms) {
+        persist(registry, &scope.store);
+    }
+    Some(entry)
+}
+
+/// The scope's handles, most recently used first; listing is not a use.
+fn list_in(registry: &Mutex<Registry>, scope: &Scope) -> Vec<Arc<RegisteredHandle>> {
+    let mut entries: Vec<_> = lock(registry).in_scope(scope).cloned().collect();
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.state().last_used_ms));
+    entries
+}
+
+async fn forget<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    entry: &Arc<RegisteredHandle>,
+    host_stores: &[PathBuf],
+) {
+    let was_stored = {
+        let mut reg = lock(registry);
+        if entry.state().gone {
+            return;
+        }
+        reg.load_host(host_stores);
+        let was_stored = entry.state().durable;
+        reg.remove(entry);
+        was_stored
+    };
+    persist(registry, &entry.scope.store);
+    if was_stored {
+        // A refused re-pick leaves the store naming the grant it retained before.
+        let pending = entry.state().stored_grant.clone();
+        release_if_unused(platform, registry, &entry.grant(), None).await;
+        if let Some(stored) = pending {
+            release_if_unused(platform, registry, &stored, None).await;
+        }
+    }
+}
+
+/// Before the first I/O of a restored handle in this process: some platforms (HarmonyOS) reach a
+/// persisted grant only once it is activated. A failure is retried on the next use.
+async fn activate<P: FileHandles + ?Sized>(platform: &P, entry: &RegisteredHandle) {
+    let mut activated = entry.activated.lock().await;
+    if *activated || !entry.persisted() {
+        return;
+    }
+    let grant = entry.grant();
+    match platform.retain_file_handle(&grant).await {
+        Ok(retained) => {
+            // A pick that replaced the grant meanwhile activates its own.
+            *activated = entry.take_retained(&grant, retained);
+        }
+        Err(err) => log::warn!("activate file handle grant failed: {}", err.code()),
+    }
+}
+
+/// After an I/O call: marks the use and writes what changed.
+fn commit(registry: &Mutex<Registry>, entry: &RegisteredHandle, now_ms: u64) {
+    if entry.touch(now_ms) && !entry.state().gone {
+        persist(registry, &entry.scope.store);
+    }
+}
+
+fn wall_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -301,29 +905,51 @@ async fn read_observed<P: FileHandles + ?Sized>(
     entry: &RegisteredHandle,
     now_ns: i128,
 ) -> Result<(Vec<u8>, FileHandleStamp, String), Error> {
+    let grant = entry.grant();
     let (bytes, stamp) =
-        lingxia_service::file::read_file_handle(platform, &entry.grant, FILE_HANDLE_MAX_BYTES)
-            .await?;
-    entry.observe(&stamp, now_ns, || Some(sha256_hex(&bytes)));
-    let version = stamp_version(&stamp);
+        lingxia_service::file::read_file_handle(platform, &grant, FILE_HANDLE_MAX_BYTES).await?;
+    entry.take_refreshed(&grant, &stamp);
+    let version = entry.observe(&stamp, now_ns, || Some(sha256_hex(&bytes)));
     Ok((bytes, stamp, version))
 }
 
-/// Current stamp and version; re-reads only while a racy observation matches the stamp.
+/// Current stamp and version; reads the content only while the stamp alone cannot vouch for it.
+/// Only a recorded racy mtime must be verified: one merely recent falls back to the stamp when
+/// the read fails (too large, or changing mid-read).
 async fn current_version<P: FileHandles + ?Sized>(
     platform: &P,
     entry: &RegisteredHandle,
     now_ns: i128,
 ) -> Result<(FileHandleStamp, String), Error> {
-    let stamp = lingxia_service::file::stat_file_handle(platform, &entry.grant).await?;
-    if !entry.needs_verify(&stamp) {
+    let grant = entry.grant();
+    let stamp = lingxia_service::file::stat_file_handle(platform, &grant).await?;
+    entry.take_refreshed(&grant, &stamp);
+    let recorded = entry.recorded(&stamp).is_some();
+    if !recorded && racy_mtime(&stamp, now_ns).is_none() {
         let version = stamp_version(&stamp);
         return Ok((stamp, version));
     }
-    let (bytes, stamp) =
-        lingxia_service::file::read_file_handle(platform, &entry.grant, FILE_HANDLE_MAX_BYTES)
-            .await?;
-    let version = entry.verified_version(&stamp, &sha256_hex(&bytes), now_ns);
+    let grant = entry.grant();
+    let (bytes, stamp) = match lingxia_service::file::read_file_handle(
+        platform,
+        &grant,
+        FILE_HANDLE_MAX_BYTES,
+    )
+    .await
+    {
+        Ok(read) => read,
+        // Too large or changing mid-read; a file gone or revoked since the stat still surfaces.
+        Err(err)
+            if !recorded
+                && (err.is(lingxia_error::code::QUOTA) || err.is(lingxia_error::code::IO)) =>
+        {
+            let version = stamp_version(&stamp);
+            return Ok((stamp, version));
+        }
+        Err(err) => return Err(err),
+    };
+    entry.take_refreshed(&grant, &stamp);
+    let version = entry.observe(&stamp, now_ns, || Some(sha256_hex(&bytes)));
     Ok((stamp, version))
 }
 
@@ -347,9 +973,12 @@ async fn write_checked<P: FileHandles + ?Sized>(
         }
     }
     let digest = sha256_hex(&bytes);
-    let stamp = lingxia_service::file::replace_file_handle(platform, &entry.grant, bytes).await?;
-    entry.observe(&stamp, now_ns, || Some(digest));
-    Ok(WriteOutcome::Saved(stamp_version(&stamp)))
+    let grant = entry.grant();
+    let stamp = lingxia_service::file::replace_file_handle(platform, &grant, bytes).await?;
+    entry.take_refreshed(&grant, &stamp);
+    Ok(WriteOutcome::Saved(
+        entry.observe(&stamp, now_ns, || Some(digest)),
+    ))
 }
 
 fn mime_from_name(name: &str) -> String {
@@ -404,8 +1033,8 @@ fn stamp_to_js(ctx: &JSContext, stamp: &FileHandleStamp, version: &str) -> JSRes
     Ok(obj)
 }
 
-/// A person's file granted for in-place reading and writing in this launch. Holds no open descriptor
-/// between calls, and never caches a mutable `version` on the object itself.
+/// A person's file granted for in-place reading and writing, kept across launches until forgotten.
+/// Holds no open descriptor between calls, and never caches a mutable `version` on the object itself.
 #[js_class(clone)]
 pub(crate) struct JSFileHandle {
     lxapp: Weak<LxApp>,
@@ -427,10 +1056,22 @@ impl JSFileHandle {
             .upgrade()
             .ok_or_else(|| js_internal_error("FileHandle runtime no longer active"))
     }
+
+    /// The live handle, activated for I/O in this process.
+    async fn ready(&self) -> JSResult<Arc<LxApp>> {
+        let lxapp = self.lxapp()?;
+        self.entry.ensure_present().map_err(js_error)?;
+        activate(&*lxapp.platform, &self.entry).await;
+        Ok(lxapp)
+    }
+
+    fn done(&self) {
+        commit(registry(), &self.entry, wall_now_ms());
+    }
 }
 
-/// A person's file granted for in-place reading and writing in this launch. Holds no open descriptor
-/// between calls, and never caches a mutable `version` on the object itself.
+/// A person's file granted for in-place reading and writing, kept across launches until forgotten.
+/// Holds no open descriptor between calls, and never caches a mutable `version` on the object itself.
 #[js_class(rename = "FileHandle")]
 impl JSFileHandle {
     #[js_method(constructor, private)]
@@ -443,16 +1084,24 @@ impl JSFileHandle {
         .into())
     }
 
-    /// Opaque handle id; never a path or URI. Valid for this launch.
+    /// Opaque handle id; never a path or URI. Stable across launches while `persisted`, until
+    /// `forget()`, eviction (least recently used beyond 64 per app) or uninstall.
     #[js_method(getter)]
     fn id(&self) -> String {
         self.id.clone()
     }
 
-    /// File name when the handle was created; `stat()` reports the current name.
+    /// Whether the handle survives a restart. `false` when the OS would not keep the grant or the
+    /// app has no room left: it lasts this launch, and picking the file again retries.
+    #[js_method(getter)]
+    fn persisted(&self) -> bool {
+        self.entry.persisted()
+    }
+
+    /// The file's name as last picked, read or stat'd; a rename shows after the next of these.
     #[js_method(getter)]
     fn name(&self) -> String {
-        self.entry.name.clone()
+        self.entry.name()
     }
 
     /// MIME type reported by the provider or derived from `name`'s extension.
@@ -461,17 +1110,36 @@ impl JSFileHandle {
         self.entry.mime_type.clone()
     }
 
-    /// Query current metadata without reading content: the check to run when the window regains focus.
+    /// Drop this handle and its OS grant; `lx.fs.handle(id)` no longer finds it. The file is
+    /// untouched. Never rejects.
+    #[js_method(ts_return = "Promise<void>")]
+    async fn forget(&self) -> JSResult<()> {
+        // The runtime outlives every call made from its context.
+        if let Ok(lxapp) = self.lxapp() {
+            forget(
+                &*lxapp.platform,
+                registry(),
+                &self.entry,
+                &host_stores(&lxapp),
+            )
+            .await;
+        }
+        Ok(())
+    }
+
+    /// Query current metadata: the check to run when the window regains focus. Content is read only
+    /// while the file's mtime is too recent to vouch for it.
     ///
-    /// @throws {E_NOT_FOUND} The file is gone.
+    /// @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
     /// @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
+    /// @throws {E_QUOTA} A file this handle read or wrote was replaced within the same timestamp tick by one over 16 MiB: `reason` `'fileTooLarge'`.
     /// @throws {E_IO} The provider failed.
     #[js_method(ts_return = "Promise<FileHandleStats>")]
     async fn stat(&self, ctx: JSContext) -> JSResult<JSObject> {
-        let lxapp = self.lxapp()?;
-        let (stamp, version) = current_version(&*lxapp.platform, &self.entry, wall_now_ns())
-            .await
-            .map_err(js_error)?;
+        let lxapp = self.ready().await?;
+        let result = current_version(&*lxapp.platform, &self.entry, wall_now_ns()).await;
+        self.done();
+        let (stamp, version) = result.map_err(js_error)?;
         stamp_to_js(&ctx, &stamp, &version)
     }
 
@@ -479,15 +1147,15 @@ impl JSFileHandle {
     ///
     /// @throws {E_INVALID_DATA} The file is not UTF-8.
     /// @throws {E_QUOTA} The file exceeds 16 MiB: `reason` `'fileTooLarge'`.
-    /// @throws {E_NOT_FOUND} The file is gone.
+    /// @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
     /// @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
     /// @throws {E_IO} Reading failed, or another program modified the file mid-read twice in a row.
     #[js_method(rename = "readText", ts_return = "Promise<FileHandleTextResult>")]
     async fn read_text(&self, ctx: JSContext) -> JSResult<JSObject> {
-        let lxapp = self.lxapp()?;
-        let (bytes, stamp, version) = read_observed(&*lxapp.platform, &self.entry, wall_now_ns())
-            .await
-            .map_err(js_error)?;
+        let lxapp = self.ready().await?;
+        let result = read_observed(&*lxapp.platform, &self.entry, wall_now_ns()).await;
+        self.done();
+        let (bytes, stamp, version) = result.map_err(js_error)?;
         let text = String::from_utf8(bytes).map_err(|err| {
             js_error(Error::invalid_data(format!(
                 "FileHandle.readText invalid utf8 data: {err}"
@@ -503,15 +1171,15 @@ impl JSFileHandle {
     /// Read the whole file as bytes (up to 16 MiB), paired atomically with its version and writability.
     ///
     /// @throws {E_QUOTA} The file exceeds 16 MiB: `reason` `'fileTooLarge'`.
-    /// @throws {E_NOT_FOUND} The file is gone.
+    /// @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
     /// @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
     /// @throws {E_IO} Reading failed, or another program modified the file mid-read twice in a row.
     #[js_method(rename = "readBytes", ts_return = "Promise<FileHandleBytesResult>")]
     async fn read_bytes(&self, ctx: JSContext) -> JSResult<JSObject> {
-        let lxapp = self.lxapp()?;
-        let (bytes, stamp, version) = read_observed(&*lxapp.platform, &self.entry, wall_now_ns())
-            .await
-            .map_err(js_error)?;
+        let lxapp = self.ready().await?;
+        let result = read_observed(&*lxapp.platform, &self.entry, wall_now_ns()).await;
+        self.done();
+        let (bytes, stamp, version) = result.map_err(js_error)?;
         let len = bytes.len();
         let buffer = JSArrayBuffer::from_bytes_owned(&ctx, bytes)?;
         let typed: JSTypedArray = JSTypedArray::from_array_buffer(&ctx, buffer, 0, Some(len))?;
@@ -528,7 +1196,7 @@ impl JSFileHandle {
     /// the version and replacing the file are separate OS operations, not an atomic transaction.
     ///
     /// @throws {E_PERMISSION_DENIED} `reason` `'fileReadOnly'` or `'accessRevoked'`.
-    /// @throws {E_NOT_FOUND} The file is gone.
+    /// @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
     /// @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
     /// @throws {E_IO} The write failed, another program locks the file, or the device is full (`reason` `'storageFull'`, `data` a `StorageFullErrorData`).
     #[js_method(
@@ -536,7 +1204,7 @@ impl JSFileHandle {
         ts_return = "Promise<FileHandleWriteResult>"
     )]
     async fn write(&self, ctx: JSContext, data: JSValue, options: JSObject) -> JSResult<JSObject> {
-        let lxapp = self.lxapp()?;
+        let lxapp = self.ready().await?;
         let base_version = match options.get::<_, JSValue>("baseVersion") {
             Ok(v) if !v.is_undefined() => {
                 if !v.is_string() {
@@ -592,8 +1260,9 @@ impl JSFileHandle {
             base_version.as_deref(),
             wall_now_ns(),
         )
-        .await
-        .map_err(js_error)?;
+        .await;
+        self.done();
+        let outcome = outcome.map_err(js_error)?;
         let (outcome, version) = match outcome {
             WriteOutcome::Saved(version) => ("saved", version),
             WriteOutcome::Conflict(version) => ("conflict", version),
@@ -608,17 +1277,17 @@ impl JSFileHandle {
 pub(crate) fn instantiate_handle(
     ctx: &JSContext,
     lxapp: &Arc<LxApp>,
-    id: String,
     entry: Arc<RegisteredHandle>,
 ) -> JSResult<JSObject> {
     let class = Class::lookup::<JSFileHandle>(ctx)?;
-    Ok(class.instance(JSFileHandle::new(lxapp, id, entry)))
+    Ok(class.instance(JSFileHandle::new(lxapp, entry.id.clone(), entry)))
 }
 
-/// Return the `FileHandle` registered under `id` without accessing the underlying file.
+/// Return the `FileHandle` kept under `id`, in this launch or an earlier one, without accessing
+/// the file; its `stat()` tells whether the file is still there.
 ///
 /// @throws {E_INVALID_ARG} An empty `id`.
-/// @throws {E_NOT_FOUND} No handle with `id` is registered for this lxapp.
+/// @throws {E_NOT_FOUND} `reason` `'handleForgotten'`: no handle with `id`, never picked here, forgotten, evicted, or the app was reinstalled.
 pub(crate) async fn fs_handle(ctx: JSContext, id: String) -> JSResult<JSObject> {
     fs_handle_scoped(ctx, None, id).await
 }
@@ -635,12 +1304,32 @@ pub(crate) async fn fs_handle_scoped(
         ));
     }
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let entry = lookup(Scope::of(&lxapp, plugin_id.as_deref()), trimmed).ok_or_else(|| {
-        js_error(Error::not_found(format!(
-            "no FileHandle registered for id '{trimmed}'"
-        )))
+    let scope = Scope::of(&lxapp, plugin_id.as_deref());
+    let entry = lookup(&scope, trimmed, wall_now_ms()).ok_or_else(|| {
+        js_error(
+            Error::not_found(format!("no FileHandle registered for id '{trimmed}'"))
+                .with_reason("handleForgotten"),
+        )
     })?;
-    instantiate_handle(&ctx, &lxapp, trimmed.to_string(), entry)
+    instantiate_handle(&ctx, &lxapp, entry)
+}
+
+/// The `FileHandle`s this lxapp keeps, most recently used first, without accessing any file.
+/// Never rejects.
+pub(crate) async fn fs_handles(ctx: JSContext) -> JSResult<rong::JSArray> {
+    fs_handles_scoped(ctx, None).await
+}
+
+pub(crate) async fn fs_handles_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+) -> JSResult<rong::JSArray> {
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    let list = rong::JSArray::new(&ctx)?;
+    for entry in list_in(registry(), &Scope::of(&lxapp, plugin_id.as_deref())) {
+        list.push(instantiate_handle(&ctx, &lxapp, entry)?)?;
+    }
+    Ok(list)
 }
 
 fn present(value: Option<JSValue>) -> Option<JSValue> {
@@ -693,9 +1382,9 @@ pub(crate) fn resolve_start_in(
         && let Ok(id_val) = obj.get::<_, JSValue>("id")
         && id_val.is_string()
         && let Ok(id) = id_val.to_rust::<String>()
-        && let Some(entry) = lookup(Scope::of(lxapp, plugin_id), &id)
+        && let Some(entry) = lookup(&Scope::of(lxapp, plugin_id), &id, wall_now_ms())
     {
-        return Ok(Some(start_in_for_grant(entry.grant.clone())));
+        return Ok(Some(start_in_for_grant(entry.grant())));
     }
     Err(js_invalid_parameter_error(format!(
         "{api_name} startIn must be a ManagedPath or a registered FileHandle"
@@ -729,8 +1418,16 @@ pub(crate) async fn pick_editable_file_scoped(
     let UserChoice::Chosen(opened) = result else {
         return canceled(ctx);
     };
-    let (id, entry) = register_handle(ctx, &lxapp, plugin_id, opened);
-    let handle = instantiate_handle(ctx, &lxapp, id, entry)?;
+    let entry = register(
+        &*lxapp.platform,
+        registry(),
+        &Scope::of(&lxapp, plugin_id),
+        opened,
+        &host_stores(&lxapp),
+        wall_now_ms(),
+    )
+    .await;
+    let handle = instantiate_handle(ctx, &lxapp, entry)?;
     let out = JSObject::new(ctx);
     out.set("status", "ok")?;
     out.set("file", handle)?;
@@ -854,22 +1551,29 @@ pub(crate) async fn pick_save_file_scoped(
     let now_ns = wall_now_ns();
     let result =
         crate::pick::abortable(&ctx, signal, owner, work, || UserChoice::Dismissed, |_| {}).await;
-    // The digest may read the staged `from` copy, so register before it is removed.
-    let registered = result.map(|choice| match choice {
-        UserChoice::Chosen((opened, stamp)) => {
-            let (id, entry) = register_handle(&ctx, &lxapp, plugin_id.as_deref(), opened);
-            let version = entry.observe_saved(&stamp, now_ns, payload_digest());
-            Some((id, entry, version))
-        }
+    // The digest may read the staged `from` copy, so take it before the copy is removed.
+    let chosen = result.map(|choice| match choice {
+        UserChoice::Chosen((opened, stamp)) => Some((opened, stamp, payload_digest())),
         UserChoice::Dismissed => None,
     });
     if let Some(temp_path) = staged_guard {
         let _ = std::fs::remove_file(temp_path);
     }
-    let Some((id, entry, version)) = registered? else {
+    let Some((opened, stamp, digest)) = chosen? else {
         return canceled(&ctx);
     };
-    let handle = instantiate_handle(&ctx, &lxapp, id, entry)?;
+    let entry = register(
+        &*lxapp.platform,
+        registry(),
+        &Scope::of(&lxapp, plugin_id.as_deref()),
+        opened,
+        &host_stores(&lxapp),
+        wall_now_ms(),
+    )
+    .await;
+    let version = entry.observe(&stamp, now_ns, || digest);
+    commit(registry(), &entry, wall_now_ms());
+    let handle = instantiate_handle(&ctx, &lxapp, entry)?;
     let out = JSObject::new(&ctx);
     out.set("status", "ok")?;
     out.set("file", handle)?;
@@ -893,17 +1597,30 @@ mod tests {
         platform.insert_file_handle(grant, entry);
     }
 
-    fn handle(platform: &FakePlatform, grant: &str, bytes: &[u8], mtime: i128) -> RegisteredHandle {
-        put(platform, grant, "notes.md", bytes, mtime);
-        RegisteredHandle::new(opened(grant))
-    }
-
     fn opened(grant: &str) -> OpenedFileHandle {
         OpenedFileHandle {
             grant: FileHandleGrant(grant.to_string()),
             name: "notes.md".to_string(),
             mime_type: None,
         }
+    }
+
+    fn memory() -> Scope {
+        Scope {
+            identity: None,
+            store: StoreId::Memory("mem.app".to_string()),
+            plugin: None,
+        }
+    }
+
+    fn handle(
+        platform: &FakePlatform,
+        grant: &str,
+        bytes: &[u8],
+        mtime: i128,
+    ) -> Arc<RegisteredHandle> {
+        put(platform, grant, "notes.md", bytes, mtime);
+        Arc::new(RegisteredHandle::new(memory(), opened(grant), 0))
     }
 
     fn read(platform: &FakePlatform, entry: &RegisteredHandle, now: i128) -> String {
@@ -925,9 +1642,38 @@ mod tests {
     }
 
     fn content(platform: &FakePlatform, entry: &RegisteredHandle) -> Vec<u8> {
-        block_on(platform.read_file_handle(&entry.grant, FILE_HANDLE_MAX_BYTES))
+        block_on(platform.read_file_handle(&entry.grant(), FILE_HANDLE_MAX_BYTES))
             .unwrap()
             .0
+    }
+
+    /// One app's store in `dir`, as one data profile sees it.
+    fn app(dir: &Path, plugin: Option<&str>) -> Scope {
+        Scope {
+            store: StoreId::File(dir.join("app.file-handles.json")),
+            plugin: plugin.map(str::to_string),
+        }
+    }
+
+    fn reg(
+        platform: &FakePlatform,
+        registry: &Mutex<Registry>,
+        scope: &Scope,
+        grant: &str,
+        now_ms: u64,
+    ) -> Arc<RegisteredHandle> {
+        let host = match &scope.store {
+            StoreId::File(path) => vec![path.clone()],
+            StoreId::Memory(_) => Vec::new(),
+        };
+        block_on(register(
+            platform,
+            registry,
+            scope,
+            opened(grant),
+            &host,
+            now_ms,
+        ))
     }
 
     #[test]
@@ -1014,61 +1760,198 @@ mod tests {
         assert_eq!(stat(&platform, &entry, T + 14 * SECOND), v2);
     }
 
-    fn scope<'a>(appid: &'a str, session_id: u64, plugin_id: Option<&'static str>) -> Scope<'a> {
-        Scope {
-            appid,
-            session_id,
-            plugin_id,
+    #[test]
+    fn a_handle_keeps_its_id_and_grant_across_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        let picked = reg(&platform, &first, &scope, "content://docs/1", 1);
+        assert_eq!(platform.retained_file_handle_grants(), ["content://docs/1"]);
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &picked.id, 2).expect("id survives");
+        assert_eq!(restored.grant(), picked.grant());
+        assert_eq!(restored.name(), "notes.md");
+        assert!(lookup_in(&relaunched, &scope, "unknown", 2).is_none());
+    }
+
+    #[test]
+    fn a_version_read_before_a_restart_conflicts_after_an_offline_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        put(&platform, "/docs/off.md", "notes.md", b"v1", T);
+        let first = Mutex::new(Registry::default());
+        let picked = reg(&platform, &first, &scope, "/docs/off.md", 1);
+        let base = read(&platform, &picked, T + 10 * SECOND);
+        drop(first);
+
+        put(
+            &platform,
+            "/docs/off.md",
+            "notes.md",
+            b"v2",
+            T + 60 * SECOND,
+        );
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &picked.id, 2).unwrap();
+        assert!(matches!(
+            write(&platform, &restored, b"mine", Some(&base), T + 70 * SECOND),
+            WriteOutcome::Conflict(_)
+        ));
+        assert_eq!(content(&platform, &restored), b"v2");
+    }
+
+    #[test]
+    fn a_stored_racy_read_still_catches_a_same_stamp_edit_made_while_the_app_was_dead() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        put(&platform, "/docs/tick.md", "notes.md", b"aaaa", T);
+        let first = Mutex::new(Registry::default());
+        let picked = reg(&platform, &first, &scope, "/docs/tick.md", 1);
+        let base = read(&platform, &picked, T + SECOND / 2);
+        commit(&first, &picked, 2);
+        drop(first);
+
+        put(&platform, "/docs/tick.md", "notes.md", b"bbbb", T);
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &picked.id, 3).unwrap();
+        assert!(matches!(
+            write(&platform, &restored, b"mine", Some(&base), T + 30 * SECOND),
+            WriteOutcome::Conflict(_)
+        ));
+        assert_eq!(content(&platform, &restored), b"bbbb");
+    }
+
+    #[test]
+    fn a_racy_write_keeps_its_version_across_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        put(
+            &platform,
+            "content://docs/w",
+            "notes.md",
+            b"# Untitled\n",
+            T,
+        );
+        let first = Mutex::new(Registry::default());
+        let picked = reg(&platform, &first, &scope, "content://docs/w", 1);
+        let base = read(&platform, &picked, T + SECOND / 4);
+        // The write lands inside the file's own timestamp tick.
+        let WriteOutcome::Saved(saved) = write(
+            &platform,
+            &picked,
+            b"# Untitled\n\nbefore-restart\n",
+            Some(&base),
+            T + SECOND / 2,
+        ) else {
+            panic!("the base is current");
+        };
+        commit(&first, &picked, 2);
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &picked.id, 3).unwrap();
+        let reads = platform.file_handle_read_count();
+        assert_eq!(stat(&platform, &restored, T + SECOND), saved, "still racy");
+        assert!(
+            platform.file_handle_read_count() > reads,
+            "verified by content"
+        );
+        assert_eq!(
+            stat(&platform, &restored, T + 30 * SECOND),
+            saved,
+            "settled"
+        );
+        assert_eq!(read(&platform, &restored, T + 31 * SECOND), saved);
+    }
+
+    #[test]
+    fn handles_resolve_only_in_their_own_store_and_plugin() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let host = reg(
+            &platform,
+            &registry,
+            &app(dir.path(), None),
+            "/docs/e.md",
+            1,
+        );
+        let plugin = reg(
+            &platform,
+            &registry,
+            &app(dir.path(), Some("pl")),
+            "/docs/f.md",
+            1,
+        );
+
+        for registry in [registry, Mutex::new(Registry::default())] {
+            let find = |scope: &Scope, id: &str| lookup_in(&registry, scope, id, 2).is_some();
+            assert!(find(&app(dir.path(), None), &host.id));
+            assert!(!find(&app(dir.path(), Some("pl")), &host.id));
+            assert!(!find(&app(profile.path(), None), &host.id));
+            assert!(find(&app(dir.path(), Some("pl")), &plugin.id));
+            assert!(!find(&app(dir.path(), None), &plugin.id));
         }
     }
 
     #[test]
-    fn handles_resolve_only_in_their_own_app_session_and_plugin() {
-        let (id, _) = register(scope("reg.app", 1, None), opened("/docs/e.md"));
-        let (plugin_id, _) = register(scope("reg.app", 1, Some("pl")), opened("/docs/f.md"));
-
-        assert!(lookup(scope("reg.app", 1, None), &id).is_some());
-        assert!(lookup(scope("reg.app", 1, Some("pl")), &id).is_none());
-        assert!(lookup(scope("reg.other", 1, None), &id).is_none());
-        assert!(lookup(scope("reg.app", 2, None), &id).is_none());
-        assert!(lookup(scope("reg.app", 1, Some("pl")), &plugin_id).is_some());
-        assert!(lookup(scope("reg.app", 1, None), &plugin_id).is_none());
-    }
-
-    #[test]
     fn picking_an_open_file_again_returns_its_handle_in_that_scope_only() {
-        let (first, entry) = register(scope("re.app", 1, None), opened("/docs/same.md"));
-        let (again, again_entry) = register(scope("re.app", 1, None), opened("/docs/same.md"));
-        assert_eq!(first, again);
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = app(dir.path(), None);
+        let first = reg(&platform, &registry, &scope, "/docs/same.md", 1);
+        let again = reg(&platform, &registry, &scope, "/docs/same.md", 2);
         assert!(
-            Arc::ptr_eq(&entry, &again_entry),
+            Arc::ptr_eq(&first, &again),
             "one entry keeps one version history"
         );
 
-        let (other_file, _) = register(scope("re.app", 1, None), opened("/docs/other.md"));
-        let (plugin, _) = register(scope("re.app", 1, Some("pl")), opened("/docs/same.md"));
-        let (next_session, _) = register(scope("re.app", 2, None), opened("/docs/same.md"));
-        assert_ne!(other_file, first);
-        assert_ne!(plugin, first, "a plugin never shares the host app's handle");
-        assert_ne!(next_session, first);
+        let other_file = reg(&platform, &registry, &scope, "/docs/other.md", 3);
+        let plugin = reg(
+            &platform,
+            &registry,
+            &app(dir.path(), Some("pl")),
+            "/docs/same.md",
+            4,
+        );
+        assert_ne!(other_file.id, first.id);
+        assert_ne!(
+            plugin.id, first.id,
+            "a plugin never shares the host app's handle"
+        );
+
+        let relaunched = Mutex::new(Registry::default());
+        assert_eq!(
+            reg(&platform, &relaunched, &scope, "/docs/same.md", 5).id,
+            first.id
+        );
     }
 
     #[test]
     fn a_save_over_an_open_file_in_the_same_tick_still_conflicts_with_its_reader() {
         let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
         put(&platform, "/docs/same-tick.md", "notes.md", b"old", T);
-        let (_, entry) = register(scope("st.app", 1, None), opened("/docs/same-tick.md"));
+        let entry = reg(&platform, &registry, &memory(), "/docs/same-tick.md", 1);
         let loaded = read(&platform, &entry, T + SECOND / 2);
 
         // The save picker overwrites it within the same whole-second tick, same size.
         put(&platform, "/docs/same-tick.md", "notes.md", b"new", T);
-        let (_, again) = register(scope("st.app", 1, None), opened("/docs/same-tick.md"));
+        let again = reg(&platform, &registry, &memory(), "/docs/same-tick.md", 2);
         let stamp = block_on(lingxia_service::file::stat_file_handle(
             &platform,
-            &again.grant,
+            &again.grant(),
         ))
         .unwrap();
-        let saved = again.observe_saved(&stamp, T + SECOND / 2, Some(sha256_hex(b"new")));
+        let saved = again.observe(&stamp, T + SECOND / 2, || Some(sha256_hex(b"new")));
 
         assert_ne!(saved, loaded, "the reader's base version no longer matches");
         assert_eq!(
@@ -1079,18 +1962,829 @@ mod tests {
     }
 
     #[test]
-    fn session_teardown_drops_only_that_sessions_handles() {
-        let (ended, _) = register(scope("td.app", 1, None), opened("/docs/g.md"));
-        let (ended_plugin, _) = register(scope("td.app", 1, Some("pl")), opened("/docs/h.md"));
-        let (next, _) = register(scope("td.app", 2, None), opened("/docs/g.md"));
-        let (other, _) = register(scope("td.other", 1, None), opened("/docs/g.md"));
+    fn forget_drops_the_handle_for_good_and_releases_its_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = app(dir.path(), None);
+        let kept = reg(&platform, &registry, &scope, "content://docs/kept", 1);
+        let picked = reg(&platform, &registry, &scope, "content://docs/gone", 2);
+        let host = vec![dir.path().join("app.file-handles.json")];
 
-        clear_session_handles("td.app", 1);
+        block_on(forget(&platform, &registry, &picked, &host));
 
-        assert!(lookup(scope("td.app", 1, None), &ended).is_none());
-        assert!(lookup(scope("td.app", 1, Some("pl")), &ended_plugin).is_none());
-        assert!(lookup(scope("td.app", 2, None), &next).is_some());
-        assert!(lookup(scope("td.other", 1, None), &other).is_some());
+        assert!(lookup_in(&registry, &scope, &picked.id, 3).is_none());
+        assert_eq!(
+            picked.ensure_present().unwrap_err().code(),
+            lingxia_error::code::NOT_FOUND
+        );
+        assert_eq!(
+            platform.retained_file_handle_grants(),
+            ["content://docs/kept"]
+        );
+        let relaunched = Mutex::new(Registry::default());
+        assert!(lookup_in(&relaunched, &scope, &picked.id, 3).is_none());
+        let listed: Vec<_> = list_in(&relaunched, &scope)
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        assert_eq!(listed, [kept.id.clone()]);
+    }
+
+    #[test]
+    fn a_full_app_evicts_its_least_recently_used_handle_never_one_used_this_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        let ids: Vec<String> = (0..MAX_SCOPE_HANDLES)
+            .map(|i| {
+                reg(&platform, &first, &scope, &format!("g{i}"), i as u64 + 1)
+                    .id
+                    .clone()
+            })
+            .collect();
+        // Every handle is live this launch: the least recently used one gives up its place.
+        let extra = reg(&platform, &first, &scope, "extra", 1_000);
+        assert!(extra.persisted());
+        let demoted = lookup_in(&first, &scope, &ids[0], 1_001).expect("still usable this launch");
+        assert!(!demoted.persisted());
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"g0".to_string()),
+            "a demoted grant may still be in use"
+        );
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        assert!(lookup_in(&relaunched, &scope, &ids[0], 2_000).is_none());
+        lookup_in(&relaunched, &scope, &ids[1], 2_000).expect("oldest stored, now used");
+        let newest = reg(&platform, &relaunched, &scope, "new", 2_001);
+        assert!(newest.persisted());
+
+        assert!(lookup_in(&relaunched, &scope, &ids[1], 2_002).is_some());
+        assert!(lookup_in(&relaunched, &scope, &ids[2], 2_002).is_none());
+        let host = vec![dir.path().join("app.file-handles.json")];
+        block_on(reconcile(&platform, &relaunched, &host));
+        let retained = platform.retained_file_handle_grants();
+        assert!(!retained.contains(&"g2".to_string()));
+        assert!(
+            !retained.contains(&"g0".to_string()),
+            "reconcile takes the demoted grant"
+        );
+        let listed = list_in(&relaunched, &scope);
+        assert_eq!(listed.len(), MAX_SCOPE_HANDLES);
+        assert_eq!(listed[0].id, ids[1], "most recently used first");
+    }
+
+    #[test]
+    fn the_host_cap_evicts_the_oldest_handle_of_any_app() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let host = vec![
+            a.path().join("app.file-handles.json"),
+            b.path().join("app.file-handles.json"),
+        ];
+        let first = Mutex::new(Registry::default());
+        let mut now = 0;
+        let mut fill = |registry: &Mutex<Registry>, scope: &Scope, count: usize, tag: &str| {
+            (0..count)
+                .map(|i| {
+                    now += 1;
+                    let opened = opened(&format!("{tag}{i}"));
+                    block_on(register(&platform, registry, scope, opened, &host, now))
+                        .id
+                        .clone()
+                })
+                .collect::<Vec<_>>()
+        };
+        let in_a = fill(&first, &app(a.path(), None), 60, "a");
+        fill(&first, &app(b.path(), None), MAX_HOST_HANDLES - 60, "b");
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let newest = block_on(register(
+            &platform,
+            &relaunched,
+            &app(b.path(), None),
+            opened("b-new"),
+            &host,
+            10_000,
+        ));
+        assert!(newest.state().durable);
+        assert!(lookup_in(&relaunched, &app(a.path(), None), &in_a[0], 10_001).is_none());
+        assert!(lookup_in(&relaunched, &app(a.path(), None), &in_a[1], 10_001).is_some());
+    }
+
+    #[test]
+    fn a_grant_the_platform_will_not_retain_lasts_this_launch_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        platform.fail(
+            "retain_file_handle",
+            Error::not_supported("not persistable"),
+        );
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let picked = reg(&platform, &registry, &scope, "content://docs/x", 1);
+
+        assert!(lookup_in(&registry, &scope, &picked.id, 2).is_some());
+        let relaunched = Mutex::new(Registry::default());
+        assert!(lookup_in(&relaunched, &scope, &picked.id, 2).is_none());
+    }
+
+    #[test]
+    fn an_uninstalled_store_drops_every_cached_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let picked = reg(&platform, &registry, &scope, "content://docs/u", 1);
+
+        let path = dir.path().join("app.file-handles.json");
+        std::fs::remove_file(&path).unwrap();
+        lock(&registry).invalidate(&path);
+
+        assert!(picked.ensure_present().is_err());
+        assert!(lookup_in(&registry, &scope, &picked.id, 2).is_none());
+    }
+
+    #[test]
+    fn reconcile_releases_only_grants_no_handle_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        block_on(platform.retain_file_handle(&FileHandleGrant("content://orphan".into()))).unwrap();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        reg(&platform, &registry, &scope, "content://kept", 1);
+
+        let relaunched = Mutex::new(Registry::default());
+        let host = vec![dir.path().join("app.file-handles.json")];
+        block_on(reconcile(&platform, &relaunched, &host));
+
+        assert_eq!(platform.retained_file_handle_grants(), ["content://kept"]);
+    }
+
+    #[test]
+    fn a_restored_handle_retains_its_grant_once_before_its_first_io_and_again_after_a_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        put(&platform, "content://docs/act", "notes.md", b"x", T);
+        let picked = reg(
+            &platform,
+            &Mutex::new(Registry::default()),
+            &scope,
+            "content://docs/act",
+            1,
+        );
+        let retains = || platform.calls_to("retain_file_handle").len();
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &picked.id, 2).unwrap();
+        let before = retains();
+        platform.fail("retain_file_handle", Error::io("not now"));
+        block_on(activate(&platform, &restored));
+        platform.succeed("retain_file_handle");
+        block_on(futures::future::join(
+            activate(&platform, &restored),
+            activate(&platform, &restored),
+        ));
+        block_on(activate(&platform, &restored));
+        assert_eq!(
+            retains() - before,
+            2,
+            "one failed try, then one shared retain"
+        );
+    }
+
+    #[test]
+    fn a_refreshed_grant_reaches_the_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+    /// A file last changed long ago whose writes all land in tick `T`, as on a whole-second clock.
+    fn whole_second_file(platform: &FakePlatform, grant: &str) -> Arc<RegisteredHandle> {
+        let mut entry = FakeFileHandleEntry::new("notes.md", b"# c0\n".to_vec());
+        entry.modified_ns = Some(T - 60 * SECOND);
+        entry.write_mtime = Some(T);
+        platform.insert_file_handle(grant, entry);
+        Arc::new(RegisteredHandle::new(memory(), opened(grant), 0))
+    }
+
+    fn saved(outcome: WriteOutcome) -> String {
+        match outcome {
+            WriteOutcome::Saved(version) => version,
+            WriteOutcome::Conflict(current) => panic!("conflict at {current}"),
+        }
+    }
+
+    #[test]
+    fn back_to_back_writes_in_one_tick_get_their_own_versions() {
+        let platform = FakePlatform::default();
+        let h = whole_second_file(&platform, "g");
+        let now = T + SECOND / 2;
+        let s0 = stat(&platform, &h, now);
+        let w1 = saved(write(&platform, &h, b"# c1\n", Some(&s0), now));
+        let w2 = saved(write(&platform, &h, b"# c2\n", Some(&w1), now));
+        assert_ne!(w2, w1);
+
+        assert_eq!(
+            write(&platform, &h, b"# c3\n", Some(&w1), now),
+            WriteOutcome::Conflict(w2.clone())
+        );
+        assert_eq!(content(&platform, &h), b"# c2\n");
+        assert_eq!(stat(&platform, &h, now), w2, "a stat between writes agrees");
+        assert_eq!(read(&platform, &h, now), w2, "so does a read");
+        assert_eq!(
+            write(&platform, &h, b"# c3\n", Some(&w1), now),
+            WriteOutcome::Conflict(w2.clone()),
+            "a read does not forget the first content"
+        );
+        // Long after the tick the versions still tell the two contents apart.
+        assert_eq!(stat(&platform, &h, T + 60 * SECOND), w2);
+        saved(write(&platform, &h, b"# c4\n", Some(&w2), now));
+    }
+
+    #[test]
+    fn writes_of_other_sizes_in_one_tick_do_not_reset_its_first_content() {
+        let platform = FakePlatform::default();
+        let h = whole_second_file(&platform, "g");
+        let now = T + SECOND / 2;
+        let w1 = saved(write(&platform, &h, b"# c1\n", None, now));
+        let w2 = saved(write(&platform, &h, b"# c22\n", Some(&w1), now));
+        let w3 = saved(write(&platform, &h, b"# c3\n", Some(&w2), now));
+        assert_ne!(w3, w1, "same size as w1, other content");
+        assert_eq!(
+            write(&platform, &h, b"# c4\n", Some(&w1), now),
+            WriteOutcome::Conflict(w3)
+        );
+    }
+
+    #[test]
+    fn a_tick_s_first_content_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let mut file = FakeFileHandleEntry::new("notes.md", b"# c0\n".to_vec());
+        file.modified_ns = Some(T - 60 * SECOND);
+        file.write_mtime = Some(T);
+        platform.insert_file_handle("g", file);
+        let first = Mutex::new(Registry::default());
+        let h = reg(&platform, &first, &scope, "g", 1);
+        let now = T + SECOND / 2;
+        let w1 = saved(write(&platform, &h, b"# c1\n", None, now));
+        let w2 = saved(write(&platform, &h, b"# c2\n", Some(&w1), now));
+        commit(&first, &h, 2);
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &h.id, 3).unwrap();
+        assert_eq!(stat(&platform, &restored, T + 60 * SECOND), w2);
+        assert_eq!(
+            write(&platform, &restored, b"# c3\n", Some(&w1), T + 60 * SECOND),
+            WriteOutcome::Conflict(w2)
+        );
+    }
+
+    #[test]
+    fn a_save_of_unknown_content_keeps_the_tick_s_first_content() {
+        let platform = FakePlatform::default();
+        let h = whole_second_file(&platform, "g");
+        let now = T + SECOND / 2;
+        let w1 = saved(write(&platform, &h, b"# c1\n", None, now));
+        // A picker save streamed from a file: its bytes land in the same tick, digest unknown.
+        let mut streamed = FakeFileHandleEntry::new("notes.md", b"# c9\n".to_vec());
+        streamed.modified_ns = Some(T);
+        platform.insert_file_handle("g", streamed);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        h.observe(&stamp, now, || None);
+        assert!(matches!(
+            write(&platform, &h, b"# c3\n", Some(&w1), now),
+            WriteOutcome::Conflict(_)
+        ));
+    }
+
+    #[test]
+    fn a_recent_file_too_large_to_verify_answers_by_its_stamp() {
+        let platform = FakePlatform::default();
+        let big = vec![b'x'; FILE_HANDLE_MAX_BYTES as usize + 1];
+        let h = handle(&platform, "g", &big, T);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        assert_eq!(stat(&platform, &h, T + SECOND / 2), stamp_version(&stamp));
+    }
+
+    #[test]
+    fn a_recent_file_gone_before_its_verify_read_surfaces() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"# c1\n", T);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        platform.fail("read_file_handle", Error::io("modified mid-read"));
+        assert_eq!(stat(&platform, &h, T), stamp_version(&stamp));
+        platform.fail("read_file_handle", Error::not_found("file not found"));
+        let gone = block_on(current_version(&platform, &h, T)).unwrap_err();
+        assert!(gone.is(lingxia_error::code::NOT_FOUND));
+    }
+
+    #[test]
+    fn an_mtime_ahead_of_this_clock_is_verified_by_content() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"# c1\n", T + 10 * SECOND);
+        let before = stat(&platform, &h, T);
+        put(&platform, "g", "notes.md", b"# c2\n", T + 10 * SECOND);
+        let after = stat(&platform, &h, T);
+        assert_ne!(after, before);
+        assert_eq!(
+            write(&platform, &h, b"# c3\n", Some(&before), T),
+            WriteOutcome::Conflict(after)
+        );
+    }
+
+    #[test]
+    fn a_read_then_writes_in_its_tick_conflict_with_the_read() {
+        let platform = FakePlatform::default();
+        let h = whole_second_file(&platform, "g");
+        let now = T + SECOND / 2;
+        let w1 = saved(write(&platform, &h, b"# c1\n", None, now));
+        let r = read(&platform, &h, now);
+        assert_eq!(r, w1);
+        let w2 = saved(write(&platform, &h, b"# c2\n", Some(&r), now));
+        assert_ne!(w2, r);
+        assert_eq!(
+            write(&platform, &h, b"# c3\n", Some(&r), now),
+            WriteOutcome::Conflict(w2)
+        );
+    }
+
+    #[test]
+    fn a_foreign_edit_in_the_tick_of_a_stat_changes_the_version() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"# c1\n", T);
+        let now = T + SECOND / 2;
+        let before = stat(&platform, &h, now);
+        put(&platform, "g", "notes.md", b"# c2\n", T);
+        let after = stat(&platform, &h, now);
+        assert_ne!(after, before);
+        assert_eq!(
+            write(&platform, &h, b"# c3\n", Some(&before), now),
+            WriteOutcome::Conflict(after)
+        );
+    }
+
+    /// A pick of `grant` whose platform names the file `identity`, as iOS does: every pick of one
+    /// file mints a new bookmark.
+    fn repick(
+        platform: &FakePlatform,
+        registry: &Mutex<Registry>,
+        scope: &Scope,
+        grant: &str,
+        identity: &str,
+        now_ms: u64,
+    ) -> Arc<RegisteredHandle> {
+        let opened = OpenedFileHandle {
+            identity: Some(identity.to_string()),
+            ..opened(grant)
+        };
+        block_on(register(
+            platform,
+            registry,
+            scope,
+            opened,
+            &host_of(scope),
+            now_ms,
+        ))
+    }
+
+    fn host_of(scope: &Scope) -> Vec<PathBuf> {
+        match &scope.store {
+            StoreId::File(path) => vec![path.clone()],
+            StoreId::Memory(_) => Vec::new(),
+        }
+    }
+
+    fn stored_grant(scope: &Scope, id: &str) -> FileHandleGrant {
+        let reloaded = Mutex::new(Registry::default());
+        lookup_in(&reloaded, scope, id, 0).unwrap().grant()
+    }
+
+    fn bookmark(name: &str) -> FileHandleGrant {
+        FileHandleGrant(format!("bookmark:{name}"))
+    }
+
+    #[test]
+    fn a_rename_reaches_the_handle_by_stat_and_by_a_repick() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let h = repick(&platform, &registry, &scope, "bookmark:a", "doc:7", 1);
+        put(&platform, "bookmark:a", "renamed.md", b"x", T - 60 * SECOND);
+        stat(&platform, &h, T);
+        commit(&registry, &h, 2);
+        assert_eq!(h.name(), "renamed.md");
+        let reloaded = Mutex::new(Registry::default());
+        assert_eq!(
+            lookup_in(&reloaded, &scope, &h.id, 3).unwrap().name(),
+            "renamed.md"
+        );
+
+        let picked = OpenedFileHandle {
+            name: "again.md".to_string(),
+            identity: Some("doc:7".to_string()),
+            ..opened("bookmark:b")
+        };
+        let again = block_on(register(
+            &platform,
+            &registry,
+            &scope,
+            picked,
+            &host_of(&scope),
+            4,
+        ));
+        assert_eq!(again.id, h.id);
+        assert_eq!(again.name(), "again.md");
+    }
+
+    #[test]
+    fn a_saved_file_picked_again_under_a_new_bookmark_keeps_its_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let run = |opened: OpenedFileHandle, now| {
+            block_on(register(
+                &platform,
+                &registry,
+                &scope,
+                opened,
+                &host_of(&scope),
+                now,
+            ))
+        };
+        let file = || {
+            let mut entry = FakeFileHandleEntry::new("notes.md", b"x".to_vec());
+            entry.identity = Some("doc:7".to_string());
+            entry
+        };
+        // Saving over an existing file reports its identity, as a fresh open does.
+        platform.insert_file_handle("bookmark:a", file());
+        platform.set_next_save_file_handle(Some("bookmark:a".to_string()));
+        let save = SaveFileHandle {
+            suggested_name: "notes.md".to_string(),
+            filters: Vec::new(),
+            start_in: None,
+            payload: SavePayload::Bytes(b"y".to_vec()),
+            owner: None,
+        };
+        let UserChoice::Chosen((saved, _)) = block_on(platform.save_file_handle(save)).unwrap()
+        else {
+            panic!("save dismissed");
+        };
+        let saved = run(saved, 1);
+
+        platform.insert_file_handle("bookmark:b", file());
+        platform.set_next_open_file_handle(Some("bookmark:b".to_string()));
+        let open = OpenFileHandle {
+            filters: Vec::new(),
+            start_in: None,
+            owner: None,
+        };
+        let UserChoice::Chosen(picked) = block_on(platform.open_file_handle(open)).unwrap() else {
+            panic!("open dismissed");
+        };
+        let picked = run(picked, 2);
+
+        assert_eq!(picked.id, saved.id);
+        assert_eq!(list_in(&registry, &scope).len(), 1);
+        assert_eq!(picked.grant(), bookmark("b"));
+        assert_eq!(stored_grant(&scope, &saved.id), bookmark("b"));
+    }
+
+    #[test]
+    fn another_file_or_another_scope_is_another_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let app_scope = app(dir.path(), None);
+        let plugin_scope = app(dir.path(), Some("p"));
+        let registry = Mutex::new(Registry::default());
+        let first = repick(&platform, &registry, &app_scope, "bookmark:a", "doc:7", 1);
+
+        let other = repick(&platform, &registry, &app_scope, "bookmark:b", "doc:8", 2);
+        assert_ne!(other.id, first.id);
+        let plugin = repick(
+            &platform,
+            &registry,
+            &plugin_scope,
+            "bookmark:c",
+            "doc:7",
+            3,
+        );
+        assert_ne!(plugin.id, first.id);
+        assert_eq!(
+            first.grant(),
+            bookmark("a"),
+            "a pick elsewhere leaves it alone"
+        );
+    }
+
+    #[test]
+    fn a_repick_after_a_restart_finds_the_stored_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        let id = repick(&platform, &first, &scope, "bookmark:a", "doc:7", 1)
+            .id
+            .clone();
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let again = repick(&platform, &relaunched, &scope, "bookmark:b", "doc:7", 2);
+        assert_eq!(again.id, id);
+        assert_eq!(list_in(&relaunched, &scope).len(), 1);
+        assert_eq!(stored_grant(&scope, &id), bookmark("b"));
+    }
+
+    #[test]
+    fn a_replaced_grant_waits_for_the_next_reconcile_and_another_scope_keeps_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let plugin_scope = app(dir.path(), Some("p"));
+        let registry = Mutex::new(Registry::default());
+        repick(&platform, &registry, &scope, "bookmark:a", "doc:7", 1);
+        repick(
+            &platform,
+            &registry,
+            &plugin_scope,
+            "bookmark:a",
+            "doc:7",
+            2,
+        );
+        repick(&platform, &registry, &scope, "bookmark:b", "doc:7", 3);
+        // An I/O call may still be using it.
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"bookmark:a".to_string())
+        );
+
+        let host = host_of(&scope);
+        block_on(reconcile(
+            &platform,
+            &Mutex::new(Registry::default()),
+            &host,
+        ));
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"bookmark:a".to_string()),
+            "the plugin's handle still names it"
+        );
+
+        repick(
+            &platform,
+            &registry,
+            &plugin_scope,
+            "bookmark:c",
+            "doc:7",
+            4,
+        );
+        block_on(reconcile(
+            &platform,
+            &Mutex::new(Registry::default()),
+            &host,
+        ));
+        let mut retained = platform.retained_file_handle_grants();
+        retained.sort();
+        assert_eq!(retained, ["bookmark:b", "bookmark:c"]);
+    }
+
+    #[test]
+    fn a_repick_whose_retain_is_refused_uses_the_new_grant_and_stores_the_old() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        put(&platform, "bookmark:b", "notes.md", b"x", T);
+        let registry = Mutex::new(Registry::default());
+        let first = repick(&platform, &registry, &scope, "bookmark:a", "doc:7", 1);
+        platform.fail(
+            "retain_file_handle",
+            Error::not_supported("not persistable"),
+        );
+        let again = repick(&platform, &registry, &scope, "bookmark:b", "doc:7", 2);
+
+        assert_eq!(again.id, first.id);
+        assert_eq!(
+            again.grant(),
+            bookmark("b"),
+            "re-picking regains access now"
+        );
+        stat(&platform, &again, T + 10 * SECOND);
+        commit(&registry, &again, LAST_USED_WRITE_MS * 2);
+        assert_eq!(stored_grant(&scope, &first.id), bookmark("a"));
+
+        block_on(forget(&platform, &registry, &again, &host_of(&scope)));
+        assert!(
+            platform.retained_file_handle_grants().is_empty(),
+            "forget releases the grant the store named"
+        );
+    }
+
+    #[test]
+    fn a_launch_only_handle_picked_under_a_new_grant_is_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        platform.fail(
+            "retain_file_handle",
+            Error::not_supported("not persistable"),
+        );
+        let first = repick(&platform, &registry, &scope, "bookmark:a", "doc:7", 1);
+        assert!(!first.persisted());
+        platform.succeed("retain_file_handle");
+
+        let again = repick(&platform, &registry, &scope, "bookmark:b", "doc:7", 2);
+        assert_eq!(again.id, first.id);
+        assert!(again.persisted());
+        assert_eq!(stored_grant(&scope, &first.id), bookmark("b"));
+    }
+
+    #[test]
+    fn a_late_retain_or_refresh_leaves_a_newer_grant_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let host = host_of(&scope);
+        let entry = repick(&platform, &registry, &scope, "bookmark:a", "doc:7", 1);
+        // Two overlapping pickers: b's retain resumes after c was adopted and stored.
+        entry.adopt(bookmark("b"), "notes.md".to_string(), None);
+        entry.adopt(bookmark("c"), "notes.md".to_string(), None);
+        block_on(retain_and_store(
+            &platform,
+            &registry,
+            &entry,
+            &bookmark("c"),
+            &host,
+        ));
+        block_on(retain_and_store(
+            &platform,
+            &registry,
+            &entry,
+            &bookmark("b"),
+            &host,
+        ));
+        assert_eq!(entry.grant(), bookmark("c"));
+        assert_eq!(stored_grant(&scope, &entry.id), bookmark("c"));
+
+        let stamp = FileHandleStamp {
+            name: "notes.md".to_string(),
+            size: 1,
+            modified_ns: Some(T),
+            file_id: None,
+            digest: None,
+            writable: true,
+            location: None,
+            refreshed_grant: Some(bookmark("b2")),
+        };
+        entry.take_refreshed(&bookmark("b"), &stamp);
+        assert_eq!(
+            entry.grant(),
+            bookmark("c"),
+            "a refresh of a replaced grant is dropped"
+        );
+        entry.take_refreshed(&bookmark("c"), &stamp);
+        assert_eq!(entry.grant(), bookmark("b2"));
+    }
+
+        put(&platform, "bookmark:old", "notes.md", b"x", T);
+        let registry = Mutex::new(Registry::default());
+        let picked = reg(&platform, &registry, &scope, "bookmark:old", 1);
+
+        let mut stale = FakeFileHandleEntry::new("notes.md", b"x".to_vec());
+        stale.refreshed_grant = Some("bookmark:new".to_string());
+        platform.insert_file_handle("bookmark:old", stale);
+        stat(&platform, &picked, T + 10 * SECOND);
+        commit(&registry, &picked, 2);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &picked.id, 3).unwrap();
+        assert_eq!(
+            restored.grant(),
+            FileHandleGrant("bookmark:new".to_string())
+        );
+    }
+
+    #[test]
+    fn a_refused_retain_at_the_cap_evicts_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        for i in 0..MAX_SCOPE_HANDLES {
+            reg(&platform, &first, &scope, &format!("c{i}"), i as u64 + 1);
+        }
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        platform.fail(
+            "retain_file_handle",
+            Error::not_supported("not persistable"),
+        );
+        let refused = reg(&platform, &relaunched, &scope, "refused", 1_000);
+        assert!(!refused.persisted());
+        let stored = list_in(&relaunched, &scope)
+            .iter()
+            .filter(|entry| entry.persisted())
+            .count();
+        assert_eq!(stored, MAX_SCOPE_HANDLES);
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"c0".to_string())
+        );
+    }
+
+    #[test]
+    fn picking_a_launch_only_file_again_retains_and_stores_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        platform.fail(
+            "retain_file_handle",
+            Error::not_supported("not persistable"),
+        );
+        let first = reg(&platform, &registry, &scope, "content://docs/re", 1);
+        assert!(!first.persisted());
+
+        platform.succeed("retain_file_handle");
+        let again = reg(&platform, &registry, &scope, "content://docs/re", 2);
+        assert!(Arc::ptr_eq(&first, &again));
+        assert!(again.persisted());
+        let relaunched = Mutex::new(Registry::default());
+        assert!(lookup_in(&relaunched, &scope, &first.id, 3).is_some());
+    }
+
+    #[test]
+    fn picking_a_revoked_file_again_retains_its_grant_anew() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let first = reg(&platform, &registry, &scope, "content://docs/rv", 1);
+        block_on(platform.release_file_handle(&first.grant())).unwrap();
+
+        let again = reg(&platform, &registry, &scope, "content://docs/rv", 2);
+        assert_eq!(again.id, first.id);
+        assert!(again.persisted());
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"content://docs/rv".to_string())
+        );
+    }
+
+    #[test]
+    fn an_unreadable_store_is_neither_written_nor_reconciled() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        block_on(platform.retain_file_handle(&FileHandleGrant("content://maybe-theirs".into())))
+            .unwrap();
+        let path = dir.path().join("app.file-handles.json");
+        std::fs::write(&path, b"{oops").unwrap();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+
+        let picked = reg(&platform, &registry, &scope, "content://docs/new", 1);
+        assert!(!picked.persisted());
+        block_on(reconcile(&platform, &registry, std::slice::from_ref(&path)));
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"content://maybe-theirs".to_string())
+        );
+        assert!(dir.path().join("app.file-handles.json.unreadable").exists());
+    }
+
+    #[test]
+    fn a_missing_file_and_a_revoked_grant_fail_apart() {
+        let platform = FakePlatform::default();
+        let entry = handle(&platform, "/docs/r.md", b"x", T);
+        let mut revoked = FakeFileHandleEntry::new("notes.md", b"x".to_vec());
+        revoked.revoked = true;
+        platform.insert_file_handle("/docs/r.md", revoked);
+        let err = block_on(current_version(&platform, &entry, T)).unwrap_err();
+        assert_eq!(err.code(), lingxia_error::code::PERMISSION_DENIED);
+        assert_eq!(err.reason(), Some("accessRevoked"));
+
+        platform.remove_file_handle("/docs/r.md");
+        let err = block_on(current_version(&platform, &entry, T)).unwrap_err();
+        assert_eq!(err.code(), lingxia_error::code::NOT_FOUND);
     }
 
     #[test]

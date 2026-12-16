@@ -2408,8 +2408,9 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `accessRevoked` with `E_PERMISSION_DENIED`
  * - `fileReadOnly` with `E_PERMISSION_DENIED`
  * - `fileTooLarge` with `E_QUOTA`
+ * - `handleForgotten` with `E_NOT_FOUND`
  */
-export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge';
+export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten';
 
 /** The reasons each code may carry, for `LxReasonOf<C>`. */
 export type LxReasonByCode = {
@@ -2430,7 +2431,7 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'wifiSystemError' | 'wifiPasswordWrong';
     /** The reasons an error with this code may carry. */
-    E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'elementNotFound' | 'staleTarget' | 'pageNotFound';
+    E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'elementNotFound' | 'staleTarget' | 'pageNotFound' | 'handleForgotten';
     /** The reasons an error with this code may carry. */
     E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
     /** The reasons an error with this code may carry. */
@@ -4256,20 +4257,35 @@ export interface WifiInfo {
 }
 
 /**
- * A person's file granted for in-place reading and writing in this launch. Holds no open descriptor
- * between calls, and never caches a mutable `version` on the object itself.
+ * A person's file granted for in-place reading and writing, kept across launches until forgotten.
+ * Holds no open descriptor between calls, and never caches a mutable `version` on the object itself.
  */
 export interface FileHandle {
-  /** Opaque handle id; never a path or URI. Valid for this launch. */
+  /**
+   * Opaque handle id; never a path or URI. Stable across launches while `persisted`, until
+   * `forget()`, eviction (least recently used beyond 64 per app) or uninstall.
+   */
   readonly id: string;
-  /** File name when the handle was created; `stat()` reports the current name. */
+  /**
+   * Whether the handle survives a restart. `false` when the OS would not keep the grant or the
+   * app has no room left: it lasts this launch, and picking the file again retries.
+   */
+  readonly persisted: boolean;
+  /** The file's name as last picked, read or stat'd; a rename shows after the next of these. */
   readonly name: string;
   /** MIME type reported by the provider or derived from `name`'s extension. */
   readonly type: string;
   /**
-   * Query current metadata without reading content: the check to run when the window regains focus.
-   * @throws {E_NOT_FOUND} The file is gone.
+   * Drop this handle and its OS grant; `lx.fs.handle(id)` no longer finds it. The file is
+   * untouched. Never rejects.
+   */
+  forget(): Promise<void>;
+  /**
+   * Query current metadata: the check to run when the window regains focus. Content is read only
+   * while the file's mtime is too recent to vouch for it.
+   * @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
    * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
+   * @throws {E_QUOTA} A file this handle read or wrote was replaced within the same timestamp tick by one over 16 MiB: `reason` `'fileTooLarge'`.
    * @throws {E_IO} The provider failed.
    */
   stat(): Promise<FileHandleStats>;
@@ -4277,7 +4293,7 @@ export interface FileHandle {
    * Read the whole file as strict UTF-8 text (up to 16 MiB), paired atomically with its version and writability.
    * @throws {E_INVALID_DATA} The file is not UTF-8.
    * @throws {E_QUOTA} The file exceeds 16 MiB: `reason` `'fileTooLarge'`.
-   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
    * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
    * @throws {E_IO} Reading failed, or another program modified the file mid-read twice in a row.
    */
@@ -4285,7 +4301,7 @@ export interface FileHandle {
   /**
    * Read the whole file as bytes (up to 16 MiB), paired atomically with its version and writability.
    * @throws {E_QUOTA} The file exceeds 16 MiB: `reason` `'fileTooLarge'`.
-   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
    * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
    * @throws {E_IO} Reading failed, or another program modified the file mid-read twice in a row.
    */
@@ -4296,7 +4312,7 @@ export interface FileHandle {
    * `{ overwrite: true }`, replaces unconditionally. Conflict protection is best-effort: checking
    * the version and replacing the file are separate OS operations, not an atomic transaction.
    * @throws {E_PERMISSION_DENIED} `reason` `'fileReadOnly'` or `'accessRevoked'`.
-   * @throws {E_NOT_FOUND} The file is gone.
+   * @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
    * @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
    * @throws {E_IO} The write failed, another program locks the file, or the device is full (`reason` `'storageFull'`, `data` a `StorageFullErrorData`).
    */
@@ -4497,11 +4513,17 @@ export interface FileSystemApi {
    */
   file(path: ManagedPath): LxFile;
   /**
-   * Return the `FileHandle` registered under `id` without accessing the underlying file.
+   * Return the `FileHandle` kept under `id`, in this launch or an earlier one, without accessing
+   * the file; its `stat()` tells whether the file is still there.
    * @throws {E_INVALID_ARG} An empty `id`.
-   * @throws {E_NOT_FOUND} No handle with `id` is registered for this lxapp.
+   * @throws {E_NOT_FOUND} `reason` `'handleForgotten'`: no handle with `id`, never picked here, forgotten, evicted, or the app was reinstalled.
    */
   handle(id: string): Promise<FileHandle>;
+  /**
+   * The `FileHandle`s this lxapp keeps, most recently used first, without accessing any file.
+   * Never rejects.
+   */
+  handles(): Promise<readonly FileHandle[]>;
   /**
    * Test whether a managed path currently exists. Never rejects: a path it may
    * not read, or one outside lxapp storage, is `false`.
