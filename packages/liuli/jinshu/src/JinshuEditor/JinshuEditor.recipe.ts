@@ -55,6 +55,7 @@ export const jinshuEditorRecipe = {
   /** `scrollable`: the editor's own scroll; the app bounds it. */
   scroll: {
     base: 'w-full min-h-0',
+    list: 'w-full grow basis-0 min-h-0',
   },
   root: {
     base: 'w-full gap-4',
@@ -90,13 +91,8 @@ export const jinshuEditorRecipe = {
   toolbarScroll: {
     base: 'max-w-full min-w-0 overflow-x-auto',
   },
-  /** A quiet fade over an edge with more buttons scrolled past it: solid steps of the bar's own surface, outermost last. */
-  toolbarFade: {
-    // Plain views take no taps, so the half-covered button under them stays pressable.
-    end: ['absolute top-0 bottom-0 w-1.5 end-4.5 bg-surface-raised/25', 'absolute top-0 bottom-0 w-1.5 end-3 bg-surface-raised/50', 'absolute top-0 bottom-0 w-1.5 end-1.5 bg-surface-raised/75', 'absolute top-0 bottom-0 w-1.5 end-0 bg-surface-raised'],
-    start: ['absolute top-0 bottom-0 w-1.5 start-4.5 bg-surface-raised/25', 'absolute top-0 bottom-0 w-1.5 start-3 bg-surface-raised/50', 'absolute top-0 bottom-0 w-1.5 start-1.5 bg-surface-raised/75', 'absolute top-0 bottom-0 w-1.5 start-0 bg-surface-raised'],
-  },
   toolbarRow: {
+    marker: 'size-px shrink-0',
     base: 'flex-row items-center gap-0.5 min-w-max',
   },
   /** Status and utilities: a second capsule of the pill's surface and height, so they read as part of the dock. */
@@ -188,6 +184,9 @@ export const jinshuEditorRecipe = {
   },
   canvas: {
     base: 'w-full max-w-[74ch] mx-auto pb-4',
+    listRow: 'w-full items-center',
+    listMeasure: 'w-full max-w-[74ch]',
+    listTail: 'w-full max-w-[74ch] pb-4',
   },
   /** Source mode: the document as one Markdown text, with what needs the person above it. */
   source: {
@@ -313,13 +312,21 @@ export const jinshuEditorRecipe = {
     label: 'text-footnote text-text',
   },
   tablePicker: {
+    touch: 'gap-2',
+    dimensions: 'text-title font-semibold tabular-nums text-text',
+    hint: 'text-footnote text-muted',
+    gridTouch: 'gap-1 pt-1',
+    headerCell: 'grow basis-0 h-5 rounded-xs border',
+    headerLit: 'bg-accent border-accent',
+    touchCell: 'grow basis-0 min-w-0 h-9 rounded-xs border items-center justify-center',
+    check: 'text-accent',
     base: 'gap-1.5 px-2',
     header: 'flex-row items-center justify-between',
     title: 'text-caption font-medium text-muted',
     size: 'text-caption tabular-nums text-muted',
     grid: 'gap-1 self-start',
     row: 'flex-row gap-1',
-    cell: 'size-5 rounded-xs border transition-colors duration-fast',
+    cell: 'size-6 rounded-xs border transition-colors duration-fast',
     cellLit: 'bg-accent-soft border-accent',
     cellIdle: 'bg-surface border-line',
   },

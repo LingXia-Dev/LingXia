@@ -130,6 +130,44 @@ const HEAD = Object.freeze({ id: '#head' });
 type Row = typeof HEAD | JinshuBlock;
 const EMPTY_RESUME_MEDIA: Readonly<Record<string, ResumeMedia>> = Object.freeze({});
 
+interface DocViewIndex {
+  readonly byId: ReadonlyMap<string, JinshuBlock>;
+  readonly topIds: ReadonlySet<string>;
+  readonly indexOf: ReadonlyMap<string, number>;
+  readonly rows: readonly Row[];
+  readonly images: readonly Extract<JinshuBlock, { type: 'image' }>[];
+  readonly selectableAt: readonly number[];
+}
+
+const docIndices = new WeakMap<JinshuDocument, DocViewIndex>();
+function docIndexOf(doc: JinshuDocument): DocViewIndex {
+  let cached = docIndices.get(doc);
+  if (cached) return cached;
+  const byId = new Map<string, JinshuBlock>();
+  const topIds = new Set<string>();
+  const indexOf = new Map<string, number>();
+  let selectLeft = 56;
+  const selectableAt: number[] = new Array(doc.blocks.length);
+  for (let i = 0; i < doc.blocks.length; i++) {
+    const b = doc.blocks[i];
+    byId.set(b.id, b);
+    topIds.add(b.id);
+    indexOf.set(b.id, i);
+    selectableAt[i] = selectLeft;
+    selectLeft = Math.max(0, selectLeft - selectCost(b));
+  }
+  cached = {
+    byId,
+    topIds,
+    indexOf,
+    rows: Object.freeze([HEAD, ...doc.blocks]),
+    images: listBlocks(doc, 'image'),
+    selectableAt,
+  };
+  docIndices.set(doc, cached);
+  return cached;
+}
+
 /** What agents are doing, as a live reader hears it. */
 interface AgentFeedback {
   readonly activities: readonly AgentActivity[];
@@ -270,14 +308,22 @@ function ControlledJinshuView({
   const changeCursor = useLocal({ batch: '', at: 0 });
   const ctxMemo = useRef<BlockRenderContext | null>(null);
   const resumeMediaMemo = useRef<{ source: JinshuProgress['media']; map: Readonly<Record<string, ResumeMedia>> } | null>(null);
+  const galleryMemo = useRef<{
+    doc: JinshuDocument;
+    resolveSrc: typeof resolveSrc;
+    gallery: readonly { readonly blockId: string; readonly item: LightboxItem }[];
+    items: readonly LightboxItem[];
+  } | null>(null);
   const live = liveOf(obsSeq);
   const env = useEnv();
   // Timers count only the page's shown time, so these ticks keep a hidden stretch out of dwell.
   useEvery(SHOWN_TICK_MS, () => void live.shownTicks++, { enabled: (nav !== undefined || scrollable) && onObserve !== undefined });
 
+  const rootClass = scrollable ? r.root.scrollable : contentWidth === 'full' ? r.root.wide : r.root.base;
+
   if (doc === undefined) {
     return (
-      <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
+      <view data-testid={testId} className={cx(rootClass, className)}>
         <JinshuSkeleton />
       </view>
     );
@@ -285,11 +331,13 @@ function ControlledJinshuView({
 
   if (doc === null) {
     return (
-      <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
+      <view data-testid={testId} className={cx(rootClass, className)}>
         {fallback ?? <text className={r.unavailable.base}>{jinshuText('@jinshu.view.unavailable')}</text>}
       </view>
     );
   }
+
+  const docIdx = docIndexOf(doc);
 
   const highlightedSet = highlightedIds && highlightedIds.length > 0 ? new Set(highlightedIds) : undefined;
 
@@ -309,9 +357,7 @@ function ControlledJinshuView({
   };
   const emitObservation = (event: DistributiveOmit<Observation, 'seq' | 'sessionId'>, at?: number) => emitObservations([event], at);
 
-  // The View caps selectable text nodes per page: the first 56 text nodes stay selectable,
-  // the rest render as plain text instead of switching selection off for the whole document.
-  let selectLeft = 56;
+  // Selection budget is precomputed per document in `docIdx.selectableAt` (56 selectable text nodes).
 
   // Resume : offer to jump back to the last reading position; media seeks on its own metadata.
   const resumeBlockId = resume?.position?.blockId;
@@ -340,7 +386,8 @@ function ControlledJinshuView({
   // A scrollable reader's row holding a block: the title row comes first.
   const rowOf = (id: string) => {
     const top = topLevelBlockId(doc, id);
-    return top ? doc.blocks.findIndex(b => b.id === top) + 1 : 0;
+    const idx = top ? docIdx.indexOf.get(top) : undefined;
+    return idx !== undefined ? idx + 1 : 0;
   };
   const jump = (id: string) => {
     const row = rowOf(id);
@@ -389,7 +436,7 @@ function ControlledJinshuView({
   // that into facts. A list names its rows by key, the block's id.
   let onShown: ((event: VisibleChangeEvent) => void) | undefined;
   if (nav || scrollable) {
-    const topIds = new Set(doc.blocks.map(b => b.id));
+    const { topIds, byId } = docIdx;
     const prefix = blockElementId(scope, '');
     onShown = event => {
       const shown = event.items.flatMap(item => {
@@ -401,7 +448,7 @@ function ControlledJinshuView({
         shownTicks: live.shownTicks,
       });
       for (const id of left) {
-        const block = doc.blocks.find(b => b.id === id);
+        const block = byId.get(id);
         if (!block) continue;
         walkBlocks([block], b => {
           const player = (b.type === 'video' || b.type === 'audio') && live.players.get(b.id);
@@ -411,27 +458,33 @@ function ControlledJinshuView({
       if (headingId !== undefined) nav?.setActiveHeading(headingId);
       emitObservations(facts.map(fact => {
         if (fact.kind !== 'dwell') return fact;
-        const block = doc.blocks.find(b => b.id === fact.blockId);
+        const block = byId.get(fact.blockId);
         return block ? { ...fact, contentHash: blockContentHash(block) } : fact;
       }), event.timeStamp);
     };
     if (nav) setNavReader(nav, 'view', onShown);
   }
 
-  // Collect all valid image blocks in document order for seamless multi-image Lightbox browsing.
-  const galleryImages: { blockId: string; item: LightboxItem }[] = [];
-  for (const img of listBlocks(doc, 'image')) {
-    const resolved = resolveSrc ? resolveSrc(img.src) : img.src;
-    if (validateSrc(resolved)) continue;
-    galleryImages.push({
-      blockId: img.id,
-      item: {
+  // Collect all valid image blocks in document order for seamless multi-image Lightbox browsing (memoised per doc & resolveSrc).
+  let galleryEntry = galleryMemo.current;
+  if (!galleryEntry || galleryEntry.doc !== doc || galleryEntry.resolveSrc !== resolveSrc) {
+    const gallery: { blockId: string; item: LightboxItem }[] = [];
+    const items: LightboxItem[] = [];
+    for (const img of docIdx.images) {
+      const resolved = resolveSrc ? resolveSrc(img.src) : img.src;
+      if (validateSrc(resolved)) continue;
+      const item: LightboxItem = {
         src: resolved,
         alt: img.alt ?? '',
         ...(img.caption && img.caption.length > 0 ? { caption: plainText(img.caption) } : {}),
-      },
-    });
+      };
+      gallery.push({ blockId: img.id, item });
+      items.push(item);
+    }
+    galleryEntry = { doc, resolveSrc, gallery, items };
+    galleryMemo.current = galleryEntry;
   }
+  const galleryImages = galleryEntry.gallery;
 
   // Each block is its own component: its callbacks and context object keep their identity, so a parent's
   // re-render that changed nothing a block shows recalls it with a single Object.is pointer check.
@@ -478,7 +531,8 @@ function ControlledJinshuView({
     }),
   });
 
-  const title = hasTitle && doc.title && (
+  // A virtualized header can re-enter in a later render, when earlier JSX handles are stale.
+  const renderTitle = () => hasTitle && doc.title && (
     <text role="heading" aria-level={1} className={r.docTitle.base}>
       {doc.title}
     </text>
@@ -506,7 +560,7 @@ function ControlledJinshuView({
       {topMarks.map(act => renderActivity(act, false))}
     </view>
   );
-  const resumeBar = resumeTarget && !resumeDismissed.value && (
+  const renderResumeBar = () => resumeTarget && !resumeDismissed.value && (
     <view className={r.resume.base}>
       <text className={r.resumeText.base}>
         {resumeLabel ? jinshuText('@jinshu.view.resumeAt', { heading: resumeLabel }) : jinshuText('@jinshu.view.resumeHere')}
@@ -526,31 +580,25 @@ function ControlledJinshuView({
     </view>
   );
 
-  // Each block's share of the selection budget, in document order.
-  const allowedAt = doc.blocks.map(block => {
-    const allowed = userSelect === 'text' ? selectLeft : 0;
-    selectLeft = Math.max(0, selectLeft - selectCost(block));
-    return allowed;
-  });
   const blockAt = (block: JinshuBlock, idx: number) => (
     <BlockBody
       key={block.id}
       block={block}
       prevType={idx > 0 ? doc.blocks[idx - 1].type : null}
       ctx={ctx}
-      selectLeft={allowedAt[idx]}
+      selectLeft={userSelect === 'text' ? docIdx.selectableAt[idx] : 0}
       isHighlighted={highlightedSet?.has(block.id) === true}
       isAgentChanged={changedSet?.has(block.id) === true}
     />
   );
-  const lightbox = galleryImages.length > 0 && (
+  const lightbox = galleryEntry.items.length > 0 && (
     <Lightbox
       open={lightboxOpen.value}
       onOpenChange={open => lightboxOpen.set(open)}
       value={lightboxIndex.value}
       onChange={idx => lightboxIndex.set(idx)}
       label={doc.title ? jinshuText('@jinshu.view.imagesOf', { title: doc.title }) : jinshuText('@jinshu.view.images')}
-      items={galleryImages.map(g => g.item)}
+      items={galleryEntry.items}
     />
   );
 
@@ -562,15 +610,15 @@ function ControlledJinshuView({
       live.opened = { key: openAt, anchor: row > 0 ? { index: row, align: 'start' } : live.opened?.anchor };
     }
     const measure = contentWidth === 'full' ? r.rows.wide : r.rows.measure;
-    const indexOf = new Map(doc.blocks.map((b, idx) => [b.id, idx]));
+    const { indexOf, rows } = docIdx;
     return (
       <view data-testid={testId} className={cx(r.root.scrollable, className)}>
         {agentHeader && <view className={r.rows.row}><view className={measure}>{agentHeader}</view></view>}
         <List
-          items={Object.freeze([HEAD, ...doc.blocks])}
+          items={rows}
           getKey={row => row.id}
           renderItem={row => {
-            if (row === HEAD) return <view className={r.rows.row}><view className={measure}>{title}{resumeBar}</view></view>;
+            if (row === HEAD) return <view className={r.rows.row}><view className={measure}>{renderTitle()}{renderResumeBar()}</view></view>;
             const block = row as JinshuBlock;
             const mark = markByBlock.get(block.id);
             return (
@@ -595,9 +643,9 @@ function ControlledJinshuView({
 
   return (
     <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
-      {title}
+      {renderTitle()}
       {agentHeader}
-      {resumeBar}
+      {renderResumeBar()}
       {doc.blocks.flatMap((block, idx) => {
         // A sibling keyed apart, so the block stays mounted as the mark comes and goes.
         const mark = markByBlock.get(block.id);

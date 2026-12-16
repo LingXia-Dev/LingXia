@@ -635,6 +635,22 @@
     "defaultMessage": "Insert {kind}",
     "description": "Accessible name and tooltip of a toolbar button that inserts one kind of block, such as a list or a table."
   },
+  "@jinshu.editor.insert.tableCancel": {
+    "defaultMessage": "Cancel",
+    "description": "Closes the table size dialog without inserting."
+  },
+  "@jinshu.editor.insert.tableDimensions": {
+    "defaultMessage": "{rows} rows × {columns, plural, one {# column} other {# columns}}",
+    "description": "Selected table dimensions, including the header."
+  },
+  "@jinshu.editor.insert.tableHint": {
+    "defaultMessage": "Tap a cell to size the table. The first row is the header.",
+    "description": "Touch table picker instructions."
+  },
+  "@jinshu.editor.insert.tableSelect": {
+    "defaultMessage": "Select {rows} rows and {columns, plural, one {# column} other {# columns}}",
+    "description": "Accessible name for a table size choice."
+  },
   "@jinshu.editor.insert.tableSize": {
     "defaultMessage": "Insert a table, {rows} by {columns}",
     "description": "Accessible name of a cell of the table size picker."
@@ -1006,6 +1022,14 @@
   "@jinshu.editor.toolbar": {
     "defaultMessage": "Document toolbar",
     "description": "Accessible name of the document bar on top of the editor."
+  },
+  "@jinshu.editor.toolbarEnd": {
+    "defaultMessage": "Last tools",
+    "description": "Moves to the end of the scrolling toolbar."
+  },
+  "@jinshu.editor.toolbarStart": {
+    "defaultMessage": "First tools",
+    "description": "Moves to the start of the scrolling toolbar."
   },
   "@jinshu.editor.trailing": {
     "defaultMessage": "Continue writing at the end",

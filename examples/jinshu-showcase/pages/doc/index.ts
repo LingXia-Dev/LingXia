@@ -53,12 +53,21 @@ export default definePage({
     let key = LESSON_KEY;
     let mode: DocMode = 'read';
     let unwatchRuns = () => {};
+    let outlineDoc: JinshuDocument | null = null;
+    let outlineItems: OutlineItem[] = [];
     // The chrome follows the document while the page shows it; hiding or leaving saves an auto-saving draft.
     const shown = sources.bind(thisPage, (d, doc, state) => {
       d.doc = doc;
       d.isCourse = isCourse(doc.key);
       d.mode = mode;
-      d.outline = state ? extractOutline(state.doc) : [];
+      if (!state) {
+        outlineDoc = null;
+        outlineItems = [];
+      } else if (state.doc !== outlineDoc) {
+        outlineDoc = state.doc;
+        outlineItems = extractOutline(state.doc);
+      }
+      d.outline = outlineItems;
       // Sent only while the page shows them: a long document is large.
       d.savedDoc = state && mode === 'changes' ? getSavedDoc(doc.key) : null;
       d.draftDoc = state && mode === 'changes' ? state.doc : null;

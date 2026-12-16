@@ -138,7 +138,7 @@ export function AskAgent() {
 ## What an app may override
 
 - `className`: classes merged after the component's own, so they win.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--text-caption`, `--text-footnote`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--text-caption`, `--text-footnote`, `--text-title`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
 - Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
 
 ## Accessibility

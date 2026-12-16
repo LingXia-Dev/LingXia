@@ -197,8 +197,8 @@ test('bottom toolbar: inserts a 3x4 table from the visual grid picker', async ()
   await flush();
   const tbl = state.doc.blocks[2];
   assert.equal(tbl.type, 'table');
-  assert.equal(headerCells(tbl).length, 4);
-  assert.equal(bodyRows(tbl).length, 3);
+  assert.equal(tbl.rows.length, 3, 'the grid counts the header row');
+  assert.ok(tbl.rows.every(row => row.cells.length === 4));
 });
 
 test('math block: editing keeps live rendered preview above LaTeX source', async () => {

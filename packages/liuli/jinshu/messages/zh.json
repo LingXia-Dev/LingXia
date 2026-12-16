@@ -476,6 +476,18 @@
   "@jinshu.editor.insert.quick": {
     "defaultMessage": "插入{kind}"
   },
+  "@jinshu.editor.insert.tableCancel": {
+    "defaultMessage": "取消"
+  },
+  "@jinshu.editor.insert.tableDimensions": {
+    "defaultMessage": "{rows} 行 × {columns} 列"
+  },
+  "@jinshu.editor.insert.tableHint": {
+    "defaultMessage": "点选格子调整大小，首行为表头。"
+  },
+  "@jinshu.editor.insert.tableSelect": {
+    "defaultMessage": "选择 {rows} 行 {columns} 列"
+  },
   "@jinshu.editor.insert.tableSize": {
     "defaultMessage": "插入 {rows} 行 {columns} 列表格"
   },
@@ -754,6 +766,12 @@
   },
   "@jinshu.editor.toolbar": {
     "defaultMessage": "文档编辑工具栏"
+  },
+  "@jinshu.editor.toolbarEnd": {
+    "defaultMessage": "转到工具栏末尾"
+  },
+  "@jinshu.editor.toolbarStart": {
+    "defaultMessage": "转到工具栏开头"
   },
   "@jinshu.editor.trailing": {
     "defaultMessage": "在末尾继续写作"

@@ -868,6 +868,8 @@ test('toolbar inserts: the wide bottom pill offers quick inserts and `+`; an emp
   await settle();
   screen.press(byLabel(screen, 'Insert Table'));
   await settle();
+  screen.press(byLabel(screen, 'Insert a table, 3 by 3'));
+  await settle();
   const blocks = source.getState().doc.blocks;
   assert.deepEqual(blocks.map(b => b.type), ['heading', 'paragraph', 'quote', 'table']);
   assert.equal(plainText(blocks[2].blocks[0].runs), 'Said', 'the open quote saved, with no starter text');
@@ -926,6 +928,8 @@ test('toolbar inserts with no block open land below the block last worked in, no
   await settle();
   assert.ok(!hasLabel(screen, 'Edit heading'), 'nothing is open');
   screen.press(byLabel(screen, 'Insert Table'));
+  await settle();
+  screen.press(byLabel(screen, 'Insert a table, 3 by 3'));
   await settle();
   assert.deepEqual(source.getState().doc.blocks.map(b => b.type), ['heading', 'table', 'paragraph', 'paragraph']);
 });
@@ -1224,6 +1228,8 @@ test('details: an untouched fold follows the document, and a toolbar insert does
   await settle();
   assert.equal(byLabel(screen, 'Summary').props.inputValue, 'Why limits matter');
   screen.press(byLabel(screen, 'Insert Table'));
+  await settle();
+  screen.press(byLabel(screen, 'Insert a table, 3 by 3'));
   await settle();
   const fold = source.getState().doc.blocks.find(b => b.id === 'd');
   assert.equal(plainText(fold.summary), 'Why limits matter', 'the insert left the change made elsewhere alone');
@@ -2686,4 +2692,71 @@ test('ColumnsBlockEditor supports Mod+K link insertion with selected text prefil
     'multi-block paste inside column populates column child blocks',
   );
   assert.equal(plainText(col2Blocks[0].runs), 'First col line');
+});
+
+test('a scrollable editor reveals a toolbar insert without issuing a list command during render', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
+  const { screen, settle } = await mountLive(source, desk, 'scrollable');
+  screen.press(byLabel(screen, 'Insert Table'));
+  await settle();
+  screen.press(byLabel(screen, 'Insert a table, 3 by 3'));
+  await settle();
+  assert.equal(source.getState().doc.blocks.at(-1).type, 'table');
+  const { listAnchor, listCount } = screen.getByTestId('w3-blocks').props;
+  const anchor = typeof listAnchor === 'string' ? JSON.parse(listAnchor) : listAnchor;
+  assert.equal(anchor.index, listCount - 2, 'the inserted table precedes the trailing space');
+});
+
+test('touch: both table entry points wait for confirmation and count the header in the selected rows', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
+  const { screen, settle } = await mountLive(source, { sizeClass: 'compact', pointer: 'coarse', viewport: { width: 346, height: 800 } });
+  screen.press(screen.getByTestId('w3-toolbar-add'));
+  await settle();
+  pressText(screen, 'Table');
+  await settle();
+  screen.press(byLabel(screen, 'Cancel'));
+  await settle();
+  assert.equal(source.getState().doc.blocks.length, 4);
+  screen.press(byLabel(screen, 'Edit block p1'));
+  await settle();
+  screen.press(screen.getByTestId('w3-quick-table'));
+  await settle();
+  assert.equal(source.getState().doc.blocks.length, 4);
+  screen.press(byLabel(screen, 'Select 5 rows and 4 columns'));
+  await settle();
+  assert.equal(source.getState().doc.blocks.length, 4);
+  screen.press(byLabel(screen, 'Select 4 rows and 2 columns'));
+  await settle();
+  screen.press(labeled(screen, 'Insert').at(-1));
+  await settle();
+  const inserted = source.getState().doc.blocks[2];
+  assert.equal(inserted.type, 'table');
+  assert.equal(inserted.rows.length, 4);
+  assert.ok(inserted.rows.every(row => row.cells.length === 2));
+  pressText(screen, 'Add row');
+  await settle();
+  assert.equal(source.getState().doc.blocks[2].rows.length, 5);
+});
+
+test('desktop: mouse and keyboard preview table dimensions, Escape cancels, and + inserts the chosen grid', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Insert Table'));
+  await settle();
+  screen.fire(byLabel(screen, 'Insert a table, 4 by 2'), 'onPointerEnter');
+  await settle();
+  assert.ok(hasText(screen, '4 rows × 2 columns'));
+  screen.focus(byLabel(screen, 'Insert a table, 5 by 3'), { visible: true });
+  await settle();
+  assert.ok(hasText(screen, '5 rows × 3 columns'));
+  assert.equal(screen.escape(), true);
+  await settle();
+  assert.equal(source.getState().doc.blocks.length, 4);
+  screen.press(screen.getByTestId('w3-toolbar-add'));
+  await settle();
+  screen.press(byLabel(screen, 'Insert a table, 4 by 2'));
+  await settle();
+  const inserted = source.getState().doc.blocks.at(-1);
+  assert.equal(inserted.rows.length, 4);
+  assert.ok(inserted.rows.every(row => row.cells.length === 2));
 });

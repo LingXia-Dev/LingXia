@@ -219,3 +219,122 @@ export function render() {
     `stepping changes recalls all 12 unchanged BlockBody subtrees + added table BlockBody (${componentsOnStep} vs ${componentsOnExpand})`,
   );
 });
+
+test('800-block Android document: JinshuView/JinshuEditor scrollable virtualize rows and non-scrollable JinshuEditor recalls 798+ idle EditorBlockRows', async () => {
+  const { quote } = await import('./schema/index.ts');
+  // Exact 800-block distribution of jinshu-showcase's longDoc() ("摄影手册（800 块）"): 40 sections × 20 blocks.
+  const blocks = [];
+  for (let s = 0; s < 40; s++) {
+    blocks.push(heading(2, `${s + 1}. Section ${s + 1}`, { id: `b-${s * 20}` }));
+    for (let b = 1; b <= 19; b++) {
+      const idx = s * 20 + b;
+      const id = `b-${idx}`;
+      if (b === 6) {
+        blocks.push(list('bullet', [listItem('Alpha', { id: `${id}-a` }), listItem('Beta', { id: `${id}-b` })], { id }));
+      } else if (b === 12) {
+        blocks.push(callout('tip', [paragraph(`Tip ${idx}`, { id: `${id}-p` })], { id }));
+      } else if (b === 17) {
+        blocks.push(quote([paragraph(`Summary ${idx}`, { id: `${id}-p` })], { id }));
+      } else {
+        blocks.push(paragraph(`Paragraph content for block ${idx} on Mate 60 Pro.`, { id }));
+      }
+    }
+  }
+  assert.equal(blocks.length, 800);
+  const bigDoc = createDocument({ title: '摄影手册（800 块）', blocks });
+  const mate60 = { pointer: 'coarse', sizeClass: 'compact', viewport: { width: 420, height: 907 } };
+
+  // 1. Scrollable JinshuView virtualizes 800 blocks into a <List>.
+  const viewScreen = await renderPage(
+    linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+const doc = ${JSON.stringify(bigDoc)};
+export function render() {
+  return <page><JinshuView doc={doc} scrollable data-testid="reader" /></page>;
+}
+`,
+    { env: mate60 },
+  );
+  await viewScreen.settle();
+  assert.ok(
+    viewScreen.nodes.length < 450,
+    `scrollable JinshuView virtualizes 800-block document on Android (${viewScreen.nodes.length} live nodes)`,
+  );
+
+  // 2. Scrollable JinshuEditor virtualizes 800 blocks (#head + 800 blocks + #tail = 802 rows) into a <List>.
+  const virtualSource = createJinshuSource({ key: 'vbig800', defaultDoc: bigDoc });
+  const virtualEditorScreen = await renderPage(
+    linked => `import { useView } from '@lingxia/view';
+import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/JinshuEditor`)};
+export function render() {
+  const { actions } = useView();
+  if (!actions?.syncDoc) return <view />;
+  return (
+    <page>
+      <JinshuEditor channel={actions.syncDoc} docKey="vbig800" scrollable confirmLeave={false} data-testid="ved800" />
+    </page>
+  );
+}
+`,
+    {
+      env: mate60,
+      channels: { syncDoc: (params, channel) => virtualSource.serve(params, channel) },
+    },
+  );
+  await virtualEditorScreen.settle();
+  const editorList = virtualEditorScreen.getByTestId('ved800-blocks');
+  assert.equal(editorList.tag, 'list');
+  assert.equal(editorList.props.listCount, 802);
+  assert.ok(
+    virtualEditorScreen.nodes.length < 450,
+    `scrollable JinshuEditor virtualizes 800-block document on Android (${virtualEditorScreen.nodes.length} live nodes)`,
+  );
+
+  // 3. Non-scrollable JinshuEditor fits all 800 blocks of longDoc() within the 4096-node page budget and recalls 798+ idle rows in O(1).
+  const source = createJinshuSource({ key: 'big800', defaultDoc: bigDoc });
+  const editorScreen = await renderPage(
+    linked => `import { useView } from '@lingxia/view';
+import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/JinshuEditor`)};
+export function render() {
+  const { actions } = useView();
+  if (!actions?.syncDoc) return <view />;
+  return (
+    <page>
+      <JinshuEditor channel={actions.syncDoc} docKey="big800" confirmLeave={false} data-testid="ed800" />
+    </page>
+  );
+}
+`,
+    {
+      env: mate60,
+      channels: { syncDoc: (params, channel) => source.serve(params, channel) },
+    },
+  );
+  await editorScreen.settle();
+  assert.ok(
+    editorScreen.nodes.length < 3800,
+    `compact idle EditorBlockRow keeps 800-block non-scrollable editor well below 4096-node limit (${editorScreen.nodes.length})`,
+  );
+
+  // Focus b-1 and type: 799 idle EditorBlockRow subtrees stay recalled.
+  const hitB1 = editorScreen.queryAll(n => (n.props.ariaLabel ?? n.props['aria-label']) === 'Edit block b-1')[0];
+  editorScreen.press(hitB1);
+  await editorScreen.settle();
+
+  const field = () => editorScreen.queryAll(n => (n.props.ariaLabel ?? n.props['aria-label']) === 'Edit paragraph')[0];
+  editorScreen.type(field(), 'Updated paragraph 1 on Maleoon GPU');
+  const typingRender = editorScreen.lastRender();
+  assert.ok(
+    typingRender.components < 80,
+    `typing in 1 block of 800 re-renders O(1) components instead of O(800) (got ${typingRender.components})`,
+  );
+
+  // Move focus to b-2, committing b-1 and bumping liveState.revision: baseBlockCb stays stable so 798 untouched blocks still recall!
+  const hitB2 = editorScreen.queryAll(n => (n.props.ariaLabel ?? n.props['aria-label']) === 'Edit block b-2')[0];
+  editorScreen.press(hitB2);
+  await editorScreen.settle();
+  const commitRender = editorScreen.lastRender();
+  assert.ok(
+    commitRender.components < 100,
+    `committing revision bump across 800 blocks recalls 798 untouched EditorBlockRows (got ${commitRender.components})`,
+  );
+});

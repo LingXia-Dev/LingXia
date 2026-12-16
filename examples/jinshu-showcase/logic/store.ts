@@ -59,11 +59,17 @@ export const docKeys = () => Object.keys(CATALOGUE).sort((a, b) => Number(b.star
 export const isCourse = (key: string) => CATALOGUE[key]?.isCourse === true;
 const formatOf = (key: string): JinshuFormat => CATALOGUE[key]?.format ?? 'json';
 
-/** The catalogue's copy of a document, read from its text for a Markdown one. */
+const catalogueCache = new Map<string, { readonly entry: CatalogueEntry; readonly doc: JinshuDocument }>();
+
+/** The catalogue's copy of a document, read from its text for a Markdown one and cached per entry. */
 function catalogueDoc(key: string): JinshuDocument {
   const entry = CATALOGUE[key];
   if (!entry) return lessonDoc;
-  return entry.format === 'markdown' ? markdownToDocument(entry.text, { registry: demoRegistry }).doc : entry.doc();
+  const hit = catalogueCache.get(key);
+  if (hit && hit.entry === entry) return hit.doc;
+  const doc = entry.format === 'markdown' ? markdownToDocument(entry.text, { registry: demoRegistry }).doc : entry.doc();
+  catalogueCache.set(key, { entry, doc });
+  return doc;
 }
 
 
@@ -173,7 +179,7 @@ export const sources = createJinshuSources(key => {
   if (!entry) return null;
   return {
     registry: demoRegistry,
-    ...(entry.format === 'markdown' ? { format: 'markdown', defaultText: entry.text, saveMode: 'auto' } as const : { defaultDoc: entry.doc() }),
+    ...(entry.format === 'markdown' ? { format: 'markdown', defaultText: entry.text, saveMode: 'auto' } as const : { defaultDoc: catalogueDoc(key) }),
     defaultVersion: 'v1',
     filePolicy: { default: 'attachment', inline: 'never' },
     agentSave: 'confirm',

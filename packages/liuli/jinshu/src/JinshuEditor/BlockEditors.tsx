@@ -78,6 +78,8 @@ export interface BlockEditorCallbacks {
   readonly dispatchOps: (ops: readonly AnyJinshuOp[], base?: number) => string | false | undefined | void;
   /** The document revision this render shows: an editor opening a field keeps it as the base of what it writes. */
   readonly revision?: number;
+  /** Reads the latest document revision on demand without breaking `cb` object memoisation across edits. */
+  readonly getRevision?: () => number | undefined;
   readonly onFocusBlock: (blockId: string) => void;
   readonly onBlurBlock: (blockId?: string) => void;
   /** Opens paragraph `blockId`, once a batch has made it, holding `text` (empty by default) with the caret at `caret` (its start). */
@@ -108,6 +110,7 @@ export interface BlockEditorCallbacks {
 }
 
 const elemId = (cb: BlockEditorCallbacks, id: string): string | undefined => (cb.idScope ? blockElementId(cb.idScope, id) : undefined);
+const currentRevision = (cb: BlockEditorCallbacks): number | undefined => (cb.getRevision ? cb.getRevision() : cb.revision);
 
 /** The text a just-made block opens with, when `block` is it. */
 const openingText = (cb: BlockEditorCallbacks, id: string): string | undefined => (cb.opening?.id === id ? cb.opening.text : undefined);
@@ -313,6 +316,8 @@ function outdentItem(root: ListBlock, listId: string, index: number, up: ListRow
   });
 }
 
+const listMarkerOf = (list: ListBlock, index: number) => (list.style === 'ordered' ? `${(list.start ?? 1) + index}.` : '•');
+
 /** Direct-manipulation editor for bullet / ordered / task lists, nested ones included. */
 export function ListBlockEditor({
   block,
@@ -324,30 +329,120 @@ export function ListBlockEditor({
   readonly renderFallback?: (block: JinshuBlock) => JSX.Element;
 }) {
   const opening = openingText(cb, block.id);
-  const startedEmpty = useLocal(opening !== undefined && opening.trim() === '');
-  const initialItemId = opening !== undefined ? (cb.opening?.item ?? block.items[0]?.id ?? null) : null;
+  const initialOpen = opening !== undefined ? (cb.opening?.item ?? block.items[0]?.id ?? null) : null;
+  const pickedItemId = useLocal<string | null>(initialOpen);
+  const targetItemId = pickedItemId.value ?? initialOpen;
+
+  if (targetItemId !== null) {
+    return (
+      <ActiveListBlockEditor
+        block={block}
+        cb={cb}
+        renderFallback={renderFallback}
+        initialItemId={targetItemId}
+        initialOpening={opening}
+        onClose={() => pickedItemId.set(null)}
+      />
+    );
+  }
+
+  let rowCounter = 0;
+  const renderIdleList = (list: ListBlock): JSX.Element => (
+    <view id={elemId(cb, list.id)} className={r.list.base}>
+      {list.items.map((item, idx) => {
+        const itemNumber = ++rowCounter;
+        const childBlocks = item.blocks ?? [];
+        return (
+          <view key={item.id} id={elemId(cb, item.id)} className={b.list.item}>
+            {list.style === 'task' ? (
+              <button
+                role="menuitemcheckbox"
+                aria-checked={item.checked === true}
+                aria-label={plainText(item.runs) || jinshuText('@jinshu.editor.block.taskItem')}
+                onClick={() => cb.dispatchOps([{ op: 'update', id: item.id, attributes: { checked: !(item.checked === true) }, noteWord: { key: '@jinshu.note.taskToggle' } }])}
+                className={cx(r.list.checkbox, item.checked ? r.list.checkboxDone : r.list.checkboxOpen)}
+              >
+                {item.checked && <vector aria-hidden paths={TICK_PATH} viewBox={[0, 0, 16, 16]} className={b.list.tick} />}
+              </button>
+            ) : (
+              <text aria-hidden className={r.list.marker}>
+                {listMarkerOf(list, idx)}
+              </text>
+            )}
+            <view className={b.list.body}>
+              <button
+                aria-label={jinshuText('@jinshu.editor.block.editItem', { index: itemNumber })}
+                onClick={() => {
+                  cb.onFocusBlock(block.id);
+                  pickedItemId.set(item.id);
+                }}
+                className={b.list.itemButton}
+              >
+                {/* Inline marks (bold, code, math) stay visible outside editing. */}
+                <text className={cx(r.paragraph.base, item.checked && b.list.checked, item.runs.length === 0 && b.list.empty)}>
+                  {item.runs.length > 0 ? renderInlineRuns(item.runs, { blockId: item.id }) : jinshuText('@jinshu.editor.block.emptyItem')}
+                </text>
+              </button>
+              {childBlocks.map(child => (
+                <view key={child.id} className={b.list.nested}>
+                  {child.type === 'list' ? renderIdleList(child) : renderFallback ? renderFallback(child) : null}
+                </view>
+              ))}
+            </view>
+          </view>
+        );
+      })}
+    </view>
+  );
+
+  return <view className={b.list.root}>{renderIdleList(block)}</view>;
+}
+
+function ActiveListBlockEditor({
+  block,
+  cb,
+  renderFallback,
+  initialItemId,
+  initialOpening,
+  onClose,
+}: {
+  readonly block: ListBlock;
+  readonly cb: BlockEditorCallbacks;
+  readonly renderFallback?: (block: JinshuBlock) => JSX.Element;
+  readonly initialItemId: string;
+  readonly initialOpening: string | undefined;
+  readonly onClose: () => void;
+}) {
+  const startedEmpty = useLocal(initialOpening !== undefined && initialOpening.trim() === '');
   const rows = listRows(block);
-  const initialRow = initialItemId !== null ? rows.find(rw => rw.item.id === initialItemId) : undefined;
-  const initialSeed = initialRow ? inlinesToShorthand(initialRow.item.runs, cb.format) : (opening ?? '');
+  const rowIndexById = new Map<string, number>();
+  for (let i = 0; i < rows.length; i++) rowIndexById.set(rows[i].item.id, i);
+  const initialRow = rows[rowIndexById.get(initialItemId) ?? -1];
+  const initialSeed = initialRow ? inlinesToShorthand(initialRow.item.runs, cb.format) : (initialOpening ?? '');
   const activeItemId = useLocal<string | null>(initialItemId);
   const itemSeed = useLocal<string>(initialSeed);
-  const itemDraft = useLocal<string>(opening ?? initialSeed);
+  const itemDraft = useLocal<string>(initialOpening ?? initialSeed);
   const itemEditor = useEditor();
   // What the open item was opened from: a change someone else made since then refuses the write, never lost under it.
-  const draftBase = useLocal<number>(cb.revision ?? 0);
-  const openedText = useRef<string | null>(opening !== undefined ? initialSeed : null);
+  const draftBase = useLocal<number>(currentRevision(cb) ?? 0);
+  const openedText = useRef<string | null>(initialSeed);
   const caret = useRef<FieldCaret | null>(null);
-  const activeRow = activeItemId.value !== null ? rows.find(rw => rw.item.id === activeItemId.value) : undefined;
+  const activeRow = activeItemId.value !== null ? rows[rowIndexById.get(activeItemId.value) ?? -1] : undefined;
   const currentItemText = activeRow ? inlinesToShorthand(activeRow.item.runs, cb.format) : '';
   const itemEdited = activeItemId.value !== null && itemDraft.value !== itemSeed.value;
   const shownItemDraft = activeItemId.value === null ? '' : itemEdited ? itemDraft.value : currentItemText;
   const activeItemBase = itemEdited && draftBase.value > 0 ? draftBase.value : undefined;
-  // The whole list is rebuilt from what the page shows now; only a change to the open item since it opened makes that stale.
   const shapeBase = () => {
-    const row = rows.find(rw => rw.item.id === activeItemId.value);
+    const row = activeItemId.value !== null ? rows[rowIndexById.get(activeItemId.value) ?? -1] : undefined;
     return itemEdited && row && openedText.current !== null && inlinesToShorthand(row.item.runs, cb.format) !== openedText.current
       ? draftBase.value || undefined
-      : cb.revision;
+      : currentRevision(cb);
+  };
+
+  const closeListEditor = () => {
+    activeItemId.set(null);
+    cb.holdOpen?.(block.id, null);
+    onClose();
   };
 
   // Left with one empty item on a newly started list, it goes; an existing list cleared by hand keeps its empty item.
@@ -358,7 +453,7 @@ export function ListBlockEditor({
   const withText = (itemId: string, text: string) => mapItems(block, it => (it.id === itemId ? { ...it, runs: runsOf(it, text) } : it));
   // The item alone: a change elsewhere in the list is no conflict.
   const commitItem = (itemId: string, text: string) => {
-    const row = rows.find(rw => rw.item.id === itemId);
+    const row = rows[rowIndexById.get(itemId) ?? -1];
     if (!row || inlinesToShorthand(row.item.runs, cb.format) === text) return;
     const ok = cb.dispatchOps(
       [{ op: 'text', target: { blockId: itemId }, from: 0, to: inlineLength(row.item.runs), insert: runsOf(row.item, text) }],
@@ -367,7 +462,7 @@ export function ListBlockEditor({
     if (ok !== false && activeItemId.value === itemId) {
       itemSeed.set(text);
       itemDraft.set(text);
-      draftBase.set(cb.revision ?? 0);
+      draftBase.set(currentRevision(cb) ?? 0);
       openedText.current = text;
     }
   };
@@ -379,7 +474,7 @@ export function ListBlockEditor({
       : () => {
           if (isAbandoned()) drop();
           else if (activeItemId.value !== null) commitItem(activeItemId.value, shownItemDraft);
-          activeItemId.set(null);
+          closeListEditor();
           cb.onBlurBlock(block.id);
         },
     () => {
@@ -393,7 +488,7 @@ export function ListBlockEditor({
     activeItemId.set(itemId);
     itemSeed.set(text);
     itemDraft.set(text);
-    draftBase.set(cb.revision ?? 0);
+    draftBase.set(currentRevision(cb) ?? 0);
     openedText.current = text;
     if (at) itemEditor.setSelection(Math.min(at.start, text.length), Math.min(at.end, text.length));
   };
@@ -410,7 +505,6 @@ export function ListBlockEditor({
   const leaveList = (row: ListRow, text: string, at: number) => {
     const before = block.items.slice(0, row.index);
     const after = block.items.slice(row.index + 1);
-    // The list's id stays with whatever comes first, so a reference to it still lands here.
     const exitId = before.length > 0 ? newBlockId('p') : block.id;
     const { start: _start, ...rest } = block;
     const blocks: JinshuBlock[] = [
@@ -419,7 +513,7 @@ export function ListBlockEditor({
       ...(after.length > 0 ? [{ ...rest, id: newBlockId('l'), items: after }] : []),
     ];
     cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }], shapeBase());
-    activeItemId.set(null);
+    closeListEditor();
     cb.onEditParagraph?.(exitId, text, at);
   };
   const outdent = (row: ListRow) => {
@@ -440,13 +534,11 @@ export function ListBlockEditor({
     return true;
   };
 
-  const markerOf = (list: ListBlock, index: number) => (list.style === 'ordered' ? `${(list.start ?? 1) + index}.` : '•');
-
   const renderList = (list: ListBlock): JSX.Element => (
     <view id={elemId(cb, list.id)} className={r.list.base}>
       {list.items.map((item, idx) => {
         const isEditing = activeItemId.value === item.id;
-        const rowIdx = rows.findIndex(rw => rw.item.id === item.id);
+        const rowIdx = rowIndexById.get(item.id) ?? 0;
         const row = rows[rowIdx];
         const childBlocks = item.blocks ?? [];
         return (
@@ -463,7 +555,7 @@ export function ListBlockEditor({
               </button>
             ) : (
               <text aria-hidden className={r.list.marker}>
-                {markerOf(list, idx)}
+                {listMarkerOf(list, idx)}
               </text>
             )}
 
@@ -486,14 +578,14 @@ export function ListBlockEditor({
                       cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, style: 'task', items: [{ ...item, checked, runs: runsOf(item, box[2]) }] }], noteWord: { key: '@jinshu.note.listStyle' } }], shapeBase());
                       itemSeed.set(box[2]);
                       itemDraft.set(box[2]);
-                      draftBase.set(cb.revision ?? 0);
+                      draftBase.set(currentRevision(cb) ?? 0);
                       openedText.current = box[2];
                       return;
                     }
                     const itemText = inlinesToShorthand(item.runs, cb.format);
                     if (!itemEdited) {
                       itemSeed.set(itemText);
-                      draftBase.set(cb.revision ?? 0);
+                      draftBase.set(currentRevision(cb) ?? 0);
                       openedText.current = itemText;
                     }
                     itemDraft.set(v);
@@ -505,7 +597,7 @@ export function ListBlockEditor({
                     if (activeItemId.value !== item.id) return;
                     if (isAbandoned()) drop();
                     else commitItem(item.id, shownItemDraft);
-                    activeItemId.set(null);
+                    closeListEditor();
                     cb.onBlurBlock(block.id);
                   }}
                   keys={{
@@ -578,7 +670,7 @@ export function ListBlockEditor({
                     },
                     Escape: event => {
                       commitItem(item.id, shownItemDraft);
-                      activeItemId.set(null);
+                      closeListEditor();
                       cb.onBlurBlock(block.id);
                       event.preventDefault();
                     },
@@ -617,7 +709,7 @@ export function ListBlockEditor({
                   variant="ghost"
                   onClick={() => {
                     cb.dispatchOps([{ op: 'delete', id: item.id, noteWord: { key: '@jinshu.note.listItemDelete' } }]);
-                    activeItemId.set(null);
+                    closeListEditor();
                   }}
                 />
               </view>
@@ -672,20 +764,49 @@ function ContainerPreview({ blocks, muted }: { readonly blocks: readonly JinshuB
 /** Direct-manipulation editor for Callout blocks (title, every body paragraph, tone). */
 export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const startedEmpty = useLocal(opening !== undefined && opening.trim() === '');
   const editing = useLocal(opening !== undefined);
+  const isEditing = editing.value || opening !== undefined;
+
+  if (!isEditing) {
+    return (
+      <view id={elemId(cb, block.id)} className={cx(r.callout.base, r.callout.tone[block.tone], b.callout.preview)}>
+        {/* As in the reader: without a title the tone names itself. */}
+        <text className={r.callout.title[block.tone]}>
+          {block.title && block.title.length > 0 ? renderInlineRuns(block.title, { blockId: block.id }) : jinshuText('@jinshu.calloutTone', { tone: block.tone })}
+        </text>
+        <ContainerPreview blocks={block.blocks} />
+        <button
+          aria-label={jinshuText('@jinshu.editor.block.editCallout', { id: block.id })}
+          onClick={() => {
+            cb.onFocusBlock(block.id);
+            editing.set(true);
+          }}
+          className={b.callout.previewButton}
+        />
+      </view>
+    );
+  }
+
+  return <ActiveCalloutBlockEditor block={block} cb={cb} initialOpening={opening} onClose={() => editing.set(false)} />;
+}
+
+function ActiveCalloutBlockEditor({
+  block,
+  cb,
+  initialOpening,
+  onClose,
+}: {
+  readonly block: CalloutBlock;
+  readonly cb: BlockEditorCallbacks;
+  readonly initialOpening: string | undefined;
+  readonly onClose: () => void;
+}) {
+  const startedEmpty = useLocal(initialOpening !== undefined && initialOpening.trim() === '');
+  const rev = () => currentRevision(cb);
   const curTitle = block.title ? inlinesToShorthand(block.title, cb.format) : '';
   const body = containerBodyText(block.blocks, cb.format);
-  const titleDraft = useFieldDraft(`ed-cal-t-${block.id}`, curTitle, cb.revision);
-  const bodyDraft = useFieldDraft(`ed-cal-b-${block.id}`, body.text, cb.revision, opening ?? body.text);
-
-  const openEdit = () => {
-    startedEmpty.set(false);
-    cb.onFocusBlock(block.id);
-    titleDraft.reset(curTitle, cb.revision);
-    bodyDraft.reset(body.text, cb.revision);
-    editing.set(true);
-  };
+  const titleDraft = useFieldDraft(`ed-cal-t-${block.id}`, curTitle, rev);
+  const bodyDraft = useFieldDraft(`ed-cal-b-${block.id}`, body.text, rev, initialOpening ?? body.text);
 
   const save = () => {
     const trimmedTitle = titleDraft.value.trim();
@@ -706,32 +827,18 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
     }
   };
   const commit = () => {
-    // Closed with nothing in it when freshly started, the block goes; non-paragraph children and existing callouts stay.
     if (startedEmpty.value && body.kept === 0 && !titleDraft.value.trim() && !bodyDraft.value.trim()) {
       cb.dispatchOps([{ op: 'delete', id: block.id, noteWord: { key: '@jinshu.note.delete' } }]);
     } else save();
-    editing.set(false);
+    cb.holdOpen?.(block.id, null);
+    onClose();
     cb.onBlurBlock(block.id);
   };
-  cb.holdOpen?.(block.id, editing.value ? commit : null, save);
-
-  if (!editing.value) {
-    return (
-      <view id={elemId(cb, block.id)} className={cx(r.callout.base, r.callout.tone[block.tone], b.callout.preview)}>
-        {/* As in the reader: without a title the tone names itself. */}
-        <text className={r.callout.title[block.tone]}>
-          {block.title && block.title.length > 0 ? renderInlineRuns(block.title, { blockId: block.id }) : jinshuText('@jinshu.calloutTone', { tone: block.tone })}
-        </text>
-        <ContainerPreview blocks={block.blocks} />
-        <button aria-label={jinshuText('@jinshu.editor.block.editCallout', { id: block.id })} onClick={openEdit} className={b.callout.previewButton} />
-      </view>
-    );
-  }
+  cb.holdOpen?.(block.id, commit, save);
 
   return (
     <view id={elemId(cb, block.id)} className={cx(r.callout.base, r.callout.tone[block.tone], b.callout.editing)}>
       <view className={b.callout.header}>
-        {/* An empty title shows the tone's name, which is what the reader shows in its place. */}
         {holds(cb, 'callout', 'title') ? (
           <input
             aria-label={jinshuText('@jinshu.editor.block.calloutTitle')}
@@ -779,10 +886,43 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
 /** Direct-manipulation editor for Quote blocks (every paragraph). */
 export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const startedEmpty = useLocal(opening !== undefined && opening.trim() === '');
   const editing = useLocal(opening !== undefined);
+  const isEditing = editing.value || opening !== undefined;
+
+  if (!isEditing) {
+    return (
+      <view id={elemId(cb, block.id)} className={cx(r.quote.base, b.quote.preview)}>
+        <ContainerPreview blocks={block.blocks} muted />
+        <button
+          aria-label={jinshuText('@jinshu.editor.block.editQuote', { id: block.id })}
+          onClick={() => {
+            cb.onFocusBlock(block.id);
+            editing.set(true);
+          }}
+          className={b.quote.previewButton}
+        />
+      </view>
+    );
+  }
+
+  return <ActiveQuoteBlockEditor block={block} cb={cb} initialOpening={opening} onClose={() => editing.set(false)} />;
+}
+
+function ActiveQuoteBlockEditor({
+  block,
+  cb,
+  initialOpening,
+  onClose,
+}: {
+  readonly block: QuoteBlock;
+  readonly cb: BlockEditorCallbacks;
+  readonly initialOpening: string | undefined;
+  readonly onClose: () => void;
+}) {
+  const startedEmpty = useLocal(initialOpening !== undefined && initialOpening.trim() === '');
+  const closedRef = useRef(false);
   const body = containerBodyText(block.blocks, cb.format);
-  const draft = useFieldDraft(`ed-quo-${block.id}`, body.text, cb.revision, opening ?? body.text);
+  const draft = useFieldDraft(`ed-quo-${block.id}`, body.text, () => currentRevision(cb), initialOpening ?? body.text);
 
   const save = () => {
     if (draft.value !== body.text) {
@@ -794,34 +934,16 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
     }
   };
   const commit = () => {
-    // Already turned back into text.
-    if (!editing.value) return;
-    // Closed with nothing in it when freshly started, the block goes; non-paragraph children and existing quotes stay.
+    if (closedRef.current) return;
+    closedRef.current = true;
     if (startedEmpty.value && body.kept === 0 && !draft.value.trim()) {
       cb.dispatchOps([{ op: 'delete', id: block.id, noteWord: { key: '@jinshu.note.delete' } }]);
     } else save();
-    editing.set(false);
+    cb.holdOpen?.(block.id, null);
+    onClose();
     cb.onBlurBlock(block.id);
   };
-  cb.holdOpen?.(block.id, editing.value ? commit : null, save);
-
-  if (!editing.value) {
-    return (
-      <view id={elemId(cb, block.id)} className={cx(r.quote.base, b.quote.preview)}>
-        <ContainerPreview blocks={block.blocks} muted />
-        <button
-          aria-label={jinshuText('@jinshu.editor.block.editQuote', { id: block.id })}
-          onClick={() => {
-            startedEmpty.set(false);
-            cb.onFocusBlock(block.id);
-            draft.reset(body.text, cb.revision);
-            editing.set(true);
-          }}
-          className={b.quote.previewButton}
-        />
-      </view>
-    );
-  }
+  cb.holdOpen?.(block.id, commit, save);
 
   return (
     <view id={elemId(cb, block.id)} className={cx(r.quote.base, b.quote.editing)}>
@@ -838,9 +960,10 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
           Escape: event => { event.preventDefault(); commit(); },
           // At the start of the quote, it turns back into text: a paragraph for each it held, the caret in the first.
           Backspace: event => {
-            // The first keeps the quote's id, as a replace gives it.
+            closedRef.current = true;
             const blocks = rebuildContainerBody(block.blocks, draft.value, cb.format).map((child, i) => (i === 0 ? { ...child, id: block.id } : child));
-            editing.set(false);
+            cb.holdOpen?.(block.id, null);
+            onClose();
             cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.turnInto', args: { kind: 'paragraph' } } }]);
             const first = blocks[0];
             if (first?.type === 'paragraph') cb.onEditParagraph?.(first.id, inlinesToShorthand(first.runs, cb.format), 0);
@@ -858,10 +981,11 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
 /** Direct-manipulation editor for Details blocks (summary + every body paragraph). */
 export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock; readonly cb: BlockEditorCallbacks }) {
   const open = useLocal(block.defaultOpen === true);
+  const rev = () => currentRevision(cb);
   const summary = inlinesToShorthand(block.summary, cb.format);
   const body = containerBodyText(block.blocks, cb.format);
-  const summaryDraft = useFieldDraft(`ed-det-s-${block.id}`, summary, cb.revision);
-  const bodyDraft = useFieldDraft(`ed-det-b-${block.id}`, body.text, cb.revision);
+  const summaryDraft = useFieldDraft(`ed-det-s-${block.id}`, summary, rev);
+  const bodyDraft = useFieldDraft(`ed-det-b-${block.id}`, body.text, rev);
 
   const commit = () => {
     if (summaryDraft.value !== summary || bodyDraft.value !== body.text) {
@@ -933,12 +1057,51 @@ export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock
 /** Direct-manipulation editor for Code blocks (language, filename, multiline code). */
 export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const startedEmpty = useLocal(opening !== undefined && opening.trim() === '');
   const editing = useLocal(opening !== undefined);
+  const isEditing = editing.value || opening !== undefined;
+
+  if (!isEditing) {
+    return (
+      <CodeFrame
+        block={block}
+        id={elemId(cb, block.id)}
+        testId={cb.testScope && `${cb.testScope}-block-${block.id}`}
+        action={
+          <Button
+            label={jinshuText('@jinshu.editor.block.codeEdit')}
+            startIcon="edit"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              cb.onFocusBlock(block.id);
+              editing.set(true);
+            }}
+          />
+        }
+      />
+    );
+  }
+
+  return <ActiveCodeBlockEditor block={block} cb={cb} initialOpening={opening} onClose={() => editing.set(false)} />;
+}
+
+function ActiveCodeBlockEditor({
+  block,
+  cb,
+  initialOpening,
+  onClose,
+}: {
+  readonly block: CodeBlock;
+  readonly cb: BlockEditorCallbacks;
+  readonly initialOpening: string | undefined;
+  readonly onClose: () => void;
+}) {
+  const startedEmpty = useLocal(initialOpening !== undefined && initialOpening.trim() === '');
+  const rev = () => currentRevision(cb);
   const curFile = block.filename ?? '';
-  const langDraft = useFieldDraft(`ed-code-l-${block.id}`, block.language, cb.revision);
-  const fileDraft = useFieldDraft(`ed-code-f-${block.id}`, curFile, cb.revision);
-  const codeDraft = useFieldDraft(`ed-code-c-${block.id}`, block.code, cb.revision, opening ?? block.code);
+  const langDraft = useFieldDraft(`ed-code-l-${block.id}`, block.language, rev);
+  const fileDraft = useFieldDraft(`ed-code-f-${block.id}`, curFile, rev);
+  const codeDraft = useFieldDraft(`ed-code-c-${block.id}`, block.code, rev, initialOpening ?? block.code);
 
   const save = () => {
     const nextLang = langDraft.value.trim() || 'text';
@@ -966,42 +1129,15 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
     }
   };
   const commit = () => {
-    // Closed with nothing in it when freshly started, the block goes; existing code blocks or blocks with a filename stay.
     if (startedEmpty.value && !codeDraft.value.trim() && !fileDraft.value.trim()) {
       cb.dispatchOps([{ op: 'delete', id: block.id, noteWord: { key: '@jinshu.note.delete' } }]);
     } else save();
-    editing.set(false);
+    cb.holdOpen?.(block.id, null);
+    onClose();
     cb.onBlurBlock(block.id);
   };
-  cb.holdOpen?.(block.id, editing.value ? commit : null, save);
+  cb.holdOpen?.(block.id, commit, save);
 
-  if (!editing.value) {
-    return (
-      <CodeFrame
-        block={block}
-        id={elemId(cb, block.id)}
-        testId={cb.testScope && `${cb.testScope}-block-${block.id}`}
-        action={
-          <Button
-            label={jinshuText('@jinshu.editor.block.codeEdit')}
-            startIcon="edit"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              startedEmpty.set(false);
-              cb.onFocusBlock(block.id);
-              langDraft.reset(block.language, cb.revision);
-              fileDraft.reset(curFile, cb.revision);
-              codeDraft.reset(block.code, cb.revision);
-              editing.set(true);
-            }}
-          />
-        }
-      />
-    );
-  }
-
-  // The same frame and gutter as the reader; the header's title becomes the file and language fields.
   return (
     <view id={elemId(cb, block.id)} className={cx(r.code.root, b.code.editing)}>
       <view className={r.code.header}>
@@ -1074,7 +1210,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
   const dangerHover = useLocal(false);
   const cellSeed = useLocal<string>('');
   const cellDraft = useLocal<string>('');
-  const cellBase = useLocal<number>(cb.revision ?? 0);
+  const cellBase = useLocal<number>(currentRevision(cb) ?? 0);
   const cellCaret = useRef<FieldCaret | null>(null);
 
   const pos = activePos.value;
@@ -1107,7 +1243,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
     activePos.set({ row, col });
     cellSeed.set(text);
     cellDraft.set(text);
-    cellBase.set(cb.revision ?? 0);
+    cellBase.set(currentRevision(cb) ?? 0);
   };
 
   const commitCell = (row: number, col: number, text: string) => {
@@ -1125,7 +1261,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
     if (ok !== false && activePos.value?.row === row && activePos.value?.col === col) {
       cellSeed.set(clean);
       cellDraft.set(clean);
-      cellBase.set(cb.revision ?? 0);
+      cellBase.set(currentRevision(cb) ?? 0);
     }
   };
 
@@ -1166,7 +1302,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
 
   const lineToolbar =
     selection === null ? (
-      pos === null ? null : (
+      !touch && pos === null ? null : (
         <scroll className={b.table.toolbar}>
           <view className={b.table.toolbarRow}>
             <Button label={jinshuText('@jinshu.editor.block.addRowButton')} startIcon="add" size="sm" variant="ghost" keepFocus onClick={() => { if (pos) commitCell(pos.row, pos.col, shownCellDraft); insertRow(nRows); }} />
@@ -1297,7 +1433,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
       activePos.set({ row: nRows, col: 0 });
       cellSeed.set('');
       cellDraft.set('');
-      cellBase.set(cb.revision ?? 0);
+      cellBase.set(currentRevision(cb) ?? 0);
       return;
     }
     focusCell(firstRow + Math.floor(at / nCols), at % nCols);
@@ -1328,7 +1464,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
             onChange={v => {
               if (!cellEdited) {
                 cellSeed.set(currentCellText);
-                cellBase.set(cb.revision ?? 0);
+                cellBase.set(currentRevision(cb) ?? 0);
               }
               cellDraft.set(v);
               cb.onTyping?.();
@@ -1351,7 +1487,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
                   activePos.set({ row: nRows, col });
                   cellSeed.set('');
                   cellDraft.set('');
-                  cellBase.set(cb.revision ?? 0);
+                  cellBase.set(currentRevision(cb) ?? 0);
                 }
                 event.preventDefault();
               },
@@ -1455,7 +1591,7 @@ export function ColumnsBlockEditor({
   const activeChildId = useLocal<string | null>(null);
   const childSeed = useLocal<string>('');
   const childDraft = useLocal<string>('');
-  const childBase = useLocal<number>(cb.revision ?? 0);
+  const childBase = useLocal<number>(currentRevision(cb) ?? 0);
   const childEditor = useEditor();
   // The child last touched, which the bar's block actions apply to.
   const focusedId = useLocal<string | null>(null);
@@ -1506,7 +1642,7 @@ export function ColumnsBlockEditor({
       if (ok !== false && activeChildId.value === at.child.id) {
         childSeed.set(text);
         childDraft.set(text);
-        childBase.set(cb.revision ?? 0);
+        childBase.set(currentRevision(cb) ?? 0);
       }
     }
   };
@@ -1527,11 +1663,11 @@ export function ColumnsBlockEditor({
     if (ok !== false) {
       childSeed.set(text);
       childDraft.set(text);
-      childBase.set(cb.revision ?? 0);
+      childBase.set(currentRevision(cb) ?? 0);
     } else {
       if (!childEdited) {
         childSeed.set(currentChildText);
-        childBase.set(cb.revision ?? 0);
+        childBase.set(currentRevision(cb) ?? 0);
       }
       childDraft.set(text);
     }
@@ -1565,7 +1701,7 @@ export function ColumnsBlockEditor({
     activeChildId.set(id);
     childSeed.set(text);
     childDraft.set(text);
-    childBase.set(cb.revision ?? 0);
+    childBase.set(currentRevision(cb) ?? 0);
   };
   // Child editors report focus through here, so the bar knows which block it acts on.
   const childCb: BlockEditorCallbacks = {
@@ -1646,7 +1782,7 @@ export function ColumnsBlockEditor({
               onChange={v => {
                 if (!childEdited) {
                   childSeed.set(currentChildText);
-                  childBase.set(cb.revision ?? 0);
+                  childBase.set(currentRevision(cb) ?? 0);
                 }
                 childDraft.set(v);
                 cb.onTyping?.();
@@ -1820,7 +1956,8 @@ export function ColumnsBlockEditor({
 /** A formula in a column: the reader's formula until pressed, then its LaTeX under a live preview. */
 export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBlock; readonly cb: BlockEditorCallbacks; readonly preview: JSX.Element }) {
   const editing = useLocal(false);
-  const draft = useFieldDraft(`ed-math-${block.id}`, block.latex, cb.revision);
+  const rev = () => currentRevision(cb);
+  const draft = useFieldDraft(`ed-math-${block.id}`, block.latex, rev);
   const save = () => {
     if (draft.value !== block.latex) {
       const ok = cb.dispatchOps([{ op: 'update', id: block.id, attributes: { latex: draft.value } }], draft.base);
@@ -1842,7 +1979,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
           aria-label={jinshuText('@jinshu.editor.block.editColumnBlock', { id: block.id })}
           onClick={() => {
             cb.onFocusBlock(block.id);
-            draft.reset(block.latex, cb.revision);
+            draft.reset(block.latex, currentRevision(cb));
             editing.set(true);
           }}
           className={b.columns.childButton}
@@ -1889,7 +2026,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
 function useFieldDraft(
   _name: string,
   current: string,
-  revision?: number,
+  revision?: number | (() => number | undefined),
   initialText = current,
 ): {
   readonly value: string;
@@ -1899,7 +2036,8 @@ function useFieldDraft(
   settle(nextSeed?: string): void;
   reset(nextSeed: string, nextRevision?: number): void;
 } {
-  const draft = useLocal({ seed: current, text: initialText, base: revision ?? 0 });
+  const readRevision = () => (typeof revision === 'function' ? revision() : revision) ?? 0;
+  const draft = useLocal({ seed: current, text: initialText, base: readRevision() });
   const { seed, text, base } = draft.value;
   const edited = text !== seed;
   const shown = edited ? text : current;
@@ -1908,25 +2046,27 @@ function useFieldDraft(
     edited,
     base: edited && base > 0 ? base : undefined,
     set: next => {
+      const curRev = readRevision();
       const baseSeed = edited ? seed : current;
       draft.set({
         seed: baseSeed,
         text: next,
-        base: next === baseSeed ? (revision ?? 0) : edited ? base : (revision ?? 0),
+        base: next === baseSeed ? curRev : edited ? base : curRev,
       });
     },
     // Once its text is sent, the field follows the document again.
-    settle: (nextSeed = shown) => draft.set({ seed: nextSeed, text: nextSeed, base: revision ?? 0 }),
-    reset: (nextSeed, nextRevision = revision) => draft.set({ seed: nextSeed, text: nextSeed, base: nextRevision ?? 0 }),
+    settle: (nextSeed = shown) => draft.set({ seed: nextSeed, text: nextSeed, base: readRevision() }),
+    reset: (nextSeed, nextRevision) => draft.set({ seed: nextSeed, text: nextSeed, base: nextRevision ?? readRevision() }),
   };
 }
 
 /** Inline inspector for Image blocks (alt, caption, display size). */
 export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock; readonly cb: BlockEditorCallbacks }) {
+  const rev = () => currentRevision(cb);
   const alt = block.alt ?? '';
   const caption = block.caption ? inlinesToShorthand(block.caption, cb.format) : '';
-  const altDraft = useFieldDraft(`ed-img-alt-${block.id}`, alt, cb.revision);
-  const capDraft = useFieldDraft(`ed-img-cap-${block.id}`, caption, cb.revision);
+  const altDraft = useFieldDraft(`ed-img-alt-${block.id}`, alt, rev);
+  const capDraft = useFieldDraft(`ed-img-cap-${block.id}`, caption, rev);
 
   const commit = () => {
     if (altDraft.value === alt && capDraft.value === caption) return;
@@ -1982,11 +2122,12 @@ export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock;
 
 /** Inline inspector for Video, Audio and File blocks. */
 export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock | AudioBlock | FileBlock; readonly cb: BlockEditorCallbacks }) {
+  const rev = () => currentRevision(cb);
   const primary =
     block.type === 'video' ? (block.caption ? inlinesToShorthand(block.caption, cb.format) : '') : block.type === 'audio' ? block.title ?? '' : block.name;
   const secondary = block.type === 'file' ? block.description ?? '' : '';
-  const primaryDraft = useFieldDraft(`ed-media-p-${block.id}`, primary, cb.revision);
-  const secondaryDraft = useFieldDraft(`ed-media-s-${block.id}`, secondary, cb.revision);
+  const primaryDraft = useFieldDraft(`ed-media-p-${block.id}`, primary, rev);
+  const secondaryDraft = useFieldDraft(`ed-media-s-${block.id}`, secondary, rev);
 
   const commit = () => {
     if (primaryDraft.value === primary && secondaryDraft.value === secondary) return;

@@ -697,6 +697,7 @@
           "--spacing-control-sm",
           "--text-caption",
           "--text-footnote",
+          "--text-title",
           "--shadow-raised",
           "--radius-control",
           "--radius-container",

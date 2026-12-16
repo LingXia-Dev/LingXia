@@ -132,18 +132,16 @@ export function Workspace(props: WorkspaceProps) {
     props.docKey === '' ? (
       <view className="grow" />
     ) : props.mode === 'edit' ? (
-      <scroll className="grow basis-0 min-h-0">
-        <view className={cx('w-full', isWide ? 'px-8 pt-6 pb-4' : 'px-4 pt-4 pb-3')}>
-          <JinshuEditor
-            channel={props.syncDoc}
-            docKey={props.docKey}
-            saveStatus={props.saveStatus}
-            customBlocks={CUSTOM_BLOCKS}
-            openAt={props.openAt}
-            confirmLeave
-          />
-        </view>
-      </scroll>
+      <JinshuEditor
+        scrollable
+        channel={props.syncDoc}
+        docKey={props.docKey}
+        saveStatus={props.saveStatus}
+        customBlocks={CUSTOM_BLOCKS}
+        openAt={props.openAt}
+        confirmLeave
+        className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pt-6 pb-2' : 'px-4 pt-4 pb-2')}
+      />
     ) : props.mode === 'changes' ? (
       column(
         props.saveStatus !== 'saved' && props.savedDoc && props.draftDoc ? (
@@ -169,10 +167,10 @@ export function Workspace(props: WorkspaceProps) {
         ),
       )
     ) : (
-      column(
-        <view className="gap-6">
-          {/* Review happens in the editor; reading still says what waits, one tap away. */}
-          {props.waiting > 0 && (
+      <view className="grow basis-0 min-h-0">
+        {/* Review happens in the editor; reading still says what waits, one tap away. */}
+        {props.waiting > 0 && (
+          <view className={cx('w-full max-w-[74ch] self-center', isWide ? 'px-8 pt-6 pb-2' : 'px-4 pt-4 pb-2')}>
             <Banner
               tone="info"
               title={`${props.waiting} 项等你审阅`}
@@ -180,8 +178,10 @@ export function Workspace(props: WorkspaceProps) {
               action={{ label: '去审阅', onClick: () => props.onMode('edit') }}
               data-testid="waiting-banner"
             />
-          )}
-          <JinshuView
+          </view>
+        )}
+        <JinshuView
+          scrollable
           channel={props.syncDoc}
           docKey={props.docKey}
           nav={nav}
@@ -190,10 +190,9 @@ export function Workspace(props: WorkspaceProps) {
           customBlocks={CUSTOM_BLOCKS}
           hasUpdateHighlights
           openAt={props.openAt}
-          />
-        </view>,
-        nav.onVisibleChange,
-      )
+          className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pb-6' : 'px-4 pb-6', props.waiting > 0 ? 'pt-2' : isWide ? 'pt-6' : 'pt-4')}
+        />
+      </view>
     );
 
   const notes =
