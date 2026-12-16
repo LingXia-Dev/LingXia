@@ -2845,7 +2845,7 @@ test('phone: the first tap anywhere on media selects it, a columns child too, an
     'Video: Lecture': ['Replace', 'Delete', 'More'],
     'Audio: Recap': ['Replace', 'Delete', 'More'],
     'File: notes.pdf': ['Replace', 'Attachment', 'Inline', 'Delete', 'More'],
-    'Image: Inset': ['Select the Columns around it', 'Replace', 'Small', 'Medium', 'Full width', 'Delete', 'More'],
+    'Image: Inset': ['Select the Columns', 'Replace', 'Small', 'Medium', 'Full width', 'Delete', 'More'],
   };
   assert.equal(selectionBar(screen), null);
   for (const [name, words] of Object.entries(expected)) {
@@ -2856,30 +2856,89 @@ test('phone: the first tap anywhere on media selects it, a columns child too, an
     assert.ok(!hasLabel(screen, name), `${name}: once selected, the cover is gone and its own controls take taps`);
   }
   assert.ok(!insideRow(selectionBar(screen), 'cols'), 'docked at the bottom, not under the block');
-  // With choices in the dock, Replace and Delete give up their words; More is pinned outside the part that scrolls.
-  assert.deepEqual(barText(screen), ['Columns ›', 'Small', 'Medium', 'Full width', 'More']);
+  // With choices in the dock, Replace keeps only its word and Delete only its icon; More is pinned outside the part that scrolls.
+  assert.deepEqual(barText(screen), ['Columns', 'Image', 'Replace', 'Small', 'Medium', 'Full width', 'More']);
+  const replace = findIn(selectionBar(screen), n => labelOf(n) === 'Replace' && Boolean(n.props.onClick))[0];
+  assert.equal(findIn(replace, n => n.tag === 'vector' || n.tag === 'image').length, 0, 'no icon beside the word');
   const scrolled = findIn(selectionBar(screen), n => n.tag === 'scroll');
   assert.equal(scrolled.length, 1);
   const more = findIn(selectionBar(screen), n => n.props.onClick && findIn(n, t => t.text === 'More').length > 0)[0];
   assert.ok(more && findIn(scrolled[0], n => n === more).length === 0, 'More stays outside the scroll');
   assert.ok(findIn(scrolled[0], n => labelOf(n) === 'Replace').length === 1 && findIn(scrolled[0], n => labelOf(n) === 'Delete').length === 1);
+  const [path] = findIn(selectionBar(screen), n => n.props.role === 'list');
+  assert.ok(findIn(scrolled[0], n => n === path).length === 0, 'the path never scrolls away with the actions');
+  assert.ok(!pathSharesRow(path, scrolled[0]), 'and sits on its own line above them');
   assert.ok(!hasLabel(screen, 'Edit paragraph'), 'no text field opened');
   assert.ok(!hasLabel(screen, 'Deselect'));
   assert.ok(!hasText(screen, 'Type here'));
 });
 
-test('phone: the chip selects the columns block, whose own bar holds the layout; Back steps out, then deselects', async () => {
+/** Whether the path and a control sit side by side: their nearest common container lays out a row. */
+const pathSharesRow = (path, control) => {
+  let at = path.parent;
+  while (at && findIn(at, n => n === control).length === 0) at = at.parent;
+  return at?.props.flexDirection === 'row';
+};
+const current = screen => findIn(selectionBar(screen), n => n.props['aria-current'] === 'location' || n.props.ariaCurrent === 'location').map(n => n.text);
+const pathOf = screen => {
+  const [path] = findIn(selectionBar(screen), n => n.props.role === 'list');
+  return path ? findIn(path, n => n.tag === 'text' && Boolean(n.text)).map(n => n.text) : null;
+};
+
+test('phone: an open column paragraph carries its bar in the keyboard bar, never over the block above', async () => {
+  const source = withMedia();
+  const { screen, settle } = await mountLive(source, phone);
+  const columnsBars = () => screen.queryAll(n => n.props.role === 'toolbar' && labelOf(n) === 'Columns');
+  screen.press(byLabel(screen, 'Edit column block r'));
+  await settle();
+  // The caret lands, as the opened field reports it on a phone.
+  screen.selectText(byLabel(screen, 'Edit paragraph in column'), 5, 5);
+  await settle();
+  const [bar] = columnsBars();
+  assert.ok(bar, 'the open child has its bar');
+  assert.ok(!insideRow(bar, 'cols'), 'not drawn over the columns block, where it covers the caption above');
+  let dock = bar.parent;
+  while (dock && findIn(dock, n => labelOf(n) === 'Done').length === 0) dock = dock.parent;
+  assert.ok(dock && !insideRow(dock, 'cols'), 'it shares the keyboard bar with Done');
+  pressText(screen, 'Insert below');
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'cols').columns[1].blocks.length, 2, 'its actions still act on the open child');
+  assert.ok(hasLabel(screen, 'Edit paragraph in column'), 'and the new paragraph opens');
+  screen.selectText(byLabel(screen, 'Edit paragraph in column'), 0, 0);
+  await settle();
+  assert.equal(columnsBars().length, 1, 'with the bar still in the keyboard bar');
+  screen.press(byLabel(screen, 'Done'));
+  await settle();
+  assert.equal(columnsBars().length, 0, 'closed, it shows no bar at all');
+});
+
+test('deleting the last block of a column leaves an empty paragraph there, so the column stays editable', async () => {
   const source = withMedia();
   const { screen, settle } = await mountLive(source, phone);
   screen.press(byLabel(screen, 'Image: Inset'));
   await settle();
+  const [remove] = findIn(selectionBar(screen), n => labelOf(n) === 'Delete');
+  screen.press(remove);
+  await settle();
+  const cols = findBlockById(source.getState().doc, 'cols');
+  assert.deepEqual(cols.columns.map(c => c.blocks.map(b => [b.type, plainText(b.runs ?? [])])), [[['paragraph', '']], [['paragraph', 'Right']]]);
+  assert.ok(!hasText(screen, 'Your last change could not be applied.'), 'no refusal');
+});
+
+test('phone: the path switches between the image and the columns around it, whose bar holds the layout; Back climbs, then deselects', async () => {
+  const source = withMedia();
+  const { screen, settle } = await mountLive(source, phone);
+  screen.press(byLabel(screen, 'Image: Inset'));
+  await settle();
+  assert.deepEqual([pathOf(screen), current(screen)], [['Columns', 'Image'], ['Image']]);
   JSON.parse(screen.host.__lingxiaTakeReveals());
-  screen.press(byLabel(screen, 'Select the Columns around it'));
+  screen.press(byLabel(screen, 'Select the Columns'));
   await settle();
   const [shown] = JSON.parse(screen.host.__lingxiaTakeReveals());
   assert.deepEqual([shown.id.endsWith('-r-cols'), shown.block], [true, 'start'], 'scrolled to its top, outline in view above the dock');
+  assert.deepEqual([pathOf(screen), current(screen)], [['Columns', 'Image'], ['Columns']], 'the way back down stays');
   // The bar stays one line: the layout is one menu button naming the current choice, not a row of options.
-  assert.deepEqual(barWords(screen), ['2 columns', '3 columns', 'Equal widths', 'Delete', 'More']);
+  assert.deepEqual(barWords(screen), ['Select the Image', '2 columns', '3 columns', 'Equal widths', 'Delete', 'More']);
   const groups = findIn(selectionBar(screen), n => n.props.role === 'radiogroup');
   assert.deepEqual(groups.map(labelOf), ['Columns']);
   assert.ok(!hasText(screen, 'Widen column 2'), 'the other layouts wait in the menu');
@@ -2888,15 +2947,126 @@ test('phone: the chip selects the columns block, whose own bar holds the layout;
   pressText(screen, 'Widen column 2');
   await settle();
   assert.deepEqual(findBlockById(source.getState().doc, 'cols').widths, [1, 2]);
-  assert.deepEqual(barWords(screen).slice(0, 3), ['2 columns', '3 columns', 'Widen column 2'], 'the button shows the new choice');
-  screen.press(byLabel(screen, 'Image: Inset'));
+  assert.deepEqual(barWords(screen).slice(1, 4), ['2 columns', '3 columns', 'Widen column 2'], 'the button shows the new choice');
+  screen.press(byLabel(screen, 'Select the Image'));
   await settle();
+  assert.ok(barWords(screen).includes('Small'), 'back on the image, its own bar');
+  assert.ok(JSON.parse(screen.host.__lingxiaTakeReveals()).length > 0, 'revealed');
   screen.requestLeave('back');
   await settle();
   assert.ok(barWords(screen).includes('2 columns'), 'Back from a child selects the columns around it');
+  assert.deepEqual(pathOf(screen), ['Columns', 'Image'], 'and still names the image');
   screen.requestLeave('back');
   await settle();
   assert.equal(selectionBar(screen), null);
+});
+
+test('desktop: a nested image floats the path; Escape climbs keeping it, Enter goes back down, Escape twice deselects', async () => {
+  const { screen, settle } = await mountLive(withMedia());
+  const keysOf = name => screen.queryAll(n => n.tag === 'input' && labelOf(n) === name)[0];
+  screen.press(byLabel(screen, 'Inset'));
+  await settle();
+  assert.ok(insideRow(selectionBar(screen), 'cols'), 'floating over the block');
+  assert.deepEqual(pathOf(screen), ['Columns', 'Image']);
+  const [path] = findIn(selectionBar(screen), n => n.props.role === 'list');
+  assert.equal(labelOf(path), 'Selection level');
+  assert.ok(!pathSharesRow(path, findIn(selectionBar(screen), n => labelOf(n) === 'Replace')[0]), 'on its own line above the actions');
+  assert.equal(barWords(screen)[0], 'Select the Columns', 'reached first');
+  for (const way of findIn(path, n => Boolean(n.props.onClick))) {
+    const shown = findIn(way, t => t.tag === 'text' && Boolean(t.text)).map(t => t.text).join('');
+    assert.ok(labelOf(way).includes(shown), 'its name holds the words it shows');
+  }
+  screen.key(keysOf('Image: Inset'), 'Escape');
+  await settle();
+  assert.deepEqual([pathOf(screen), current(screen)], [['Columns', 'Image'], ['Columns']]);
+  screen.key(keysOf('Columns'), 'Enter');
+  await settle();
+  assert.ok(keysOf('Image: Inset'), 'Enter returns to the image');
+  screen.key(keysOf('Image: Inset'), 'Escape');
+  await settle();
+  screen.key(keysOf('Columns'), 'Escape');
+  await settle();
+  assert.equal(selectionBar(screen), null);
+});
+
+test('desktop: the columns block selected from its menu has no path, and Enter goes into its first block', async () => {
+  const { screen, settle } = await mountLive(withMedia());
+  screen.fire(screen.queryAll(n => String(n.props.elementId ?? '').endsWith('-r-cols'))[0], 'onPointerEnter');
+  await settle();
+  screen.press(byLabel(screen, 'Block actions'));
+  await settle();
+  pressText(screen, 'Select');
+  await settle();
+  assert.ok(barWords(screen).includes('2 columns'));
+  assert.equal(pathOf(screen), null, 'reached from no child: nothing to switch to');
+  screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Columns')[0], 'Enter');
+  await settle();
+  assert.ok(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Image: Inset')[0], 'the first block of the first column');
+  assert.deepEqual(pathOf(screen), ['Columns', 'Image']);
+});
+
+test('desktop: Enter on a columns block whose first block is text opens it for typing', async () => {
+  const source = createJinshuSource({
+    key: 'w3',
+    defaultDoc: createDocument({ blocks: [columns([{ id: 'c1', blocks: [paragraph('Left', { id: 'l' })] }, { id: 'c2', blocks: [paragraph('Right', { id: 'r' })] }], { id: 'cols' })] }),
+  });
+  const { screen, settle } = await mountLive(source);
+  screen.fire(screen.queryAll(n => String(n.props.elementId ?? '').endsWith('-r-cols'))[0], 'onPointerEnter');
+  await settle();
+  screen.press(byLabel(screen, 'Block actions'));
+  await settle();
+  pressText(screen, 'Select');
+  await settle();
+  screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Columns')[0], 'Enter');
+  await settle();
+  assert.equal(byLabel(screen, 'Edit paragraph in column').props.inputValue, 'Left');
+  assert.equal(selectionBar(screen), null);
+  // The column's own bar names the path as the selection bar does: first, on a line of its own above the actions.
+  const [bar] = screen.queryAll(n => n.props.role === 'toolbar' && labelOf(n) === 'Columns');
+  const [path] = findIn(bar, n => n.props.role === 'list');
+  assert.deepEqual(findIn(path, n => n.tag === 'text' && Boolean(n.text)).map(n => n.text), ['Columns', 'Text']);
+  const insert = findIn(bar, n => labelOf(n) === 'Insert below' && Boolean(n.props.onClick))[0];
+  assert.ok(insert && !pathSharesRow(path, insert));
+  assert.equal(findIn(bar, n => Boolean(n.props.onClick))[0], findIn(path, n => Boolean(n.props.onClick))[0], 'reached first');
+});
+
+test('the remembered child: gone from the columns, its segment goes; another child names itself; two columns from three keep it', async () => {
+  const doc = () =>
+    createDocument({
+      blocks: [
+        paragraph('Intro', { id: 'p' }),
+        columns(
+          [
+            { id: 'c1', blocks: [paragraph('Left', { id: 'l' })] },
+            { id: 'c2', blocks: [paragraph('Mid', { id: 'm' })] },
+            { id: 'c3', blocks: [image('https://cdn.example/b.png', { id: 'ci', alt: 'Inset' }), fileBlock('https://cdn.example/n.pdf', 'n.pdf', { id: 'cf' })] },
+          ],
+          { id: 'cols' },
+        ),
+      ],
+    });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: doc() });
+  const { screen, settle } = await mountLive(source, phone);
+  const up = async name => {
+    screen.press(byLabel(screen, name));
+    await settle();
+    screen.press(byLabel(screen, 'Select the Columns'));
+    await settle();
+  };
+  await up('Image: Inset');
+  assert.deepEqual(pathOf(screen), ['Columns', 'Image']);
+  pressText(screen, '3 columns');
+  await settle();
+  pressText(screen, '2 columns');
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'cols').columns.length, 2);
+  assert.deepEqual(pathOf(screen), ['Columns', 'Image'], 'moved to column 2, still inside');
+
+  await up('File: n.pdf');
+  assert.deepEqual(pathOf(screen), ['Columns', 'File']);
+  await source.apply({ batchId: 'x', origin: { kind: 'human', id: 'me' }, base: source.getState().revision, ops: [{ op: 'delete', id: 'cf' }] });
+  await settle();
+  assert.equal(pathOf(screen), null, 'its child left: nothing to go back to');
 });
 
 test('desktop: a press on media only selects it, except the play control, which plays too; the bar floats over the block', async () => {
@@ -3134,6 +3304,11 @@ test('desktop keys on selected media: Enter edits its caption, Escape steps out 
   screen.key(keys(), 'Escape');
   await settle();
   assert.ok(barWords(screen).includes('2 columns'), 'then the columns around it');
+  screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Columns')[0], 'Enter');
+  await settle();
+  assert.ok(keys(), 'Enter goes back down to the image');
+  screen.key(keys(), 'Escape');
+  await settle();
   screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Columns')[0], 'Escape');
   await settle();
   assert.equal(selectionBar(screen), null);
@@ -3181,7 +3356,7 @@ test('phone, scrollable: selecting the columns from its child leaves the list at
   screen.press(byLabel(screen, 'Image: Inset'));
   await settle();
   JSON.parse(screen.host.__lingxiaTakeReveals());
-  screen.press(byLabel(screen, 'Select the Columns around it'));
+  screen.press(byLabel(screen, 'Select the Columns'));
   await settle();
   assert.equal(JSON.parse(screen.host.__lingxiaTakeReveals()).length, 1, 'shown once');
   // A list anchor would ride every later frame and pull the list back each time native moved it.

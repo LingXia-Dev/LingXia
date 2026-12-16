@@ -568,6 +568,10 @@
             "effect": "edit the caption (or alt text), play or preview, delete, step out to the block around it and then none, move to the block above or below; Tab reaches the bar"
           },
           {
+            "keys": "On a selected columns block: Enter",
+            "effect": "go back into the child it was left from, else its first block"
+          },
+          {
             "keys": "Arrows, Home, End on a block's grip",
             "effect": "move the block a place, or to the start or end"
           },
@@ -719,6 +723,7 @@
           "canvas",
           "danger",
           "danger-soft",
+          "focus",
           "info",
           "info-soft",
           "line",

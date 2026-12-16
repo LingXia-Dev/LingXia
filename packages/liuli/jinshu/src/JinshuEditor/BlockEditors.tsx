@@ -91,6 +91,13 @@ export interface BlockEditorCallbacks {
   readonly opening?: { readonly id: string; readonly text: string; readonly item?: string };
   /** An editor holding a field open hands over how to save and close it, and `null` once closed: a toolbar insert closes it first. */
   readonly holdOpen?: (blockId: string, close: (() => void) | null, save?: () => void) => void;
+  /** A columns block hands over how to open one of its text children, for Enter on the selected block; `null` once gone. */
+  readonly holdEntry?: (blockId: string, enter: ((childId: string) => void) | null) => void;
+  /**
+   * On a phone, a columns block hands over its bar for the open child while one is open, and `null`
+   * otherwise: it rides in the keyboard bar instead of over the block, where it would cover the block above.
+   */
+  readonly holdDockBar?: (blockId: string, bar: (() => JSX.Element | null) | null) => void;
   /** Registers an open inline text field inside a nested block (e.g. columns) so the bottom format bar can act on it. */
   readonly holdInline?: (handle: InlineFieldHandle | null) => void;
   /** Updates caret marks in the bottom format bar when a nested inline text field moves its selection. */
@@ -116,13 +123,32 @@ export interface BlockEditorCallbacks {
 
 const isMediaKind = (type: string): type is 'image' | 'video' | 'audio' | 'file' => type === 'image' || type === 'video' || type === 'audio' || type === 'file';
 
-/** The leading chip of a nested block's bar on a phone: names the block around it, and selects that. */
-export function ParentChip({ type, onClick }: { readonly type: string; readonly onClick: () => void }) {
-  const name = jinshuText('@jinshu.blockType', { type });
+/** One level of a nested block's selection: the selected one has no `onSelect`. */
+export interface SelectionLevel {
+  readonly type: string;
+  readonly onSelect?: () => void;
+}
+
+/** A nested block's bar leads with its two levels, the block around it and the block itself; the one not selected switches to it. */
+export function SelectionPath({ levels }: { readonly levels: readonly SelectionLevel[] }) {
   return (
-    <button aria-label={jinshuText('@jinshu.editor.selection.selectParent', { type: name })} onClick={onClick} className={sel.chip}>
-      <text className={sel.chipText}>{jinshuText('@jinshu.editor.selection.parent', { type: name })}</text>
-    </button>
+    <view role="list" aria-label={jinshuText('@jinshu.editor.selection.level')} className={sel.path}>
+      {levels.map((level, index) => {
+        const name = jinshuText('@jinshu.blockType', { type: level.type });
+        return (
+          <view key={level.type + index} role="listitem" className={sel.path}>
+            {index > 0 && <Icon name="chevron-end" size="sm" className={sel.pathSep} />}
+            {level.onSelect ? (
+              <button aria-label={jinshuText('@jinshu.editor.selection.selectLevel', { type: name })} onClick={level.onSelect} className={sel.pathWay}>
+                <text className={sel.pathName}>{name}</text>
+              </button>
+            ) : (
+              <text aria-current="location" className={sel.pathCurrent}>{name}</text>
+            )}
+          </view>
+        );
+      })}
+    </view>
   );
 }
 
@@ -1744,6 +1770,10 @@ export function ColumnsBlockEditor({
     childDraft.set(text);
     childBase.set(currentRevision(cb) ?? 0);
   };
+  cb.holdEntry?.(block.id, childId => {
+    const child = located(childId)?.child;
+    if (child && (child.type === 'paragraph' || child.type === 'heading')) openParagraph(child.id, inlinesToShorthand(child.runs, cb.format));
+  });
   // Child editors report focus through here, so the bar knows which block it acts on.
   const childCb: BlockEditorCallbacks = {
     ...cb,
@@ -1865,14 +1895,14 @@ export function ColumnsBlockEditor({
                   event.preventDefault();
                 },
               }}
-              className={child.type === 'heading' ? cx(b.columns.input, r.heading.base, r.heading.level[child.level]) : cx(b.columns.input, r.paragraph.base)}
+              className={child.type === 'heading' ? cx(b.columns.input, b.columns.text, r.heading.base, r.heading.level[child.level]) : cx(b.columns.input, b.columns.text, r.paragraph.base)}
             >
               {fieldRuns(shownChildDraft, cb, child.runs, child.type === 'heading')}
             </textarea>
           );
         }
         return (
-          <view className={b.columns.child}>
+          <view className={cx(b.columns.child, b.columns.text)}>
             {child.type === 'paragraph' && child.runs.length === 0 ? (
               <text className={b.columns.placeholder}>{jinshuText('@jinshu.editor.block.columnPlaceholder')}</text>
             ) : (
@@ -1895,34 +1925,50 @@ export function ColumnsBlockEditor({
     }
   };
 
-  const bar = showBar && (
-    <view className={b.table.toolbarDock}>
-      <scroll className={b.table.toolbar}>
-        <view role="toolbar" aria-label={jinshuText('@jinshu.blockType', { type: 'columns' })} className={b.table.toolbarRow}>
-          {touch && cb.onSelectBlock && (
-            <>
-              <ParentChip
-                type="columns"
-                onClick={() => {
-                  closeChild();
-                  cb.onSelectBlock?.(block.id);
-                }}
-              />
-              <view aria-hidden className={b.table.toolbarSeparator} />
-            </>
-          )}
+  // The bar's presses run this render's actions even from a dock drawn by an older editor render.
+  const act = useRef<{
+    readonly select: () => void;
+    readonly insertBelow: () => void;
+    readonly moveUp: () => void;
+    readonly moveDown: () => void;
+    readonly remove: () => void;
+  } | null>(null);
+  act.current = focused && {
+    select: () => {
+      closeChild();
+      cb.onSelectBlock?.(block.id);
+    },
+    insertBelow: () => insertBelow(focused.child.id),
+    moveUp: () => {
+      if (focused.index > 0) moveChild(focused.child.id, { before: focused.col.blocks[focused.index - 1].id }, '@jinshu.note.moveUp');
+    },
+    moveDown: () => {
+      if (focused.index < focused.col.blocks.length - 1) moveChild(focused.child.id, { after: focused.col.blocks[focused.index + 1].id }, '@jinshu.note.moveDown');
+    },
+    remove: () => {
+      if (focused.col.blocks.length > 1) removeChild(focused.child.id);
+    },
+  };
+  const barBody = (place: 'float' | 'dock', focused: NonNullable<ReturnType<typeof located>> | null) => (
+    // Floating, the path sits on its own row above the actions, as the selection bar shows it; docked, both share one row.
+    <view role="toolbar" aria-label={jinshuText('@jinshu.blockType', { type: 'columns' })} className={place === 'dock' ? b.columns.dockBar : b.columns.toolbar}>
+      {cb.onSelectBlock && (
+        <view className={place === 'dock' ? b.columns.dockPath : b.columns.toolbarPath}>
+          <SelectionPath levels={[{ type: 'columns', onSelect: () => act.current?.select() }, { type: focused?.child.type ?? 'paragraph' }]} />
+        </view>
+      )}
+      <scroll className={place === 'dock' ? b.columns.dockScroll : b.columns.toolbarScroll}>
+        <view className={b.table.toolbarRow}>
           {focused && (
             <>
-              <Button label={jinshuText('@jinshu.editor.block.insertBelow')} startIcon="add" size="sm" variant="ghost" onClick={() => insertBelow(focused.child.id)} />
-              {focused.index > 0 && (
-                <Button label={jinshuText('@jinshu.editor.block.moveUp')} size="sm" variant="ghost" onClick={() => moveChild(focused.child.id, { before: focused.col.blocks[focused.index - 1].id }, '@jinshu.note.moveUp')} />
-              )}
+              <Button label={jinshuText('@jinshu.editor.block.insertBelow')} startIcon="add" size="sm" variant="ghost" onClick={() => act.current?.insertBelow()} />
+              {focused.index > 0 && <Button label={jinshuText('@jinshu.editor.block.moveUp')} size="sm" variant="ghost" onClick={() => act.current?.moveUp()} />}
               {focused.index < focused.col.blocks.length - 1 && (
-                <Button label={jinshuText('@jinshu.editor.block.moveDown')} size="sm" variant="ghost" onClick={() => moveChild(focused.child.id, { after: focused.col.blocks[focused.index + 1].id }, '@jinshu.note.moveDown')} />
+                <Button label={jinshuText('@jinshu.editor.block.moveDown')} size="sm" variant="ghost" onClick={() => act.current?.moveDown()} />
               )}
               {/* A column keeps at least one block. */}
               {focused.col.blocks.length > 1 && (
-                <Button label={jinshuText('@jinshu.editor.block.removeItem')} startIcon="delete" size="sm" variant="ghost" onClick={() => removeChild(focused.child.id)} />
+                <Button label={jinshuText('@jinshu.editor.block.removeItem')} startIcon="delete" size="sm" variant="ghost" onClick={() => act.current?.remove()} />
               )}
             </>
           )}
@@ -1930,6 +1976,16 @@ export function ColumnsBlockEditor({
       </scroll>
     </view>
   );
+  // A phone docks it in the keyboard bar while a child is open, and shows none otherwise. The editor
+  // draws the dock before this editor renders again, so the bar reads the open child when drawn.
+  const docks = touch && cb.holdDockBar !== undefined;
+  if (docks) {
+    cb.holdDockBar?.(block.id, () => {
+      const open = activeChildId.value === null ? null : located(focusedId.value);
+      return open && !isMediaKind(open.child.type) ? barBody('dock', open) : null;
+    });
+  }
+  const bar = showBar && !docks && <view className={b.table.toolbarDock}>{barBody('float', focused)}</view>;
 
   return (
     <view

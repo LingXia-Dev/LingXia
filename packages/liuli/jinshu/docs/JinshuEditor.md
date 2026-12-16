@@ -131,7 +131,7 @@ export function AskAgent() {
 | textEditor | `<view>` | no | The field a text block becomes while edited, in the block's own type. |
 | objectBlock | `<view>` | no | A table, media, divider, columns or `x-` block, nested ones too. A first press selects it, outlined in accent, and only then reach its controls; with a mouse a play control plays on that press. Selected media shows its caption, or in Markdown its alt text, to edit in place, and a replacement's progress over the old file. |
 | bubbleBar | `<view>` | no | With a mouse or trackpad, beside the selected words in a text block: the same marks as the bottom toolbar, above the words or below where there is no room. |
-| selectionBar | `<view>` | no | The selected block's labeled actions: replace, an image's width, a file's display, a columns block's count and layout, delete, and more, always on one line: a choice too long to sit inline is a menu button showing the current one. In the dock on a phone, led by the block around a nested one; over the block with a mouse, held to the top while it scrolls. |
+| selectionBar | `<view>` | no | The selected block's labeled actions: replace, an image's width, a file's display, a columns block's count and layout, delete, and more, on one line: a choice too long to sit inline is a menu button showing the current one. A nested block's bar shows its path on a line of its own above them, the block around it then the block itself: tapping the level not selected switches to it, and a columns block stepped up to from a child keeps the way back down. In the dock on a phone; over the block with a mouse, held to the top while it scrolls. |
 | suggestions | `<view>` | no | An agent's suggestions for a block, each with its note, accept and reject. |
 | slashMenu | `<view>` | no | The `/` menu of block types, filtered as the person types. |
 | trailing | `<button>` | no | The empty line after the last block; pressing it starts a new paragraph. |
@@ -140,7 +140,7 @@ export function AskAgent() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--text-caption`, `--text-footnote`, `--text-title`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
+- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
 
 ## Accessibility
 
@@ -158,6 +158,7 @@ export function AskAgent() {
 - Mod+/: opens or closes the `/` menu.
 - Mod+F: opens find and replace, when `tools` has `find`.
 - On selected media: Enter, Space, Backspace, Escape, arrows: edit the caption (or alt text), play or preview, delete, step out to the block around it and then none, move to the block above or below; Tab reaches the bar.
+- On a selected columns block: Enter: go back into the child it was left from, else its first block.
 - Arrows, Home, End on a block's grip: move the block a place, or to the start or end.
 - Mod+Shift+ArrowUp and ArrowDown: move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu).
 - Mod+Shift+C: copies the block being edited or selected as Markdown.

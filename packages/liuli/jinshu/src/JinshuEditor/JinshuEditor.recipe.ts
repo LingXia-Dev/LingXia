@@ -77,6 +77,8 @@ export const jinshuEditorRecipe = {
     // On a compact phone screen, the active editor's dock pins to the bottom of the page instead of floating mid-scroll above later sections.
     mobileDock: 'fixed start-0 end-0 bottom-0 z-10 pt-2 pb-2',
     keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
+    /** With a nested block's bar: it takes a full line of its own above the formatting. */
+    keyboardStacked: 'flex-wrap',
   },
   /** One row, centered under the document: the pill, then the status; short of room the pill narrows and scrolls. */
   footerInner: {
@@ -280,15 +282,22 @@ export const jinshuEditorRecipe = {
     // No height and sticky at the block's top: the bar floats above it, and stays in view while the block's top is scrolled away.
     anchor: 'sticky top-12 z-20 h-0 w-full',
     float: 'absolute start-0 bottom-1.5 max-w-full',
-    base: 'flex-row items-center gap-0.5 rounded-container border border-line bg-surface-overlay px-1 py-1 shadow-raised',
-    dock: 'relative max-w-full min-w-0 flex-row items-center rounded-container border border-line bg-surface-raised px-1.5 py-1 shadow-raised',
+    base: 'flex-col items-stretch rounded-container border border-line bg-surface-overlay px-1 py-1 shadow-raised',
+    dock: 'relative max-w-full min-w-0 flex-col items-stretch rounded-container border border-line bg-surface-raised px-1.5 py-1 shadow-raised',
+    actions: 'min-w-0 flex-row items-center',
     // Shrinks before More, which stays outside it at the dock's end.
     scroll: 'min-w-0 shrink overflow-x-auto',
     row: 'flex-row flex-nowrap items-center gap-0.5 min-w-max',
     sep: 'w-px h-5 bg-line mx-1 shrink-0',
     choice: 'shrink-0',
-    chip: 'min-h-control-sm flex-row items-center rounded-control px-2.5 bg-surface-sunken hover:bg-text/10',
-    chipText: 'text-footnote font-medium text-muted',
+    // A nested block's two levels, as Liuli's Breadcrumb draws a path; the level not selected switches to it.
+    // Compact: the platform touch target widens a segment's presses, not the row's height.
+    pathRow: 'flex-row items-center px-0.5 pb-0.5',
+    path: 'flex-row items-center gap-0.5 shrink-0',
+    pathWay: 'flex-row items-center rounded-control px-1.5 py-0.5 transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus',
+    pathName: 'max-w-24 text-footnote text-muted truncate',
+    pathCurrent: 'max-w-24 px-1.5 py-0.5 text-footnote font-medium text-text truncate',
+    pathSep: 'shrink-0 text-muted',
   },
   /** On a fine pointer: the marks beside the selected words, above them or below where there is no room. */
   bubbleBar: {

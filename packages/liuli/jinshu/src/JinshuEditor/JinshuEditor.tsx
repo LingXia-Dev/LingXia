@@ -68,6 +68,7 @@ import type {
   AnyJinshuOp,
   BlockInput,
   CalloutTone,
+  ColumnsBlock,
   ConflictItem,
   FilePolicy,
   HeadingLevel,
@@ -103,7 +104,7 @@ import {
   ListBlockEditor,
   MediaCaptionSlot,
   MediaTextDialog,
-  ParentChip,
+  SelectionPath,
   QuoteBlockEditor,
   TableBlockEditor,
   columnCountOps,
@@ -1192,6 +1193,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const openEditorTyped = useLocal(false);
   const draftBaseRef = useRef<{ id: string | null; block: JinshuBlock | null; baseText: string; base: number }>({ id: null, block: null, baseText: '', base: 0 });
   const inlineFieldRef = useRef<InlineFieldHandle | null>(null);
+  // A phone's columns bars, by columns block: the open child's rides in the keyboard bar.
+  const dockBars = useRef(new Map<string, () => JSX.Element | null>());
   const docHold = useRef<{ doc: JinshuDocument | null; received: { readonly doc: JinshuDocument; readonly revision: number } | null }>({ doc: null, received: null });
   const showDoc = (doc: JinshuDocument, patch: Partial<EditorLiveState> = {}) => {
     docHold.current.doc = doc;
@@ -1235,6 +1238,10 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const hoveredId = useLocal<string | null>(null);
   const openedAt = useLocal('');
   const selectedNonTextId = useLocal<string | null>(null);
+  // The object child a selected columns block was stepped up from: its path keeps the way back down.
+  const cameFrom = useLocal<{ readonly parent: string; readonly child: string } | null>(null);
+  // How each columns block opens one of its text children, for Enter on it.
+  const columnEntries = useRef(new Map<string, (childId: string) => void>());
   /** A block just made from the toolbar, scrolled to once it is laid out. */
   const revealing = useLocal<string | null>(null);
   const slashAfterId = useLocal<string | null>(null);
@@ -1681,6 +1688,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   /** One selected block at a time, top-level or nested in columns; selecting closes its caption field. */
   const selectBlock = (blockId: string | null) => {
     if (blockId !== null) claimDock(dockKey);
+    if (cameFrom.value && blockId !== cameFrom.value.parent) cameFrom.set(null);
     if (blockId !== selectedNonTextId.value) {
       captionOpen.set(null);
       textDialogFor.set(null);
@@ -1703,6 +1711,33 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     }
     return null;
   };
+  const childOf = (parent: JinshuBlock, id: string): JinshuBlock | null =>
+    parent.type === 'columns' ? parent.columns.flatMap(col => col.blocks).find(b => b.id === id) ?? null : null;
+  /** Selects the columns block around `childId`, remembering an object child so its path still offers the way back. */
+  const stepUp = (childId: string) => {
+    const parent = siblingsOf(childId)?.parent ?? null;
+    selectBlock(parent?.id ?? null);
+    const child = parent && childOf(parent, childId);
+    if (parent && child && !isInlineTextBlock(child)) cameFrom.set({ parent: parent.id, child: childId });
+  };
+  /** The child a selected columns block was reached from, while it is still in there. */
+  const rememberedChild = (parent: JinshuBlock): JinshuBlock | null => {
+    const at = cameFrom.value;
+    if (!at || at.parent !== parent.id || siblingsOf(at.child)?.parent?.id !== parent.id) return null;
+    return childOf(parent, at.child);
+  };
+  /** Enter on a selected columns block: back to the child it was reached from, else its first block. */
+  const stepInto = (parent: ColumnsBlock) => {
+    const child = rememberedChild(parent) ?? parent.columns[0]?.blocks[0];
+    if (!child) return;
+    if (isInlineTextBlock(child)) {
+      selectBlock(null);
+      columnEntries.current.get(parent.id)?.(child.id);
+      return;
+    }
+    selectBlock(child.id);
+    reveal(blockElementId(scope, child.id));
+  };
   /** Escape and Back: a caption field back to its media, a nested block to the columns around it, else none. */
   const leaveSelection = () => {
     const id = selectedNonTextId.value;
@@ -1712,7 +1747,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       keysEpoch.set(keysEpoch.value + 1);
       return;
     }
-    selectBlock(siblingsOf(id)?.parent?.id ?? null);
+    stepUp(id);
   };
   /** Selects the block `step` away from `id` among its siblings: an object is selected, text opens for typing. */
   const selectNeighbor = (id: string, step: -1 | 1, fallback: string | null = null) => {
@@ -1736,7 +1771,10 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const deleteSelected = (id: string) => {
     const at = siblingsOf(id);
     const before = at && at.index > 0 ? at.blocks[at.index - 1] : null;
-    dispatchOps([{ op: 'delete', id, noteWord: note('@jinshu.note.delete') }]);
+    // A column keeps at least one block: its last one gives way to an empty paragraph to type in.
+    if (at?.parent && at.blocks.length === 1) {
+      dispatchOps([{ op: 'replace', id, blocks: [{ id, type: 'paragraph', runs: [] }], noteWord: note('@jinshu.note.delete') }]);
+    } else dispatchOps([{ op: 'delete', id, noteWord: note('@jinshu.note.delete') }]);
     if (before && at?.parent === null && isInlineTextBlock(before)) focusBlock(before);
     else selectBlock(before?.id ?? at?.parent?.id ?? null);
   };
@@ -2368,6 +2406,14 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     },
     holdInline(handle: InlineFieldHandle | null) {
       inlineFieldRef.current = handle;
+    },
+    holdDockBar(blockId: string, bar: (() => JSX.Element | null) | null) {
+      if (bar) dockBars.current.set(blockId, bar);
+      else dockBars.current.delete(blockId);
+    },
+    holdEntry(blockId: string, enter: ((childId: string) => void) | null) {
+      if (enter) columnEntries.current.set(blockId, enter);
+      else columnEntries.current.delete(blockId);
     },
     onInlineSelection(id: string, text: string, range: TextRange) {
       const key = `${range.start < range.end ? 1 : 0}|${MARKS.filter(mark => markSpanAt(text, range, mark)).join(' ')}|${id}`;
@@ -3405,8 +3451,18 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   };
   const previewed = doc && previewId.value ? findBlockById(doc, previewId.value) : undefined;
   const previewImage = previewed?.type === 'image' ? previewed : undefined;
-  const isEditingText = !readOnly && ((activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math') || activeNestedInline !== null);
+  // From the focus itself, not the field handle the child registers a render later: the keyboard
+  // bar is whole in the render the focus causes, so the field's reveal clears all of it.
+  const nestedTextOwner = (() => {
+    if (!doc || activeBlock || !activeId.value || !activeTopId || activeTopId === activeId.value) return null;
+    if (doc.blocks.find(b => b.id === activeTopId)?.type !== 'columns') return null;
+    const child = findBlockById(doc, activeId.value);
+    return child && (child.type === 'paragraph' || child.type === 'heading') ? activeTopId : null;
+  })();
+  const isEditingText = !readOnly && ((activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math') || activeNestedInline !== null || nestedTextOwner !== null);
   const isKeyboardBar = !isDesktop && isEditingText;
+  // The open column child's bar, above the formatting it shares the keyboard bar with.
+  const nestedBar = isKeyboardBar && nestedTextOwner ? dockBars.current.get(nestedTextOwner)?.() ?? null : null;
   const selectedBlock = doc && selectedNonTextId.value && !readOnly ? findBlockById(doc, selectedNonTextId.value) ?? null : null;
   const dockedSelection = isCoarse && floatsDock && !isKeyboardBar ? selectedBlock : null;
   // Back on a phone steps out of the selection, as Escape does with a keyboard.
@@ -3531,12 +3587,20 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     const sep = <view aria-hidden className={e.selectionBar.sep} />;
     const wide = block.type === 'columns' ? wideColumnIndex(block) : null;
     const hasChoices = block.type === 'image' || block.type === 'file' || block.type === 'columns';
-    const iconsOnly = place === 'dock' && (hasChoices || (isCoarse && parent !== null));
+    const returnTo = block.type === 'columns' ? rememberedChild(block) : null;
+    const levels = parent
+      ? [{ type: parent.type, onSelect: () => { stepUp(block.id); reveal(`jinshu-${scope}-r-${parent.id}`, { block: 'start' }); } }, { type: block.type }]
+      : returnTo
+        ? [{ type: block.type }, { type: returnTo.type, onSelect: () => { selectBlock(returnTo.id); reveal(blockElementId(scope, returnTo.id)); } }]
+        : null;
+    // With choices the dock has room for words or icons, not both: Replace keeps its word, as an icon alone it is not
+    // recognisable; Delete keeps its trash icon, which is.
+    const compact = place === 'dock' && hasChoices;
     const action = (label: string, icon: 'refresh' | 'delete', onClick: () => void) =>
-      iconsOnly ? (
+      compact && icon === 'delete' ? (
         <Tooltip content={label} placement="top"><IconButton label={label} icon={icon} size="sm" onClick={onClick} /></Tooltip>
       ) : (
-        <Button label={label} startIcon={icon} size="sm" variant="ghost" onClick={onClick} />
+        <Button label={label} startIcon={compact ? undefined : icon} size="sm" variant="ghost" onClick={onClick} />
       );
     const menuPlacement = place === 'dock' ? 'top' : 'bottom';
     // A bar is one line: a choice whose options would not fit there inline is a menu button showing the current one.
@@ -3555,13 +3619,6 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     );
     const items = (
       <>
-        {isCoarse && parent && (
-          <>
-            {/* Its row is on screen: a one-time reveal, never a list anchor, which would stay on the wire and pull back the list. */}
-            <ParentChip type={parent.type} onClick={() => { selectBlock(parent.id); reveal(`jinshu-${scope}-r-${parent.id}`, { block: 'start' }); }} />
-            {sep}
-          </>
-        )}
         {media && hasMedia && action(jinshuText('@jinshu.editor.selection.replace'), 'refresh', () => replaceMedia(media))}
         {block.type === 'image' &&
           allows({ block: 'image', field: 'size' }) &&
@@ -3601,18 +3658,31 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       </>
     );
     const toolbar = { role: 'toolbar' as const, 'aria-label': jinshuText('@jinshu.editor.selection.toolbar'), 'data-testid': props['data-testid'] && `${props['data-testid']}-selection-bar` };
+    // Its own row above the actions, so the current level never reads as one of them.
+    const path = levels && (
+      <view className={e.selectionBar.pathRow}>
+        <SelectionPath levels={levels} />
+      </view>
+    );
     return place === 'dock' ? (
       <view {...toolbar} className={e.selectionBar.dock}>
-        <scroll className={e.selectionBar.scroll}>
-          <view className={e.selectionBar.row}>{items}</view>
-        </scroll>
-        {sep}
-        {more}
+        {path}
+        <view className={e.selectionBar.actions}>
+          {/* Keyed by the selection: a switch starts the row again at its first action. */}
+          <scroll key={block.id} className={e.selectionBar.scroll}>
+            <view className={e.selectionBar.row}>{items}</view>
+          </scroll>
+          {sep}
+          {more}
+        </view>
       </view>
     ) : (
-      <view {...toolbar} className={cx(e.selectionBar.base, e.selectionBar.row)}>
-        {items}
-        {more}
+      <view {...toolbar} className={e.selectionBar.base}>
+        {path}
+        <view className={e.selectionBar.row}>
+          {items}
+          {more}
+        </view>
       </view>
     );
   };
@@ -3664,7 +3734,11 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       keysEpoch.set(keysEpoch.value + 1);
     },
     selectionKeys: block => ({
-      Enter: event => { event.preventDefault(); rowCtrlImplRef.current?.openCaption(block.id); },
+      Enter: event => {
+        event.preventDefault();
+        if (block.type === 'columns') stepInto(block);
+        else rowCtrlImplRef.current?.openCaption(block.id);
+      },
       Escape: event => { event.preventDefault(); leaveSelection(); },
       Backspace: event => { event.preventDefault(); deleteSelected(block.id); },
       ArrowUp: event => { event.preventDefault(); selectNeighbor(block.id, -1, block.id); },
@@ -4512,9 +4586,10 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       {/* One tree in both modes, so the pill's buttons (and a hint or panel anchored on one) outlive the switch. */}
       {!readOnly && !unavailable && (
         <view
-          className={isKeyboardBar ? e.footer.keyboard : isMobileDock ? e.footer.mobileDock : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
+          className={isKeyboardBar ? cx(e.footer.keyboard, nestedBar && e.footer.keyboardStacked) : isMobileDock ? e.footer.mobileDock : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
           style={isKeyboardBar ? { bottom: -dockBleed, paddingBottom: dockBleed + 4 } : undefined}
         >
+          {nestedBar}
           <view className={isKeyboardBar ? e.footerInner.keyboard : e.footerInner.base}>
             {/* On touch the selected block's bar takes the dock: never under tall media or the keyboard. */}
             {dockedSelection ? renderSelectionBar(dockedSelection!, 'dock') : (floatsDock || isKeyboardBar) && toolbarPill}

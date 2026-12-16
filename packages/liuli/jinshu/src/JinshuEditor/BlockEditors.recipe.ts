@@ -106,10 +106,20 @@ export const blockEditorsRecipe = {
     /** The block the bar's actions apply to. */
     slotFocused: 'bg-text/3',
     input: 'w-full bg-canvas/0 placeholder:text-muted',
+    /** A text child's inset, the same shown and open, so its words do not move when it opens. */
+    text: 'px-3 py-3',
     child: 'relative rounded-checkbox hover:bg-text/5',
     childButton: 'absolute inset-0 rounded-checkbox',
     /** An empty paragraph, which would otherwise draw nothing to press. */
     placeholder: 'text-body text-muted',
+    /** The table toolbar's surface, holding the path on a compact row above the actions. */
+    toolbar: 'self-start max-w-full flex-col items-stretch rounded-control border border-line bg-surface px-1.5 py-0.5 shadow-raised',
+    toolbarPath: 'flex-row items-center pt-0.5',
+    toolbarScroll: 'min-w-0 overflow-x-auto',
+    /** In a phone's keyboard bar: one flat row above the formatting, the path at the start, the actions at the end. */
+    dockBar: 'w-full min-w-0 flex-row items-center justify-between gap-2 border-b border-line py-0.5',
+    dockPath: 'shrink-0 flex-row items-center',
+    dockScroll: 'min-w-0 shrink overflow-x-auto',
   },
   /** Under selected media: its caption, or a faint prompt while it has none, and the field it becomes. */
   caption: {

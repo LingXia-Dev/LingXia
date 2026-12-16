@@ -971,13 +971,13 @@
     "defaultMessage": "text",
     "description": "Placeholder text wrapped when a format is applied to nothing."
   },
+  "@jinshu.editor.selection.level": {
+    "defaultMessage": "Selection level",
+    "description": "Accessible name of the path in a nested block's bar: the block around it, then the block itself."
+  },
   "@jinshu.editor.selection.more": {
     "defaultMessage": "More",
     "description": "Opens more actions for the selected block."
-  },
-  "@jinshu.editor.selection.parent": {
-    "defaultMessage": "{type} ›",
-    "description": "Leading chip in a nested block's selection bar, naming the block around it; type is a block type name."
   },
   "@jinshu.editor.selection.preview": {
     "defaultMessage": "Preview",
@@ -991,9 +991,9 @@
     "defaultMessage": "Select block",
     "description": "Accessible name of the target that selects a table or other object block."
   },
-  "@jinshu.editor.selection.selectParent": {
-    "defaultMessage": "Select the {type} around it",
-    "description": "Accessible name of the chip that selects the block around a nested one; type is a block type name."
+  "@jinshu.editor.selection.selectLevel": {
+    "defaultMessage": "Select the {type}",
+    "description": "Accessible name of a level in that path that is not selected; type is a block type name shown on it."
   },
   "@jinshu.editor.selection.toolbar": {
     "defaultMessage": "Selected block",

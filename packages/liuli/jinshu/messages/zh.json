@@ -728,11 +728,11 @@
   "@jinshu.editor.seed.text": {
     "defaultMessage": "文本"
   },
+  "@jinshu.editor.selection.level": {
+    "defaultMessage": "选中层级"
+  },
   "@jinshu.editor.selection.more": {
     "defaultMessage": "更多"
-  },
-  "@jinshu.editor.selection.parent": {
-    "defaultMessage": "{type} ›"
   },
   "@jinshu.editor.selection.preview": {
     "defaultMessage": "预览"
@@ -743,8 +743,8 @@
   "@jinshu.editor.selection.select": {
     "defaultMessage": "选中块"
   },
-  "@jinshu.editor.selection.selectParent": {
-    "defaultMessage": "选中所在的{type}"
+  "@jinshu.editor.selection.selectLevel": {
+    "defaultMessage": "选中{type}"
   },
   "@jinshu.editor.selection.toolbar": {
     "defaultMessage": "选中的块"

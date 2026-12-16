@@ -350,7 +350,9 @@ platform:
 - **Coarse pointer**: at rest the bottom bar stays compact (`+` insert, utilities and save state); while
   editing text, the formatting and insert bar rides on top of the keyboard with a Done button at its end.
   A tap selects a block that is not text, a nested one too; its bar takes the dock, and a nested block's
-  bar starts with the block around it. With a mouse the bar floats over the block.
+  bar shows its path (`Columns › Image`) on a compact line above the actions, apart from them; tapping
+  the level not selected switches to it, and the columns block keeps the way back to the child it was
+  left from. With a mouse the bar floats over the block, laid out the same way.
 - `/` at the start of a paragraph opens the block menu, filtered by Chinese, English or pinyin initials.
 - A text block edits as shorthand (`**bold**`, `*italic*`, `==mark==`, `[text](url)`, `$x$`); the
   bottom bar formats the selected text or wraps the word at the caret. Input rules at the start of a
