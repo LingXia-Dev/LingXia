@@ -13,6 +13,16 @@ use std::time::Duration;
 /// Presented frames, or time when nothing presents, an applied edit may take to show.
 const PATIENCE: u32 = 30;
 const PATIENCE_TIME: Duration = Duration::from_millis(500);
+/// A software rasterizer (Windows WARP) can spend most of [`PATIENCE_TIME`] on one frame.
+const SOFTWARE_PATIENCE_TIME: Duration = Duration::from_millis(2_000);
+
+fn patience_time() -> Duration {
+    if crate::renderer::is_software_gpu() {
+        SOFTWARE_PATIENCE_TIME
+    } else {
+        PATIENCE_TIME
+    }
+}
 /// How soon an edit whose editor was connecting is offered again, and for how long.
 const RETRY: Duration = Duration::from_millis(50);
 const CONNECT_TIME: Duration = Duration::from_secs(3);
@@ -285,7 +295,7 @@ impl<A: PlatformAdapter> Inner<A> {
                             main.edits.sent = Some((edit, 0));
                             drop(main);
                             self.apply_in_session(serial, identity, text, true);
-                            self.edit_timer(serial, PATIENCE_TIME);
+                            self.edit_timer(serial, patience_time());
                             return;
                         }
                     }
@@ -307,7 +317,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     main.edits.sent = Some((edit, 0));
                     drop(main);
                     self.apply_in_session(serial, identity, text, false);
-                    self.edit_timer(serial, PATIENCE_TIME);
+                    self.edit_timer(serial, patience_time());
                     return;
                 }
                 (edit, index, main.edits.serial)
@@ -319,7 +329,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 EditOutcome::Applied => {
                     edit.sends += 1;
                     self.main().edits.sent = Some((edit, 0));
-                    self.edit_timer(serial, PATIENCE_TIME);
+                    self.edit_timer(serial, patience_time());
                     return;
                 }
                 EditOutcome::NotReady => {
