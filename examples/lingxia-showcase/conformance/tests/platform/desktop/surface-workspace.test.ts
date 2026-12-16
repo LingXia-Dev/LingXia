@@ -186,7 +186,7 @@ async function showcaseHost(
   if (platform === 'windows' && current?.automation) {
     const own = await current.automation.lxapps.windows().catch(() => []);
     const main = own.find((window) => window.main)
-      ?? own.find((window) => window.visible && window.width > 0 && window.height > 0);
+      ?? own.find((window) => window.visible && (window.width ?? 0) > 0 && (window.height ?? 0) > 0);
     if (main) {
       const match = live.find((window) => window.id === main.id);
       if (match) return match;
