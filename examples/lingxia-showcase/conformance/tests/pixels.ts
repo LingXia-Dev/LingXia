@@ -80,9 +80,9 @@ export async function sample(t: Fixture, points: [number, number][]) {
 }
 
 /** How many pixel rows the slider's line covers a quarter of the way along, where no thumb sits. */
-export async function lineRows(t: Fixture, locator: ReturnType<Fixture['app']['view']['testId']>) {
+export async function lineRows(t: Fixture, locator: ReturnType<Fixture['app']['view']['testId']>, show = true) {
   const view = t.app.view;
-  await reveal(t, locator, 0.4);
+  if (show) await reveal(t, locator, 0.4);
   const box = await locator.boundingBox();
   const viewport = await view.viewport();
   let scale = 1;

@@ -348,19 +348,19 @@ test('a pushed recording connects on play, resumes where it paused and refuses a
   await expect(state).toHaveAttribute('data-rec-ready', /metadata|ready/, { timeout: 10_000 });
   await expect(state).toHaveAttribute('data-rec-paused', 'true');
   expect(Math.abs(Number(await state.getAttribute('data-rec-dur')) - 8)).toBeLessThan(0.5);
-  await view.testId('video-pushed-rec-play').click();
+  await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(1);
-  await view.testId('video-pushed-busy-play').click();
+  await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
   await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
   await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
   // The refused contender leaves the recording playing.
   const playing = await time();
   await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(playing);
-  await view.testId('video-pushed-rec-pause').click();
+  await view.testId('video-pushed-rec-pause').click({ timeout: 20_000 });
   await expect(state).toHaveAttribute('data-rec-paused', 'true');
   await new Promise<void>(resolve => setTimeout(resolve, 600));
   const paused = await time();
-  await view.testId('video-pushed-rec-play').click();
+  await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(paused + 0.5);
   expect(await state.getAttribute('data-rec-err')).toBe('');
 });

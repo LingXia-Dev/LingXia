@@ -55,9 +55,10 @@ test('a pager held in Logic waits for its answer, and springs back once from a r
   const taken = await pagesSeen(t, pager, 2000, async () => (await state.getAttribute('data-state')) === 'page=1 panel=1 refused=none');
   expect(taken, 'never back on page 0 while Logic answers').not.toContain(0);
   await expect(state).toHaveAttribute('data-state', 'page=1 panel=1 refused=none');
+  await view.settled();
 
   await swipe();
-  const refused = await pagesSeen(t, pager, 1500, async () => false, 1);
+  const refused = await pagesSeen(t, pager, 3000, async () => false, 1);
   // Held on the last page while Logic answers, then back to page 1 once, and it stays.
   const fromLast = refused.slice(refused.indexOf(2));
   expect(fromLast.join('→'), `pages seen ${refused.join('→')}`).toBe('2→1');

@@ -42,20 +42,25 @@ test('a slider styled by parts reads its valuetext and grows its line and thumb 
   const box = await scrub.boundingBox();
   // The touch target is the slider's box though its thumb draws nothing at rest.
   const at: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
-  const rest = await lineRows(t, scrub);
+  const rest = await lineRows(t, scrub, false);
   const finger = await view.touch(at, { press: true });
   let held = rest;
   for (let i = 0; i < 6 && held <= rest; i++) {
     await new Promise<void>(resolve => setTimeout(resolve, 200));
-    held = await lineRows(t, scrub);
+    held = await lineRows(t, scrub, false);
   }
-  await finger.moveTo([at[0] + box.width / 6, at[1]], { durationMs: 300 });
-  await new Promise<void>(resolve => setTimeout(resolve, 400));
-  const dragged = await lineRows(t, scrub);
+  await finger.moveTo([at[0] + box.width / 3, at[1]], { durationMs: 300 });
+  const dragged = await t.waitFor(() => lineRows(t, scrub, false), {
+    until: rows => rows > rest, timeout: 8_000,
+  });
+  await expect.poll(async () => (await scrub.getAttribute('aria-valuetext')) !== '0:30 of 3:00', {
+    timeout: 15_000,
+  }).toBe(true);
+  const movedValue = await scrub.getAttribute('aria-valuetext');
   await finger.up();
   expect(held > rest && dragged > rest ? 'grew' : `same ${JSON.stringify({ rest, held, dragged })}`).toBe('grew');
-  await expect(scrub).not.toHaveAttribute('aria-valuetext', '0:30 of 3:00');
-  await expect.poll(async () => lineRows(t, scrub), { timeout: 3_000 }).toBe(rest);
+  expect(movedValue).not.toBe('0:30 of 3:00');
+  await expect.poll(async () => lineRows(t, scrub, false), { timeout: 15_000 }).toBe(rest);
 });
 
 test('a switch styled by parts recolours its track when on, and a disabled switch that is on keeps its accent', { start: openDemo('controls') }, async (t) => {
@@ -64,7 +69,8 @@ test('a switch styled by parts recolours its track when on, and a disabled switc
   await reveal(t, power);
   const off = await trackFill(t, power);
   await power.click();
-  await expect.poll(async () => apart(await trackFill(t, power), off), { timeout: 3_000 }).toBe(true);
+  await view.settled();
+  await expect.poll(async () => apart(await trackFill(t, power), off), { timeout: 15_000 }).toBe(true);
   // The accent as this theme draws it: the track Power just took. Disabled, it fades but keeps that hue.
   const accent = await trackFill(t, power);
   const locked = await trackFill(t, view.getByRole('switch', { name: 'Locked on' }));

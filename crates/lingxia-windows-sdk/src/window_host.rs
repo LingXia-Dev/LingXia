@@ -590,8 +590,14 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
     }
 
     fn destroy_webview_parent(&self, _webtag_key: &str, view: WindowsWebViewNativeView) {
+        let hwnd = hwnd_from_handle(view.window);
+        // The shared workspace can also be the retiring page's native parent;
+        // it outlives that page and must never be destroyed with it.
+        if stored_primary_host_window() == Some(hwnd) {
+            return;
+        }
         unsafe {
-            let _ = WindowsAndMessaging::DestroyWindow(hwnd_from_handle(view.window));
+            let _ = WindowsAndMessaging::DestroyWindow(hwnd);
         }
     }
 
@@ -599,12 +605,16 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         &self,
         view: WindowsWebViewNativeView,
     ) -> StdResult<ParentRetirement> {
+        let hwnd = hwnd_from_handle(view.window);
+        if stored_primary_host_window() == Some(hwnd) {
+            return Ok(ParentRetirement::Ready);
+        }
         RETIRING_HOST_WINDOWS
             .get_or_init(Default::default)
             .lock()
             .map_err(|_| WebViewError::WebView("Windows retirement registry poisoned".to_string()))?
             .insert(view.window);
-        park_foreign_webview_controllers(hwnd_from_handle(view.window))
+        park_foreign_webview_controllers(hwnd)
     }
 
     fn can_present_in_parent(&self, window: isize) -> bool {
@@ -6538,10 +6548,16 @@ fn active_host_window() -> Option<HWND> {
 }
 
 fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
-    // The primary workspace host is the shell the user sees. A page's own
-    // native parent can become the active webtag during navigation; attaching
-    // new panels there would leave the workspace behind.
-    let primary = primary_host_window_except(excluded);
+    // Prefer the host the active page is presented in, or the focused host, so
+    // another workspace window keeps receiving its panels. A page's own native
+    // parent can become the active webtag during navigation; ignore parked
+    // parents and fall back to the primary workspace host.
+    let usable = |hwnd: &HWND| {
+        Some(*hwnd) != excluded
+            && is_valid_host_window(*hwnd)
+            && host_window_owner_is_live(*hwnd)
+            && !window_is_parked_page_parent(*hwnd)
+    };
     let mapped = ACTIVE_WEBTAG
         .get()
         .and_then(|slot| slot.lock().ok())
@@ -6550,14 +6566,10 @@ fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
         // the shell host that a new main tab should replace. Resolve it back
         // to its owner before considering the overlay's own HWND.
         .and_then(|key| floating_overlay_owner(&key).or_else(|| window_handle_for_key(&key)))
-        .filter(|hwnd| {
-            Some(*hwnd) != excluded
-                && is_valid_host_window(*hwnd)
-                && host_window_owner_is_live(*hwnd)
-        });
-    primary
-        .or(mapped)
-        .or_else(|| focused_registered_host_window_except(excluded))
+        .filter(|hwnd| usable(hwnd));
+    mapped
+        .or_else(|| focused_registered_host_window_except(excluded).filter(|hwnd| usable(hwnd)))
+        .or_else(|| primary_host_window_except(excluded))
         .or_else(|| first_visible_registered_host_window_except(excluded))
 }
 

@@ -114,7 +114,9 @@ struct Events {
 struct AdaptiveState {
     source: Option<AdaptiveMediaSource>,
     pin: Option<u32>,
-    /// Position to restore once a replacement adaptive source is attached.
+    /// The chosen variant's media playlist; Some means a fixed rendition is active.
+    variant: Option<String>,
+    /// Position to restore once a replacement source is attached.
     resume_at: Option<f64>,
 }
 
@@ -213,6 +215,21 @@ impl Video {
         };
         player.VideoFrameAvailable(&on(|e| e.due.store(true, Ordering::Release)))?;
         player.MediaEnded(&on(|e| e.ended.store(true, Ordering::Release)))?;
+        let wants_play = events.clone();
+        player.MediaOpened(&TypedEventHandler::<MediaPlayer, IInspectable>::new(
+            move |sender: Ref<MediaPlayer>, _: Ref<IInspectable>| {
+                if wants_play.closed.load(Ordering::Acquire) {
+                    return Ok(());
+                }
+                // A play asked before the source finished opening can be dropped.
+                if wants_play.wants_play.load(Ordering::Acquire)
+                    && let Some(player) = sender.as_ref()
+                {
+                    let _ = player.Play();
+                }
+                Ok(())
+            },
+        ))?;
         let failed = events.clone();
         player.MediaFailed(
             &TypedEventHandler::<MediaPlayer, MediaPlayerFailedEventArgs>::new(
@@ -416,6 +433,10 @@ impl Video {
         self.events.seeking.store(true, Ordering::Release);
         self.paused_at.set(None);
         let _ = self.session.SetPosition(span(to));
+        // A source still opening applies the seek once it is attached.
+        if let Ok(mut adaptive) = self.events.adaptive.lock() {
+            adaptive.resume_at = Some(to);
+        }
     }
 
     fn renditions(&self) -> Vec<hls::Rendition> {
@@ -514,9 +535,12 @@ fn adopt(
         }
         Ok(())
     }))?;
+    let mut adaptive = events.adaptive.lock().unwrap_or_else(|p| p.into_inner());
+    if adaptive.variant.is_some() {
+        return Ok(());
+    }
     // A concurrent quality choice must either set the initial bitrate or see
     // the installed source and restart it. Otherwise the first segment plays on Auto.
-    let mut adaptive = events.adaptive.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(nearest) = bound(&source, adaptive.pin)? {
         source.SetInitialBitrate(nearest)?;
     }
@@ -648,72 +672,89 @@ impl Player for Video {
         self.renditions().into_iter().map(|r| r.label).collect()
     }
 
-    /// An adaptive stream pins its renditions through `SetDesired*Bitrate` on the playing
-    /// player; a second player of the same HLS manifest can be left without frames.
-    fn quality_in_place(&self, _label: Option<&str>) -> bool {
-        true
+    /// Auto only lifts the adaptive source's bitrate bounds while that source is
+    /// the playing one. Leaving a fixed variant source replaces it, which needs
+    /// the second-player switch or the picture would blank while the item reloads.
+    fn quality_in_place(&self, label: Option<&str>) -> bool {
+        label.is_none()
+            && self
+                .events
+                .adaptive
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .variant
+                .is_none()
     }
 
     fn set_quality(&mut self, label: Option<&str>) -> Result<(), VideoError> {
         join_mta();
-        let pin = match label {
-            None => None,
-            Some(label) => Some(
-                self.renditions()
+        if label.is_none() {
+            let (variant, source) = {
+                let mut adaptive = self
+                    .events
+                    .adaptive
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                if adaptive.variant.is_none() {
+                    adaptive.pin = None;
+                    (None, adaptive.source.clone())
+                } else {
+                    (adaptive.variant.clone(), None)
+                }
+            };
+            if variant.is_none() {
+                if let Some(source) = source {
+                    bound(&source, None)
+                        .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
+                }
+                return Ok(());
+            }
+        }
+        let (pin, variant) = match label {
+            None => (None, None),
+            Some(label) => {
+                let rendition = self
+                    .renditions()
                     .into_iter()
                     .find(|r| r.label == label)
                     .ok_or_else(|| {
                         VideoError::new("VIDEO_SOURCE", format!("no rendition {label}"))
-                    })?
-                    .bandwidth,
-            ),
+                    })?;
+                (
+                    Some(rendition.bandwidth),
+                    Some(hls::resolve(&self.master, &rendition.uri)),
+                )
+            }
         };
-        let source = {
+        let at = self.position();
+        {
             let mut adaptive = self
                 .events
                 .adaptive
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
             adaptive.pin = pin;
-            adaptive.source.clone()
-        };
-        // Before the manifest is read the pin waits for it; afterwards it bounds the source.
-        if let Some(source) = source {
-            let nearest = bound(&source, pin)
-                .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
-            // A running AdaptiveMediaSource keeps already chosen segments for the old bounds, so
-            // reattach it on the same player under the new pin; adopt() seeks back to the same
-            // place before playing. Never open a second player for the same manifest.
-            if nearest.is_some() {
-                let at = self.position();
-                {
-                    let mut adaptive = self
-                        .events
-                        .adaptive
-                        .lock()
-                        .unwrap_or_else(|p| p.into_inner());
-                    adaptive.source = None;
-                    adaptive.resume_at = Some(at);
-                }
-                let restarted = self
-                    .player
-                    .SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>)
-                    .and_then(|()| open_adaptive(&self.player, &self.events, &self.master));
-                match restarted {
-                    Ok(()) => return Ok(()),
-                    Err(error) => {
-                        log::debug!(target: "lingxia_view", "video restart at the pin: {error}");
-                        self.events
-                            .adaptive
-                            .lock()
-                            .unwrap_or_else(|p| p.into_inner())
-                            .resume_at = None;
-                    }
-                }
-            }
-            self.seek(self.position() + 0.001);
+            adaptive.variant = variant.clone();
+            adaptive.source = None;
+            adaptive.resume_at = (at >= 0.05).then_some(at);
         }
-        Ok(())
+        self.player
+            .SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>)
+            .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
+        if let Some(url) = variant {
+            let uri = Uri::CreateUri(&HSTRING::from(url))
+                .map_err(|error| VideoError::new("VIDEO_SOURCE", error.message()))?;
+            let source = MediaSource::CreateFromUri(&uri)
+                .map_err(|error| VideoError::new("VIDEO_SOURCE", error.message()))?;
+            self.player
+                .SetSource(&source)
+                .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
+            return Ok(());
+        }
+        // Auto: return to the adaptive master. If a manifest fetch already exists
+        // (pinned before playback), resetting the variant lets adopt install it.
+        open_adaptive(&self.player, &self.events, &self.master)
+            .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))
     }
 
     fn status(&self) -> Status {

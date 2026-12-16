@@ -220,7 +220,8 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
 
   const press = async (testId: string) => {
     await layer.testId(testId).first().waitFor({ state: 'visible', timeout: 30_000 });
-    await layer.testId(testId).click();
+    await layer.settled();
+    await layer.testId(testId).click({ timeout: 20_000 });
   };
 
   await t.step('confirm and cancel a modal', async () => {

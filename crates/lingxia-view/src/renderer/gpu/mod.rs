@@ -1860,7 +1860,9 @@ fn read_texture(
         .map_async(wgpu::MapMode::Read, move |result| {
             let _ = send.send(result);
         });
-    let timeout = std::time::Duration::from_secs(5);
+    // WARP can take many seconds to finish a readback under load; a real GPU
+    // returns in milliseconds.
+    let timeout = std::time::Duration::from_secs(if is_software_adapter() { 30 } else { 5 });
     device
         .poll(wgpu::PollType::Wait {
             submission_index: None,

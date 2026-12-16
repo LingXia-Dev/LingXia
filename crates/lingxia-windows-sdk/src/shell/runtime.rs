@@ -3969,6 +3969,8 @@ fn present_terminal_from_layout(request: TerminalPanelRequest, overlay: bool) {
         position,
     ) {
         Ok(true) => {
+            #[cfg(feature = "terminal-runtime")]
+            super::terminal_panel::set_terminal_panel_presentation(&request.panel_id, false);
             super::terminal_panel::set_terminal_panel_maximized(&request.panel_id, overlay);
             return;
         }
@@ -3989,6 +3991,8 @@ fn present_terminal_from_layout(request: TerminalPanelRequest, overlay: bool) {
             request.panel_id
         );
     } else {
+        #[cfg(feature = "terminal-runtime")]
+        super::terminal_panel::set_terminal_panel_presentation(&request.panel_id, false);
         super::terminal_panel::set_terminal_panel_maximized(&request.panel_id, overlay);
     }
 }

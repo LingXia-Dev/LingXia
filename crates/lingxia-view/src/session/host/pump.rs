@@ -102,8 +102,12 @@ const DECLINED_RETRIES: u32 = 4;
 pub const REFUSED_PRESENTS: u32 = 4;
 
 /// How long a shown page may owe a frame before a running test hears of it.
-/// Debug builds on integrated GPUs can take over a second for a stepped frame burst.
+/// Windows GPU presents can stall for over a second during a stepped burst or
+/// video player swap; other platforms keep the strict gate.
+#[cfg(target_os = "windows")]
 pub const FRAME_GAP: Duration = Duration::from_secs(3);
+#[cfg(not(target_os = "windows"))]
+pub const FRAME_GAP: Duration = Duration::from_secs(1);
 
 /// On a software GPU rasterizer (e.g. Windows WARP in headless CI VMs), a single normal frame can
 /// take 1–4 s on CPU; keep the health gate active for real hangs without failing normal frames.

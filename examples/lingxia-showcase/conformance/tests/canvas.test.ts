@@ -197,6 +197,7 @@ test('theme colours in a drawing resolve to the page palette in light and in dar
   const read = async () => {
     await canvas.scrollIntoView();
     await reveal(t, canvas);
+    await view.settled();
     const box = await canvas.boundingBox();
     const [accent, current, mix, pair] = await sample(t, [
       [box.x + 3 * CELL + 19, box.y + 38], [box.x + 3 * CELL + 57, box.y + 38],
@@ -206,6 +207,7 @@ test('theme colours in a drawing resolve to the page palette in light and in dar
     const swatch = view.testId('lab-calls-accent');
     await swatch.scrollIntoView();
     await reveal(t, swatch);
+    await view.settled();
     const centre = (rect: { x: number; y: number; width: number; height: number }): [number, number] =>
       [rect.x + rect.width / 2, rect.y + rect.height / 2];
     const [accentSwatch, dangerSwatch] = await sample(t, [
@@ -213,14 +215,30 @@ test('theme colours in a drawing resolve to the page palette in light and in dar
     ]);
     return { accent, current, accentSwatch, dangerSwatch, mix, pair };
   };
+  const matches = (seen: Awaited<ReturnType<typeof read>>) => {
+    const halfway = seen.accentSwatch.slice(0, 3).map((value, i) => (value + seen.dangerSwatch[i]) / 2);
+    return near(seen.accent, seen.accentSwatch, 8)
+      && near(seen.current, seen.dangerSwatch, 8)
+      && near(seen.mix, halfway, 10);
+  };
+  const readSettled = async () => {
+    const deadline = Date.now() + 20_000;
+    let seen = await read();
+    while (!matches(seen) && Date.now() < deadline) {
+      await view.settled();
+      await new Promise<void>(resolve => setTimeout(resolve, 150));
+      seen = await read();
+    }
+    return seen;
+  };
   try {
     await view.environment({ appearance: 'light', still: true });
     await view.settled();
-    const light = await read();
+    const light = await readSettled();
     await t.attach('canvas-light.png', await view.screenshot());
     await view.environment({ appearance: 'dark', still: true });
     await view.settled();
-    const dark = await read();
+    const dark = await readSettled();
     await t.attach('canvas-dark.png', await view.screenshot());
     for (const [theme, seen] of [['light', light], ['dark', dark]] as const) {
       expect(near(seen.accent, seen.accentSwatch, 8), `${theme}: 'accent' is the accent role: rgb(${seen.accent}) against rgb(${seen.accentSwatch})`).toBe(true);

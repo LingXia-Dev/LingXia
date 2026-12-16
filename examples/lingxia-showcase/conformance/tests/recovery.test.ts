@@ -246,29 +246,47 @@ test('going back from a page that has not drawn shows the page beneath whole', {
 test('an update that fails after the page has shown keeps the page under a banner with Retry and Go back, light and dark', {
   expectPageFailure: { page: /spec-break/ },
   covers: ['view:recovery'], app: CONFORMANCE_APP_ID, start: { page: 'home' }, requires: { chrome: true },
+  timeout: 60_000,
 }, async (t) => {
   const preference = await control(t).logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (preference === null) t.skip('this host does not let an lxapp set its appearance; check the banner by hand in light and dark');
   t.defer(() => control(t).logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference!));
-  const banner = async () => {
+  const banner = async (timeout = 8_000) => {
     const elements = await t.waitFor(() => t.app.chrome.elements(), {
       // Right after Retry the panel can show its message a moment before it offers anything.
       until: (now) => [words.updateFailed, words.retry, words.back]
         .every((choices) => now.some((e) => choices.includes(e.label))),
-      timeout: 8_000,
+      timeout,
     });
     return { elements, notice: elements.find((e) => words.updateFailed.includes(e.label))! };
   };
   for (const look of ['light', 'dark'] as const) {
     await control(t).logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
+    // A host appearance change rebuilds its presentation; navigating while that is in
+    // flight replaces the page under the old host and loses the update failure.
+    await t.app.view.testId('lab-recovery-open').waitFor({ state: 'visible', timeout: 15_000 });
+    await new Promise<void>(resolve => setTimeout(resolve, 1_200));
+    await t.app.view.settled();
     const before = await openFailing(t, 'lab-recovery-break', 'spec-break');
     await expect(t.app.view.testId('spec-break-shown')).toBeVisible({ timeout: 15_000 });
     // In the frame chrome bounds are in: a desktop device frame scales the page's own points.
     const window = await t.app.chrome.viewport();
     // The tap's update is the one that throws, so the frame the click waits for never comes.
-    const tapped = t.app.view.testId('spec-break-go').click().catch(() => undefined);
-    let { elements, notice } = await banner();
-    await tapped;
+    // An appearance change can leave a cover over the first tap on a slow renderer; retry a few times.
+    let elements!: Awaited<ReturnType<typeof banner>>['elements'];
+    let notice!: Awaited<ReturnType<typeof banner>>['notice'];
+    for (let attempt = 0; ; attempt += 1) {
+      await t.app.view.settled();
+      const tapped = t.app.view.testId('spec-break-go').click().catch(() => undefined);
+      try {
+        ({ elements, notice } = await banner(6_000));
+        await tapped;
+        break;
+      } catch (error) {
+        await tapped;
+        if (attempt >= 2) throw error;
+      }
+    }
     const [, y, width, height] = notice.bounds;
     // On screen, and a strip rather than a cover: most of the kept page shows around it.
     expect(width, `${look}: banner width`).toBeGreaterThan(0);

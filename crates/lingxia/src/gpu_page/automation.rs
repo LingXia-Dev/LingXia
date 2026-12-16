@@ -8,18 +8,21 @@ use std::sync::Weak;
 use tokio::sync::oneshot;
 
 const INACTIVE: &str = "page is not active: the GPU page was disposed";
-/// How often an act's result is polled (about once per frame), and for how long:
-/// inside the 5 s locator action budget, so a stuck act reports itself.
+/// How often an act's result is polled (about once per frame).
 const ACT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
+/// How long an act waits for the page to settle under a normal adapter.
 const ACT_SETTLE: std::time::Duration = std::time::Duration::from_secs(4);
+/// Software rasterizers (Windows WARP) need longer than the default 5 s
+/// locator action budget; callers expecting a slow settle need their own timeout.
 const SOFTWARE_ACT_SETTLE: std::time::Duration = std::time::Duration::from_secs(10);
 const NO_FRAME: &str = "E_PAGE_NOT_READY: no presented frame";
 /// How long a screenshot waits for a page's next frame: a tab revealed after its surface was
 /// trimmed has nothing to read until it presents again.
 const FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
-/// How long a screenshot waits for a `<webview>` to draw before it fails, inside the 5 s
-/// action budget.
+/// How long a screenshot waits for a `<webview>` to draw before it fails.
 const WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+/// Like [`SOFTWARE_ACT_SETTLE`], a software renderer can exceed the default
+/// 5 s action budget, so a slow caller needs an explicit timeout.
 const SOFTWARE_WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
 const WEB_NOT_READY: &str = "webview not drawn:";
 
@@ -264,9 +267,10 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
                 .ok_or_else(|| "E_NOT_SUPPORTED: advanceFrames answered no call".to_owned())?;
             let poll = GpuAutomation { native };
             // Each step is one presented frame; allow a slow device a frame budget per step.
+            let per_frame = if is_software_gpu() { 250 } else { 50 };
             let deadline = std::time::Instant::now()
-                + ACT_SETTLE
-                + std::time::Duration::from_millis(50) * count;
+                + act_settle()
+                + std::time::Duration::from_millis(per_frame) * count;
             loop {
                 let answer = tokio::time::timeout_at(
                     deadline.into(),
