@@ -565,11 +565,7 @@ fn try_ios_usb_auto_connect(
     }
 
     let token = server.set_usb_bootstrap(host_hint, dev_pairing::random_token())?;
-    let env_json = serde_json::json!({
-        "LINGXIA_DEV_HOST": endpoints.join(","),
-        "LX_DEV_BOOTSTRAP": token,
-    })
-    .to_string();
+    let env_json = ios_dev_launch_env(&endpoints, &token);
 
     for target in targets {
         let ok = std::process::Command::new("xcrun")
@@ -600,6 +596,29 @@ fn try_ios_usb_auto_connect(
     _project_root: &Path,
     _server: &super::server::DevServerHandle,
 ) -> Option<()> {
+    None
+}
+
+/// The `devicectl -e` environment that hands an iOS app this Mac's addresses and the
+/// bootstrap `payload`.
+fn ios_dev_launch_env(endpoints: &[String], payload: &str) -> String {
+    serde_json::json!({
+        "LINGXIA_DEV_HOST": endpoints.join(","),
+        "LX_DEV_BOOTSTRAP": payload,
+    })
+    .to_string()
+}
+
+/// The launch environment for the session's already-armed bootstrap `payload`; `None`
+/// when this Mac has no address the phone could dial.
+#[cfg(target_os = "macos")]
+pub(crate) fn ios_bootstrap_launch_env(port: u16, payload: &str) -> Option<String> {
+    let endpoints = ios_host_endpoints(port);
+    (!endpoints.is_empty()).then(|| ios_dev_launch_env(&endpoints, payload))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn ios_bootstrap_launch_env(_port: u16, _payload: &str) -> Option<String> {
     None
 }
 

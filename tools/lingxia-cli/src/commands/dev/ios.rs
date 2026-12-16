@@ -1,5 +1,5 @@
 use super::*;
-use lingxia_control_protocol::dev_pairing::random_token;
+use lingxia_control_protocol::dev_pairing::{random_token, usb_bootstrap_payload};
 use lingxia_host_config::DevPairingConfig;
 
 pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
@@ -54,13 +54,17 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
         };
         (Some(bs), Some(cfg), false)
     };
+    let bootstrap_payload = bootstrap
+        .as_deref()
+        .map(|bs| usb_bootstrap_payload(bs, &identity.cli_key_b64()));
 
     let open_window = open_window && pairing::is_interactive_stdin();
     let (pin_rx, _paired_rx) = server.enable_pairing_interactive(
         identity.clone(),
         Some(bundle_id.clone()),
         Some("ios".to_string()),
-        ctx.device.clone(),
+        // `--device` names the CoreDevice the launch targets; the app reports its own id.
+        None,
         bootstrap,
         true,
         open_window,
@@ -176,15 +180,17 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
         let _session_registration =
             log_store::register_session(&ctx.project_root, &session, platform_name, &host_ws_url)?;
 
-        let run_config = RunConfig {
-            package_id: installed_bundle_id.clone(),
-            application_id: None,
-            main_activity: None,
-            device_id: ctx.device.clone(),
-            restart: false,
-            dev_bootstrap: None,
-        };
-        platform.run(&run_config)?;
+        // The launch hands the app this Mac's address with the build's own token, so it
+        // dials without waiting for mDNS discovery.
+        let launch_env = bootstrap_payload
+            .as_deref()
+            .and_then(|payload| pairing::ios_bootstrap_launch_env(server.port(), payload));
+        crate::platform::apple::devicectl::launch_app(
+            &installed_bundle_id,
+            ctx.device.as_deref(),
+            launch_env.is_some(),
+            launch_env.as_deref(),
+        )?;
 
         print_mobile_dev_started("iOS", &[("Bundle ID", installed_bundle_id.as_str())]);
         ctx.watch_embedded_lxapps(&mut server);

@@ -500,6 +500,11 @@ impl PairingServerState {
                 &device_id[..device_id.len().min(8)]
             ));
         }
+        self.bind_device(device_id, device_name)
+    }
+
+    /// Binds without the `--device` filter.
+    fn bind_device(&self, device_id: &str, device_name: &str) -> Result<DeviceClaim<'_>, String> {
         let mut guard = self.bound_device.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((bound_id, bound_name)) = guard.as_ref()
             && bound_id != device_id
@@ -517,12 +522,42 @@ impl PairingServerState {
         })
     }
 
+    /// Spends the bootstrap token only once the device is bound, so a rejected claim
+    /// leaves it for the retry. `proves` checks the device's proof against the token.
+    /// The `--device` filter does not apply: it names the device as the CLI sees it (an
+    /// adb serial, a CoreDevice UUID), and the token, handed only to the launch on that
+    /// device, already proves which one it is.
+    fn redeem_bootstrap(
+        &self,
+        device_id: &str,
+        device_name: &str,
+        proves: impl FnOnce(&str) -> bool,
+    ) -> Result<(DeviceClaim<'_>, String), BootstrapRejection> {
+        let mut bootstrap = self.bootstrap.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(bs) = bootstrap
+            .as_mut()
+            .filter(|bs| !bs.used && proves(&bs.token))
+        else {
+            return Err(BootstrapRejection::Token);
+        };
+        let claim = self
+            .bind_device(device_id, device_name)
+            .map_err(BootstrapRejection::Claim)?;
+        bs.used = true;
+        Ok((claim, bs.token.clone()))
+    }
+
     fn release_device(&self, device_id: &str) {
         let mut guard = self.bound_device.lock().unwrap_or_else(|e| e.into_inner());
         if guard.as_ref().is_some_and(|(id, _)| id == device_id) {
             *guard = None;
         }
     }
+}
+
+enum BootstrapRejection {
+    Token,
+    Claim(String),
 }
 
 /// A device's hold on its session; see [`PairingServerState::claim_device`].
@@ -923,8 +958,7 @@ impl DevServerState {
             return;
         }
         self.push_theme(Some(app_id), &pack, &format!("theme of {app_id}"));
-        if webview_css_changed
-            && let Some(pages) = super::webview_swap::all_pages(root, &build_dir)
+        if webview_css_changed && let Some(pages) = super::webview_swap::all_pages(root, &build_dir)
         {
             match self.rebuild_webview_pages(app_id, root, false, &pages) {
                 Ok(true) => {
@@ -3060,46 +3094,36 @@ fn handle_mutual_auth<'a>(
             Ok(Some(claim))
         }
         AuthMode::Bootstrap => {
-            let bootstrap_token = {
-                let mut guard = pairing.bootstrap.lock().unwrap_or_else(|e| e.into_inner());
-                match guard.as_mut() {
-                    Some(bs) if !bs.used => {
-                        if verify_auth_proof(
-                            &bs.token,
-                            server_nonce.as_bytes(),
-                            client_nonce.as_bytes(),
-                            &device_id,
-                            &proof,
-                        ) {
-                            bs.used = true;
-                            Some(bs.token.clone())
-                        } else {
-                            None
-                        }
-                    }
-                    _ => None,
+            let redeemed = pairing.redeem_bootstrap(&device_id, &device_name, |token| {
+                verify_auth_proof(
+                    token,
+                    server_nonce.as_bytes(),
+                    client_nonce.as_bytes(),
+                    &device_id,
+                    &proof,
+                )
+            });
+            let (claim, bootstrap_token) = match redeemed {
+                Ok(redeemed) => redeemed,
+                Err(BootstrapRejection::Token) => {
+                    let _ = send_wire_message(
+                        websocket,
+                        &DevSessionMessage::AuthResult {
+                            ok: false,
+                            encrypted_device_token: None,
+                            aead_nonce: None,
+                            error: Some(
+                                "Bootstrap token is missing, invalid, or already consumed"
+                                    .to_string(),
+                            ),
+                            revoked: true,
+                        },
+                    );
+                    return Err(anyhow!(
+                        "Rejected bootstrap auth from '{device_name}' ({device_id}): token invalid or already used"
+                    ));
                 }
-            };
-            let Some(bootstrap_token) = bootstrap_token else {
-                let _ = send_wire_message(
-                    websocket,
-                    &DevSessionMessage::AuthResult {
-                        ok: false,
-                        encrypted_device_token: None,
-                        aead_nonce: None,
-                        error: Some(
-                            "Bootstrap token is missing, invalid, or already consumed".to_string(),
-                        ),
-                        revoked: true,
-                    },
-                );
-                return Err(anyhow!(
-                    "Rejected bootstrap auth from '{device_name}' ({device_id}): token invalid or already used"
-                ));
-            };
-            let claim = match pairing.claim_device(&device_id, &device_name) {
-                Ok(claim) => claim,
-                Err(reason) => {
+                Err(BootstrapRejection::Claim(reason)) => {
                     let _ = send_wire_message(
                         websocket,
                         &DevSessionMessage::AuthResult {
@@ -4398,9 +4422,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        AttachedLxapp, DevServerState, RelayWait, TEST_RUN_LEASE, accept_websocket, dev_port,
-        handle_watch_request, persist_runtime_events, read_wire_message, resolve_lxapp_dir,
-        route_runtime_message, send_wire_message, session_token, wait_for_result,
+        AttachedLxapp, BootstrapRejection, DevServerState, PairingServerState, RelayWait,
+        TEST_RUN_LEASE, accept_websocket, dev_port, handle_watch_request, persist_runtime_events,
+        read_wire_message, resolve_lxapp_dir, route_runtime_message, send_wire_message,
+        session_token, wait_for_result,
     };
     use lingxia_control_protocol::dev_session::{
         DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, WatchPauseArgs,
@@ -4735,6 +4760,70 @@ mod tests {
             Some("secret".to_string()),
             false,
         )
+    }
+
+    fn pairing_with_device_filter(filter: &str) -> (tempfile::TempDir, PairingServerState) {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = super::super::pairing::load_or_create_identity_in(dir.path()).unwrap();
+        let devices = super::super::pairing::PairedDevicesStore::open_in(dir.path());
+        let (pin_tx, _) = std::sync::mpsc::channel();
+        let (done_tx, _) = std::sync::mpsc::channel();
+        let state = PairingServerState::new(
+            identity,
+            devices,
+            None,
+            None,
+            Some(filter.to_string()),
+            pin_tx,
+            done_tx,
+        );
+        (dir, state)
+    }
+
+    #[test]
+    fn a_bootstrap_token_admits_its_device_whatever_the_cli_calls_it() {
+        // `--device` names the CoreDevice UUID; the app reports its own install id.
+        let (_dir, pairing) = pairing_with_device_filter("24DDAFE5-18AC-5FD2-BEC5-63F4789623E5");
+        assert!(pairing.claim_device("2a108a7e00", "iPhone").is_err());
+
+        pairing.set_bootstrap("tok".to_string());
+        let (_claim, token) = pairing
+            .redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok")
+            .ok()
+            .expect("the token proves the device");
+        assert_eq!(token, "tok");
+    }
+
+    #[test]
+    fn a_turned_away_bootstrap_leaves_its_token_for_the_retry() {
+        let (_dir, pairing) = pairing_with_device_filter("any");
+        pairing.set_bootstrap("tok".to_string());
+        let held = pairing.bind_device("other-device", "Other").unwrap();
+
+        let refused = pairing.redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok");
+        assert!(matches!(refused, Err(BootstrapRejection::Claim(_))));
+        drop(held);
+
+        let (claim, _) = pairing
+            .redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok")
+            .ok()
+            .expect("the retry redeems the unspent token");
+        drop(claim);
+        assert!(matches!(
+            pairing.redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok"),
+            Err(BootstrapRejection::Token)
+        ));
+    }
+
+    #[test]
+    fn a_wrong_proof_does_not_spend_the_token() {
+        let (_dir, pairing) = pairing_with_device_filter("any");
+        pairing.set_bootstrap("tok".to_string());
+        assert!(matches!(
+            pairing.redeem_bootstrap("d", "D", |_| false),
+            Err(BootstrapRejection::Token)
+        ));
+        assert!(pairing.redeem_bootstrap("d", "D", |t| t == "tok").is_ok());
     }
 
     #[test]

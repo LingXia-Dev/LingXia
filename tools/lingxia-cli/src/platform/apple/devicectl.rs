@@ -123,7 +123,12 @@ impl DeviceCtl {
     }
 
     /// Launch an installed app on a device
-    pub fn launch_app(bundle_id: &str, device_identifier: &str, restart: bool) -> Result<()> {
+    pub fn launch_app(
+        bundle_id: &str,
+        device_identifier: &str,
+        restart: bool,
+        env_json: Option<&str>,
+    ) -> Result<()> {
         println!("{}", "Launching app...".cyan());
 
         let mut cmd = Command::new("xcrun");
@@ -137,6 +142,9 @@ impl DeviceCtl {
         ]);
         if restart {
             cmd.arg("--terminate-existing");
+        }
+        if let Some(env) = env_json {
+            cmd.args(["-e", env]);
         }
         cmd.arg(bundle_id);
 
@@ -350,7 +358,13 @@ pub fn uninstall_app(bundle_id: &str, device_id: Option<&str>) -> Result<()> {
 /// env state.
 ///
 /// Requires Xcode 15+ (uses devicectl).
-pub fn launch_app(bundle_id: &str, device_id: Option<&str>, restart: bool) -> Result<()> {
+/// `env_json` is the process environment as `devicectl -e` takes it.
+pub fn launch_app(
+    bundle_id: &str,
+    device_id: Option<&str>,
+    restart: bool,
+    env_json: Option<&str>,
+) -> Result<()> {
     DeviceCtl::ensure_available()?;
 
     let device_identifier = if let Some(id) = device_id {
@@ -359,10 +373,10 @@ pub fn launch_app(bundle_id: &str, device_id: Option<&str>, restart: bool) -> Re
         DeviceCtl::wait_for_device(30)?.identifier
     };
     if let Some(installed_id) = resolve_installed_bundle_id(bundle_id, &device_identifier)? {
-        return DeviceCtl::launch_app(&installed_id, &device_identifier, restart);
+        return DeviceCtl::launch_app(&installed_id, &device_identifier, restart, env_json);
     }
     // Some iOS releases report no apps at all to devicectl: try the id itself.
-    DeviceCtl::launch_app(bundle_id, &device_identifier, restart).map_err(|_| {
+    DeviceCtl::launch_app(bundle_id, &device_identifier, restart, env_json).map_err(|_| {
         anyhow!(
             "No installed app matching {bundle_id} (or {bundle_id}.<env>) on device. \
              Run `lingxia device install` first."

@@ -151,7 +151,8 @@ fn host_and_attach(request: AttachRequest) -> Result<()> {
             identity,
             None,
             Some(platform_name.to_string()),
-            request.device.clone(),
+            // On iOS `--device` names a CoreDevice, never the app's own id.
+            request.device.clone().filter(|_| platform_name != "ios"),
             None,
             true,
             false,

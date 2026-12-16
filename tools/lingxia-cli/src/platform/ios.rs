@@ -546,6 +546,7 @@ impl Platform for IosPlatform {
             &config.package_id,
             config.device_id.as_deref(),
             config.restart,
+            None,
         )
     }
 
