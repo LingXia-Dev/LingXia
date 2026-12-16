@@ -20,7 +20,8 @@ per-user broker. Invariants:
   identity + HMAC device token); desktop, Runner, and simulators stay loopback-only.
   They are not a remote machine-management API.
 - Bundle sync never runs on a UI thread, and every sync has an overall deadline
-  (3 s prefetch on last-known address for paired mobile builds).
+  (3 s prefetch for paired mobile builds, on the launch's `LINGXIA_DEV_HOST`
+  address first, else the last-known one).
 - Dev Logic waits for the connection's mocks only when paired or on a loopback
   dev session; an unpaired mobile dev build starts without waiting 30 s.
 
@@ -153,8 +154,9 @@ Ed25519 identity (`$LINGXIA_HOME/dev/identity`) and a paired-device table
 (Ed25519 signature + HMAC-SHA256 device token) on both WebSocket and HTTP
 bundle endpoints (`X-LingXia-*` headers; `?token=` is rejected). Local builds
 bake a single-use bootstrap token in `app.json` (`devPairing`); `--no-build`
-Android/HarmonyOS launches inject a single-use bootstrap over USB
-(`lxDevBootstrap`, iOS `LX_DEV_BOOTSTRAP`) as `<token>.<cli_key>`: the app
+launches inject one over USB (`lxDevBootstrap`, iOS `LX_DEV_BOOTSTRAP`), and an
+iOS local build's launch injects the baked one again with the Mac's addresses
+(`LINGXIA_DEV_HOST`), as `<token>.<cli_key>`: the app
 pins that key as it pins a paired CLI's and refuses a bootstrap without one,
 so a LAN peer cannot stand in for the CLI; wireless prebuilt hosts display a 2-minute 6-digit PIN on
 the phone that the developer enters in the CLI (`lingxia dev pair` or
@@ -232,16 +234,20 @@ every app's mock load has settled, the dev server sends
 `session.network.mock.ready`, also when there are no mocks or a load failed
 (that app runs without mocks). The dev server loads a selection record even
 for apps with zero handlers, and removing handlers loads an empty one, so
-`--mock all` can never silently fall through to real I/O.
+`--mock all` never falls through to real I/O on a connected session; Logic
+that started before the server answered runs unmocked until it reloads.
 
-The 30 s startup deadline is an idle window: the
-connection and each `mock.load` re-arm it, so it bounds a stalled server, not
-the number of apps. It refuses Logic only once the server has answered this
-process. A first attempt can block without failing (iOS resolves a `.local`
-dev host only after the local-network prompt is answered), and an app must
-not die on that, so a never-reached server lets Logic start offline with a
-warning. When that server later connects and reports ready, every open
-lxapp's Logic cold-restarts once under the session's mocks.
+Once the server has answered this process, the startup deadline is a 30 s
+idle window: the connection and each `mock.load` re-arm it, so it bounds a
+stalled server, not the number of apps, and expiry refuses Logic. A server
+that has not answered holds Logic only 3 s (the paired prefetch's window),
+then Logic starts offline with a warning: a first attempt can block without
+failing (an unreachable host, or iOS resolving a `.local` host only after the
+local-network prompt is answered), and an app must neither die nor show a
+blank page on that. Logic released before the server answered, by that window
+or by a round whose dials all failed, is marked offline: when a server later
+connects and reports ready, every open lxapp's Logic cold-restarts once under
+the session's mocks.
 
 ## Targets, versions and Runners
 

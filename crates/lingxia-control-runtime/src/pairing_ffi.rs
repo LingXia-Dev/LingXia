@@ -197,6 +197,25 @@ mod apple_ffi {
     pub extern "C" fn lingxia_dev_pairing_cancel_pin() {
         cancel_pin();
     }
+
+    /// Swift reaches these only through `dlsym`, and a release link's `-dead_strip`
+    /// drops an executable's symbols nothing references: this table keeps them.
+    struct Exports(#[allow(dead_code)] [*const (); 10]);
+    // Addresses only, never called through.
+    unsafe impl Sync for Exports {}
+    #[used]
+    static EXPORTS: Exports = Exports([
+        lingxia_dev_pairing_free_string as *const (),
+        lingxia_dev_pairing_init_storage as *const (),
+        lingxia_dev_pairing_set_device_name as *const (),
+        lingxia_dev_pairing_set_status_callback as *const (),
+        lingxia_dev_pairing_snapshot as *const (),
+        lingxia_dev_pairing_update_discovered as *const (),
+        lingxia_dev_pairing_remove_discovered as *const (),
+        lingxia_dev_pairing_unpair as *const (),
+        lingxia_dev_pairing_start_pin as *const (),
+        lingxia_dev_pairing_cancel_pin as *const (),
+    ]);
 }
 
 // ---------------------------------------------------------------------------

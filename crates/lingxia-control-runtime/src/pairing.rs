@@ -469,26 +469,63 @@ pub fn unpair_cli(cli_id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Populate `lingxia::dev::set_active_bundle_endpoint` from the most recent
-/// paired CLI's `last_addr` before `prepare_dev_bundles` runs, enabling the
-/// 3-second pre-init prefetch on cold start.
-pub fn preload_prefetch_endpoint() {
-    let state = load_state();
-    let Some(cli) = state
+/// `LINGXIA_DEV_HOST`: the `host:port` list a USB launch hands the app.
+pub(crate) fn env_dev_hosts() -> Vec<String> {
+    std::env::var("LINGXIA_DEV_HOST")
+        .map(|raw| parse_dev_hosts(&raw))
+        .unwrap_or_default()
+}
+
+fn parse_dev_hosts(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|s| s.contains(':'))
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+/// The CLI a USB launch's `LX_DEV_BOOTSTRAP` names, read before the bridge injects it.
+fn env_bootstrap_cli_id() -> Option<String> {
+    let payload = std::env::var("LX_DEV_BOOTSTRAP").ok()?;
+    let (_, cli_key) = lingxia_control_protocol::dev_pairing::parse_usb_bootstrap(&payload)?;
+    lingxia_control_protocol::dev_pairing::cli_id_from_key_b64(cli_key).ok()
+}
+
+/// Where the pre-init prefetch dials and whose token signs it: an address the
+/// launch handed over beats a last-known one, which may be another network's.
+fn prefetch_target<'a>(
+    state: &'a StoredPairingState,
+    env_hosts: &[String],
+    usb_cli_id: Option<&str>,
+) -> Option<(String, &'a PairedCli)> {
+    if let Some(host) = env_hosts.first() {
+        let cli = usb_cli_id
+            .and_then(|id| state.paired_clis.iter().find(|c| c.cli_id == id))
+            .or_else(|| state.paired_clis.last());
+        if let Some(cli) = cli {
+            return Some((host.clone(), cli));
+        }
+    }
+    let cli = state
         .paired_clis
         .iter()
         .rev()
-        .find(|c| c.last_addr.as_deref().is_some_and(|a| !a.is_empty()))
-    else {
-        return;
-    };
-    let Some(addr) = cli.last_addr.as_deref() else {
+        .find(|c| c.last_addr.as_deref().is_some_and(|a| !a.is_empty()))?;
+    Some((cli.last_addr.clone()?, cli))
+}
+
+/// Populate `lingxia::dev::set_active_bundle_endpoint` before `prepare_dev_bundles`
+/// runs, enabling the 3-second pre-init prefetch on cold start.
+pub fn preload_prefetch_endpoint() {
+    let state = load_state();
+    let usb_cli_id = env_bootstrap_cli_id();
+    let Some((addr, cli)) = prefetch_target(&state, &env_dev_hosts(), usb_cli_id.as_deref()) else {
         return;
     };
     lingxia::dev::set_active_bundle_endpoint(Some(lingxia::dev::DevBundleEndpoint {
         base_url: format!("http://{addr}/__lingxia/dev"),
         auth: Some(lingxia::dev::DevBundleAuth {
-            device_id: state.device_id,
+            device_id: state.device_id.clone(),
             device_token: cli.device_token.clone(),
         }),
     }));
@@ -898,6 +935,54 @@ fn fallback_file_path() -> Option<PathBuf> {
 mod tests {
     use super::*;
     use lingxia_control_protocol::dev_pairing::{CliIdentity, usb_bootstrap_payload};
+
+    fn paired(cli_id: &str, last_addr: Option<&str>) -> PairedCli {
+        PairedCli {
+            cli_id: cli_id.to_string(),
+            cli_key: String::new(),
+            device_token: format!("token-{cli_id}"),
+            label: None,
+            last_addr: last_addr.map(ToOwned::to_owned),
+            paired_at_ms: 0,
+        }
+    }
+
+    #[test]
+    fn the_prefetch_dials_the_launch_address_before_a_last_known_one() {
+        let state = StoredPairingState {
+            device_id: "d".to_string(),
+            paired_clis: vec![
+                paired("usb", Some("192.168.1.6:39714")),
+                paired("old", Some("192.168.37.213:60562")),
+            ],
+            consumed_bootstraps: Vec::new(),
+        };
+        let hosts = parse_dev_hosts(" 192.168.1.6:39714 , 169.254.1.2:39714,junk");
+        assert_eq!(hosts, ["192.168.1.6:39714", "169.254.1.2:39714"]);
+        let target = |hosts: &[String], usb: Option<&str>| {
+            prefetch_target(&state, hosts, usb).map(|(addr, cli)| (addr, cli.cli_id.clone()))
+        };
+        // A USB launch: its address, signed by the CLI its bootstrap names.
+        assert_eq!(
+            target(&hosts, Some("usb")),
+            Some(("192.168.1.6:39714".into(), "usb".into()))
+        );
+        // An address without a bootstrap: the most recently paired CLI signs.
+        assert_eq!(
+            target(&hosts, None),
+            Some(("192.168.1.6:39714".into(), "old".into()))
+        );
+        // No launch address: the last-known one.
+        assert_eq!(
+            target(&[], None),
+            Some(("192.168.37.213:60562".into(), "old".into()))
+        );
+        let unpaired = StoredPairingState::default();
+        assert!(
+            prefetch_target(&unpaired, &hosts, Some("usb")).is_none(),
+            "nothing to sign with"
+        );
+    }
 
     #[test]
     fn a_usb_bootstrap_pins_the_cli_it_names() {

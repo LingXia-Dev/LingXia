@@ -29,6 +29,8 @@ lingxia-transfer = { workspace = true }
 rong_rt = { workspace = true, default-features = false, features = ["network-observer"] }
 
 [dev-dependencies]
+# Paused time for the mock-readiness deadlines.
+tokio = { workspace = true, features = ["test-util"] }
 # Tests attribute their context's `fetch` like lxapp does for Logic.
 rong_http = { workspace = true, default-features = false, features = ["network-observer"] }
 bytes = { workspace = true }

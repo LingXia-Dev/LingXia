@@ -285,16 +285,7 @@ fn build_pairing_candidates(
         _ => None,
     };
     let discovered = crate::pairing::discovered_clis();
-    let env_hosts: Vec<String> = std::env::var("LINGXIA_DEV_HOST")
-        .ok()
-        .map(|raw| {
-            raw.split(',')
-                .map(str::trim)
-                .filter(|s| s.contains(':'))
-                .map(ToOwned::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
+    let env_hosts = crate::pairing::env_dev_hosts();
 
     // 1. USB-injected one-time bootstrap (Path B: adb reverse, hdc rport, or iOS devicectl env).
     // Its key is pinned like a paired CLI's, so a LAN peer cannot stand in for the CLI.
@@ -590,8 +581,40 @@ fn perform_mutual_auth(
     })
 }
 
+/// Dial failures already logged: each (address, error kind) once until a connection succeeds.
+#[derive(Default)]
+struct DialFailures(std::collections::HashSet<(String, String)>);
+
+impl DialFailures {
+    fn first(&mut self, host_port: &str, err: &WsError) -> bool {
+        self.0.insert((host_port.to_string(), dial_error_kind(err)))
+    }
+}
+
+fn dial_error_kind(err: &WsError) -> String {
+    match err {
+        WsError::Io(io) => format!("io:{:?}", io.kind()),
+        other => format!("ws:{:?}", std::mem::discriminant(other)),
+    }
+}
+
+fn dial_failure_message(host_port: &str, err: &WsError, ios: bool) -> String {
+    // iOS refuses LAN connections of an app without Local Network access as unreachable,
+    // but so does a network the phone is not on.
+    let hint =
+        ios && matches!(err, WsError::Io(io) if io.kind() == std::io::ErrorKind::HostUnreachable);
+    if hint {
+        format!(
+            "Dev pairing could not reach {host_port}: {err}; if local network access for this app is off, turn it on in Settings → Privacy & Security → Local Network"
+        )
+    } else {
+        format!("Dev pairing could not reach {host_port}: {err}")
+    }
+}
+
 fn run_pairing_bridge(cfg: DevPairingConfig) {
     let mut connect_failures = 0u32;
+    let mut dial_failures = DialFailures::default();
     loop {
         let state = crate::pairing::load_state();
         let has_creds = crate::pairing::has_credentials(&cfg, &state);
@@ -613,7 +636,19 @@ fn run_pairing_bridge(cfg: DevPairingConfig) {
             let ws_url = format!("ws://{}/", candidate.host_port);
             let mut websocket = match connect_with_timeout(&ws_url) {
                 Ok(ws) => ws,
-                Err(_) => continue,
+                Err(err) => {
+                    if dial_failures.first(&candidate.host_port, &err) {
+                        log::warn!(
+                            "{}",
+                            dial_failure_message(
+                                &candidate.host_port,
+                                &err,
+                                cfg!(target_os = "ios")
+                            )
+                        );
+                    }
+                    continue;
+                }
             };
 
             let peer = match perform_mutual_auth(&mut websocket, candidate, &state.device_id) {
@@ -631,6 +666,7 @@ fn run_pairing_bridge(cfg: DevPairingConfig) {
 
             connected_any = true;
             connect_failures = 0;
+            dial_failures = DialFailures::default();
             crate::pairing::set_last_error(None);
             crate::pairing::update_status(DevPairingStatus::Connected);
 
@@ -1134,9 +1170,34 @@ fn configure_read_timeout(websocket: &mut WebSocket<MaybeTlsStream<std::net::Tcp
 
 #[cfg(test)]
 mod tests {
-    use super::{Dispatcher, is_retryable_read_error};
+    use super::{Dispatcher, WsError, dial_failure_message, is_retryable_read_error};
     use lingxia_control_protocol::{ControlRequest, ControlResponse};
     use std::time::Duration;
+
+    fn unreachable() -> WsError {
+        WsError::Io(std::io::Error::from(std::io::ErrorKind::HostUnreachable))
+    }
+
+    fn refused() -> WsError {
+        WsError::Io(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
+    }
+
+    #[test]
+    fn an_unreachable_lan_on_ios_points_at_local_network_access() {
+        let ios = dial_failure_message("192.168.1.6:39714", &unreachable(), true);
+        assert!(
+            ios.contains("192.168.1.6:39714")
+                && ios.contains("Settings → Privacy & Security → Local Network"),
+            "{ios}"
+        );
+        assert!(
+            !dial_failure_message("192.168.1.6:39714", &unreachable(), false)
+                .contains("Local Network")
+        );
+        assert!(
+            !dial_failure_message("192.168.1.6:39714", &refused(), true).contains("Local Network")
+        );
+    }
 
     fn request(id: &str, method: &str) -> ControlRequest {
         ControlRequest {

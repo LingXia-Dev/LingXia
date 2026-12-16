@@ -394,7 +394,7 @@ pub fn session_ended() {
 static MOCK_BOOTSTRAP: std::sync::LazyLock<tokio::sync::watch::Sender<bool>> =
     std::sync::LazyLock::new(|| {
         // Home Logic can start before HostAddon::start_services dials the bridge.
-        // An unpaired mobile dev-pairing build must NOT enter the 30s mock wait.
+        // An unpaired mobile dev-pairing build must not wait for mocks at all.
         let initial = match lingxia_host_config::app_config() {
             Some(cfg) if cfg.dev_pairing.is_some() && cfg.dev_ws_url.is_none() => {
                 matches!(
@@ -461,34 +461,53 @@ fn mock_bootstrap_progress() {
 /// Longest silence from the dev server while mocks are pending. It bounds a
 /// stalled server, not the number of apps it loads.
 const MOCK_BOOTSTRAP_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long a server that has not answered this process holds Logic: the paired
+/// mobile prefetch's window, enough for a reachable LAN's handshake. The first later
+/// connection reloads Logic under its mocks, so waiting longer only shows a blank page.
+const MOCK_BOOTSTRAP_UNREACHED: std::time::Duration = std::time::Duration::from_secs(3);
 
 pub(crate) async fn wait_for_mocks() -> Result<(), String> {
-    wait_for_bootstrap(MOCK_BOOTSTRAP.subscribe(), MOCK_BOOTSTRAP_IDLE, || {
-        SERVER_REACHED.load(std::sync::atomic::Ordering::Acquire)
-    })
+    wait_for_bootstrap(
+        MOCK_BOOTSTRAP.subscribe(),
+        MOCK_BOOTSTRAP_IDLE,
+        MOCK_BOOTSTRAP_UNREACHED,
+        || SERVER_REACHED.load(std::sync::atomic::Ordering::Acquire),
+    )
     .await
 }
 
-/// A server that never answered (unreachable, or iOS still asking for local network
-/// access) leaves the launch offline: Logic starts without mocks rather than never.
+/// A server that has not answered (unreachable, or iOS still asking for local network
+/// access) leaves the launch offline after `unreached`: Logic starts without mocks
+/// rather than late. Its connection wakes the wait, which then allows `idle`.
 async fn wait_for_bootstrap(
     mut state: tokio::sync::watch::Receiver<bool>,
     idle: std::time::Duration,
+    unreached: std::time::Duration,
     reached: impl Fn() -> bool,
 ) -> Result<(), String> {
+    let mut waited = false;
     while *state.borrow_and_update() {
-        match tokio::time::timeout(idle, state.changed()).await {
+        waited = true;
+        let was_reached = reached();
+        let window = if was_reached { idle } else { unreached };
+        match tokio::time::timeout(window, state.changed()).await {
             Ok(Ok(())) => {}
             Ok(Err(_)) => break,
-            Err(_) if !reached() => {
+            // The server answered as the short window ran out: give it the idle window.
+            Err(_) if !was_reached && reached() => {}
+            Err(_) if !was_reached => {
                 log::warn!("dev server not reached; Logic starts without dev mocks");
-                STARTED_OFFLINE.store(true, std::sync::atomic::Ordering::Release);
                 break;
             }
             Err(_) => {
                 return Err("dev mock initialization timed out; Logic was not started".to_string());
             }
         }
+    }
+    // However the wait ended, Logic that starts before the server answered runs without
+    // its mocks until the first connection reloads it.
+    if waited && !reached() {
+        STARTED_OFFLINE.store(true, std::sync::atomic::Ordering::Release);
     }
     Ok(())
 }
@@ -628,72 +647,118 @@ pub(crate) fn run_calls(since_ms: u64, limit: Option<usize>, secrets: &[String])
 #[cfg(test)]
 mod bootstrap_tests {
     use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
 
-    const IDLE: std::time::Duration = MOCK_BOOTSTRAP_IDLE;
+    const IDLE: Duration = MOCK_BOOTSTRAP_IDLE;
+    const UNREACHED: Duration = MOCK_BOOTSTRAP_UNREACHED;
 
-    #[tokio::test]
-    async fn bootstrap_waits_for_a_signal_and_offline_launches_do_not_wait() {
+    fn wait(
+        state: &tokio::sync::watch::Receiver<bool>,
+        reached: &Arc<AtomicBool>,
+    ) -> tokio::task::JoinHandle<Result<(), String>> {
+        let reached = reached.clone();
+        tokio::spawn(wait_for_bootstrap(
+            state.clone(),
+            IDLE,
+            UNREACHED,
+            move || reached.load(Ordering::Acquire),
+        ))
+    }
+
+    async fn after(handle: &tokio::task::JoinHandle<Result<(), String>>, time: Duration) -> bool {
+        tokio::time::sleep(time).await;
+        tokio::task::yield_now().await;
+        handle.is_finished()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_answered_and_is_ready_holds_nothing() {
         let (signal, state) = tokio::sync::watch::channel(false);
-        wait_for_bootstrap(state.clone(), IDLE, || true)
-            .await
-            .unwrap();
+        let reached = Arc::new(AtomicBool::new(true));
+        wait(&state, &reached).await.unwrap().unwrap();
         for _ in 0..2 {
+            // Both mocks ready (even zero handlers) and a disconnect release Logic;
+            // a reconnect opens a fresh gate.
             signal.send_replace(true);
-            let waiting = wait_for_bootstrap(state.clone(), IDLE, || true);
-            tokio::pin!(waiting);
-            assert!(
-                tokio::time::timeout(std::time::Duration::from_millis(5), &mut waiting)
-                    .await
-                    .is_err()
-            );
-            // Both successful initialization (even zero handlers) and disconnect
-            // release startup. A reconnect opens a fresh gate.
+            let waiting = wait(&state, &reached);
+            assert!(!after(&waiting, Duration::from_secs(5)).await);
             signal.send_replace(false);
-            waiting.await.unwrap();
-            wait_for_bootstrap(state.clone(), IDLE, || true)
-                .await
-                .unwrap();
+            waiting.await.unwrap().unwrap();
         }
     }
 
-    #[tokio::test]
-    async fn bootstrap_progress_rearms_the_deadline_and_silence_expires_it() {
-        let idle = std::time::Duration::from_millis(80);
+    #[tokio::test(start_paused = true)]
+    async fn an_unreached_server_lets_logic_start_offline_after_the_short_window() {
+        let (_signal, state) = tokio::sync::watch::channel(true);
+        let reached = Arc::new(AtomicBool::new(false));
+        let started = tokio::time::Instant::now();
+        // Unreachable, or an unanswered iOS network prompt: no error, and no 30 s blank page.
+        wait(&state, &reached).await.unwrap().unwrap();
+        assert_eq!(started.elapsed(), UNREACHED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_answered_and_stalls_refuses_logic_at_the_idle_deadline() {
         let (signal, state) = tokio::sync::watch::channel(true);
-        let waiting = tokio::spawn(wait_for_bootstrap(state.clone(), idle, || true));
-        // Several loads, together longer than one idle window, keep it waiting.
-        for _ in 0..4 {
-            tokio::time::sleep(idle / 2).await;
-            signal.send_if_modified(|pending| *pending);
-        }
-        assert!(!waiting.is_finished());
+        let reached = Arc::new(AtomicBool::new(false));
+        let waiting = wait(&state, &reached);
+        // It connects within the short window: from then on the idle deadline applies.
+        tokio::time::sleep(UNREACHED / 2).await;
+        reached.store(true, Ordering::Release);
+        signal.send_replace(true);
+        assert!(!after(&waiting, IDLE - Duration::from_millis(1)).await);
+        assert!(after(&waiting, Duration::from_millis(2)).await);
+        let error = waiting.await.unwrap().unwrap_err();
+        assert!(error.contains("timed out"), "{error}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_answering_as_the_short_window_ends_gets_the_idle_window() {
+        let (signal, state) = tokio::sync::watch::channel(true);
+        let reached = Arc::new(AtomicBool::new(false));
+        let waiting = wait(&state, &reached);
+        // Reached is stored, but the short window runs out before its wake-up arrives.
+        tokio::time::sleep(UNREACHED - Duration::from_millis(1)).await;
+        reached.store(true, Ordering::Release);
+        assert!(!after(&waiting, Duration::from_secs(1)).await);
         signal.send_replace(false);
         waiting.await.unwrap().unwrap();
-
-        signal.send_replace(true);
-        let error = wait_for_bootstrap(state.clone(), idle, || true)
-            .await
-            .unwrap_err();
-        assert!(error.contains("timed out"), "{error}");
-        // Never reached (an unanswered iOS network prompt): the launch goes on offline.
-        wait_for_bootstrap(state, idle, || false).await.unwrap();
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
+    async fn mock_loads_rearm_the_idle_deadline() {
+        let (signal, state) = tokio::sync::watch::channel(true);
+        let reached = Arc::new(AtomicBool::new(true));
+        let waiting = wait(&state, &reached);
+        // Loads together longer than one idle window keep it waiting.
+        for _ in 0..4 {
+            tokio::time::sleep(IDLE / 2).await;
+            signal.send_if_modified(|pending| *pending);
+        }
+        assert!(!after(&waiting, Duration::ZERO).await);
+        signal.send_replace(false);
+        waiting.await.unwrap().unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn an_offline_start_recovers_once_the_server_connects_and_mocks_are_ready() {
-        STARTED_OFFLINE.store(false, std::sync::atomic::Ordering::Release);
-        SERVER_REACHED.store(false, std::sync::atomic::Ordering::Release);
+        STARTED_OFFLINE.store(false, Ordering::Release);
+        SERVER_REACHED.store(false, Ordering::Release);
         session_starting();
-        let idle = std::time::Duration::from_millis(20);
-        wait_for_bootstrap(MOCK_BOOTSTRAP.subscribe(), idle, || {
-            SERVER_REACHED.load(std::sync::atomic::Ordering::Acquire)
-        })
-        .await
-        .unwrap();
+        let started = tokio::time::Instant::now();
+        wait_for_mocks().await.unwrap();
+        assert_eq!(
+            started.elapsed(),
+            UNREACHED,
+            "offline after the short window"
+        );
         assert!(
             !take_offline_recovery(),
             "nothing to recover before a connection"
         );
+        // The late connection (a just-answered local network prompt).
         server_connected();
         assert!(!take_offline_recovery(), "mocks are still loading");
         mocks_ready();
@@ -702,5 +767,19 @@ mod bootstrap_tests {
             "the connected session reloads Logic"
         );
         assert!(!take_offline_recovery(), "once");
+
+        // Every dial failed at once and the round ended before any server answered.
+        SERVER_REACHED.store(false, Ordering::Release);
+        session_starting();
+        let waiting = tokio::spawn(wait_for_mocks());
+        tokio::task::yield_now().await;
+        session_ended();
+        waiting.await.unwrap().unwrap();
+        server_connected();
+        mocks_ready();
+        assert!(
+            take_offline_recovery(),
+            "a gate released early still recovers"
+        );
     }
 }
