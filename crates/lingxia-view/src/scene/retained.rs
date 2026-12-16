@@ -2167,14 +2167,27 @@ impl RetainedLayout {
             } else {
                 Vec::new()
             };
+            // Corners nothing paints would only cut an editor's glyphs and caret beneath them,
+            // as on a clear `p-0` field with the default radius: its clips stay square.
+            let shaped = node.input.is_none()
+                || painted.iter().any(|paint| match paint {
+                    Paint::Rect { color, .. } | Paint::Border { color, .. } => color[3] > 0,
+                    Paint::Gradient { .. } | Paint::Image { .. } => true,
+                    _ => false,
+                });
+            let square = |clip: ClipSnapshot| ClipSnapshot {
+                radii: clip.radii.filter(|_| shaped),
+                radius: if shaped { clip.radius } else { 0.0 },
+                ..clip
+            };
             // Editors clip their contents, but outer shadows belong outside that clip.
             if node.input.is_some() {
-                commands.push(Paint::Clip(ClipSnapshot {
+                commands.push(Paint::Clip(square(ClipSnapshot {
                     radii: node.radii,
                     bounds: node.bounds,
                     radius: node.radius,
                     transform: None,
-                }));
+                })));
             }
             if let Some(inner) = inner_clip {
                 let background = painted
@@ -2183,7 +2196,7 @@ impl RetainedLayout {
                     .map(|index| index + 1)
                     .unwrap_or(0);
                 commands.extend(painted.drain(..background));
-                commands.push(Paint::Clip(inner));
+                commands.push(Paint::Clip(square(inner)));
             }
             if node.input.is_some() {
                 let background = painted

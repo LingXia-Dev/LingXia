@@ -587,7 +587,12 @@ impl DisplayList {
                         .collect()
                 })
                 .unwrap_or_default();
-            let caret = bounds(local_caret);
+            let mut caret = bounds(local_caret);
+            // A caret straddling a content edge moves inside it, whole rather than cut.
+            let [cx, _, cw, _] = content_bounds;
+            if caret[0] < cx + cw && caret[0] + caret[2] > cx {
+                caret[0] = caret[0].min(cx + cw - caret[2]).max(cx);
+            }
             let line = caret_line(layout, &local_caret);
             let Some(range) = range else {
                 input.geometry = Some(InputGeometry {

@@ -857,3 +857,139 @@ fn a_ring_on_a_control_that_clips_draws_outside_it_as_a_view_ring_does() {
         }
     }
 }
+
+/// Per row of `shot` between `rows`, the coverage (0..=255 of black over white) of columns
+/// `columns`.
+fn ink_rows(
+    shot: &Shot,
+    rows: std::ops::Range<usize>,
+    columns: std::ops::Range<usize>,
+) -> Vec<Vec<u8>> {
+    let w = usize::from(shot.pixels.width());
+    rows.map(|y| {
+        columns
+            .clone()
+            .map(|x| 255 - shot.rgba()[y * w + x][1])
+            .collect()
+    })
+    .collect()
+}
+
+#[test]
+fn a_thin_bar_cut_by_a_clip_at_its_middle_stays_a_straight_bar() {
+    // 1.5 x 40 points, its left half outside the clip, at a fractional device scale.
+    for scale in [1.0, 2.75, 3.0] {
+        let shot = Shot::of(
+            "h('view',{style:{width:120,height:120,backgroundColor:'#ffffff'}},\
+             h('view',{style:{position:'absolute',left:10,top:10,width:40,height:60,overflow:'hidden'}},\
+             h('view',{style:{position:'absolute',left:-0.75,top:5,width:1.5,height:40,backgroundColor:'#000000'}})))",
+            scale,
+        );
+        let x = (10.0 * scale) as usize;
+        let (top, bottom) = ((15.0 * scale).ceil() as usize, (55.0 * scale) as usize);
+        let rows = ink_rows(&shot, top..bottom, x.saturating_sub(2)..x + 4);
+        assert!(rows.iter().all(|row| *row == rows[0]), "@{scale}x {rows:?}");
+        assert!(
+            rows[0].iter().any(|c| *c > 200),
+            "@{scale}x the bar shows: {:?}",
+            rows[0]
+        );
+        assert!(
+            rows[0][..2].iter().all(|c| *c == 0),
+            "@{scale}x the clip cuts it: {:?}",
+            rows[0]
+        );
+    }
+}
+
+/// An empty, focused one-line textarea with the editors' default corners and no padding, at
+/// `left` with `field` styles, and its caret and content box.
+fn edge_caret_field(scale: f32, left: f32, field: &str) -> (DisplayList, [f32; 4], [f32; 4]) {
+    let module = crate::session::tests::source(&format!(
+        "function render(){{return h('view',{{style:{{width:'100%',height:'100%',backgroundColor:'#ffffff'}}}},\
+         h('textarea',{{placeholder:'    Write here',autoFocus:true,rows:1,style:{{position:'absolute',left:{left},top:20.4,width:100,padding:0,fontSize:16,color:'#000000',{field}}}}}))}}"
+    ));
+    let side = (120.0 * scale) as u16;
+    let display = ViewSession::new(&module)
+        .unwrap()
+        .layout(side, side, scale)
+        .unwrap();
+    let (caret, content) = display
+        .nodes
+        .iter()
+        .find_map(|node| {
+            let geometry = node.input.as_ref()?.geometry.as_ref()?;
+            Some((geometry.caret, geometry.content_bounds))
+        })
+        .unwrap();
+    (display, caret, content)
+}
+
+/// Per row of the caret's height, the ink of the columns around it.
+fn caret_rows(display: DisplayList, scale: f32, [x, y, w, h]: [f32; 4]) -> Vec<Vec<u8>> {
+    let shot = Shot {
+        pixels: display.rasterize().unwrap().pixels,
+        scale,
+    };
+    let px = |v: f32| (v * scale) as usize;
+    ink_rows(
+        &shot,
+        px(y) + 1..px(y + h) - 1,
+        px(x).saturating_sub(1)..px(x + w) + 2,
+    )
+}
+
+#[test]
+fn a_clear_fields_caret_at_its_edge_is_a_straight_bar() {
+    // Nothing paints the corners, a transparent border included: they cut nothing, so the
+    // caret on the left edge stays whole.
+    for field in [
+        "backgroundColor:'#ffffff00'",
+        "backgroundColor:'#ffffff00',borderWidth:1,borderColor:'#00000000'",
+    ] {
+        for (scale, left) in [(3.0, 0.0), (3.0, 16.33), (2.75, 0.0)] {
+            let (display, caret, content) = edge_caret_field(scale, left, field);
+            assert!(caret[0] >= content[0], "@{scale}x {field}: {caret:?}");
+            let w = caret[2];
+            let rows = caret_rows(display, scale, caret);
+            assert!(
+                rows.iter().all(|row| *row == rows[0]),
+                "@{scale}x left {left} {field}: {rows:?}"
+            );
+            assert!(
+                rows[0].iter().filter(|c| **c == 255).count() >= (w * scale) as usize - 1,
+                "@{scale}x left {left} {field}: {:?}",
+                rows[0]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_filled_rounded_field_still_cuts_its_content_at_its_corners() {
+    // A fill shows the corners, translucent or not: content stays inside them.
+    for field in ["backgroundColor:'#eeeeee'", "backgroundColor:'#3366ff40'"] {
+        let scale = 3.0;
+        let (display, caret, _) = edge_caret_field(scale, 0.0, field);
+        let field_box = display
+            .nodes
+            .iter()
+            .find(|node| node.input.is_some())
+            .unwrap()
+            .bounds;
+        assert!(
+            display.commands.iter().any(|paint| matches!(
+                paint,
+                crate::scene::paint::Paint::Clip(clip) if clip.bounds == field_box && clip.radius > 0.0
+            )),
+            "{field}: the field's clip keeps its corners"
+        );
+        let rows = caret_rows(display, scale, caret);
+        let ink = |row: &Vec<u8>| row.iter().map(|c| u32::from(*c)).sum::<u32>();
+        let middle = ink(&rows[rows.len() / 2]);
+        assert!(
+            ink(&rows[0]) < middle && ink(&rows[rows.len() - 1]) < middle,
+            "{field}: the corners cut the caret's ends: {rows:?}"
+        );
+    }
+}
