@@ -8,6 +8,7 @@ import {
   useId,
   useConfirmLeave,
   useEditor,
+  keyCaps,
   useKeyCommand,
   useList,
   useLocal,
@@ -17,6 +18,7 @@ import {
   type Child,
   type ClickEvent,
   type JSX,
+  type KeyCommandName,
   type PasteEvent,
   type PastedFile,
   type PointerInputEvent,
@@ -31,7 +33,7 @@ import { Lightbox } from '@liulidesign/core/Lightbox';
 import { Menu, type MenuEntry } from '@liulidesign/core/Menu';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { ToggleButton } from '@liulidesign/core/ToggleButton';
-import { Icon } from '@liulidesign/core/Icon';
+import { Icon, type IconDefinition } from '@liulidesign/core/Icon';
 import { IconButton, type IconButtonProps } from '@liulidesign/core/IconButton';
 import { Popover } from '@liulidesign/core/Popover';
 import { Progress } from '@liulidesign/core/Progress';
@@ -791,6 +793,16 @@ function PaletteButton({ badge, label, onClick }: { readonly badge: string; read
   );
 }
 
+/** A chord as one tooltip word: `⌘F` on Apple, `Ctrl+F` elsewhere. */
+function chordText(chord: KeyCommandName): string {
+  const { keys } = keyCaps(chord);
+  return keys.join(keys.every(key => key.length === 1) ? '' : '+');
+}
+
+/** Find's toggles as editors draw them: `Aa` and `.*`. */
+const MATCH_CASE_ICON: IconDefinition = { paths: ['M2.5 18L7 6l4.5 12M4.2 13.5h5.6', 'M20.5 11.5V18M20.5 15.25a2.75 2.75 0 1 0 -5.5 0a2.75 2.75 0 1 0 5.5 0'] };
+const REGEX_ICON: IconDefinition = { paths: ['M16 5v8M12.5 7l7 4M19.5 7l-7 4', 'M6 18.5a1.5 1.5 0 1 0 0.01 0'] };
+
 const TABLE_COLUMNS = [1, 2, 3, 4, 5, 6];
 const TABLE_ROWS = [2, 3, 4, 5, 6, 7, 8];
 
@@ -1172,6 +1184,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const slashQuery = useLocal<string>('');
   const slashIndex = useLocal<number>(0);
   const showFind = useLocal<boolean>(false);
+  const showReplace = useLocal<boolean>(false);
+  const findField = useEditor();
   const findQuery = useLocal<string>('');
   const replaceQuery = useLocal<string>('');
   const matchCase = useLocal<boolean>(false);
@@ -1446,7 +1460,13 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     }
   };
   const tools = new Set<JinshuEditorTool>(props.tools ?? (docFormat === 'markdown' ? ['find', 'history', 'source'] : ['find', 'history']));
-  useKeyCommand('Mod+F', () => showFind.set(true), { enabled: !readOnly && tools.has('find') });
+  const canFind = !readOnly && tools.has('find');
+  useKeyCommand('Mod+F', () => openFind(false), { enabled: canFind });
+  // ⌘H hides the app on macOS, so replace is also ⇧⌘H there.
+  useKeyCommand('Mod+Shift+H', () => openFind(true), { enabled: canFind });
+  useKeyCommand('Mod+H', () => openFind(true), { enabled: canFind });
+  useKeyCommand('Mod+G', () => stepFind(1), { enabled: canFind && showFind.value });
+  useKeyCommand('Mod+Shift+G', () => stepFind(-1), { enabled: canFind && showFind.value });
 
   /** A new block without the fields the format cannot hold, such as a callout's title in Markdown. */
   const fitFormat = (blk: BlockInput): BlockInput => {
@@ -2244,12 +2264,35 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     const cur = currentDoc();
     showHit(pattern && cur ? findHits(cur, pattern, 1) : [], 0);
   };
+  /** Opens find holding the selected words, one line of plain text, with the field's text selected to type over. */
+  const openFind = (withReplace: boolean) => {
+    const open = activeTextBlock();
+    const range = caretRange();
+    const picked = open && range.end > range.start ? draftText.value.slice(range.start, range.end) : '';
+    const query = picked !== '' && picked.length <= 200 && !picked.includes('\n') && !MARKS.some(mark => picked.includes(mark)) ? picked : findQuery.value;
+    if (query !== findQuery.value) {
+      findQuery.set(query);
+      restartFind(query, { matchCase: matchCase.value, regex: findRegex.value });
+    }
+    if (withReplace) showReplace.set(true);
+    showFind.set(true);
+    findField.focus();
+    findField.setSelection(0, query.length);
+  };
   const stepFind = (by: 1 | -1) => {
     const pattern = findOf();
     const cur = currentDoc();
     const hits = pattern && cur ? findHits(cur, pattern, FIND_CAP) : [];
     if (hits.length === 0) return;
     showHit(hits, (Math.min(findAt.value, hits.length - 1) + by + hits.length) % hits.length);
+  };
+  const setMatchCase = (on: boolean) => {
+    matchCase.set(on);
+    restartFind(findQuery.value, { matchCase: on, regex: findRegex.value });
+  };
+  const setFindRegex = (on: boolean) => {
+    findRegex.set(on);
+    restartFind(findQuery.value, { matchCase: matchCase.value, regex: on });
   };
   // Open fields save first, so a replacement lands on what they hold and leaving them cannot write the old text back.
   const saveOpenFields = () => {
@@ -3599,8 +3642,16 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
           {/* Find & Replace bar */}
           {!readOnly && showFind.value && (
             <view className={e.findBar.base}>
-              <view className={e.findBar.fields}>
+              <view className={e.findBar.row}>
+                <Tooltip content={jinshuText(showReplace.value ? '@jinshu.editor.find.hideReplace' : '@jinshu.editor.find.showReplace')} placement="bottom"><IconButton
+                  label={jinshuText(showReplace.value ? '@jinshu.editor.find.hideReplace' : '@jinshu.editor.find.showReplace')}
+                  icon={showReplace.value ? 'chevron-down' : 'chevron-end'}
+                  size="sm"
+                  aria-expanded={showReplace.value}
+                  onClick={() => showReplace.set(!showReplace.value)}
+                /></Tooltip>
                 <input
+                  ref={findField}
                   aria-label={jinshuText('@jinshu.editor.find.field')}
                   value={findQuery.value}
                   placeholder={jinshuText('@jinshu.editor.find.placeholder')}
@@ -3609,22 +3660,18 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                     findQuery.set(v);
                     restartFind(v, { matchCase: matchCase.value, regex: findRegex.value });
                   }}
-                  keys={{ Enter: event => { event.preventDefault(); stepFind(1); }, Escape: event => { event.preventDefault(); showFind.set(false); } }}
-                  className={e.findBar.field}
-                />
-                <input
-                  aria-label={jinshuText('@jinshu.editor.find.replaceWith')}
-                  value={replaceQuery.value}
-                  placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
-                  onChange={v => replaceQuery.set(v)}
-                  keys={{ Enter: event => { event.preventDefault(); runReplaceOne(); }, Escape: event => { event.preventDefault(); showFind.set(false); } }}
+                  keys={{
+                    Enter: event => { event.preventDefault(); stepFind(1); },
+                    'Shift+Enter': event => { event.preventDefault(); stepFind(-1); },
+                    Escape: event => { event.preventDefault(); showFind.set(false); },
+                  }}
                   className={e.findBar.field}
                 />
                 {findPat && !findPat.ok ? (
                   <text role="alert" className={e.findBar.error}>{jinshuText('@jinshu.editor.find.invalid')}</text>
                 ) : (
                   findQuery.value !== '' && (
-                    <text className={e.findBar.count}>
+                    <text role="status" className={e.findBar.count}>
                       {found.length === 0
                         ? jinshuText('@jinshu.editor.find.count', { count: 0 })
                         : jinshuText('@jinshu.editor.find.position', { at: found.indexOf(currentHit!) + 1, count: found.length, more: findCapped ? 'yes' : 'no' })}
@@ -3634,33 +3681,42 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                 <view className={e.findBar.group}>
                   <Tooltip content={jinshuText('@jinshu.editor.find.previous')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.previous')} icon="chevron-up" size="sm" disabled={found.length === 0} onClick={() => stepFind(-1)} /></Tooltip>
                   <Tooltip content={jinshuText('@jinshu.editor.find.next')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.next')} icon="chevron-down" size="sm" disabled={found.length === 0} onClick={() => stepFind(1)} /></Tooltip>
-                  <ToggleButton
-                    label={jinshuText('@jinshu.editor.find.matchCase')}
-                    variant="ghost"
-                    size="sm"
-                    value={matchCase.value}
-                    onChange={on => {
-                      matchCase.set(on);
-                      restartFind(findQuery.value, { matchCase: on, regex: findRegex.value });
-                    }}
-                  />
-                  <ToggleButton
-                    label={jinshuText('@jinshu.editor.find.regex')}
-                    variant="ghost"
-                    size="sm"
-                    value={findRegex.value}
-                    onChange={on => {
-                      findRegex.set(on);
-                      restartFind(findQuery.value, { matchCase: matchCase.value, regex: on });
-                    }}
-                  />
+                  {isCoarse ? (
+                    <Menu
+                      label={jinshuText('@jinshu.editor.find.options')}
+                      size="sm"
+                      items={[
+                        { type: 'checkbox', id: 'case', label: jinshuText('@jinshu.editor.find.matchCase'), value: matchCase.value, onChange: setMatchCase },
+                        { type: 'checkbox', id: 'regex', label: jinshuText('@jinshu.editor.find.regex'), value: findRegex.value, onChange: setFindRegex },
+                      ]}
+                    >
+                      <IconButton label={jinshuText('@jinshu.editor.find.options')} icon="sliders" size="sm" variant={matchCase.value || findRegex.value ? 'tonal' : 'ghost'} />
+                    </Menu>
+                  ) : (
+                    <>
+                      <Tooltip content={jinshuText('@jinshu.editor.find.matchCase')} placement="bottom"><ToggleButton label={jinshuText('@jinshu.editor.find.matchCase')} icon={MATCH_CASE_ICON} labelHidden variant="ghost" size="sm" value={matchCase.value} onChange={setMatchCase} /></Tooltip>
+                      <Tooltip content={jinshuText('@jinshu.editor.find.regex')} placement="bottom"><ToggleButton label={jinshuText('@jinshu.editor.find.regex')} icon={REGEX_ICON} labelHidden variant="ghost" size="sm" value={findRegex.value} onChange={setFindRegex} /></Tooltip>
+                    </>
+                  )}
                 </view>
-                <view className={e.findBar.group}>
-                  <Button label={jinshuText('@jinshu.editor.find.replace')} size="sm" variant="ghost" disabled={found.length === 0} onClick={runReplaceOne} />
-                  <Button label={jinshuText('@jinshu.editor.find.replaceAll')} size="sm" variant="tonal" disabled={found.length === 0} onClick={runReplaceAll} />
-                </view>
+                <Tooltip content={jinshuText('@jinshu.editor.find.close')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.close')} icon="close" size="sm" onClick={() => showFind.set(false)} /></Tooltip>
               </view>
-              <Tooltip content={jinshuText('@jinshu.editor.find.close')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.close')} icon="close" size="sm" onClick={() => showFind.set(false)} /></Tooltip>
+              {showReplace.value && (
+                <view className={e.findBar.replaceRow}>
+                  <input
+                    aria-label={jinshuText('@jinshu.editor.find.replaceWith')}
+                    value={replaceQuery.value}
+                    placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
+                    onChange={v => replaceQuery.set(v)}
+                    keys={{ Enter: event => { event.preventDefault(); runReplaceOne(); }, Escape: event => { event.preventDefault(); showFind.set(false); } }}
+                    className={e.findBar.field}
+                  />
+                  <view className={e.findBar.group}>
+                    <Button label={jinshuText('@jinshu.editor.find.replace')} size="sm" variant="ghost" disabled={found.length === 0} onClick={runReplaceOne} />
+                    <Button label={jinshuText('@jinshu.editor.find.replaceAll')} size="sm" variant="tonal" disabled={found.length === 0} onClick={runReplaceAll} />
+                  </view>
+                </view>
+              )}
             </view>
           )}
 
@@ -4114,7 +4170,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                   </Menu>
                 )}
                 {floatsDock && tools.has('find') && (
-                  <Tooltip content={jinshuText('@jinshu.editor.find.toggle')} placement="top"><IconButton label={jinshuText('@jinshu.editor.find.toggle')} icon="search" size="sm" variant={showFind.value ? 'tonal' : 'ghost'} onClick={() => showFind.set(!showFind.value)} /></Tooltip>
+                  <Tooltip content={`${jinshuText('@jinshu.editor.find.toggle')} ${chordText('Mod+F')}`} placement="top"><IconButton label={jinshuText('@jinshu.editor.find.toggle')} icon="search" size="sm" variant={showFind.value ? 'tonal' : 'ghost'} onClick={() => (showFind.value ? showFind.set(false) : openFind(false))} /></Tooltip>
                 )}
                 {chan && (
                   <>

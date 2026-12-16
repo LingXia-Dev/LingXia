@@ -78,9 +78,9 @@ export const jinshuEditorRecipe = {
     mobileDock: 'fixed start-0 end-0 bottom-0 z-10 pt-2 pb-2',
     keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
   },
-  /** One row, centered under the document: the pill, then the status; the status wraps under it only when both can't fit. */
+  /** One row, centered under the document: the pill, then the status; short of room the pill narrows and scrolls. */
   footerInner: {
-    base: 'w-full flex-row flex-wrap items-center justify-center gap-2 px-2',
+    base: 'w-full flex-row items-center justify-center gap-2 px-2',
     keyboard: 'grow min-w-0 flex-row items-center gap-1.5',
   },
   /** Floating formatting & insert capsule ahead of the status; flat inside the phone keyboard bar. */
@@ -140,9 +140,11 @@ export const jinshuEditorRecipe = {
   },
   /** The fields, the count and the button groups wrap among themselves; close stays at the end of the first row. */
   findBar: {
-    base: 'w-full max-w-[74ch] mx-auto flex-row items-start gap-2 rounded-control border border-line bg-surface px-2.5 py-2',
-    fields: 'grow min-w-0 flex-row flex-wrap items-center gap-2',
-    field: 'grow min-w-28 basis-28 rounded-control bg-surface-sunken px-2.5 py-1 text-footnote text-text',
+    base: 'w-full max-w-[74ch] mx-auto gap-1.5 rounded-control border border-line bg-surface px-1.5 py-1.5',
+    row: 'flex-row items-center gap-1.5',
+    /** Under the find field: the toggle's width plus the gap. */
+    replaceRow: 'flex-row items-center gap-1.5 ps-[38px]',
+    field: 'grow min-w-0 basis-0 rounded-control bg-surface-sunken px-2.5 py-1 text-footnote text-text',
     count: 'text-caption tabular-nums text-muted',
     error: 'text-caption text-danger',
     group: 'flex-row items-center gap-0.5',

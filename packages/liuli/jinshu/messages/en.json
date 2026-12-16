@@ -195,6 +195,10 @@
     "defaultMessage": "{count} columns",
     "description": "Button in a columns block's bar that sets how many columns it has."
   },
+  "@jinshu.editor.block.columnPlaceholder": {
+    "defaultMessage": "Type here",
+    "description": "Shown in an empty paragraph inside a column, where pressing starts typing."
+  },
   "@jinshu.editor.block.columnWider": {
     "defaultMessage": "Widen column {index}",
     "description": "Button in a columns block's bar that makes one column twice as wide as the others."
@@ -379,10 +383,6 @@
     "defaultMessage": "Quote text",
     "description": "Accessible name of the quote field."
   },
-  "@jinshu.editor.block.columnPlaceholder": {
-    "defaultMessage": "Type here",
-    "description": "Shown in an empty paragraph inside a column, where pressing starts typing."
-  },
   "@jinshu.editor.block.quoteBodyPlaceholder": {
     "defaultMessage": "Quote; a blank line starts a new paragraph",
     "description": "Placeholder of the quote field."
@@ -503,6 +503,10 @@
     "defaultMessage": "Find text",
     "description": "Accessible name of the search field."
   },
+  "@jinshu.editor.find.hideReplace": {
+    "defaultMessage": "Hide replace",
+    "description": "Collapses the find bar's replace row."
+  },
   "@jinshu.editor.find.invalid": {
     "defaultMessage": "Not a valid regular expression",
     "description": "Shown in the find bar when the search is not a regular expression."
@@ -514,6 +518,10 @@
   "@jinshu.editor.find.next": {
     "defaultMessage": "Next match",
     "description": "Moves to the match after the current one."
+  },
+  "@jinshu.editor.find.options": {
+    "defaultMessage": "Find options",
+    "description": "Menu holding match case and regular expression on touch."
   },
   "@jinshu.editor.find.placeholder": {
     "defaultMessage": "Find",
@@ -542,6 +550,10 @@
   "@jinshu.editor.find.replaceWith": {
     "defaultMessage": "Replace with",
     "description": "Name and placeholder of the replacement field."
+  },
+  "@jinshu.editor.find.showReplace": {
+    "defaultMessage": "Show replace",
+    "description": "Expands the find bar's replace row."
   },
   "@jinshu.editor.find.toggle": {
     "defaultMessage": "Find and replace",
@@ -1307,10 +1319,6 @@
     "defaultMessage": "Couldn't render this block ({type})",
     "description": "Shown when an app's custom block renderer fails; type is the block's type."
   },
-  "@jinshu.view.file.open": {
-    "defaultMessage": "Open",
-    "description": "Button that opens a file block in the system's viewer."
-  },
   "@jinshu.view.file.download": {
     "defaultMessage": "Download",
     "description": "Button that downloads a file block."
@@ -1318,6 +1326,10 @@
   "@jinshu.view.file.inline": {
     "defaultMessage": "Inline",
     "description": "Badge on a file shown inline in the document."
+  },
+  "@jinshu.view.file.open": {
+    "defaultMessage": "Open",
+    "description": "Button that opens a file block in the system's viewer."
   },
   "@jinshu.view.file.pages": {
     "defaultMessage": "{count, plural, one {# page} other {# pages}}",

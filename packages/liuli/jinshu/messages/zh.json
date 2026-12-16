@@ -146,6 +146,9 @@
   "@jinshu.editor.block.columnCount": {
     "defaultMessage": "{count} 栏"
   },
+  "@jinshu.editor.block.columnPlaceholder": {
+    "defaultMessage": "在此输入"
+  },
   "@jinshu.editor.block.columnWider": {
     "defaultMessage": "加宽第 {index} 栏"
   },
@@ -284,9 +287,6 @@
   "@jinshu.editor.block.quoteBody": {
     "defaultMessage": "引用内容"
   },
-  "@jinshu.editor.block.columnPlaceholder": {
-    "defaultMessage": "在此输入"
-  },
   "@jinshu.editor.block.quoteBodyPlaceholder": {
     "defaultMessage": "引用内容；空一行开始新段落"
   },
@@ -377,6 +377,9 @@
   "@jinshu.editor.find.field": {
     "defaultMessage": "查找文本"
   },
+  "@jinshu.editor.find.hideReplace": {
+    "defaultMessage": "隐藏替换"
+  },
   "@jinshu.editor.find.invalid": {
     "defaultMessage": "不是有效的正则表达式"
   },
@@ -385,6 +388,9 @@
   },
   "@jinshu.editor.find.next": {
     "defaultMessage": "下一处"
+  },
+  "@jinshu.editor.find.options": {
+    "defaultMessage": "查找选项"
   },
   "@jinshu.editor.find.placeholder": {
     "defaultMessage": "查找"
@@ -406,6 +412,9 @@
   },
   "@jinshu.editor.find.replaceWith": {
     "defaultMessage": "替换为"
+  },
+  "@jinshu.editor.find.showReplace": {
+    "defaultMessage": "显示替换"
   },
   "@jinshu.editor.find.toggle": {
     "defaultMessage": "查找与替换"
@@ -821,11 +830,11 @@
   "@jinshu.note.columnForward": {
     "defaultMessage": "后移列"
   },
-  "@jinshu.note.columnWidths": {
-    "defaultMessage": "调整栏宽"
-  },
   "@jinshu.note.columnInsert": {
     "defaultMessage": "插入列"
+  },
+  "@jinshu.note.columnWidths": {
+    "defaultMessage": "调整栏宽"
   },
   "@jinshu.note.custom": {
     "defaultMessage": "更新扩展块"
@@ -980,14 +989,14 @@
   "@jinshu.view.extensionFailed": {
     "defaultMessage": "扩展块渲染异常 ({type})"
   },
-  "@jinshu.view.file.open": {
-    "defaultMessage": "打开"
-  },
   "@jinshu.view.file.download": {
     "defaultMessage": "下载"
   },
   "@jinshu.view.file.inline": {
     "defaultMessage": "内嵌"
+  },
+  "@jinshu.view.file.open": {
+    "defaultMessage": "打开"
   },
   "@jinshu.view.file.pages": {
     "defaultMessage": "{count} 页"

@@ -1139,6 +1139,8 @@ test('find and replace: Replace All changes every match Find counts, any case, a
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
   await settle();
+  screen.press(byLabel(screen, 'Show replace'));
+  await settle();
   screen.type(byLabel(screen, 'Find text'), 'limit');
   screen.type(byLabel(screen, 'Replace with'), 'a<b> & c');
   await settle();
@@ -1287,7 +1289,7 @@ test('find and replace: text in lists, tables, quotes, callouts, folds and colum
   });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
-  screen.press(byLabel(screen, 'Find and replace'));
+  assert.ok(screen.command('Mod+H'), 'Mod+H opens find with replace');
   await settle();
   screen.type(byLabel(screen, 'Find text'), 'limit');
   screen.type(byLabel(screen, 'Replace with'), 'bound');
@@ -1314,6 +1316,8 @@ test('find and replace: an open field with a match takes the replacement, and le
   screen.type(byLabel(screen, 'Edit paragraph'), 'First paragraph, typed.');
   await settle();
   screen.press(byLabel(screen, 'Find and replace'));
+  await settle();
+  screen.press(byLabel(screen, 'Show replace'));
   await settle();
   screen.type(byLabel(screen, 'Find text'), 'paragraph');
   screen.type(byLabel(screen, 'Replace with'), 'line');
@@ -1360,13 +1364,46 @@ test('find: Mod+F opens it; next and previous step through the matches, the curr
   screen.press(byLabel(screen, 'Previous match'));
   await settle();
   assert.ok(hasText(screen, '3 of 3'));
+  screen.key(byLabel(screen, 'Find text'), 'Shift+Enter');
+  await settle();
+  assert.ok(hasText(screen, '2 of 3'), 'Shift+Enter goes back');
+  assert.ok(screen.command('Mod+G'));
+  await settle();
+  assert.ok(hasText(screen, '3 of 3'), 'Mod+G goes on from anywhere');
+  assert.ok(screen.command('Mod+Shift+G'));
+  await settle();
+  assert.ok(hasText(screen, '2 of 3'), 'Mod+Shift+G goes back');
+});
+
+test('find: opening it with words selected searches for them; a selection across marks keeps the last search', async () => {
+  const doc = createDocument({ blocks: [paragraph([run('Push the '), run('limit', { bold: true }), run(' past the limit.')], { id: 'p' })] });
+  const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
+  screen.press(byLabel(screen, 'Edit block p'));
+  await settle();
+  const field = () => byLabel(screen, 'Edit paragraph');
+  const text = field().props.inputValue;
+  const plainAt = text.lastIndexOf('limit');
+  screen.selectText(field(), plainAt, plainAt + 'limit'.length);
+  await settle();
+  assert.ok(screen.command('Mod+F'));
+  await settle();
+  assert.equal(byLabel(screen, 'Find text').props.inputValue, 'limit', 'the selected words');
+  assert.ok(hasText(screen, '1 of 2'), 'searched at once');
+  screen.press(byLabel(screen, 'Close find'));
+  await settle();
+  assert.ok(hasLabel(screen, 'Edit paragraph'), 'the block stays open');
+  screen.selectText(field(), text.indexOf('**'), text.indexOf('**') + '**limit**'.length);
+  await settle();
+  assert.ok(screen.command('Mod+F'));
+  await settle();
+  assert.equal(byLabel(screen, 'Find text').props.inputValue, 'limit', 'shorthand is not searched as typed; the last search stays');
 });
 
 test('find: Replace changes the current match in one step and moves past it; Match case narrows the search', async () => {
   const doc = createDocument({ blocks: [paragraph('Limit and limit.', { id: 'p1' }), paragraph('limit', { id: 'p2' }), paragraph('a a', { id: 'p3' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
-  screen.press(byLabel(screen, 'Find and replace'));
+  assert.ok(screen.command('Mod+Shift+H'), '⇧⌘H opens find with replace where ⌘H hides the app');
   await settle();
   screen.type(byLabel(screen, 'Find text'), 'limit');
   screen.type(byLabel(screen, 'Replace with'), 'bound');
@@ -1409,6 +1446,8 @@ test('find: a regular expression replaces with its groups in one step; a bad one
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
   await settle();
+  screen.press(byLabel(screen, 'Show replace'));
+  await settle();
   screen.press(byLabel(screen, 'Regular expression'));
   screen.type(byLabel(screen, 'Find text'), '(\\w+ ');
   await settle();
@@ -1432,7 +1471,7 @@ test('find: the count stops at 999+, and Replace all still replaces every match'
   const doc = createDocument({ blocks: [paragraph('x '.repeat(1200).trim(), { id: 'p1' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
-  screen.press(byLabel(screen, 'Find and replace'));
+  assert.ok(screen.command('Mod+H'), 'Mod+H opens find with replace');
   await settle();
   screen.type(byLabel(screen, 'Find text'), 'x');
   screen.type(byLabel(screen, 'Replace with'), 'y');
@@ -1573,9 +1612,15 @@ test('bottom bar: pill and status share one row on a transparent dock; the find 
   assert.ok(gutter, 'the handles float, so the row keeps the text line height');
   screen.press(byLabel(screen, 'Find and replace'));
   await settle();
-  const bar = screen.queryAll(n => n.props.flexDirection === 'row' && holds(n, 'Close find') && holds(n, 'Find text') && (n.children ?? []).length === 2)[0];
-  assert.ok(bar, 'the find bar: the fields, then close');
-  assert.ok(holds(bar.children[0], 'Replace all') && !holds(bar.children[0], 'Close find'), 'close sits beside the wrapping fields, not among them');
+  const firstRow = () => screen.queryAll(n => n.props.flexDirection === 'row' && holds(n, 'Close find') && holds(n, 'Find text') && !holds(n, 'Document toolbar')).at(-1);
+  assert.ok(firstRow(), 'find, its steps and close share the first row');
+  assert.ok(!hasLabel(screen, 'Replace with') && !hasText(screen, 'Replace all'), 'replace waits behind its toggle');
+  screen.press(byLabel(screen, 'Show replace'));
+  await settle();
+  assert.ok(hasLabel(screen, 'Hide replace'));
+  assert.ok(!holds(firstRow(), 'Replace with'), 'replace opens on a row of its own');
+  const replaceRow = screen.queryAll(n => n.props.flexDirection === 'row' && holds(n, 'Replace with') && !holds(n, 'Find text'))[0];
+  assert.ok(replaceRow && holds(replaceRow, 'Replace all') && !holds(replaceRow, 'Close find'), 'the replace field with its two actions');
 });
 
 test('agent change bar: the count, View and Undo all mean the latest batch; dismissing it shows the one before', async () => {
@@ -2425,6 +2470,8 @@ test('inline markdown, regex atom preservation, URL auto-linking, duplicate atom
   });
   const rMount = await mountLive(regexSource);
   rMount.screen.press(byLabel(rMount.screen, 'Find and replace'));
+  await rMount.settle();
+  rMount.screen.press(byLabel(rMount.screen, 'Show replace'));
   await rMount.settle();
   rMount.screen.press(byLabel(rMount.screen, 'Regular expression'));
   await rMount.settle();
