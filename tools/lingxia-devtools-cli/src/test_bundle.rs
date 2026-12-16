@@ -486,10 +486,11 @@ globalThis.__RONG_TEST_HOST__ = {{\n\
     let map: SourceMap<'static> = concat.into_owned_sourcemap().into();
     // lxdev remaps stacks from `map` itself, so the bundle carries no source
     // text: with it, a large suite overran MAX_BUNDLE_BYTES on its map alone.
-    let shipped_map = map_without_sources(&map);
+    let (shipped_map, checkpoints) = map_without_sources(&map);
     code.push_str(&format!(
         "globalThis.__LINGXIA_TEST_SOURCE_MAP__ = __lx_shift_map({shipped_map});\n"
     ));
+    let index_at = code.len();
     code.push_str(
         "const __lx_test_framework = globalThis.__LINGXIA_TEST__ && typeof globalThis.__LINGXIA_TEST__.run === \"function\"\n\
   ? globalThis.__LINGXIA_TEST__\n\
@@ -521,6 +522,18 @@ return await __lx_test_framework.list();\n"
         BASE64.encode(&shipped_map)
     ));
     code.push_str(&format!("//# sourceURL={bundle_name}\n"));
+
+    // Keep the standard inline source map unchanged and never make a fitting
+    // bundle exceed its wire budget for the optional lookup accelerator.
+    if checkpoints.len() > 1 {
+        let index = format!(
+            "globalThis.__LINGXIA_TEST_SOURCE_MAP__.x_lx = {{stride:{MAP_STRIDE},offset:__lx_line_offset,blocks:{}}};\n",
+            serde_json::json!(checkpoints)
+        );
+        if code.len() + index.len() <= MAX_BUNDLE_BYTES {
+            code.insert_str(index_at, &index);
+        }
+    }
 
     TestBundle {
         code,
@@ -1336,14 +1349,42 @@ fn slice(source: &str, span: Span) -> Result<&str> {
         .ok_or_else(|| anyhow!("Invalid source span"))
 }
 
-fn map_without_sources(map: &SourceMap<'_>) -> String {
+const MAP_STRIDE: usize = 16;
+
+// Generated columns reset on each line, but source coordinates are deltas
+// from the last mapped token, even across empty and unmapped lines.
+fn map_checkpoints(map: &SourceMap<'_>, mappings: &str) -> Vec<[u32; 4]> {
+    let mut checkpoints = Vec::new();
+    let mut tokens = map.get_tokens().peekable();
+    let mut previous = [0; 3];
+    let mut offset = 0;
+    for (line, encoded) in mappings.split(';').enumerate() {
+        if line % MAP_STRIDE == 0 {
+            checkpoints.push([offset, previous[0], previous[1], previous[2]]);
+        }
+        offset += encoded.len() as u32 + 1;
+        while let Some(token) = tokens.next_if(|token| token.get_dst_line() as usize == line) {
+            if let Some(id) = token.get_source_id() {
+                previous = [id, token.get_src_line(), token.get_src_col()];
+            }
+        }
+    }
+    checkpoints
+}
+
+fn map_without_sources(map: &SourceMap<'_>) -> (String, Vec<[u32; 4]>) {
     let raw = map.to_json_string();
     match serde_json::from_str::<serde_json::Value>(&raw) {
         Ok(serde_json::Value::Object(mut object)) => {
             object.remove("sourcesContent");
-            serde_json::Value::Object(object).to_string()
+            let checkpoints = object
+                .get("mappings")
+                .and_then(|m| m.as_str())
+                .map(|m| map_checkpoints(map, m))
+                .unwrap_or_default();
+            (serde_json::Value::Object(object).to_string(), checkpoints)
         }
-        _ => raw,
+        _ => (raw, Vec::new()),
     }
 }
 
@@ -1524,6 +1565,18 @@ mod tests {
         )
     }
     use std::fs;
+
+    #[test]
+    fn map_checkpoints_resume_after_empty_lines_and_unmapped_columns() {
+        let mappings = format!("ACGE,C{}ADEF", ";".repeat(MAP_STRIDE));
+        let json = serde_json::json!({
+            "version":3, "names":[], "sources":["a.ts", "b.ts"], "mappings":mappings
+        })
+        .to_string();
+        let map = SourceMap::from_json_string(&json).unwrap();
+        let (_, blocks) = map_without_sources(&map);
+        assert_eq!(blocks, [[0, 0, 0, 0], [22, 1, 3, 2]]);
+    }
 
     fn project() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");

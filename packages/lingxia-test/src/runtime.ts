@@ -101,6 +101,7 @@ interface RegisteredSpec {
   annotation: Annotation;
   body: TestBody;
   frames: StackFrame[];
+  origin?: { file: string; line: number };
   /**
    * 1-based position among the specs of the same file that need a generated
    * id (no `id`, no ASCII slug). Assigned when the run starts: the file is
@@ -439,8 +440,9 @@ function mergeFileOptions(previous: FileOptions | undefined, next: FileOptions):
 }
 
 function sourceOf(item: RegisteredSpec): { file: string; line: number } {
-  const origin = resolveOrigin(item.frames);
-  return { file: origin.file, line: origin.line };
+  if (item.origin) return item.origin;
+  const { file, line } = resolveOrigin(item.frames);
+  return { file, line };
 }
 
 /**
@@ -452,6 +454,7 @@ function assertAttributed(): void {
   const lost: string[] = [];
   for (const item of specs) {
     const origin = resolveOrigin(item.frames);
+    item.origin = { file: origin.file, line: origin.line };
     if (isUnattributed(origin.file)) lost.push(`test ${JSON.stringify(item.title)} (${origin.file}:${origin.line})`);
   }
   const specFiles = new Set(specs.map((item) => sourceOf(item).file));

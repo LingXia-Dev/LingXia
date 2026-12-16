@@ -173,8 +173,7 @@ export function remapPosition(
   const map = bundleMap();
   if (!map || !file.startsWith("lxdev-test://")) return { file, line, column };
   try {
-    const table = buildTable(map);
-    const mapped = lookup(table, map, line - 1, column - 1);
+    const mapped = lookup(map, line - 1, column - 1);
     return mapped ?? { file, line, column };
   } catch {
     return { file, line, column };
@@ -201,6 +200,7 @@ interface SourceMapJson {
   sources?: string[];
   mappings?: string;
   sourcesContent?: Array<string | null>;
+  x_lx?: { stride: number; offset: number; blocks: [number, number, number, number][] };
 }
 
 const VLQ_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -233,16 +233,32 @@ interface MapEntry {
   srcCol: number;
 }
 
-const tableCache = new WeakMap<SourceMapJson, MapEntry[][]>();
+const tableCache = new WeakMap<SourceMapJson, Map<number, MapEntry[][]>>();
 
-function buildTable(map: SourceMapJson): MapEntry[][] {
-  const cached = tableCache.get(map);
-  if (cached) return cached;
+function entriesAt(map: SourceMapJson, line: number): MapEntry[] | undefined {
+  // Older CLIs ship a single unindexed map. A wrapper adds one semicolon
+  // per extra line before the bundle, shifting both line and byte offsets.
+  const index = map.x_lx;
+  const pad = index?.offset ?? 0;
+  const relative = line - pad;
+  if (relative < 0) return undefined;
+  const block = index ? Math.floor(relative / index.stride) : 0;
+  const row = index ? relative % index.stride : relative;
+  let cache = tableCache.get(map);
+  if (!cache) tableCache.set(map, cache = new Map());
+  const cached = cache.get(block);
+  if (cached) return cached[row];
+
+  const seed = index?.blocks[block];
+  if (index && !seed) return undefined;
+  const start = (seed?.[0] ?? 0) + pad;
+  const next = index?.blocks[block + 1];
+  const encoded = (map.mappings ?? "").slice(start, next ? next[0] + pad - 1 : undefined);
   const table: MapEntry[][] = [];
-  let source = 0;
-  let srcLine = 0;
-  let srcCol = 0;
-  for (const line of (map.mappings ?? "").split(";")) {
+  let source = seed?.[1] ?? 0;
+  let srcLine = seed?.[2] ?? 0;
+  let srcCol = seed?.[3] ?? 0;
+  for (const line of encoded.split(";")) {
     const entries: MapEntry[] = [];
     let col = 0;
     if (line.length > 0) {
@@ -260,17 +276,16 @@ function buildTable(map: SourceMapJson): MapEntry[][] {
     }
     table.push(entries);
   }
-  tableCache.set(map, table);
-  return table;
+  cache.set(block, table);
+  return table[row];
 }
 
 function lookup(
-  table: MapEntry[][],
   map: SourceMapJson,
   line: number,
   column: number,
 ): { file: string; line: number; column: number } | undefined {
-  const entries = table[line];
+  const entries = entriesAt(map, line);
   if (!entries || entries.length === 0) return undefined;
   let chosen = entries[0]!;
   for (const entry of entries) {
@@ -286,11 +301,10 @@ function lookup(
 
 function remapWithMap(stack: string, map: SourceMapJson): string {
   if (!map.mappings || !map.sources) return stack;
-  const table = buildTable(map);
   return stack.replace(
     /(lxdev-test:\/\/[^:\s]+):(\d+):(\d+)/g,
     (match, _file: string, lineText: string, colText: string) => {
-      const mapped = lookup(table, map, Number(lineText) - 1, Number(colText) - 1);
+      const mapped = lookup(map, Number(lineText) - 1, Number(colText) - 1);
       return mapped ? `${mapped.file}:${mapped.line}:${mapped.column}` : match;
     },
   );

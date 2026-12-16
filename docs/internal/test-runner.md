@@ -63,6 +63,10 @@ Four architectural principles follow from this split:
   `"use strict"`). Static AST checks reject aliased or indirect `test` calls (keeping
   `<file>:<line>` targeting, offline listing, and rerun hints exact) and reject remote `eval(fn)`
   callbacks that close over outer test-file bindings.
+- The in-process map can carry `x_lx` checkpoints for lazy decoding. Each entry
+  records the unshifted mapping offset and the last mapped source, line and column
+  before a block. Apply the engine prologue offset to both generated lines and
+  mapping offsets. Without checkpoints, decode the standard map as one block.
 - **Selection & ordering**: `session.test.start` separates user `args` (`t.arg()`) from `control`
   filters (`--grep`, `--id`, `--tag` CNF clauses, `--shard`, `<file>:<line>` ranges,
   `--repeat-each`, seeded `--shuffle`). `lxdev test list` runs selection without bodies; `--offline`

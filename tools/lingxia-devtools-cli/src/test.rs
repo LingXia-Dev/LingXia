@@ -697,6 +697,7 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
     // Held until the run ends: a save during the run neither rebuilds the
     // app's output nor reloads the app under a spec.
     let watch_pause = WatchPause::acquire(&info.ws_url)?;
+    let bundling = std::time::Instant::now();
     let bundle = bundle_test_files(
         &options.bundle_entries(&selection)?,
         &selection.identity,
@@ -704,10 +705,11 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
     )?;
     if !machine {
         eprintln!(
-            "{} bundled {} ({})",
+            "{} bundled {} ({}) in {:.2}s",
             "test".cyan(),
             selection.shown.join(" "),
-            human_bytes(bundle.code.len())
+            human_bytes(bundle.code.len()),
+            bundling.elapsed().as_secs_f64()
         );
     }
 
@@ -2488,6 +2490,10 @@ fn poll_until_terminal(
                         });
                     }
                     if !machine {
+                        eprintln!(
+                            "Test plan received after {:.2}s of polling",
+                            run_started.elapsed().as_secs_f64()
+                        );
                         eprintln!("Running {count} tests");
                     }
                 }
