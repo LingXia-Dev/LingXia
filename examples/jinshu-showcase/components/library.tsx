@@ -7,7 +7,7 @@ import { ListDetail } from '@liulidesign/core/ListDetail';
 import type { IconName } from '@liulidesign/core/Icon';
 import type { JinshuDocument } from '@liulidesign/jinshu/schema';
 import { JinshuView } from '@liulidesign/jinshu/JinshuView';
-import type { DocRow } from '../shared/agent';
+import type { DocRow, RecentFile } from '../shared/agent';
 import { QuizBlockView } from './QuizBlockView';
 
 const CUSTOM_BLOCKS = { 'x-demo-quiz': QuizBlockView };
@@ -58,6 +58,34 @@ function Rows({ rows, selected, onChoose }: { readonly rows: readonly DocRow[]; 
           />
         );
       })}
+    </ItemList>
+  );
+}
+
+/** Local files opened before, most recent first: each opens again, or leaves the list. */
+function RecentFiles({
+  files,
+  onOpen,
+  onForget,
+}: {
+  readonly files: readonly RecentFile[];
+  readonly onOpen: (key: string) => void;
+  readonly onForget: (key: string) => void;
+}) {
+  if (files.length === 0) return null;
+  return (
+    <ItemList label="最近的文件">
+      {files.map(file => (
+        <Item
+          key={file.key}
+          label={file.name}
+          description="本地文件 · Markdown"
+          startIcon="document"
+          endButton={{ label: `从列表移除 ${file.name}`, icon: 'close', onClick: () => onForget(file.key), 'data-testid': `forget-${file.key}` }}
+          onClick={() => onOpen(file.key)}
+          data-testid={`recent-${file.key}`}
+        />
+      ))}
     </ItemList>
   );
 }
@@ -159,6 +187,8 @@ export function Library({
   onImport,
   onOpenFile,
   onNewFile,
+  recent,
+  onForgetRecent,
 }: {
   readonly rows: readonly DocRow[];
   readonly sections: Readonly<Record<string, readonly string[]>>;
@@ -167,6 +197,8 @@ export function Library({
   readonly onImport: () => void;
   readonly onOpenFile?: () => void;
   readonly onNewFile?: () => void;
+  readonly recent: readonly RecentFile[];
+  readonly onForgetRecent: (key: string) => void;
 }) {
   const env = useEnv();
   const chosen = useLocal<string | null>(null);
@@ -177,6 +209,7 @@ export function Library({
         <scroll className="grow">
           <view className="px-4 pt-2 pb-10 gap-6">
             <Masthead isWide={false} onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />
+            <RecentFiles files={recent} onOpen={key => onOpen(key, 'edit')} onForget={onForgetRecent} />
             <Rows rows={rows} onChoose={key => onOpen(key)} />
             <text className="text-footnote text-faint px-1">在文档页右上角打开「模拟 Agent」，看助手怎样通过锦书工具读写文档。</text>
           </view>
@@ -191,6 +224,7 @@ export function Library({
       <ListDetail value={current?.key ?? null} onChange={next => next !== null && chosen.set(next)} listLabel="文档库" paneWidth={340} contentWidth="wide">
         <ListDetail.List>
           <Masthead isWide onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />
+          <RecentFiles files={recent} onOpen={key => onOpen(key, 'edit')} onForget={onForgetRecent} />
           <Rows rows={rows} selected={current?.key} onChoose={key => chosen.set(key)} />
         </ListDetail.List>
         <ListDetail.Detail title={current?.title}>

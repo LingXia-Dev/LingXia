@@ -47,6 +47,7 @@ export const jinshuViewRecipe = {
   },
   unavailable: {
     base: 'text-footnote text-muted',
+    missing: 'grow justify-center',
   },
   resume: {
     base: 'mb-5 flex-row items-center gap-1 rounded-control bg-accent-soft/50 ps-3 pe-1 py-1',

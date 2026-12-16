@@ -17,6 +17,7 @@ import {
   fileSourceOptions,
   type JinshuDocumentEntry,
   type JinshuMediaAdapter,
+  type JinshuMissingReason,
   type JinshuProgressStore,
   type JinshuSource,
   type JinshuToolCall,
@@ -29,8 +30,8 @@ import { type CallLog, type DocRow, type RunLog, type ScenarioId } from '../shar
 import { FIELD_NOTES_MD } from './fieldNotes';
 import { demoRegistry, draftDoc, lessonDoc, longDoc, meetingDoc } from './fixtures';
 
-export type { DocRow, RunLog, ScenarioId, SourceFile } from '../shared/agent';
-import type { SourceFile } from '../shared/agent';
+export type { DocRow, RecentFile, RunLog, ScenarioId, SourceFile } from '../shared/agent';
+import type { RecentFile, SourceFile } from '../shared/agent';
 
 export const LESSON_KEY = 'light-lesson';
 const LONG_KEY = 'photo-handbook';
@@ -141,13 +142,65 @@ export function registerLocalFile(handle: FileHandle): string {
   return key;
 }
 
-/** Ensures a `file:<id>` key has its handle resolved via `lx.fs.handle(id)` before opening. */
-export async function ensureLocalFileRegistered(key: string): Promise<void> {
-  if (!key.startsWith(FILE_PREFIX)) return;
+async function forgottenFile(): Promise<never> {
+  throw Object.assign(new Error('The file is no longer kept'), { code: 'E_NOT_FOUND', reason: 'handleForgotten' });
+}
+
+function missingReasonOf(err: unknown): JinshuMissingReason | undefined {
+  const { code, reason } = (err && typeof err === 'object' ? err : {}) as { code?: unknown; reason?: unknown };
+  if (reason === 'accessRevoked' || reason === 'handleForgotten') return 'access-revoked';
+  return code === 'E_NOT_FOUND' ? 'not-found' : undefined;
+}
+
+/**
+ * Resolves a `file:<id>` key's handle, kept across launches, and checks that it still reaches its
+ * file; says why not. An id the host no longer keeps (forgotten, evicted) is `access-revoked`: the
+ * file may still exist.
+ */
+export async function ensureLocalFileRegistered(key: string): Promise<JinshuMissingReason | undefined> {
+  if (!key.startsWith(FILE_PREFIX)) return undefined;
   const id = key.slice(FILE_PREFIX.length);
-  if (localHandles.has(id)) return;
-  const handle = await lx.fs.handle(id);
-  registerLocalFile(handle);
+  let handle = localHandles.get(id);
+  if (!handle) {
+    try {
+      handle = await lx.fs.handle(id);
+    } catch {
+      return 'access-revoked';
+    }
+    registerLocalFile(handle);
+  }
+  try {
+    await handle.stat();
+    return undefined;
+  } catch (err) {
+    const reason = missingReasonOf(err);
+    if (reason) return reason;
+    throw err;
+  }
+}
+
+/** Picks the file again for a document whose file was lost; its new key, or `null` if canceled. */
+export async function reopenLocalFile(): Promise<string | null> {
+  const picked = await lx.pick.file({
+    mode: 'readwrite',
+    filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+  });
+  return picked.status === 'ok' ? registerLocalFile(picked.file) : null;
+}
+
+export async function recentFiles(): Promise<RecentFile[]> {
+  const handles = await lx.fs.handles();
+  return handles.map(handle => ({ key: `${FILE_PREFIX}${handle.id}`, name: handle.name }));
+}
+
+/** Drops a recent file: its handle, and its document in this launch. The file itself stays. */
+export async function forgetLocalFile(key: string): Promise<void> {
+  const id = key.slice(FILE_PREFIX.length);
+  const handle = localHandles.get(id) ?? (await lx.fs.handle(id).catch(() => undefined));
+  await handle?.forget();
+  localHandles.delete(id);
+  delete CATALOGUE[key];
+  notifyLibrary();
 }
 
 /**
@@ -157,9 +210,12 @@ export async function ensureLocalFileRegistered(key: string): Promise<void> {
 export const sources = createJinshuSources(key => {
   if (key.startsWith(FILE_PREFIX)) {
     const handle = localHandles.get(key.slice(FILE_PREFIX.length));
-    if (!handle) return null;
+    // A handle the host no longer keeps opens as a lost file, so the page offers to open it again.
+    if (!handle) return { format: 'markdown', load: forgottenFile };
     return {
       registry: demoRegistry,
+      // The draft outlives a restart, so edits made before the file went missing can be saved elsewhere.
+      storage: lx.storage,
       ...fileSourceOptions(handle, {
         saveAs: async ({ text }) => {
           const saved = await lx.pick.saveFile({
@@ -303,8 +359,9 @@ function readRatio(key: string, doc: JinshuDocument): number | undefined {
   return at < 0 ? undefined : (at + 1) / doc.blocks.length;
 }
 
+/** The library's documents; local files are listed apart, as recent files. */
 export function libraryRows(): DocRow[] {
-  return docKeys().map(key => {
+  return docKeys().filter(key => !key.startsWith(FILE_PREFIX)).map(key => {
     const state = sources.peek(key)?.getState();
     const doc = state?.doc ?? catalogueDoc(key);
     const seen = seenRevision[key] ?? 0;

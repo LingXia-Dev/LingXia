@@ -86,6 +86,7 @@ export function AskAgent() {
 | `typewriterMode` | `boolean` | `false` | Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. |
 | `focusMode` | `boolean` | `false` | Focus mode: while a block is edited, every other block is dimmed. |
 | `toolbarActions` | `Child` |  | Extra quiet action(s) beside the status controls at the end of the bottom bar. |
+| `fileActions` | `Child` |  | The app's action(s) where the stored file is missing or unreachable, e.g. opening it again: in the notice, or in place of a document that could not load. Save as joins the notice's while changes are unsaved. |
 | `onAskAgent` | `((blockIds: readonly string[]) => void)` |  | Hands blocks to the app's agent as context; offered in each block's menu when set. |
 | `confirmLeave` | `boolean` | `true` | Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. |
 | `saveStatus` | `JinshuEditorSaveStatus` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. |

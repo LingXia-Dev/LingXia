@@ -8,6 +8,23 @@ const clipboard = { text: '' };
 const went = [];
 const toasts = [];
 const consent = { asked: [], answer: true };
+// Handles the host keeps across launches, by id; `gone` files fail as a deleted file does.
+const kept = new Map();
+const gone = new Set();
+const fileHandle = (id, name, text) => {
+  const check = () => {
+    if (gone.has(id)) throw Object.assign(new Error('file not found'), { code: 'E_NOT_FOUND' });
+  };
+  return {
+    id,
+    name,
+    type: 'text/markdown',
+    stat: async () => (check(), { name, size: text.length, version: 'v1', writable: true }),
+    readText: async () => (check(), { text, version: 'v1', writable: true }),
+    write: async () => (check(), { outcome: 'saved', version: 'v2' }),
+    forget: async () => void kept.delete(id),
+  };
+};
 setLx(
   createLxMock({
     storage: {
@@ -24,6 +41,14 @@ setLx(
       confirm: async (title, options) => (consent.asked.push({ title, ...options }), consent.answer),
     },
     app: { language: { get: () => 'zh-CN', watch: () => () => {} } },
+    fs: {
+      handles: async () => [...kept.values()],
+      handle: async id => {
+        const handle = kept.get(id);
+        if (!handle) throw Object.assign(new Error('no handle'), { code: 'E_NOT_FOUND' });
+        return handle;
+      },
+    },
     nav: { go: target => (went.push(target), { opened: Promise.resolve() }), back: async () => {} },
   }),
 );
@@ -107,6 +132,38 @@ test('从剪贴板导入: a new Markdown document opens in the editor, its warni
   const again = await mount(docPage, { params: { doc: key } });
   assert.deepEqual(again.data.importNotes, [], 'once');
   await again.unmount();
+});
+
+test('最近的文件: a file kept from an earlier launch opens by its id, says when it is gone, and leaves the list', async () => {
+  kept.set('h1', fileHandle('h1', 'notes.md', '# 笔记\n\n正文。\n'));
+  const home = await mount(homePage);
+  await wait(0);
+  assert.deepEqual(home.data.recent, [{ key: 'file:h1', name: 'notes.md' }]);
+
+  const open = await mount(docPage, { params: { doc: 'file:h1', mode: 'edit' } });
+  assert.equal(open.data.doc.status, 'ready');
+  assert.equal(open.data.fileProblem, '');
+  await open.unmount();
+
+  gone.add('h1');
+  const lost = await mount(docPage, { params: { doc: 'file:h1', mode: 'edit' } });
+  assert.equal(lost.data.fileProblem, '', "the editor's own notice speaks while editing");
+  assert.equal(store.sources.peek('file:h1').getState().missingReason, 'not-found');
+  await lost.unmount();
+  const lostRead = await mount(docPage, { params: { doc: 'file:h1' } });
+  assert.equal(lostRead.data.fileProblem, 'not-found', 'reading, the page offers to open it again');
+  await lostRead.unmount();
+
+  const unknown = await mount(docPage, { params: { doc: 'file:forgotten', mode: 'edit' } });
+  assert.equal(unknown.data.doc.status, 'failed', 'Jinshu shows the lost file in place of the document');
+  assert.equal(unknown.data.fileProblem, '', 'and the page adds nothing');
+  await unknown.unmount();
+
+  await home.actions.forgetFile({ doc: 'file:h1' });
+  await wait(0);
+  assert.deepEqual(home.data.recent, []);
+  assert.ok(!store.libraryRows().some(row => row.key.startsWith('file:')), 'local files are listed apart');
+  await home.unmount();
 });
 
 const textOf = block => (block.runs ?? []).map(r => r.text ?? '').join('');

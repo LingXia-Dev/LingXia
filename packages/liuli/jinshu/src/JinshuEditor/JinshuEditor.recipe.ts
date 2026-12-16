@@ -184,6 +184,9 @@ export const jinshuEditorRecipe = {
   loading: {
     base: 'text-footnote text-muted py-8 text-center',
   },
+  unavailable: {
+    base: 'grow justify-center',
+  },
   canvas: {
     base: 'w-full max-w-[74ch] mx-auto pb-4',
     listRow: 'w-full items-center',

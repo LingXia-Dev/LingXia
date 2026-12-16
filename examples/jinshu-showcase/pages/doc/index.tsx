@@ -1,7 +1,7 @@
 import type { View } from '@lingxia/view';
 import type { JinshuDocument, OutlineItem } from '@liulidesign/jinshu/schema';
 import type { JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
-import type { JinshuPageState } from '@liulidesign/jinshu/source';
+import type { JinshuMissingReason, JinshuPageState } from '@liulidesign/jinshu/source';
 import { Workspace, type DocMode } from '../../components/workspace';
 import type { RunLog, ScenarioId, ShownFile } from '../../shared/agent';
 import type { PageConfig } from '@lingxia/view';
@@ -15,6 +15,7 @@ type Actions = {
   copyFile(args: { as: 'file' | 'markdown' }): Promise<void>;
   closeFile(): void;
   dismissNotes(): void;
+  reopenFile(): Promise<void>;
   run(args: { scenario: ScenarioId }): void;
   openPage(args: { page: string }): Promise<void>;
   back(): Promise<void>;
@@ -31,12 +32,14 @@ type Data = {
   openAt: string;
   file: ShownFile | null;
   importNotes: string[];
+  fileProblem: JinshuMissingReason | '';
 };
 
 export function render({ data, actions }: View<Actions, Data>) {
   return (
     <Workspace
       docKey={data.doc.key}
+      noDocument={data.doc.status === 'failed' || data.doc.status === 'missing'}
       mode={data.mode}
       isCourse={data.isCourse}
       waiting={data.doc.waiting}
@@ -50,6 +53,8 @@ export function render({ data, actions }: View<Actions, Data>) {
       format={data.doc.format}
       file={data.file ?? null}
       importNotes={data.importNotes ?? []}
+      fileProblem={data.fileProblem || undefined}
+      onReopenFile={() => void actions.reopenFile()}
       onShowFile={() => void actions.showFile()}
       onCloseFile={() => actions.closeFile()}
       onCopyFile={as => void actions.copyFile({ as })}

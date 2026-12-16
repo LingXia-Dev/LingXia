@@ -468,12 +468,24 @@
     "description": "Notice when checking the stored file's version failed, e.g. offline; the error follows."
   },
   "@jinshu.editor.file.missing": {
-    "defaultMessage": "This file was moved or deleted. Saving has stopped; save a copy to keep your changes.",
-    "description": "Notice when the stored file is gone or access to it was revoked."
+    "defaultMessage": "File not found",
+    "description": "Notice title when the stored file was moved or deleted."
+  },
+  "@jinshu.editor.file.missing.detail": {
+    "defaultMessage": "It was moved or deleted.",
+    "description": "The sentence under the missing-file title."
   },
   "@jinshu.editor.file.reloaded": {
     "defaultMessage": "Reloaded from disk",
     "description": "Brief notice after the file changed in another program and the unchanged draft was reloaded."
+  },
+  "@jinshu.editor.file.revoked": {
+    "defaultMessage": "Can't access this file",
+    "description": "Notice title when access to the stored file was revoked."
+  },
+  "@jinshu.editor.file.revoked.detail": {
+    "defaultMessage": "The app no longer has access to it.",
+    "description": "The sentence under the revoked-access title."
   },
   "@jinshu.editor.file.saveFailed": {
     "defaultMessage": "Couldn't save your changes",

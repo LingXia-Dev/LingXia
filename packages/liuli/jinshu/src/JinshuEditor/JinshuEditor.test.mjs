@@ -3192,3 +3192,105 @@ test('phone, scrollable: selecting the columns from its child leaves the list at
   assert.deepEqual([screen.nodes.length, list().props.listAnchor], [shown, undefined], 'a second pass changes nothing');
   assert.deepEqual(JSON.parse(screen.host.__lingxiaTakeReveals()), [], 'and asks for no scroll');
 });
+
+// ---------------------------------------------------------------------------------------------
+// A stored file that is gone or unreachable: one notice, with the app's actions.
+
+function fileSource(reason) {
+  let gone = false;
+  const source = createJinshuSource({
+    key: 'w3',
+    defaultDoc: lessonDoc(),
+    saveMode: 'auto',
+    getVersion: async () => (gone ? { missing: true, reason } : { version: 'v1' }),
+    save: async () => ({ status: 'saved', version: 'v2' }),
+    saveAs: async () => ({ saved: true }),
+  });
+  return { source, lose: () => void (gone = true) };
+}
+const FILE_ACTIONS = 'fileActions={<view data-testid="app-reopen" />}';
+
+for (const [reason, title, detail] of [
+  ['not-found', 'File not found', 'It was moved or deleted.'],
+  ['access-revoked', "Can't access this file", 'The app no longer has access to it.'],
+]) {
+  test(`file ${reason}: one notice with the app's actions; nothing to retry, nothing unsaved after a save`, async () => {
+    const { source, lose } = fileSource(reason);
+    const { screen, settle } = await mountLive(source, desk, FILE_ACTIONS);
+    lose();
+    await source.refresh();
+    await settle();
+    assert.ok(hasText(screen, title));
+    assert.ok(hasText(screen, detail));
+    assert.ok(screen.getByTestId('app-reopen'), "the app's action sits in the notice");
+    assert.ok(!hasText(screen, 'Save as…'), 'everything was saved');
+    assert.ok(!hasText(screen, 'Retry save'));
+    assert.ok(!hasText(screen, 'Unsaved'));
+  });
+
+  test(`file ${reason} with unsaved changes: Save as joins the app's actions in the notice`, async () => {
+    const { source, lose } = fileSource(reason);
+    const { screen, settle } = await mountLive(source, desk, FILE_ACTIONS);
+    lose();
+    await source.refresh();
+    source.apply({ batchId: 'u1', origin: { kind: 'human', id: 'me' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Kept' }] });
+    await settle();
+    assert.equal(source.getState().saveStatus, 'dirty');
+    assert.ok(hasText(screen, title));
+    assert.ok(hasText(screen, 'Save as…'));
+    assert.ok(screen.getByTestId('app-reopen'));
+    assert.ok(!hasText(screen, 'Retry save'));
+    assert.ok(!hasText(screen, 'Saving…'), 'auto-save cannot reach a missing file');
+  });
+}
+
+// A document whose file is gone before it ever loaded: the editor and the reader show what happened
+// in its place, with the app's actions, and nothing that needs a document.
+
+import { createJinshuSources } from '../source/sources.ts';
+
+const lostSources = error => createJinshuSources(() => ({ format: 'markdown', load: async () => { throw error; } }));
+async function mountLost(component, error) {
+  const sources = lostSources(error);
+  const screen = await renderPage(
+    linked => `import { useView } from '@lingxia/view';
+import { ${component} } from ${JSON.stringify(`${linked}/src/index`)};
+function Doc() {
+  const { actions } = useView();
+  if (!actions?.syncDoc) return <view />;
+  return <${component} channel={actions.syncDoc} docKey="lost" ${component === 'JinshuEditor' ? 'confirmLeave={false} ' : ''}fileActions={<view data-testid="app-reopen" />} />;
+}
+export function render() {
+  return <page><Doc /></page>;
+}
+`,
+    { env: desk, channels: { syncDoc: (params, channel) => sources.serve(params, channel) } },
+  );
+  await screen.settle();
+  await flush();
+  await screen.settle();
+  return screen;
+}
+
+for (const component of ['JinshuEditor', 'JinshuView']) {
+  for (const [error, title, detail] of [
+    [Object.assign(new Error('gone'), { code: 'E_NOT_FOUND' }), 'File not found', 'It was moved or deleted.'],
+    [Object.assign(new Error('revoked'), { code: 'E_PERMISSION_DENIED', reason: 'accessRevoked' }), "Can't access this file", 'The app no longer has access to it.'],
+  ]) {
+    test(`${component}, no document and ${title}: only what happened and the app's actions`, async () => {
+      const screen = await mountLost(component, error);
+      assert.ok(hasText(screen, title));
+      assert.ok(hasText(screen, detail));
+      assert.ok(screen.getByTestId('app-reopen'));
+      assert.ok(!hasText(screen, "This document isn't available"));
+      assert.ok(!hasLabel(screen, 'Document toolbar'), 'no editing dock over nothing');
+      assert.ok(!hasText(screen, 'Save as…'));
+    });
+  }
+}
+
+test('JinshuEditor, no document for another reason: one line, no editing dock', async () => {
+  const screen = await mountLost('JinshuEditor', new Error('disk on fire'));
+  assert.ok(hasText(screen, "This document isn't available"));
+  assert.ok(!hasLabel(screen, 'Document toolbar'));
+});

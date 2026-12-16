@@ -104,6 +104,9 @@ export type LoadResult =
       readonly readOnly?: boolean;
     };
 
+/** Why the stored file cannot be reached: it was deleted or moved, or access to it was lost. */
+export type JinshuMissingReason = 'not-found' | 'access-revoked';
+
 /** The stored file's version, read without its content. */
 export type VersionResult =
   | {
@@ -115,6 +118,8 @@ export type VersionResult =
   | {
       /** The stored file was deleted, moved, or had its access permanently revoked. */
       readonly missing: true;
+      /** @default 'not-found' */
+      readonly reason?: JinshuMissingReason;
     };
 
 /** What `saveAs` is given: the current draft and its serialized text in the source's `format`. */
@@ -224,6 +229,8 @@ export interface JinshuSourceState {
   readonly readOnly?: boolean;
   /** @default false */
   readonly missing?: boolean;
+  /** Set while `missing`: offer to open the file again when it is gone, to grant access again when that was lost. */
+  readonly missingReason?: JinshuMissingReason;
   /** @default false */
   readonly canSaveAs?: boolean;
   readonly label?: string;
@@ -403,6 +410,8 @@ export type ChannelServerMessage =
       readonly saveError?: string;
       /** @default false */
       readonly missing?: boolean;
+      /** Set while `missing`. */
+      readonly missingReason?: JinshuMissingReason;
       /** `saveError` is from checking the stored version, not from saving. @default false */
       readonly checkFailed?: boolean;
     }

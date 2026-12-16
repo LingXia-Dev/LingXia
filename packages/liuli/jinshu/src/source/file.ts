@@ -1,4 +1,5 @@
 import type {
+  JinshuMissingReason,
   JinshuSaveAsRequest,
   JinshuSaveRequest,
   JinshuSourceOptions,
@@ -23,10 +24,13 @@ export interface FileSourceAdapterOptions {
   readonly saveMode?: 'manual' | 'auto';
 }
 
-function isMissingFileError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const { code, reason } = err as { code?: unknown; reason?: unknown };
-  return code === 'E_NOT_FOUND' || reason === 'accessRevoked';
+/** Why a file call failed for good, if it did: the file is gone, or the app cannot reach it. */
+export function missingReasonOf(error: unknown): JinshuMissingReason | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const { code, reason } = error as { code?: unknown; reason?: unknown };
+  // A handle the host evicted or forgot: the file may well exist.
+  if (reason === 'accessRevoked' || reason === 'handleForgotten') return 'access-revoked';
+  return code === 'E_NOT_FOUND' ? 'not-found' : undefined;
 }
 
 function isFileTooLargeError(err: unknown): boolean {
@@ -60,7 +64,8 @@ export function fileSourceOptions(
         const { version, writable } = await file.stat();
         return { version, readOnly: !writable };
       } catch (err) {
-        if (isMissingFileError(err)) return { missing: true };
+        const reason = missingReasonOf(err);
+        if (reason) return { missing: true, reason };
         throw err;
       }
     },

@@ -11,6 +11,7 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { Split } from '@liulidesign/core/Split';
 import { TopBar } from '@liulidesign/core/TopBar';
 import type { DiffMode, JinshuDocument, OutlineItem } from '@liulidesign/jinshu/schema';
+import type { JinshuMissingReason } from '@liulidesign/jinshu/source';
 import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
 import { JinshuEditor, type JinshuEditorSaveStatus } from '@liulidesign/jinshu/JinshuEditor';
 import { Outline } from '@liulidesign/core/Outline';
@@ -23,6 +24,8 @@ export type DocMode = 'read' | 'edit' | 'changes';
 
 export interface WorkspaceProps {
   readonly docKey: string;
+  /** The document could not load, e.g. its file is gone: only Jinshu's notice shows, nothing that needs it. */
+  readonly noDocument: boolean;
   readonly mode: DocMode;
   readonly isCourse: boolean;
   readonly waiting: number;
@@ -39,6 +42,9 @@ export interface WorkspaceProps {
   readonly file: ShownFile | null;
   /** What an imported Markdown text could not keep; shown until dismissed. */
   readonly importNotes: readonly string[];
+  /** A local file that is gone or no longer reachable, where no editor shows its own notice. */
+  readonly fileProblem?: JinshuMissingReason;
+  readonly onReopenFile: () => void;
   readonly onShowFile: () => void;
   readonly onCloseFile: () => void;
   /** Copies the whole file, or its Markdown export, from Logic. */
@@ -71,7 +77,7 @@ export function Workspace(props: WorkspaceProps) {
     <TopBar
       startContent={<IconButton label="文档库" icon="chevron-start" onClick={props.onBack} data-testid="doc-back" />}
       centerContent={
-        <SegmentedControl
+        !props.noDocument && <SegmentedControl
           label="文档模式"
           size="sm"
           value={props.mode}
@@ -86,7 +92,7 @@ export function Workspace(props: WorkspaceProps) {
       }
       endContent={
         // A phone keeps the bar one row: the actions go behind one More, mirroring the back button.
-        !isWide ? (
+        props.noDocument ? undefined : !isWide ? (
           <Menu
             label="更多"
             alignment="end"
@@ -128,10 +134,11 @@ export function Workspace(props: WorkspaceProps) {
     </scroll>
   );
 
+  const reopen = <Button label="重新打开" size="sm" variant="tonal" onClick={props.onReopenFile} data-testid="file-reopen" />;
   const content =
     props.docKey === '' ? (
       <view className="grow" />
-    ) : props.mode === 'edit' ? (
+    ) : props.mode === 'edit' || (props.noDocument && props.mode === 'changes') ? (
       <JinshuEditor
         scrollable
         channel={props.syncDoc}
@@ -140,6 +147,7 @@ export function Workspace(props: WorkspaceProps) {
         customBlocks={CUSTOM_BLOCKS}
         openAt={props.openAt}
         confirmLeave
+        fileActions={reopen}
         className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pt-6 pb-2' : 'px-4 pt-4 pb-2')}
       />
     ) : props.mode === 'changes' ? (
@@ -190,6 +198,7 @@ export function Workspace(props: WorkspaceProps) {
           customBlocks={CUSTOM_BLOCKS}
           hasUpdateHighlights
           openAt={props.openAt}
+          fileActions={reopen}
           className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pb-6' : 'px-4 pb-6', props.waiting > 0 ? 'pt-2' : isWide ? 'pt-6' : 'pt-4')}
         />
       </view>
@@ -208,6 +217,18 @@ export function Workspace(props: WorkspaceProps) {
       </view>
     ) : null;
 
+  const fileNotice = props.fileProblem ? (
+    <view className={cx('w-full max-w-[74ch] self-center', isWide ? 'px-8 pt-4' : 'px-4 pt-3')}>
+      <Banner
+        tone="warning"
+        title={props.fileProblem === 'access-revoked' ? '无法访问此文件' : '找不到此文件'}
+        description={props.fileProblem === 'access-revoked' ? '应用已失去对它的访问权限。' : '它已被移动或删除。'}
+        action={{ label: '重新打开', onClick: props.onReopenFile }}
+        data-testid="file-problem"
+      />
+    </view>
+  ) : null;
+
   const panel = (
     <AgentDrill runs={props.runs} onRun={scenario => {
         // Phone: the sheet steps aside so the change lands in view.
@@ -222,6 +243,7 @@ export function Workspace(props: WorkspaceProps) {
   return (
     <page className="bg-canvas">
       {toolbar}
+      {fileNotice}
       {notes}
       {/* Keyed by document: its tab and its file never carry over to another one. */}
       <FileDialog key={`file-${props.docKey}`} docKey={props.docKey} file={props.file?.doc === props.docKey ? props.file : null} onClose={props.onCloseFile} onCopy={props.onCopyFile} />

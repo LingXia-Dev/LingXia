@@ -220,7 +220,8 @@ export function WithOutline() {
 | `hasTitle` | `boolean` | `true` | Shows the document's title above its blocks. |
 | `contentWidth` | `JinshuViewContentWidth` | `'prose'` | `prose` keeps the blocks to a 65-character reading measure; `full` fills the container. |
 | `scrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |
-| `fallback` | `Child` |  | Drawn in place of the document when it is unavailable. Defaults to one line in the page's language. |
+| `fallback` | `Child` |  | Drawn in place of the document when it is unavailable. Defaults to one line in the page's language, or for a file that is gone or unreachable, what happened with `fileActions`. |
+| `fileActions` | `Child` |  | As on JinshuEditor: the app's way back to a file that is gone or unreachable. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 

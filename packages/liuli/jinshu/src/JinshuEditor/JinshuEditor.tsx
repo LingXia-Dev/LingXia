@@ -30,6 +30,7 @@ import {
 import { splitInlinesAt } from '../schema/ops';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
+import { MissingFile, missingFileOf } from '../internal/MissingFile';
 import { runAction } from '@liulidesign/core/internal/action';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Lightbox } from '@liulidesign/core/Lightbox';
@@ -84,7 +85,7 @@ import type {
   Suggestion,
   TextTarget,
 } from '../schema/types';
-import type { AgentActivity, AgentBatch, ChannelClientMessage, ChannelServerMessage } from '../source/types';
+import type { AgentActivity, AgentBatch, ChannelClientMessage, ChannelServerMessage, JinshuMissingReason } from '../source/types';
 import { receivedDocument } from '../source/delta';
 import { BlockBody, JinshuSkeleton, blockTopSpacing, mediaBlockName, renderBlock, type BlockRenderContext, type CustomBlockRenderer } from '../internal/Blocks';
 import { renderEditorRuns, renderInlineRuns, shownToInlineOffset, type InlineAtomRenderer } from '../internal/InlineRuns';
@@ -171,6 +172,8 @@ export interface JinshuEditorProps {
   readonly focusMode?: boolean;
   /** Extra quiet action(s) beside the status controls at the end of the bottom bar. */
   readonly toolbarActions?: Child;
+  /** The app's action(s) where the stored file is missing or unreachable, e.g. opening it again: in the notice, or in place of a document that could not load. Save as joins the notice's while changes are unsaved. */
+  readonly fileActions?: Child;
   /** Hands blocks to the app's agent as context; offered in each block's menu when set. */
   readonly onAskAgent?: (blockIds: readonly string[]) => void;
   /** Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. @default true */
@@ -230,6 +233,7 @@ interface EditorLiveState {
     readonly saveStatus: JinshuEditorSaveStatus;
     readonly saveError?: string;
     readonly missing?: boolean;
+    readonly missingReason?: JinshuMissingReason;
     readonly checkFailed?: boolean;
   };
   /** Uploads by block id, as the source reports them, until they land or are given up. */
@@ -1372,7 +1376,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
               saveState: {
                 saveStatus: msg.saveStatus,
                 ...(msg.saveError ? { saveError: msg.saveError } : {}),
-                ...(msg.missing ? { missing: true } : {}),
+                ...(msg.missing ? { missing: true, ...(msg.missingReason ? { missingReason: msg.missingReason } : {}) } : {}),
                 ...(msg.checkFailed ? { checkFailed: true } : {}),
               },
             });
@@ -2660,7 +2664,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
 
   // hasChanges is computed above before useConfirmLeave so leaving with an open field is guarded too.
   // An auto-saving document is saving whenever it has changes: no Save to press, unless saving failed or waits on a conflict.
-  const savesItself = liveState.autoSave === true && saveStatus !== 'failed' && conflicts.length === 0;
+  const fileMissing = sourceSave?.missing === true;
+  const savesItself = liveState.autoSave === true && !fileMissing && saveStatus !== 'failed' && conflicts.length === 0;
   const saveLabel =
     saveStatus === 'saving' || (savesItself && hasChanges)
       ? jinshuText('@jinshu.editor.save.saving')
@@ -2674,7 +2679,13 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const saveAction = props.saveAction;
   const canSave = !!chan || saveAction !== undefined;
   // Anything but `saved` is a change. A conflict is settled in the review bar, not by saving again.
-  const saveControl = liveState.readOnly ? (
+  // A missing file is settled in its notice: saving again cannot reach it.
+  const saveControl = fileMissing ? (
+    <view className={e.saved.base}>
+      {!hasChanges && <vector aria-hidden paths={SAVED_PATH} viewBox={[0, 0, 16, 16]} className={e.saved.glyph} />}
+      <text className={e.saved.label}>{saveLabel}</text>
+    </view>
+  ) : liveState.readOnly ? (
     <view className={e.saved.base}>
       <text className={e.saved.label}>{jinshuText('@jinshu.editor.save.readOnly')}</text>
       {liveState.canSaveAs && (
@@ -3405,8 +3416,13 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   // Fixed offsets already start above the keyboard. Only bleed into the safe area while it is hidden.
   const dockBleed = env.keyboard.height > 0 ? 0 : env.safeArea.bottom;
   // Why the stored file is not saving, or that it was reloaded; a conflict speaks in the queue instead.
-  const fileNotice: { readonly title: string; readonly detail?: string } | null = sourceSave?.missing
-    ? { title: jinshuText('@jinshu.editor.file.missing') }
+  // No document to show: the channel closed before one arrived. A file that is gone says so in its place.
+  const unavailable = doc === null && Boolean(chan?.error);
+  const missingInPlace = unavailable ? missingFileOf(chan?.error) : undefined;
+  const fileNotice: { readonly title: string; readonly detail?: string; readonly missing?: true } | null = sourceSave?.missing
+    ? sourceSave.missingReason === 'access-revoked'
+      ? { title: jinshuText('@jinshu.editor.file.revoked'), detail: jinshuText('@jinshu.editor.file.revoked.detail'), missing: true }
+      : { title: jinshuText('@jinshu.editor.file.missing'), detail: jinshuText('@jinshu.editor.file.missing.detail'), missing: true }
     : saveStatus === 'failed' && sourceSave?.saveError
       ? { title: jinshuText(sourceSave.checkFailed ? '@jinshu.editor.file.checkFailed' : '@jinshu.editor.file.saveFailed'), detail: sourceSave.saveError }
       : reloaded.value
@@ -4109,6 +4125,14 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
             <view role="status" className={e.source.notice}>
               <text className={e.source.noticeTitle}>{fileNotice.title}</text>
               {fileNotice.detail && <text className={e.source.noticeItem}>{fileNotice.detail}</text>}
+              {fileNotice.missing && (props.fileActions || (liveState.canSaveAs && hasChanges)) && (
+                <view className={e.source.actions}>
+                  {liveState.canSaveAs && hasChanges && (
+                    <Button label={jinshuText('@jinshu.editor.saveAs')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'save-as' })} />
+                  )}
+                  {props.fileActions}
+                </view>
+              )}
             </view>
           )}
 
@@ -4201,7 +4225,9 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       )}
 
       {/* Calm, Centered Publication Canvas */}
-      {doc === null && chan?.error ? (
+      {missingInPlace ? (
+        <MissingFile reason={missingInPlace} actions={props.fileActions} className={e.unavailable.base} />
+      ) : unavailable ? (
         <text role="status" className={e.loading.base}>{jinshuText('@jinshu.view.unavailable')}</text>
       ) : doc === null ? (
         <view className={e.canvas.base}>
@@ -4484,7 +4510,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
 
       {/* Bottom dock: floating formatting & insert pill on the start side, quiet status & utilities on the end; rides above the keyboard on phones. */}
       {/* One tree in both modes, so the pill's buttons (and a hint or panel anchored on one) outlive the switch. */}
-      {!readOnly && (
+      {!readOnly && !unavailable && (
         <view
           className={isKeyboardBar ? e.footer.keyboard : isMobileDock ? e.footer.mobileDock : cx(e.footer.base, stickyToolbar && floatsDock && e.footer.sticky)}
           style={isKeyboardBar ? { bottom: -dockBleed, paddingBottom: dockBleed + 4 } : undefined}

@@ -349,6 +349,12 @@
           "description": "Extra quiet action(s) beside the status controls at the end of the bottom bar."
         },
         {
+          "name": "fileActions",
+          "type": "Child",
+          "required": false,
+          "description": "The app's action(s) where the stored file is missing or unreachable, e.g. opening it again: in the notice, or in place of a document that could not load. Save as joins the notice's while changes are unsaved."
+        },
+        {
           "name": "onAskAgent",
           "type": "((blockIds: readonly string[]) => void)",
           "required": false,
@@ -929,7 +935,13 @@
           "name": "fallback",
           "type": "Child",
           "required": false,
-          "description": "Drawn in place of the document when it is unavailable. Defaults to one line in the page's language."
+          "description": "Drawn in place of the document when it is unavailable. Defaults to one line in the page's language, or for a file that is gone or unreachable, what happened with `fileActions`."
+        },
+        {
+          "name": "fileActions",
+          "type": "Child",
+          "required": false,
+          "description": "As on JinshuEditor: the app's way back to a file that is gone or unreachable."
         },
         {
           "name": "className",

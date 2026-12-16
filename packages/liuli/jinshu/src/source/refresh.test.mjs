@@ -84,7 +84,7 @@ describe('JinshuSource refresh, getVersion and saveAs', () => {
     probe = async () => ({ missing: true });
     assert.equal(await source.refresh(), 'missing');
     assert.equal(source.getState().missing, true);
-    assert.equal(source.getState().saveStatus, 'failed');
+    assert.equal(source.getState().saveStatus, 'saved', 'nothing was unsaved when the file went');
 
     probe = async () => { throw new Error('offline iCloud'); };
     assert.equal(await source.refresh(), 'failed');
@@ -265,7 +265,7 @@ describe('refresh around saving', () => {
     await source.save();
     await wait(0);
     assert.equal(source.getState().missing, true, 'classed missing without waiting for focus');
-    assert.equal(source.getState().saveStatus, 'failed');
+    assert.equal(source.getState().saveStatus, 'dirty');
 
     edit(source, 'Two', 'Three');
     await wait(1700);
@@ -292,6 +292,23 @@ describe('refresh around saving', () => {
     const res = await source.save();
     assert.equal(res.status === 'failed' && res.code, 'E_NOT_FOUND');
     assert.equal(source.getState().missing, true);
+    assert.equal(source.getState().missingReason, 'not-found');
+  });
+
+  it('a write refused for lost access marks the file missing for that reason', async () => {
+    const file = {
+      name: 'notes.md',
+      async stat() { return { version: 'v1', writable: true }; },
+      async readText() { return { text: '# T\n\nOne\n', version: 'v1', writable: true }; },
+      async write() { throw Object.assign(new Error('revoked'), { code: 'E_PERMISSION_DENIED', reason: 'accessRevoked' }); },
+    };
+    const source = createJinshuSource({ key: 'r4b', ...fileSourceOptions(file, { saveMode: 'manual' }) });
+    await source.reload();
+    edit(source, 'One', 'Two');
+    await source.save();
+    assert.equal(source.getState().missingReason, 'access-revoked');
+    assert.equal(source.getState().saveError, undefined, 'the reason speaks, not an error');
+    assert.equal(source.getState().saveStatus, 'dirty');
   });
 
   it("a good check clears a failed check's error, but not a failed save's", async () => {

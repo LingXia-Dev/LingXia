@@ -1,6 +1,6 @@
 import { definePage, lx, type } from '@lingxia/logic';
 import { extractOutline, type JinshuDocument, type OutlineItem } from '@liulidesign/jinshu/schema';
-import { emptyJinshuPageState } from '@liulidesign/jinshu/source';
+import { emptyJinshuPageState, type JinshuMissingReason } from '@liulidesign/jinshu/source';
 import {
   ensureLocalFileRegistered,
   getSavedDoc,
@@ -8,6 +8,7 @@ import {
   LESSON_KEY,
   markSeen,
   openAgentPage,
+  reopenLocalFile,
   runScenario,
   sources,
   sourceFile,
@@ -48,6 +49,9 @@ export default definePage({
     file: null as ShownFile | null,
     /** What a just-imported Markdown text could not keep, shown once. */
     importNotes: [] as string[],
+    /** Why a local file's document cannot reach its file; empty while it can. */
+    fileProblem: '' as JinshuMissingReason | '',
+    /** Unsaved edits the person can still save elsewhere. */
   },
   setup(thisPage) {
     let key = LESSON_KEY;
@@ -55,6 +59,8 @@ export default definePage({
     let unwatchRuns = () => {};
     let outlineDoc: JinshuDocument | null = null;
     let outlineItems: OutlineItem[] = [];
+    // Found before the source opened: a restored draft is then made to look at its file.
+    let fileProblem: JinshuMissingReason | undefined;
     // The chrome follows the document while the page shows it; hiding or leaving saves an auto-saving draft.
     const shown = sources.bind(thisPage, (d, doc, state) => {
       d.doc = doc;
@@ -71,6 +77,9 @@ export default definePage({
       // Sent only while the page shows them: a long document is large.
       d.savedDoc = state && mode === 'changes' ? getSavedDoc(doc.key) : null;
       d.draftDoc = state && mode === 'changes' ? state.doc : null;
+      // Jinshu speaks for a missing file: the editor's notice, or in place of a document that could
+      // not load. Only a document read from a file that has since gone needs the page's banner.
+      d.fileProblem = (mode !== 'edit' && state?.missing ? state.missingReason : undefined) ?? '';
     });
 
     return {
@@ -86,8 +95,10 @@ export default definePage({
         });
         // Each page shows the runs started from it; another document's page starts clean.
         unwatchRuns = watchRuns(runs => thisPage.update(d => void (d.runs = runs.filter(r => r.doc === key))));
-        await ensureLocalFileRegistered(key).catch(() => undefined);
-        await shown.show(key);
+        fileProblem = await ensureLocalFileRegistered(key).catch(() => undefined);
+        const source = await shown.show(key);
+        // A restored draft does not look at its file: make the source see what the check found.
+        if (fileProblem && source) await source.refresh();
         markSeen(key);
       },
       onUnload() {
@@ -113,6 +124,11 @@ export default definePage({
         },
         closeFile() {
           thisPage.update(d => void (d.file = null));
+        },
+        /** Picks the file again and shows it in place of the one that was lost. */
+        async reopenFile() {
+          const next = await reopenLocalFile();
+          if (next) await lx.nav.go({ page: 'doc', params: { doc: next, mode: 'edit' } }, { replace: true });
         },
         dismissNotes() {
           thisPage.update(d => void (d.importNotes = []));

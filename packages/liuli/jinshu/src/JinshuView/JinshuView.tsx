@@ -41,6 +41,7 @@ import { selectCost } from '../internal/select';
 import { stableCallbacks } from '../internal/stable';
 import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
 import { jinshuViewRecipe as r } from './JinshuView.recipe';
+import { MissingFile, missingFileOf } from '../internal/MissingFile';
 
 export { JinshuProvider, type JinshuChannelAction, type JinshuProviderProps } from '../channel';
 export type { CustomBlockRenderer, InlineAtomRenderer } from '../renderers';
@@ -104,8 +105,10 @@ export interface JinshuViewProps {
    * needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. @default false
    */
   readonly scrollable?: boolean;
-  /** Drawn in place of the document when it is unavailable. Defaults to one line in the page's language. */
+  /** Drawn in place of the document when it is unavailable. Defaults to one line in the page's language, or for a file that is gone or unreachable, what happened with `fileActions`. */
   readonly fallback?: Child;
+  /** As on JinshuEditor: the app's way back to a file that is gone or unreachable. */
+  readonly fileActions?: Child;
   readonly className?: string;
   readonly 'data-testid'?: string;
 }
@@ -174,6 +177,11 @@ interface AgentFeedback {
   /** Not yet dismissed or undone, oldest first. */
   readonly batches: readonly AgentBatch[];
   readonly dismiss: (batchId: string) => void;
+}
+
+function missingFallback(error: unknown, actions: Child | undefined): Child | undefined {
+  const reason = missingFileOf(error);
+  return reason ? <MissingFile reason={reason} actions={actions} className={r.unavailable.missing} /> : undefined;
 }
 
 function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: JinshuChannelAction; readonly docKey: string }) {
@@ -246,6 +254,7 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
     <ControlledJinshuView
       {...props}
       doc={(snapshot.value.docTick > 0 ? received.current?.doc : undefined) ?? (channel.error ? null : undefined)}
+      fallback={props.fallback ?? missingFallback(channel.error, props.fileActions)}
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}

@@ -351,10 +351,19 @@
     "defaultMessage": "无法检查文件是否有改动"
   },
   "@jinshu.editor.file.missing": {
-    "defaultMessage": "此文件已被移动或删除，已停止保存；另存一份以保留你的修改。"
+    "defaultMessage": "找不到此文件"
+  },
+  "@jinshu.editor.file.missing.detail": {
+    "defaultMessage": "它已被移动或删除。"
   },
   "@jinshu.editor.file.reloaded": {
     "defaultMessage": "已从磁盘重新载入"
+  },
+  "@jinshu.editor.file.revoked": {
+    "defaultMessage": "无法访问此文件"
+  },
+  "@jinshu.editor.file.revoked.detail": {
+    "defaultMessage": "应用已失去对它的访问权限。"
   },
   "@jinshu.editor.file.saveFailed": {
     "defaultMessage": "无法保存你的修改"

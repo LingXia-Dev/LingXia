@@ -1,5 +1,6 @@
 import { createJinshuSource } from './source.ts';
 import { internals } from './internal.ts';
+import { missingReasonOf } from './file.ts';
 import { pageStateOf, type JinshuPageState } from './page.ts';
 import type { ChannelParams, JinshuChannel, JinshuSource, JinshuSourceOptions, JinshuSourceState } from './types.ts';
 
@@ -78,7 +79,17 @@ export function createJinshuSources(
         if (source) source.serve(params, channel);
         else channel.close({ code: 'E_NOT_FOUND', message: `No document "${String(key ?? '')}"` });
       },
-      (err: unknown) => channel.close({ code: 'E_IO', message: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => {
+        const { code, reason } = (err && typeof err === 'object' ? err : {}) as { code?: unknown; reason?: unknown };
+        const missingReason = missingReasonOf(err);
+        channel.close({
+          code: missingReason && typeof code === 'string' ? code : 'E_IO',
+          message: err instanceof Error ? err.message : String(err),
+          ...(missingReason && typeof reason === 'string' ? { reason } : {}),
+          // The editor shows the file's own notice in place of the document.
+          ...(missingReason ? { data: { missingReason } } : {}),
+        });
+      },
     );
   };
 

@@ -20,6 +20,7 @@ const defaultData = {
     { key: 'weekly-notes', title: '周会纪要', kind: '会议纪要', format: 'json', autoSave: false, blocks: 9, saveStatus: 'saved', suggestions: 0, saveWaiting: false, agentChanged: false },
   ],
   sections: { 'light-lesson': ['一、光从哪里来', '二、色温与曝光'] },
+  recent: [{ key: 'file:h1', name: 'notes.md' }],
   doc: {
     key: 'light-lesson',
     status: 'ready',

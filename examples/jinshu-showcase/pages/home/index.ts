@@ -1,6 +1,17 @@
 import { definePage, lx } from '@lingxia/logic';
 import { extractOutline, type JinshuDocument } from '@liulidesign/jinshu/schema';
-import { docKeys, importMarkdown, libraryRows, registerLocalFile, sources, watchLibrary, type DocRow } from '../../logic/store';
+import {
+  docKeys,
+  forgetLocalFile,
+  importMarkdown,
+  libraryRows,
+  recentFiles,
+  registerLocalFile,
+  sources,
+  watchLibrary,
+  type DocRow,
+  type RecentFile,
+} from '../../logic/store';
 
 export default definePage({
   data: {
@@ -9,6 +20,8 @@ export default definePage({
     sections: {} as Record<string, string[]>,
     /** Each document's opening blocks, drawn by Jinshu in the preview. */
     excerpts: {} as Record<string, JinshuDocument>,
+    /** Local files opened before, this launch or an earlier one. */
+    recent: [] as RecentFile[],
   },
   setup(thisPage) {
     const sync = () => {
@@ -26,6 +39,7 @@ export default definePage({
         d.sections = sections;
         d.excerpts = excerpts;
       });
+      void recentFiles().then(recent => thisPage.update(d => void (d.recent = recent)));
     };
     const unwatch = watchLibrary(sync);
     return {
@@ -38,6 +52,10 @@ export default definePage({
       actions: {
         async open({ doc, mode }: { doc: string; mode?: 'read' | 'edit' }) {
           await lx.nav.go({ page: 'doc', params: mode ? { doc, mode } : { doc } });
+        },
+        /** Drops a recent file from the list; the file itself stays. */
+        async forgetFile({ doc }: { doc: string }) {
+          await forgetLocalFile(doc);
         },
         /** Pick an existing local Markdown file to edit in place. */
         async openLocalFile() {

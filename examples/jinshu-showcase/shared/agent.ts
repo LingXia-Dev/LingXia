@@ -63,6 +63,13 @@ export interface RunLog {
   readonly pageTitle?: string;
 }
 
+/** A local file the host keeps a handle to; listed most recently used first. */
+export interface RecentFile {
+  /** The document key, `file:<handle id>`. */
+  readonly key: string;
+  readonly name: string;
+}
+
 /** One document in the library. */
 export interface DocRow {
   readonly key: string;

@@ -50,6 +50,7 @@ import type {
   ForAgentResult,
   JinshuAgent,
   JinshuMediaAdapter,
+  JinshuMissingReason,
   JinshuSaveStatus,
   JinshuSource,
   JinshuSourceOptions,
@@ -450,6 +451,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   let autoSaveDue = false;
   let readOnly = false;
   let missing = false;
+  let missingReason: JinshuMissingReason = 'not-found';
   // `saveError` came from checking the stored version; the next good check clears it.
   let checkFailed = false;
   let lastSavedText: string | undefined;
@@ -458,23 +460,26 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   let closing = false;
   const draftStorageKey = `jinshu:draft:${options.key}`;
 
+  // Storage calls may settle out of order: chained, a draft written while typing can never land
+  // after the delete that followed its save and outlive the save with a stale `baseVersion`.
+  let draftWrites: Promise<unknown> = Promise.resolve();
   function persistDraft(): void {
-    if (!options.storage) return;
-    if (revision === savedRevision && suggestions.length === 0) {
-      void options.storage.delete(draftStorageKey).catch(() => {});
-      return;
-    }
-    void options.storage
-      .set(draftStorageKey, {
-        doc,
-        baseVersion,
-        revision,
-        savedRevision,
-        suggestions,
-        ...(markdownSource ? { markdownSource } : {}),
-        updatedAt: Date.now(),
-      })
-      .catch(() => {});
+    const storage = options.storage;
+    if (!storage) return;
+    const write: () => Promise<unknown> =
+      revision === savedRevision && suggestions.length === 0
+        ? () => storage.delete(draftStorageKey)
+        : (draft => () => storage.set(draftStorageKey, draft))({
+            doc,
+            baseVersion,
+            revision,
+            savedRevision,
+            suggestions,
+            ...(markdownSource ? { markdownSource } : {}),
+            ...(lastSavedText !== undefined ? { savedText: lastSavedText } : {}),
+            updatedAt: Date.now(),
+          });
+    draftWrites = draftWrites.then(write).catch(() => {});
   }
 
   const log: LogRecord[] = [];
@@ -553,7 +558,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       saveStatus,
       ...(saveError ? { saveError } : {}),
       ...(readOnly ? { readOnly: true } : {}),
-      ...(missing ? { missing: true } : {}),
+      ...(missing ? { missing: true, missingReason } : {}),
       ...(options.saveAs ? { canSaveAs: true } : {}),
       ...(options.label ? { label: options.label } : {}),
       problems,
@@ -628,7 +633,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       t: 'save-state',
       saveStatus: state.saveStatus,
       ...(state.saveError ? { saveError: state.saveError } : {}),
-      ...(missing ? { missing: true } : {}),
+      ...(missing ? { missing: true, missingReason } : {}),
       ...(checkFailed && state.saveError ? { checkFailed: true } : {}),
     };
   }
@@ -1466,10 +1471,12 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     return getState();
   }
 
-  function markMissing(): void {
+  function markMissing(reason: JinshuMissingReason): void {
     missing = true;
+    missingReason = reason;
     checkFailed = false;
-    saveError = 'The file was moved or deleted.';
+    // `missing` says why saving stopped; `saveStatus` keeps saying whether anything is unsaved.
+    saveError = undefined;
     stopAutoSave();
   }
 
@@ -1477,7 +1484,6 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   function clearMissing(): void {
     if (!missing) return;
     missing = false;
-    saveError = undefined;
     if (revision !== savedRevision) scheduleAutoSave();
   }
 
@@ -1504,7 +1510,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       return checkFailedWith(err);
     }
     if (probe.missing) {
-      markMissing();
+      markMissing(probe.reason ?? 'not-found');
       notify();
       return 'missing';
     }
@@ -1531,6 +1537,16 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const remoteText = 'text' in loaded ? loaded.text : serialize(loaded.doc).text;
     if (lastSavedText !== undefined && remoteText === lastSavedText) {
       baseVersion = loaded.version;
+      notify();
+      return 'current';
+    }
+    // The file already holds this draft (e.g. saved just before a restart): nothing to merge.
+    if (remoteText === serialize(doc).text) {
+      const read = readStored(loaded, doc);
+      if (read.doc) markdownSource = read.source;
+      baseVersion = loaded.version;
+      lastSavedText = remoteText;
+      markSaved(revision, doc);
       notify();
       return 'current';
     }
@@ -1625,7 +1641,18 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     notify();
     try {
       const file = serialize(savingDoc);
-      const res = await options.save({ doc: savingDoc, text: file.text, baseVersion });
+      let res = await options.save({ doc: savingDoc, text: file.text, baseVersion });
+      // A new version over the same bytes is no one else's edit: the file holds this text, or still
+      // holds the base, so write again against its version.
+      if (res.status === 'conflict') {
+        const remoteText = 'remoteText' in res ? res.remoteText : serialize(res.remoteDoc).text;
+        if (remoteText === file.text) {
+          res = { status: 'saved', version: res.remoteVersion };
+        } else if (lastSavedText !== undefined && remoteText === lastSavedText) {
+          baseVersion = res.remoteVersion;
+          res = await options.save({ doc: savingDoc, text: file.text, baseVersion });
+        }
+      }
       saving = false;
       if (res.status === 'saved') {
         if (format === 'markdown') markdownSource = markdownToDocument(file.text, { registry, previous: savingDoc }).source;
@@ -1666,7 +1693,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
 
   function saveFailed(error: string, cause: unknown): void {
     const { code, reason } = (cause && typeof cause === 'object' ? cause : {}) as { code?: unknown; reason?: unknown };
-    if (code === 'E_NOT_FOUND' || reason === 'accessRevoked') return markMissing();
+    if (reason === 'accessRevoked' || reason === 'handleForgotten') return markMissing('access-revoked');
+    if (code === 'E_NOT_FOUND') return markMissing('not-found');
     saveError = error;
     // A write can fail because the file is gone or changed; checking now says which, before the next edit.
     if (options.getVersion) void refresh();
@@ -1799,6 +1827,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         baseVersion?: string;
         suggestions?: Suggestion[];
         markdownSource?: unknown;
+        savedText?: unknown;
       };
       if (!saved.doc || !Array.isArray(saved.doc.blocks)) return false;
       // A stored draft that no longer validates is discarded, not repaired.
@@ -1808,6 +1837,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       }
       doc = normalizeDocument(saved.doc, registry);
       if (typeof saved.baseVersion === 'string') baseVersion = saved.baseVersion;
+      if (typeof saved.savedText === 'string') lastSavedText = saved.savedText;
       if (Array.isArray(saved.suggestions)) suggestions = saved.suggestions;
       // The bytes of the file the draft was based on; without them it is written fresh.
       if (format === 'markdown') markdownSource = isMarkdownSource(saved.markdownSource) ? saved.markdownSource : undefined;
