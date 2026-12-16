@@ -56,7 +56,7 @@ export interface JinshuMediaAdapter {
     readonly kind: 'image' | 'video' | 'audio' | 'file';
     readonly replacing?: JinshuBlock;
   }) => Promise<PickResult | null>;
-  /** Uploads a picked local file; the block shows the local file meanwhile. Without it, the local path is kept. */
+  /** Uploads a picked local file; a new block shows the local file meanwhile, a replaced one its old file until this lands. Without it, the local path is kept. */
   readonly upload?: (
     file: PickedFile,
     onProgress: (ratio: number) => void,
@@ -341,7 +341,8 @@ export type ChannelReviewAction = 'accept' | 'reject' | 'accept-all' | 'reject-a
 export type ChannelHistoryAction = 'undo' | 'redo' | 'undo-batch';
 export type ChannelSaveAction = 'save' | 'save-as' | 'confirm-agent-save' | 'cancel-agent-save' | 'resolve-conflict';
 export type ConflictResolution = 'mine' | 'theirs' | 'copy';
-export type ChannelMediaAction = 'pick' | 'upload' | 'files';
+/** `retry` and `dismiss` answer an upload that failed for `blockId`: upload the same file again, or give it up. */
+export type ChannelMediaAction = 'pick' | 'upload' | 'files' | 'retry' | 'dismiss';
 export type ChannelMediaKind = 'image' | 'video' | 'audio' | 'file';
 
 export type ChannelClientMessage =
@@ -372,7 +373,10 @@ export type ChannelClientMessage =
       readonly action: ChannelMediaAction;
       readonly kind?: ChannelMediaKind;
       readonly at?: Position;
+      /** With `pick` or one file of its kind in `files`: the media block whose file is replaced in place. */
       readonly replacingId?: string;
+      /** With `retry` or `dismiss`: the block whose upload failed. */
+      readonly blockId?: string;
       readonly tempPath?: string;
       readonly files?: readonly { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }[];
     };
@@ -406,7 +410,18 @@ export type ChannelServerMessage =
   | { readonly t: 'reloaded' }
   /** The save a `save` message with `requestId` asked for has finished; not ok on a conflict or failure. */
   | { readonly t: 'save-result'; readonly requestId: string; readonly ok: boolean }
-  | { readonly t: 'upload-progress'; readonly blockId: string; readonly ratio: number }
+  /**
+   * A file uploading into `blockId`; ratio 1 once it landed, also for a replacement that needed no upload.
+   * A replacement's local file is `previewSrc`, shown over the block: the document keeps the old file until it lands.
+   */
+  | {
+      readonly t: 'upload-progress';
+      readonly blockId: string;
+      readonly ratio: number;
+      readonly previewSrc?: string;
+      /** The upload failed and the block keeps what it had, until a `retry` or `dismiss`. @default false */
+      readonly failed?: boolean;
+    }
   | { readonly t: 'ack'; readonly revision: number; readonly batchId: string }
   | { readonly t: 'file'; readonly revision: number; readonly text: string }
   /** Auto-save is due: put the text being typed into the document. */

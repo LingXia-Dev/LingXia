@@ -1,5 +1,7 @@
 import { cx, useEditor, useEnv, useLocal, useRef, type JSX, type PasteEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
+import { Dialog } from '@liulidesign/core/Dialog';
+import { TextInput } from '@liulidesign/core/TextInput';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { IconButton } from '@liulidesign/core/IconButton';
@@ -53,6 +55,7 @@ import {
 } from './inlineMarkdown';
 
 const m = jinshuEditorRecipe.mathEditor;
+const sel = jinshuEditorRecipe.selectionBar;
 
 const TICK_PATH = [
   { d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
@@ -107,6 +110,20 @@ export interface BlockEditorCallbacks {
   ) => void;
   /** The person typed in a field whose text is not in the document yet. */
   readonly onTyping?: () => void;
+  /** Selects a block, nested or not, as a tap on media does: its bar shows. */
+  readonly onSelectBlock?: (blockId: string) => void;
+}
+
+const isMediaKind = (type: string): type is 'image' | 'video' | 'audio' | 'file' => type === 'image' || type === 'video' || type === 'audio' || type === 'file';
+
+/** The leading chip of a nested block's bar on a phone: names the block around it, and selects that. */
+export function ParentChip({ type, onClick }: { readonly type: string; readonly onClick: () => void }) {
+  const name = jinshuText('@jinshu.blockType', { type });
+  return (
+    <button aria-label={jinshuText('@jinshu.editor.selection.selectParent', { type: name })} onClick={onClick} className={sel.chip}>
+      <text className={sel.chipText}>{jinshuText('@jinshu.editor.selection.parent', { type: name })}</text>
+    </button>
+  );
 }
 
 const elemId = (cb: BlockEditorCallbacks, id: string): string | undefined => (cb.idScope ? blockElementId(cb.idScope, id) : undefined);
@@ -845,7 +862,7 @@ function ActiveCalloutBlockEditor({
             value={titleDraft.value}
             placeholder={jinshuText('@jinshu.calloutTone', { tone: block.tone })}
             onChange={v => { titleDraft.set(v); cb.onTyping?.(); }}
-            className={cx(b.callout.titleInput, r.callout.title[block.tone])}
+            className={cx(b.callout.titleInput, b.callout.titleField, r.callout.title[block.tone])}
           >
             {fieldRuns(titleDraft.value, cb, block.title)}
           </input>
@@ -1573,19 +1590,49 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
 // Where the caret is in a column's open field, by its draft cell; read on Enter.
 const columnCarets = new WeakMap<object, TextRange & { readonly id: string }>();
 
+/** The column made wider than the rest, or null when they are equal (or widened some other way). */
+export function wideColumnIndex(block: ColumnsBlock): number | null {
+  const w = block.widths;
+  if (!w || w.length !== block.columns.length) return null;
+  const max = Math.max(...w);
+  return w.filter(x => x === max).length === 1 && w.some(x => x !== max) ? w.indexOf(max) : null;
+}
+
+/** `block` with `count` columns; going down to two, the third column's blocks join the second, so nothing is lost. */
+export function columnCountOps(block: ColumnsBlock, count: number): AnyJinshuOp[] {
+  if (count === block.columns.length) return [];
+  const cols =
+    count > block.columns.length
+      ? [...block.columns, { id: newBlockId('col'), blocks: [paragraph('')] }]
+      : [block.columns[0], { ...block.columns[1], blocks: [...block.columns[1].blocks, ...block.columns.slice(2).flatMap(col => col.blocks)] }];
+  const { widths: _widths, ...rest } = block;
+  return [{ op: 'replace', id: block.id, blocks: [{ ...rest, columns: cols }], noteWord: { key: '@jinshu.note.columnCount', args: { count } } }];
+}
+
+/** Column `index` twice as wide as the others, or all equal for null. */
+export function columnWidthOps(block: ColumnsBlock, index: number | null): AnyJinshuOp[] {
+  return [{ op: 'update', id: block.id, attributes: { widths: index === null ? null : block.columns.map((_, i) => (i === index ? 2 : 1)) }, noteWord: { key: '@jinshu.note.columnWidths' } }];
+}
+
 /**
  * `columns` with every child in its own editor: a paragraph or heading opens in place and Enter starts a
- * paragraph below it. A bar over the block switches 2 and 3 columns, sets widths, and moves, inserts or
- * removes the block last touched in a column.
+ * paragraph below it, with a bar over the block that moves, inserts or removes it. Media children are
+ * drawn by `renderObject`, which selects them as the editor selects any block; the layout is the
+ * columns block's own bar's, once it is selected.
  */
 export function ColumnsBlockEditor({
   block,
   cb,
   renderFallback,
+  renderObject,
+  selectedChildId = null,
 }: {
   readonly block: ColumnsBlock;
   readonly cb: BlockEditorCallbacks;
   readonly renderFallback: (child: JinshuBlock) => JSX.Element;
+  readonly renderObject?: (child: JinshuBlock) => JSX.Element;
+  /** The selected media child, if any: the text child's bar steps aside for its own. */
+  readonly selectedChildId?: string | null;
 }) {
   const env = useEnv();
   const activeChildId = useLocal<string | null>(null);
@@ -1595,7 +1642,6 @@ export function ColumnsBlockEditor({
   const childEditor = useEditor();
   // The child last touched, which the bar's block actions apply to.
   const focusedId = useLocal<string | null>(null);
-  const inspectingId = useLocal<string | null>(null);
   const hovered = useLocal(false);
   const shouldStack = env.sizeClass === 'compact' || env.textScale >= 1.35;
   const touch = env.pointer === 'coarse';
@@ -1617,14 +1663,9 @@ export function ColumnsBlockEditor({
   const childEdited = activeChildId.value !== null && childDraft.value !== childSeed.value;
   const shownChildDraft = activeChildId.value === null ? '' : childEdited ? childDraft.value : currentChildText;
   const activeChildBase = childEdited && childBase.value > 0 ? childBase.value : undefined;
-  // A phone shows the bar only once a child is touched, so it never sits over the text above.
-  const showBar = activeChildId.value !== null || (focused !== null && touch) || (!touch && hovered.value);
-  const wideIndex = (() => {
-    const w = block.widths;
-    if (!w || w.length !== block.columns.length) return null;
-    const max = Math.max(...w);
-    return w.filter(x => x === max).length === 1 && w.some(x => x !== max) ? w.indexOf(max) : null;
-  })();
+  // Only for a touched text child: a phone shows it once one is touched, so it never sits over the text above.
+  const showBar =
+    focused !== null && !isMediaKind(focused.child.type) && selectedChildId === null && (activeChildId.value !== null || touch || hovered.value);
 
   const inlineOps = (child: JinshuBlock, text: string): AnyJinshuOp[] => {
     if (child.type !== 'paragraph' && child.type !== 'heading') return [];
@@ -1745,20 +1786,6 @@ export function ColumnsBlockEditor({
     saveChild();
     cb.dispatchOps([{ op: 'move', id, to, noteWord: { key: noteKey } }]);
   };
-  const setColumnCount = (count: number) => {
-    if (count === block.columns.length) return;
-    saveChild();
-    // Going down to two, the third column's blocks join the second, so nothing is lost.
-    const cols =
-      count > block.columns.length
-        ? [...block.columns, { id: newBlockId('col'), blocks: [paragraph('')] }]
-        : [block.columns[0], { ...block.columns[1], blocks: [...block.columns[1].blocks, ...block.columns.slice(2).flatMap(col => col.blocks)] }];
-    const { widths: _widths, ...rest } = block;
-    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...rest, columns: cols }], noteWord: { key: '@jinshu.note.columnCount', args: { count } } }]);
-  };
-  const setWide = (index: number | null) =>
-    cb.dispatchOps([{ op: 'update', id: block.id, attributes: { widths: index === null ? null : block.columns.map((_, i) => (i === index ? 2 : 1)) }, noteWord: { key: '@jinshu.note.columnWidths' } }]);
-
   const renderChild = (child: JinshuBlock): JSX.Element => {
     switch (child.type) {
       case 'list': return <ListBlockEditor block={child} cb={childCb} renderFallback={renderFallback} />;
@@ -1862,26 +1889,7 @@ export function ColumnsBlockEditor({
       case 'video':
       case 'audio':
       case 'file':
-        return (
-          <view className={b.columns.media}>
-            {renderFallback(child)}
-            {(touch || hovered.value || inspectingId.value === child.id) && (
-              <view className={b.columns.mediaTool}>
-                <Tooltip content={jinshuText('@jinshu.editor.blockMenu.properties')} placement="bottom"><IconButton
-                  label={jinshuText('@jinshu.editor.blockMenu.properties')}
-                  icon="edit"
-                  size="sm"
-                  variant={inspectingId.value === child.id ? 'tonal' : 'secondary'}
-                  onClick={() => {
-                    touchChild(child.id);
-                    inspectingId.set(inspectingId.value === child.id ? null : child.id);
-                  }}
-                /></Tooltip>
-              </view>
-            )}
-            {inspectingId.value === child.id && (child.type === 'image' ? <ImageBlockInspector block={child} cb={childCb} /> : <MediaBlockInspector block={child} cb={childCb} />)}
-          </view>
-        );
+        return renderObject ? renderObject(child) : renderFallback(child);
       default:
         return renderFallback(child);
     }
@@ -1891,27 +1899,20 @@ export function ColumnsBlockEditor({
     <view className={b.table.toolbarDock}>
       <scroll className={b.table.toolbar}>
         <view role="toolbar" aria-label={jinshuText('@jinshu.blockType', { type: 'columns' })} className={b.table.toolbarRow}>
-          {[2, 3].map(count => (
-            <Button
-              key={String(count)}
-              label={jinshuText('@jinshu.editor.block.columnCount', { count })}
-              size="sm"
-              variant={block.columns.length === count ? 'tonal' : 'ghost'}
-              onClick={() => setColumnCount(count)}
-            />
-          ))}
-          {holds(cb, 'columns', 'widths') && (
+          {touch && cb.onSelectBlock && (
             <>
+              <ParentChip
+                type="columns"
+                onClick={() => {
+                  closeChild();
+                  cb.onSelectBlock?.(block.id);
+                }}
+              />
               <view aria-hidden className={b.table.toolbarSeparator} />
-              <Button label={jinshuText('@jinshu.editor.block.columnsEqual')} size="sm" variant={wideIndex === null ? 'tonal' : 'ghost'} onClick={() => setWide(null)} />
-              {block.columns.map((col, i) => (
-                <Button key={col.id} label={jinshuText('@jinshu.editor.block.columnWider', { index: i + 1 })} size="sm" variant={wideIndex === i ? 'tonal' : 'ghost'} onClick={() => setWide(i)} />
-              ))}
             </>
           )}
           {focused && (
             <>
-              <view aria-hidden className={b.table.toolbarSeparator} />
               <Button label={jinshuText('@jinshu.editor.block.insertBelow')} startIcon="add" size="sm" variant="ghost" onClick={() => insertBelow(focused.child.id)} />
               {focused.index > 0 && (
                 <Button label={jinshuText('@jinshu.editor.block.moveUp')} size="sm" variant="ghost" onClick={() => moveChild(focused.child.id, { before: focused.col.blocks[focused.index - 1].id }, '@jinshu.note.moveUp')} />
@@ -2060,121 +2061,127 @@ function useFieldDraft(
   };
 }
 
-/** Inline inspector for Image blocks (alt, caption, display size). */
-export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock; readonly cb: BlockEditorCallbacks }) {
-  const rev = () => currentRevision(cb);
-  const alt = block.alt ?? '';
-  const caption = block.caption ? inlinesToShorthand(block.caption, cb.format) : '';
-  const altDraft = useFieldDraft(`ed-img-alt-${block.id}`, alt, rev);
-  const capDraft = useFieldDraft(`ed-img-cap-${block.id}`, caption, rev);
+/** The field selected media edits in place: its caption, or an image's alt text where the format holds no caption. */
+export function inPlaceField(block: JinshuBlock, format: JinshuFormat | undefined): 'caption' | 'alt' | null {
+  if (block.type !== 'image' && block.type !== 'video') return null;
+  if (formatAllows(format ?? 'json', { block: block.type, field: 'caption' })) return 'caption';
+  return block.type === 'image' ? 'alt' : null;
+}
 
+/**
+ * Under selected media, its caption (or alt text) edited in place: the text as the reader shows it, or
+ * a faint prompt while empty, a field once pressed. Enter and Escape keep the edit and hand back.
+ */
+export function MediaCaptionSlot({
+  block,
+  cb,
+  editing,
+  onEdit,
+  onDone,
+}: {
+  readonly block: ImageBlock | VideoBlock;
+  readonly cb: BlockEditorCallbacks;
+  readonly editing: boolean;
+  readonly onEdit: () => void;
+  readonly onDone: () => void;
+}) {
+  const field = inPlaceField(block, cb.format);
+  const current = field === 'caption' ? (block.caption ? inlinesToShorthand(block.caption, cb.format) : '') : block.type === 'image' ? block.alt ?? '' : '';
+  const draft = useFieldDraft(`ed-cap-${block.id}`, current, () => currentRevision(cb));
+  if (!field) return null;
   const commit = () => {
-    if (altDraft.value === alt && capDraft.value === caption) return;
-    const ok = cb.dispatchOps(
-      [
-        {
-          op: 'update',
-          id: block.id,
-          attributes: {
-            // An empty alt reads back as none in Markdown, so none it is.
-            alt: altDraft.value || null,
-            ...(holds(cb, 'image', 'caption')
-              ? { caption: capDraft.value.trim() ? shorthandToInlines(capDraft.value, cb.format, { existingAtoms: atomsIn(block.caption) }) : null }
-              : {}),
-          },
-          noteWord: { key: '@jinshu.note.imageProps' },
-        },
-      ],
-      altDraft.base ?? capDraft.base,
-    );
-    if (ok !== false) {
-      altDraft.settle();
-      capDraft.settle();
-    }
+    if (draft.value === current) return;
+    const text = draft.value.trim();
+    const attributes =
+      field === 'caption'
+        ? { caption: text ? shorthandToInlines(draft.value, cb.format, { existingAtoms: atomsIn(block.caption) }) : null }
+        // An empty alt reads back as none in Markdown, so none it is.
+        : { alt: text || null };
+    const ok = cb.dispatchOps([{ op: 'update', id: block.id, attributes, noteWord: { key: block.type === 'image' ? '@jinshu.note.imageProps' : '@jinshu.note.mediaProps' } }], draft.base);
+    if (ok !== false) draft.settle();
   };
-  cb.holdOpen?.(block.id, altDraft.edited || capDraft.edited ? commit : null, commit);
-
+  const finish = () => {
+    commit();
+    onDone();
+  };
+  const prompt = jinshuText(field === 'caption' ? '@jinshu.editor.media.addCaption' : '@jinshu.editor.media.addAlt');
+  if (editing) {
+    return (
+      <input
+        aria-label={jinshuText(field === 'caption' ? '@jinshu.editor.media.caption' : '@jinshu.editor.block.imageAlt')}
+        value={draft.value}
+        placeholder={prompt}
+        autoFocus
+        onChange={v => { draft.set(v); cb.onTyping?.(); }}
+        onBlur={finish}
+        keys={{
+          Enter: event => { event.preventDefault(); finish(); },
+          Escape: event => { event.preventDefault(); finish(); },
+        }}
+        className={b.caption.field}
+      >
+        {field === 'caption' && fieldRuns(draft.value, cb, block.caption)}
+      </input>
+    );
+  }
   return (
-    <view className={b.inspector.root}>
-      {holds(cb, 'image', 'size') && (
-        <view className={b.inspector.choices}>
-          <text className={b.inspector.label}>{jinshuText('@jinshu.editor.block.imageSizeLabel')}</text>
-          {(['sm', 'md', 'full'] as ImageSize[]).map(sz => (
-            <Button
-              key={sz}
-              label={jinshuText('@jinshu.editor.block.imageSize', { size: sz })}
-              size="sm"
-              variant={(block.size ?? 'full') === sz ? 'tonal' : 'ghost'}
-              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attributes: { size: sz === 'full' ? null : sz } }])}
-            />
-          ))}
-        </view>
+    <button aria-label={current ? undefined : prompt} onClick={onEdit} className={b.caption.button}>
+      {current === '' ? (
+        <text className={b.caption.prompt}>{prompt}</text>
+      ) : field === 'caption' && block.caption ? (
+        <text className={r.media.caption}>{renderInlineRuns(block.caption, { blockId: block.id })}</text>
+      ) : (
+        <text className={r.media.caption}>{current}</text>
       )}
-      <input aria-label={jinshuText('@jinshu.editor.block.imageAlt')} value={altDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageAlt')} onChange={v => { altDraft.set(v); cb.onTyping?.(); }} onBlur={commit} className={b.inspector.field} />
-      {holds(cb, 'image', 'caption') && (
-        <input aria-label={jinshuText('@jinshu.editor.block.imageCaption')} value={capDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageCaptionPlaceholder')} onChange={v => { capDraft.set(v); cb.onTyping?.(); }} onBlur={commit} className={b.inspector.field}>
-          {fieldRuns(capDraft.value, cb, block.caption)}
-        </input>
-      )}
-    </view>
+    </button>
   );
 }
 
-/** Inline inspector for Video, Audio and File blocks. */
-export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock | AudioBlock | FileBlock; readonly cb: BlockEditorCallbacks }) {
-  const rev = () => currentRevision(cb);
-  const primary =
-    block.type === 'video' ? (block.caption ? inlinesToShorthand(block.caption, cb.format) : '') : block.type === 'audio' ? block.title ?? '' : block.name;
-  const secondary = block.type === 'file' ? block.description ?? '' : '';
-  const primaryDraft = useFieldDraft(`ed-media-p-${block.id}`, primary, rev);
-  const secondaryDraft = useFieldDraft(`ed-media-s-${block.id}`, secondary, rev);
-
-  const commit = () => {
-    if (primaryDraft.value === primary && secondaryDraft.value === secondary) return;
-    const attributes: Record<string, unknown> =
-      block.type === 'video'
-        ? { caption: primaryDraft.value.trim() ? shorthandToInlines(primaryDraft.value, cb.format, { existingAtoms: atomsIn(block.caption) }) : null }
-        : block.type === 'audio'
-          ? { title: primaryDraft.value.trim() || null }
-          : { name: primaryDraft.value.trim() || block.name, description: secondaryDraft.value.trim() || null };
-    const ok = cb.dispatchOps([{ op: 'update', id: block.id, attributes, noteWord: { key: '@jinshu.note.mediaProps' } }], primaryDraft.base ?? secondaryDraft.base);
-    if (ok !== false) {
-      primaryDraft.settle();
-      secondaryDraft.settle();
+/**
+ * The text a media block holds besides its caption, each field labeled: an image's alt text with what
+ * it is for, audio's title, a file's name and description. Closing keeps what was typed.
+ */
+export function MediaTextDialog({ block, cb, onClose }: { readonly block: ImageBlock | AudioBlock | FileBlock; readonly cb: BlockEditorCallbacks; readonly onClose: () => void }) {
+  const first = block.type === 'image' ? block.alt ?? '' : block.type === 'audio' ? block.title ?? '' : block.name;
+  const second = block.type === 'file' ? block.description ?? '' : '';
+  const drafts = useLocal({ first, second });
+  const close = () => {
+    const { first: a, second: d } = drafts.value;
+    if (a !== first || d !== second) {
+      const attributes: Record<string, unknown> =
+        block.type === 'image'
+          ? { alt: a.trim() || null }
+          : block.type === 'audio'
+            ? { title: a.trim() || null }
+            : { name: a.trim() || block.name, description: d.trim() || null };
+      cb.dispatchOps([{ op: 'update', id: block.id, attributes, noteWord: { key: block.type === 'image' ? '@jinshu.note.imageProps' : '@jinshu.note.mediaProps' } }]);
     }
+    onClose();
   };
-  cb.holdOpen?.(block.id, primaryDraft.edited || secondaryDraft.edited ? commit : null, commit);
-
   return (
-    <view className={b.inspector.root}>
-      <input
-        aria-label={jinshuText('@jinshu.editor.block.mediaName', { type: block.type })}
-        value={primaryDraft.value}
-        placeholder={jinshuText('@jinshu.editor.block.mediaName', { type: block.type })}
-        onChange={v => { primaryDraft.set(v); cb.onTyping?.(); }}
-        onBlur={commit}
-        className={b.inspector.field}
-      >
-        {block.type === 'video' && fieldRuns(primaryDraft.value, cb, block.caption)}
-      </input>
-      {block.type === 'file' && (
-        <>
-          <input aria-label={jinshuText('@jinshu.editor.block.fileDescription')} value={secondaryDraft.value} placeholder={jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder')} onChange={v => { secondaryDraft.set(v); cb.onTyping?.(); }} onBlur={commit} className={b.inspector.field} />
-          <view className={b.inspector.choices}>
-            <text className={b.inspector.label}>{jinshuText('@jinshu.editor.block.fileDisplayLabel')}</text>
-            {(['attachment', 'inline'] as const).map(d => (
-              <Button
-                key={d}
-                label={jinshuText('@jinshu.editor.block.fileDisplay', { display: d })}
-                size="sm"
-                variant={(block.display ?? 'attachment') === d ? 'tonal' : 'ghost'}
-                onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attributes: { display: d === 'attachment' ? null : d } }])}
-              />
-            ))}
-          </view>
-        </>
-      )}
-      <text className={b.inspector.src}>{block.src}</text>
-    </view>
+    <Dialog
+      open
+      label={block.type === 'image' ? jinshuText('@jinshu.editor.block.imageAlt') : jinshuText('@jinshu.editor.media.info', { kind: block.type })}
+      onOpenChange={open => { if (!open) close(); }}
+      actions={<Button label={jinshuText('@jinshu.editor.done')} onClick={close} />}
+    >
+      <view className={b.mediaText.fields}>
+        <TextInput
+          label={jinshuText(block.type === 'image' ? '@jinshu.editor.block.imageAlt' : block.type === 'audio' ? '@jinshu.editor.media.title' : '@jinshu.editor.media.fileName')}
+          description={block.type === 'image' ? jinshuText('@jinshu.editor.media.altHint') : undefined}
+          value={drafts.value.first}
+          autoFocus
+          onChange={v => drafts.set({ ...drafts.value, first: v })}
+        />
+        {block.type === 'file' && (
+          <TextInput
+            label={jinshuText('@jinshu.editor.block.fileDescription')}
+            placeholder={jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder')}
+            value={drafts.value.second}
+            onChange={v => drafts.set({ ...drafts.value, second: v })}
+          />
+        )}
+      </view>
+    </Dialog>
   );
 }

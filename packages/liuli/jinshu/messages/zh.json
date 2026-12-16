@@ -146,11 +146,17 @@
   "@jinshu.editor.block.columnCount": {
     "defaultMessage": "{count} 栏"
   },
+  "@jinshu.editor.block.columnCountLabel": {
+    "defaultMessage": "栏数"
+  },
   "@jinshu.editor.block.columnPlaceholder": {
     "defaultMessage": "在此输入"
   },
   "@jinshu.editor.block.columnWider": {
     "defaultMessage": "加宽第 {index} 栏"
+  },
+  "@jinshu.editor.block.columnWidthsLabel": {
+    "defaultMessage": "布局"
   },
   "@jinshu.editor.block.columnsEqual": {
     "defaultMessage": "等宽"
@@ -210,10 +216,7 @@
     "defaultMessage": "一句话说明（可选）"
   },
   "@jinshu.editor.block.fileDisplay": {
-    "defaultMessage": "{display, select, attachment {附件卡片} other {内嵌预览}}"
-  },
-  "@jinshu.editor.block.fileDisplayLabel": {
-    "defaultMessage": "展示："
+    "defaultMessage": "{display, select, attachment {附件} other {内嵌}}"
   },
   "@jinshu.editor.block.headerCell": {
     "defaultMessage": "表头列 {column}"
@@ -225,19 +228,10 @@
     "defaultMessage": "表头行"
   },
   "@jinshu.editor.block.imageAlt": {
-    "defaultMessage": "替代文本 (alt)"
-  },
-  "@jinshu.editor.block.imageCaption": {
-    "defaultMessage": "图片题注"
-  },
-  "@jinshu.editor.block.imageCaptionPlaceholder": {
-    "defaultMessage": "题注（支持 **粗体** 等行内格式）"
+    "defaultMessage": "替代文本"
   },
   "@jinshu.editor.block.imageSize": {
-    "defaultMessage": "{size, select, sm {小} md {中} other {通栏}}"
-  },
-  "@jinshu.editor.block.imageSizeLabel": {
-    "defaultMessage": "尺寸："
+    "defaultMessage": "{size, select, sm {小} md {中} other {满宽}}"
   },
   "@jinshu.editor.block.insertAbove": {
     "defaultMessage": "上插"
@@ -262,9 +256,6 @@
   },
   "@jinshu.editor.block.listStyle": {
     "defaultMessage": "{style, select, bullet {无序} ordered {有序} other {任务}}"
-  },
-  "@jinshu.editor.block.mediaName": {
-    "defaultMessage": "{type, select, video {视频题注} audio {音频标题} other {文件名}}"
   },
   "@jinshu.editor.block.move": {
     "defaultMessage": "移动第 {number} 个块"
@@ -329,8 +320,8 @@
   "@jinshu.editor.blockMenu.moveUp": {
     "defaultMessage": "上移一块"
   },
-  "@jinshu.editor.blockMenu.properties": {
-    "defaultMessage": "编辑属性"
+  "@jinshu.editor.blockMenu.select": {
+    "defaultMessage": "选中"
   },
   "@jinshu.editor.blockMenu.turnInto": {
     "defaultMessage": "转换为"
@@ -557,14 +548,53 @@
   "@jinshu.editor.math.sourcePlaceholder": {
     "defaultMessage": "LaTeX，如 {example}"
   },
+  "@jinshu.editor.media.addAlt": {
+    "defaultMessage": "添加替代文本"
+  },
+  "@jinshu.editor.media.addCaption": {
+    "defaultMessage": "添加说明文字"
+  },
+  "@jinshu.editor.media.altHint": {
+    "defaultMessage": "读屏与图片加载失败时显示"
+  },
+  "@jinshu.editor.media.caption": {
+    "defaultMessage": "说明文字"
+  },
+  "@jinshu.editor.media.dismiss": {
+    "defaultMessage": "放弃"
+  },
+  "@jinshu.editor.media.display": {
+    "defaultMessage": "展示方式"
+  },
+  "@jinshu.editor.media.fileName": {
+    "defaultMessage": "文件名"
+  },
+  "@jinshu.editor.media.info": {
+    "defaultMessage": "{kind, select, audio {标题} other {名称与说明}}"
+  },
+  "@jinshu.editor.media.name": {
+    "defaultMessage": "{kind, select, image {图片} video {视频} audio {音频} other {文件}}：{name}"
+  },
+  "@jinshu.editor.media.replaceFailed": {
+    "defaultMessage": "替换失败"
+  },
+  "@jinshu.editor.media.replaced": {
+    "defaultMessage": "已替换文件{dropped, plural, =0 {} other {，已移除超出新时长的 # 个章节}}"
+  },
+  "@jinshu.editor.media.replacing": {
+    "defaultMessage": "正在替换"
+  },
+  "@jinshu.editor.media.title": {
+    "defaultMessage": "标题"
+  },
+  "@jinshu.editor.media.uploadFailed": {
+    "defaultMessage": "上传失败"
+  },
+  "@jinshu.editor.media.width": {
+    "defaultMessage": "宽度"
+  },
   "@jinshu.editor.object.delete": {
     "defaultMessage": "删除"
-  },
-  "@jinshu.editor.object.moveDown": {
-    "defaultMessage": "下移"
-  },
-  "@jinshu.editor.object.moveUp": {
-    "defaultMessage": "上移"
   },
   "@jinshu.editor.origin.via": {
     "defaultMessage": "{name}（经 {via}）"
@@ -689,8 +719,11 @@
   "@jinshu.editor.seed.text": {
     "defaultMessage": "文本"
   },
-  "@jinshu.editor.selection.clear": {
-    "defaultMessage": "取消选中"
+  "@jinshu.editor.selection.more": {
+    "defaultMessage": "更多"
+  },
+  "@jinshu.editor.selection.parent": {
+    "defaultMessage": "{type} ›"
   },
   "@jinshu.editor.selection.preview": {
     "defaultMessage": "预览"
@@ -700,6 +733,9 @@
   },
   "@jinshu.editor.selection.select": {
     "defaultMessage": "选中块"
+  },
+  "@jinshu.editor.selection.selectParent": {
+    "defaultMessage": "选中所在的{type}"
   },
   "@jinshu.editor.selection.toolbar": {
     "defaultMessage": "选中的块"
@@ -904,6 +940,9 @@
   },
   "@jinshu.note.replace": {
     "defaultMessage": "替换「{text}」"
+  },
+  "@jinshu.note.replaceMedia": {
+    "defaultMessage": "替换{kind, select, image {图片} video {视频} audio {音频} other {文件}}"
   },
   "@jinshu.note.rowDelete": {
     "defaultMessage": "删除行"

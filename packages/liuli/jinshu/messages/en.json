@@ -195,6 +195,10 @@
     "defaultMessage": "{count} columns",
     "description": "Button in a columns block's bar that sets how many columns it has."
   },
+  "@jinshu.editor.block.columnCountLabel": {
+    "defaultMessage": "Columns",
+    "description": "Name of the selected columns block's column count choice."
+  },
   "@jinshu.editor.block.columnPlaceholder": {
     "defaultMessage": "Type here",
     "description": "Shown in an empty paragraph inside a column, where pressing starts typing."
@@ -202,6 +206,10 @@
   "@jinshu.editor.block.columnWider": {
     "defaultMessage": "Widen column {index}",
     "description": "Button in a columns block's bar that makes one column twice as wide as the others."
+  },
+  "@jinshu.editor.block.columnWidthsLabel": {
+    "defaultMessage": "Column layout",
+    "description": "Name of the selected columns block's layout menu: equal widths or one column widened."
   },
   "@jinshu.editor.block.columnsEqual": {
     "defaultMessage": "Equal widths",
@@ -280,12 +288,8 @@
     "description": "Placeholder of a file block's description field."
   },
   "@jinshu.editor.block.fileDisplay": {
-    "defaultMessage": "{display, select, attachment {Attachment card} other {Inline preview}}",
-    "description": "File display buttons in the file inspector."
-  },
-  "@jinshu.editor.block.fileDisplayLabel": {
-    "defaultMessage": "Show as:",
-    "description": "Label before a file block's display buttons."
+    "defaultMessage": "{display, select, attachment {Attachment} other {Inline}}",
+    "description": "Choice in a selected file's bar: an attachment card or an inline preview."
   },
   "@jinshu.editor.block.headerCell": {
     "defaultMessage": "Header, column {column}",
@@ -301,23 +305,11 @@
   },
   "@jinshu.editor.block.imageAlt": {
     "defaultMessage": "Alt text",
-    "description": "Accessible name and placeholder of the image alt text field."
-  },
-  "@jinshu.editor.block.imageCaption": {
-    "defaultMessage": "Image caption",
-    "description": "Accessible name of the image caption field."
-  },
-  "@jinshu.editor.block.imageCaptionPlaceholder": {
-    "defaultMessage": "Caption (supports **bold** and other inline formatting)",
-    "description": "Placeholder of the image caption field."
+    "description": "Menu item and field label for an image's alt text."
   },
   "@jinshu.editor.block.imageSize": {
     "defaultMessage": "{size, select, sm {Small} md {Medium} other {Full width}}",
-    "description": "Image size buttons in the image inspector."
-  },
-  "@jinshu.editor.block.imageSizeLabel": {
-    "defaultMessage": "Size:",
-    "description": "Label before the image size buttons."
+    "description": "Width choice in a selected image's bar."
   },
   "@jinshu.editor.block.insertAbove": {
     "defaultMessage": "Insert above",
@@ -350,10 +342,6 @@
   "@jinshu.editor.block.listStyle": {
     "defaultMessage": "{style, select, bullet {Bulleted} ordered {Numbered} other {Tasks}}",
     "description": "List style buttons in the list editor's floating bar."
-  },
-  "@jinshu.editor.block.mediaName": {
-    "defaultMessage": "{type, select, video {Video caption} audio {Audio title} other {File name}}",
-    "description": "Accessible name and placeholder of the media inspector's first field."
   },
   "@jinshu.editor.block.move": {
     "defaultMessage": "Move block {number}",
@@ -439,9 +427,9 @@
     "defaultMessage": "Move up",
     "description": "Block menu item that moves the block one up."
   },
-  "@jinshu.editor.blockMenu.properties": {
-    "defaultMessage": "Edit properties",
-    "description": "Opens the inspector of a media or other non-text block."
+  "@jinshu.editor.blockMenu.select": {
+    "defaultMessage": "Select",
+    "description": "Block menu item: selects a media, table, columns or other object block, showing its bar."
   },
   "@jinshu.editor.blockMenu.turnInto": {
     "defaultMessage": "Turn into",
@@ -743,17 +731,69 @@
     "defaultMessage": "LaTeX, such as {example}",
     "description": "Placeholder of the equation popover's source field; example is LaTeX source."
   },
+  "@jinshu.editor.media.addAlt": {
+    "defaultMessage": "Add alt text",
+    "description": "Faint button under a selected image without alt text, where the format holds no caption; pressing it edits the alt text in place."
+  },
+  "@jinshu.editor.media.addCaption": {
+    "defaultMessage": "Add a caption",
+    "description": "Faint button under selected media without a caption; pressing it edits the caption in place."
+  },
+  "@jinshu.editor.media.altHint": {
+    "defaultMessage": "Read by screen readers, and shown when the image cannot load",
+    "description": "One-line hint under the alt text field."
+  },
+  "@jinshu.editor.media.caption": {
+    "defaultMessage": "Caption",
+    "description": "Accessible name of the caption field under selected media."
+  },
+  "@jinshu.editor.media.dismiss": {
+    "defaultMessage": "Discard",
+    "description": "Gives up a failed upload: a replacement keeps the old file, a new block is removed."
+  },
+  "@jinshu.editor.media.display": {
+    "defaultMessage": "Show as",
+    "description": "Name of the selected file's attachment or inline choice."
+  },
+  "@jinshu.editor.media.fileName": {
+    "defaultMessage": "File name",
+    "description": "Label of a file block's name field."
+  },
+  "@jinshu.editor.media.info": {
+    "defaultMessage": "{kind, select, audio {Title} other {Name and description}}",
+    "description": "Menu item of selected audio or a file: edits its title, or its name and description."
+  },
+  "@jinshu.editor.media.name": {
+    "defaultMessage": "{kind, select, image {Image} video {Video} audio {Audio} other {File}}: {name}",
+    "description": "Accessible name of a media block in the editor: its kind, then its alt text, caption or file name."
+  },
+  "@jinshu.editor.media.replaceFailed": {
+    "defaultMessage": "Couldn't replace the file",
+    "description": "Shown under a media block whose replacement failed to upload; the old file stays."
+  },
+  "@jinshu.editor.media.replaced": {
+    "defaultMessage": "File replaced{dropped, plural, =0 {} one {; # chapter past its end was removed} other {; # chapters past its end were removed}}",
+    "description": "Announced when a media block's file was replaced, with chapters dropped past the new length."
+  },
+  "@jinshu.editor.media.replacing": {
+    "defaultMessage": "Replacing",
+    "description": "Progress label while a replacement file uploads over a media block."
+  },
+  "@jinshu.editor.media.title": {
+    "defaultMessage": "Title",
+    "description": "Label of an audio block's title field."
+  },
+  "@jinshu.editor.media.uploadFailed": {
+    "defaultMessage": "Couldn't upload the file",
+    "description": "Shown under a new media block whose file failed to upload."
+  },
+  "@jinshu.editor.media.width": {
+    "defaultMessage": "Width",
+    "description": "Name of the selected image's width choice."
+  },
   "@jinshu.editor.object.delete": {
     "defaultMessage": "Delete",
     "description": "Deletes a selected media or other non-text block."
-  },
-  "@jinshu.editor.object.moveDown": {
-    "defaultMessage": "Move down",
-    "description": "Moves a selected non-text block one down."
-  },
-  "@jinshu.editor.object.moveUp": {
-    "defaultMessage": "Move up",
-    "description": "Moves a selected non-text block one up."
   },
   "@jinshu.editor.origin.via": {
     "defaultMessage": "{name} via {via}",
@@ -919,9 +959,13 @@
     "defaultMessage": "text",
     "description": "Placeholder text wrapped when a format is applied to nothing."
   },
-  "@jinshu.editor.selection.clear": {
-    "defaultMessage": "Deselect",
-    "description": "Clears the block selection."
+  "@jinshu.editor.selection.more": {
+    "defaultMessage": "More",
+    "description": "Opens more actions for the selected block."
+  },
+  "@jinshu.editor.selection.parent": {
+    "defaultMessage": "{type} ›",
+    "description": "Leading chip in a nested block's selection bar, naming the block around it; type is a block type name."
   },
   "@jinshu.editor.selection.preview": {
     "defaultMessage": "Preview",
@@ -933,11 +977,15 @@
   },
   "@jinshu.editor.selection.select": {
     "defaultMessage": "Select block",
-    "description": "Tapping a media or table block selects it."
+    "description": "Accessible name of the target that selects a table or other object block."
+  },
+  "@jinshu.editor.selection.selectParent": {
+    "defaultMessage": "Select the {type} around it",
+    "description": "Accessible name of the chip that selects the block around a nested one; type is a block type name."
   },
   "@jinshu.editor.selection.toolbar": {
     "defaultMessage": "Selected block",
-    "description": "Bar under a selected block."
+    "description": "Accessible name of a selected block's bar."
   },
   "@jinshu.editor.slash.hint": {
     "defaultMessage": "Choose a block to insert (↑↓ to choose · Enter to insert)",
@@ -1206,6 +1254,10 @@
   "@jinshu.note.replace": {
     "defaultMessage": "Replaced “{text}”",
     "description": "History note: find and replace."
+  },
+  "@jinshu.note.replaceMedia": {
+    "defaultMessage": "Replaced {kind, select, image {an image} video {a video} audio {audio} other {a file}}",
+    "description": "History note: the file of a media block was replaced in place."
   },
   "@jinshu.note.rowDelete": {
     "defaultMessage": "Deleted a row",

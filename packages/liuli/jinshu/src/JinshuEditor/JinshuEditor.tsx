@@ -4,6 +4,7 @@ import {
   List,
   reveal,
   useAbortSignal,
+  useBackHandler,
   useChannel,
   useId,
   useConfirmLeave,
@@ -19,9 +20,11 @@ import {
   type ClickEvent,
   type JSX,
   type KeyCommandName,
+  type EditorKeys,
   type PasteEvent,
   type PastedFile,
   type PointerInputEvent,
+  type Video,
   type VisibleChangeEvent,
 } from '@lingxia/view';
 import { splitInlinesAt } from '../schema/ops';
@@ -37,6 +40,7 @@ import { Icon, type IconDefinition } from '@liulidesign/core/Icon';
 import { IconButton, type IconButtonProps } from '@liulidesign/core/IconButton';
 import { Popover } from '@liulidesign/core/Popover';
 import { Progress } from '@liulidesign/core/Progress';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import {
   callout,
   codeBlock,
@@ -44,6 +48,7 @@ import {
   details,
   divider,
   extractOutline,
+  findBlockById,
   heading,
   isInlineRun,
   list,
@@ -81,7 +86,7 @@ import type {
 } from '../schema/types';
 import type { AgentActivity, AgentBatch, ChannelClientMessage, ChannelServerMessage } from '../source/types';
 import { receivedDocument } from '../source/delta';
-import { BlockBody, JinshuSkeleton, blockTopSpacing, renderBlock, type BlockRenderContext, type CustomBlockRenderer } from '../internal/Blocks';
+import { BlockBody, JinshuSkeleton, blockTopSpacing, mediaBlockName, renderBlock, type BlockRenderContext, type CustomBlockRenderer } from '../internal/Blocks';
 import { renderEditorRuns, renderInlineRuns, shownToInlineOffset, type InlineAtomRenderer } from '../internal/InlineRuns';
 import { useJinshuChannelContext, type JinshuChannelAction } from '../channel';
 import { MathFormulaView } from '../internal/MathView';
@@ -94,12 +99,17 @@ import {
   CodeBlockEditor,
   ColumnsBlockEditor,
   DetailsBlockEditor,
-  ImageBlockInspector,
   ListBlockEditor,
-  MediaBlockInspector,
+  MediaCaptionSlot,
+  MediaTextDialog,
+  ParentChip,
   QuoteBlockEditor,
   TableBlockEditor,
+  columnCountOps,
+  columnWidthOps,
+  inPlaceField,
   joinOffset,
+  wideColumnIndex,
   lastListItem,
   leavesField,
   type BlockEditorCallbacks,
@@ -222,8 +232,8 @@ interface EditorLiveState {
     readonly missing?: boolean;
     readonly checkFailed?: boolean;
   };
-  /** Upload progress by block id, 0–1, while a picked file uploads. */
-  readonly uploads?: Readonly<Record<string, number>>;
+  /** Uploads by block id, as the source reports them, until they land or are given up. */
+  readonly uploads?: Readonly<Record<string, UploadShown>>;
   readonly saveRequest?: { readonly origin: Origin; readonly summary?: string } | null;
   readonly activities?: readonly AgentActivity[];
   /** Agent batches the person has not dismissed or undone yet. */
@@ -234,6 +244,13 @@ interface EditorLiveState {
     readonly blocks: readonly JinshuBlock[];
     readonly status: 'streaming' | 'done' | 'canceled';
   } | null;
+}
+
+/** An upload as a block shows it: how far it got, a replacement's new file, or that it failed. */
+interface UploadShown {
+  readonly ratio: number;
+  readonly previewSrc?: string;
+  readonly failed?: boolean;
 }
 
 interface SlashItem {
@@ -609,6 +626,18 @@ function cachedEditorIndex(doc: JinshuDocument): DocEditorIndex {
   return built;
 }
 
+const NO_UPLOADS: Readonly<Record<string, UploadShown>> = {};
+
+/** Whether a choice's options sit inline in a selection bar on a phone's width: at most three short labels, a CJK character counted twice. */
+function fitsInline(options: readonly { label: string }[]): boolean {
+  if (options.length > 3) return false;
+  return options.every(option => {
+    let width = 0;
+    for (const ch of option.label) width += ch.charCodeAt(0) > 0x2e7f ? 2 : 1;
+    return width <= 10;
+  });
+}
+
 const fallbackRendererCache = new WeakMap<BlockRenderContext, (child: JinshuBlock) => JSX.Element>();
 function fallbackRendererFor(ctx: BlockRenderContext): (child: JinshuBlock) => JSX.Element {
   let fn = fallbackRendererCache.get(ctx);
@@ -622,6 +651,30 @@ function fallbackRendererFor(ctx: BlockRenderContext): (child: JinshuBlock) => J
 /** The top-level block that holds `id`, for marks and jumps on nested changes. */
 function topLevelOf(id: string, doc: JinshuDocument): string | null {
   return topLevelBlockId(doc, id);
+}
+
+const uploadsWithinCache = new WeakMap<object, WeakMap<JinshuBlock, Readonly<Record<string, UploadShown>> | undefined>>();
+/** The uploads into blocks inside columns block `block`, the same object while neither changes; none when there are none. */
+function uploadsWithin(uploads: Readonly<Record<string, UploadShown>>, block: Extract<JinshuBlock, { type: 'columns' }>): Readonly<Record<string, UploadShown>> | undefined {
+  let byBlock = uploadsWithinCache.get(uploads);
+  if (!byBlock) uploadsWithinCache.set(uploads, (byBlock = new WeakMap()));
+  if (byBlock.has(block)) return byBlock.get(block);
+  let found: Record<string, UploadShown> | undefined;
+  for (const col of block.columns) for (const child of col.blocks) if (uploads[child.id]) (found ??= {})[child.id] = uploads[child.id];
+  byBlock.set(block, found);
+  return found;
+}
+
+const captionlessCache = new WeakMap<JinshuBlock, JinshuBlock>();
+/** `block` without its caption, which the selected block's own caption field shows instead. */
+function withoutCaption(block: JinshuBlock): JinshuBlock {
+  if (!('caption' in block) || block.caption === undefined) return block;
+  let shown = captionlessCache.get(block);
+  if (!shown) {
+    const { caption: _caption, ...rest } = block;
+    captionlessCache.set(block, (shown = rest as JinshuBlock));
+  }
+  return shown;
 }
 
 /** Blocks an unselected tap selects on a coarse pointer, instead of reaching their own controls. */
@@ -1195,9 +1248,18 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   const queueCursor = useLocal<number>(0);
   const changeCursor = useLocal({ batch: '', at: 0 });
   const shownEpoch = useLocal(0);
-  // The selected block shows its inspector only after "properties".
-  const inspecting = useLocal<boolean>(false);
   const previewId = useLocal<string | null>(null);
+  // The selected media whose caption (or alt text) is open in place, and the one whose text dialog is open.
+  const captionOpen = useLocal<string | null>(null);
+  const textDialogFor = useLocal<string | null>(null);
+  // Bumped to hand focus back to the selected block, its key target mounting afresh.
+  const keysEpoch = useLocal(0);
+  // Read, never drawn: that a replacement landed. The count makes a repeat a new announcement.
+  const mediaNotice = useLocal({ text: '', count: 0 });
+  // Replacements asked for, by block: the file each had, to tell once the new one lands.
+  const replacing = useRef(new Map<string, { readonly src: string; readonly chapters: number }>());
+  // Each media block's player, filled as they render: Space plays and pauses the selected one.
+  const players = useRef(new Map<string, Video>());
   // Typewriter scrolling: a box as tall as the visible scroll, centered on the caret's line, revealed at the scroll's start.
   const caretLineBox = useLocal<{ top: number; height: number }>({ top: 0, height: 0 });
   const caretLineAt = useRef('');
@@ -1324,9 +1386,11 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
             else guard.stay();
           } else if (msg.t === 'upload-progress') {
             const uploads = { ...(cur.uploads ?? {}) };
-            if (msg.ratio >= 1) delete uploads[msg.blockId];
-            else uploads[msg.blockId] = msg.ratio;
+            const done = msg.ratio >= 1 && !msg.failed;
+            if (done) delete uploads[msg.blockId];
+            else uploads[msg.blockId] = { ratio: msg.ratio, ...(msg.previewSrc !== undefined ? { previewSrc: msg.previewSrc } : {}), ...(msg.failed ? { failed: true } : {}) };
             live.set({ ...cur, uploads });
+            if (done) settleReplace(msg.blockId);
           } else if (msg.t === 'file' && source.value?.fetching) {
             source.set({ text: msg.text, entered: docHold.current.doc as JinshuDocument, enteredText: msg.text, base: msg.revision });
           } else if (msg.t === 'ack' && source.value?.pending === msg.batchId) {
@@ -1610,11 +1674,92 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     else activeId.set(null);
   };
 
-  /** One selected block at a time; selecting closes the inspector and ends text editing. */
+  /** One selected block at a time, top-level or nested in columns; selecting closes its caption field. */
   const selectBlock = (blockId: string | null) => {
     if (blockId !== null) claimDock(dockKey);
-    if (blockId !== selectedNonTextId.value) inspecting.set(false);
+    if (blockId !== selectedNonTextId.value) {
+      captionOpen.set(null);
+      textDialogFor.set(null);
+    }
     selectedNonTextId.set(blockId);
+  };
+
+  /** The blocks `id` sits among, and the columns block holding them when it is nested in one. */
+  const siblingsOf = (id: string): { readonly blocks: readonly JinshuBlock[]; readonly index: number; readonly parent: JinshuBlock | null } | null => {
+    const cur = currentDoc();
+    if (!cur) return null;
+    const top = cur.blocks.findIndex(b => b.id === id);
+    if (top >= 0) return { blocks: cur.blocks, index: top, parent: null };
+    for (const blk of cur.blocks) {
+      if (blk.type !== 'columns') continue;
+      for (const col of blk.columns) {
+        const index = col.blocks.findIndex(b => b.id === id);
+        if (index >= 0) return { blocks: col.blocks, index, parent: blk };
+      }
+    }
+    return null;
+  };
+  /** Escape and Back: a caption field back to its media, a nested block to the columns around it, else none. */
+  const leaveSelection = () => {
+    const id = selectedNonTextId.value;
+    if (id === null) return;
+    if (captionOpen.value === id) {
+      captionOpen.set(null);
+      keysEpoch.set(keysEpoch.value + 1);
+      return;
+    }
+    selectBlock(siblingsOf(id)?.parent?.id ?? null);
+  };
+  /** Selects the block `step` away from `id` among its siblings: an object is selected, text opens for typing. */
+  const selectNeighbor = (id: string, step: -1 | 1, fallback: string | null = null) => {
+    const at = siblingsOf(id);
+    const next = at?.blocks[at.index + step];
+    if (!next) {
+      selectBlock(fallback);
+      return;
+    }
+    if (at.parent === null && isInlineTextBlock(next)) focusBlock(next);
+    else selectBlock(next.id);
+  };
+  /** Moves `id` one place among its siblings: a column's blocks within the column. */
+  const moveAmongSiblings = (id: string, step: -1 | 1) => {
+    const at = siblingsOf(id);
+    const adj = at?.blocks[at.index + step];
+    if (!adj) return;
+    dispatchOps([{ op: 'move', id, to: step < 0 ? { before: adj.id } : { after: adj.id }, noteWord: note(step < 0 ? '@jinshu.note.moveUp' : '@jinshu.note.moveDown') }]);
+  };
+  /** Deletes the selected block and selects the one before it, as Backspace on a selection does. */
+  const deleteSelected = (id: string) => {
+    const at = siblingsOf(id);
+    const before = at && at.index > 0 ? at.blocks[at.index - 1] : null;
+    dispatchOps([{ op: 'delete', id, noteWord: note('@jinshu.note.delete') }]);
+    if (before && at?.parent === null && isInlineTextBlock(before)) focusBlock(before);
+    else selectBlock(before?.id ?? at?.parent?.id ?? null);
+  };
+  /** Asks the app for a new file for media block `block`, which keeps its id and what was written about it. */
+  const replaceMedia = (block: Extract<JinshuBlock, { type: MediaBlockKind }>) => {
+    replacing.current.set(block.id, { src: block.src, chapters: 'chapters' in block ? block.chapters?.length ?? 0 : 0 });
+    pickMedia(block.type, null, block.id);
+  };
+  /** A replacement's upload landed or was given up: say so when the file changed, and hand focus back. */
+  const settleReplace = (blockId: string) => {
+    const asked = replacing.current.get(blockId);
+    if (!asked) return;
+    replacing.current.delete(blockId);
+    const now = currentDoc() ? findBlockById(currentDoc()!, blockId) : undefined;
+    if (!now || !('src' in now) || now.src === asked.src) return;
+    const dropped = Math.max(0, asked.chapters - ('chapters' in now ? now.chapters?.length ?? 0 : 0));
+    mediaNotice.set({ text: jinshuText('@jinshu.editor.media.replaced', { dropped }), count: mediaNotice.value.count + 1 });
+    if (selectedNonTextId.value === blockId) keysEpoch.set(keysEpoch.value + 1);
+  };
+  /** Space on the selected media: plays or pauses it, or shows an image large. */
+  const playOrPreview = (block: JinshuBlock) => {
+    if (block.type === 'image') {
+      previewId.set(block.id);
+      return;
+    }
+    const player = players.current.get(block.id);
+    if (player) void (player.paused ? player.play() : player.pause());
   };
 
   /** `pressed`: the rendered text a tap landed on; the caret opens where it landed. */
@@ -1658,9 +1803,20 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
 
   // Pasted or dropped files go in as media blocks the source uploads, where media is on.
   const takesFiles = !readOnly && liveState.takesFiles === true;
+  // One file onto selected media replaces its file, when it is of the same kind; else the files go in after.
   const addFiles = (files: readonly PastedFile[], afterId: string | null) => {
     if (!takesFiles || files.length === 0) return;
-    sendMsg({ t: 'media', action: 'files', files: files.map(f => ({ path: f.path, type: f.type, ...(f.name !== undefined ? { name: f.name } : {}), size: f.size })), at: afterId ? { after: afterId } : { end: 'doc' } });
+    const cur = currentDoc();
+    const held = cur && selectedNonTextId.value ? findBlockById(cur, selectedNonTextId.value) : undefined;
+    const target = held && isMediaBlock(held) && files.length === 1 ? held : undefined;
+    if (target) replacing.current.set(target.id, { src: target.src, chapters: 'chapters' in target ? target.chapters?.length ?? 0 : 0 });
+    sendMsg({
+      t: 'media',
+      action: 'files',
+      files: files.map(f => ({ path: f.path, type: f.type, ...(f.name !== undefined ? { name: f.name } : {}), size: f.size })),
+      at: afterId ? { after: afterId } : { end: 'doc' },
+      ...(target ? { replacingId: target.id } : {}),
+    });
   };
   const dropOver = useLocal(false);
 
@@ -2221,6 +2377,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     },
     onFocusBlock(blockId: string) {
       claimDock(dockKey);
+      // Typing in another block ends the selection; a selected table's own cells keep it.
+      if (selectedNonTextId.value !== null && selectedNonTextId.value !== blockId) selectBlock(null);
       if (opening.value?.id !== blockId) opening.set(null);
       activeId.set(blockId);
       sendMsg({ t: 'focus', blockIds: [blockId] });
@@ -2243,6 +2401,10 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     onEditParagraph(blockId: string, text = '', caret = 0) {
       opening.set(null);
       openTextAt(blockId, text, caret);
+    },
+    onSelectBlock(blockId: string) {
+      endEditing();
+      selectBlock(blockId);
     },
   });
   const baseBlockCb = shallowMemoObject<BlockEditorCallbacks>(blockCbMemo, {
@@ -2387,6 +2549,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
 
   const renderCtxMemo = useRef<BlockRenderContext | null>(null);
   const coarseViewCtxMemo = useRef<BlockRenderContext | null>(null);
+  const pressCtxMemo = useRef<BlockRenderContext | null>(null);
   const findCacheRef = useRef<{
     doc: JinshuDocument;
     query: string;
@@ -2403,7 +2566,19 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       if (held) scrollToInPage(held, id, scope, props.nav);
     },
     onFileClick: props.onFileClick,
-    onOpenImage: readOnly ? undefined : (blockId: string) => selectBlock(selectedNonTextId.value === blockId ? null : blockId),
+    // A second press previews with a mouse; on touch, a selected image is already where it can be edited.
+    onOpenImage: readOnly
+      ? undefined
+      : (blockId: string, details: { readonly clicks: number }) => {
+          if (selectedNonTextId.value !== blockId) {
+            endEditing();
+            selectBlock(blockId);
+          } else if (!isCoarse && details.clicks >= 2) previewId.set(blockId);
+        },
+    onPressMedia: (blockId: string) => {
+      endEditing();
+      selectBlock(blockId);
+    },
     onUpdateCustomAttributes: readOnly
       ? undefined
       : (blockId: string, attributes: Record<string, unknown>) => {
@@ -2420,23 +2595,31 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     customInlines: props.customInlines,
     isSelectable: true,
     targetBlockId: props.nav?.state.targetBlockId,
+    players: players.current,
     ...stableRenderCallbacks,
+    onPressMedia: undefined,
   });
   const coarseViewCtx = shallowMemoObject<BlockRenderContext>(coarseViewCtxMemo, {
     ...renderCtx,
     mode: 'view',
     onOpenImage: undefined,
   });
+  // Media not yet selected, with a mouse or trackpad: a press selects it, and its play control plays too.
+  const pressCtx = shallowMemoObject<BlockRenderContext>(pressCtxMemo, {
+    ...renderCtx,
+    onPressMedia: stableRenderCallbacks.onPressMedia,
+  });
 
   const activeBlock = doc && activeId.value ? doc.blocks.find(b => b.id === activeId.value) ?? null : null;
   const activeTopId = doc && activeId.value ? topLevelOf(activeId.value, doc) : null;
+  const selectedTopId = doc && selectedNonTextId.value ? topLevelOf(selectedNonTextId.value, doc) ?? selectedNonTextId.value : null;
   const activeNestedInline = inlineFieldRef.current && inlineFieldRef.current.id === activeId.value ? inlineFieldRef.current : null;
   if (activeId.value || selectedNonTextId.value) lastWorked.set(activeId, (activeTopId ?? activeId.value ?? selectedNonTextId.value)!);
   const canFormatInline = Boolean((activeBlock && (activeBlock.type === 'paragraph' || activeBlock.type === 'heading')) || activeNestedInline !== null);
   const outlineHeadings = doc ? cachedOutline(doc) : [];
 
   const hasMedia = liveState.hasMedia === true;
-  const uploads = liveState.uploads ?? {};
+  const uploads = liveState.uploads ?? NO_UPLOADS;
   const filteredSlash = slashAfterId.value === null
     ? []
     : SLASH_ITEMS.filter(item => {
@@ -3209,9 +3392,14 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     const pending = dispatchOps([{ ...ops[0], noteWord: note('@jinshu.note.source') }, ...ops.slice(1)], cur.base);
     source.set(pending ? { ...cur, warnings: undefined, refused: undefined, pending } : null);
   };
-  const previewImage = doc && previewId.value ? doc.blocks.find((b): b is Extract<JinshuBlock, { type: 'image' }> => b.id === previewId.value && b.type === 'image') : undefined;
+  const previewed = doc && previewId.value ? findBlockById(doc, previewId.value) : undefined;
+  const previewImage = previewed?.type === 'image' ? previewed : undefined;
   const isEditingText = !readOnly && ((activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math') || activeNestedInline !== null);
   const isKeyboardBar = !isDesktop && isEditingText;
+  const selectedBlock = doc && selectedNonTextId.value && !readOnly ? findBlockById(doc, selectedNonTextId.value) ?? null : null;
+  const dockedSelection = isCoarse && floatsDock && !isKeyboardBar ? selectedBlock : null;
+  // Back on a phone steps out of the selection, as Escape does with a keyboard.
+  useBackHandler(leaveSelection, { enabled: isCoarse && selectedBlock !== null });
   const isMobileDock = !isWide && stickyToolbar && floatsDock && !props.scrollable;
   const showFormatInPill = isWide || isEditingText;
   // Fixed offsets already start above the keyboard. Only bleed into the safe area while it is hidden.
@@ -3283,6 +3471,136 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     </view>
   );
 
+  /** The selected block's More menu: what its bar has no room for. */
+  const selectionMore = (block: JinshuBlock): MenuEntry[] => {
+    const at = siblingsOf(block.id);
+    const entries: MenuEntry[] = [];
+    if (at && at.index > 0) entries.push({ id: 'mv-up', label: jinshuText('@jinshu.editor.blockMenu.moveUp'), icon: 'arrow-up', onClick: () => moveAmongSiblings(block.id, -1) });
+    if (at && at.index < at.blocks.length - 1) entries.push({ id: 'mv-dn', label: jinshuText('@jinshu.editor.blockMenu.moveDown'), icon: 'arrow-down', onClick: () => moveAmongSiblings(block.id, 1) });
+    entries.push({
+      id: 'dup',
+      label: jinshuText('@jinshu.editor.blockMenu.duplicate'),
+      icon: 'copy',
+      onClick: () => dispatchOps([{ op: 'insert', at: { after: block.id }, blocks: [duplicateBlockInput(block)], noteWord: note('@jinshu.note.duplicate') }]),
+    });
+    // Where the format holds no caption, the alt text is already edited in place.
+    if (block.type === 'image' && inPlaceField(block, docFormat) === 'caption') {
+      entries.push({ id: 'alt', label: jinshuText('@jinshu.editor.block.imageAlt'), icon: 'edit', onClick: () => textDialogFor.set(block.id) });
+    }
+    if (block.type === 'audio' || block.type === 'file') {
+      entries.push({ id: 'text', label: jinshuText('@jinshu.editor.media.info', { kind: block.type }), icon: 'edit', onClick: () => textDialogFor.set(block.id) });
+    }
+    if (block.type === 'image') entries.push({ id: 'preview', label: jinshuText('@jinshu.editor.selection.preview'), icon: 'expand', onClick: () => previewId.set(block.id) });
+    const onFileClick = props.onFileClick;
+    if (block.type === 'file' && onFileClick) {
+      entries.push({
+        id: 'open',
+        label: jinshuText('@jinshu.view.file.open'),
+        icon: 'document',
+        onClick: () => onFileClick(props.resolveSrc ? props.resolveSrc(block.src) : block.src, { blockId: block.id, action: 'open' }),
+      });
+    }
+    if (props.onAskAgent) entries.push({ id: 'ask', label: jinshuText('@jinshu.editor.blockMenu.askAgent'), icon: 'message', onClick: () => props.onAskAgent?.([block.id]) });
+    return entries;
+  };
+
+  /**
+   * A selected block's bar, its actions labeled: Replace for media, an image's width or a file's
+   * display, a columns block's layout, then Delete and More. On touch it leads with the block around a nested one,
+   * More stays pinned at its end, and Replace and Delete turn to icons where choices share the dock.
+   */
+  const renderSelectionBar = (block: JinshuBlock, place: 'float' | 'dock') => {
+    const parent = siblingsOf(block.id)?.parent ?? null;
+    const media = isMediaBlock(block) ? block : null;
+    const sep = <view aria-hidden className={e.selectionBar.sep} />;
+    const wide = block.type === 'columns' ? wideColumnIndex(block) : null;
+    const hasChoices = block.type === 'image' || block.type === 'file' || block.type === 'columns';
+    const iconsOnly = place === 'dock' && (hasChoices || (isCoarse && parent !== null));
+    const action = (label: string, icon: 'refresh' | 'delete', onClick: () => void) =>
+      iconsOnly ? (
+        <Tooltip content={label} placement="top"><IconButton label={label} icon={icon} size="sm" onClick={onClick} /></Tooltip>
+      ) : (
+        <Button label={label} startIcon={icon} size="sm" variant="ghost" onClick={onClick} />
+      );
+    const menuPlacement = place === 'dock' ? 'top' : 'bottom';
+    // A bar is one line: a choice whose options would not fit there inline is a menu button showing the current one.
+    const choice = (label: string, value: string, options: readonly { value: string; label: string }[], onChange: (value: string) => void) =>
+      fitsInline(options) ? (
+        <SegmentedControl label={label} size="sm" width="content" value={value} items={options} onChange={onChange} className={e.selectionBar.choice} />
+      ) : (
+        <Menu label={label} size="sm" placement={menuPlacement} items={[{ type: 'radio', value, onChange, keepOpen: false, options }]}>
+          <Button label={options.find(option => option.value === value)?.label ?? label} endIcon="chevron-down" size="sm" variant="ghost" />
+        </Menu>
+      );
+    const more = (
+      <Menu label={jinshuText('@jinshu.editor.selection.more')} size="sm" placement={menuPlacement} items={selectionMore(block)}>
+        <Button label={jinshuText('@jinshu.editor.selection.more')} startIcon="more" size="sm" variant="ghost" />
+      </Menu>
+    );
+    const items = (
+      <>
+        {isCoarse && parent && (
+          <>
+            {/* Its row is on screen: a one-time reveal, never a list anchor, which would stay on the wire and pull back the list. */}
+            <ParentChip type={parent.type} onClick={() => { selectBlock(parent.id); reveal(`jinshu-${scope}-r-${parent.id}`, { block: 'start' }); }} />
+            {sep}
+          </>
+        )}
+        {media && hasMedia && action(jinshuText('@jinshu.editor.selection.replace'), 'refresh', () => replaceMedia(media))}
+        {block.type === 'image' &&
+          allows({ block: 'image', field: 'size' }) &&
+          choice(
+            jinshuText('@jinshu.editor.media.width'),
+            block.size ?? 'full',
+            (['sm', 'md', 'full'] as const).map(size => ({ value: size, label: jinshuText('@jinshu.editor.block.imageSize', { size }) })),
+            size => dispatchOps([{ op: 'update', id: block.id, attributes: { size: size === 'full' ? null : (size as 'sm' | 'md') }, noteWord: note('@jinshu.note.imageProps') }]),
+          )}
+        {block.type === 'file' &&
+          allows({ block: 'file', field: 'display' }) &&
+          choice(
+            jinshuText('@jinshu.editor.media.display'),
+            block.display ?? 'attachment',
+            (['attachment', 'inline'] as const).map(display => ({ value: display, label: jinshuText('@jinshu.editor.block.fileDisplay', { display }) })),
+            display => dispatchOps([{ op: 'update', id: block.id, attributes: { display: display === 'attachment' ? null : 'inline' }, noteWord: note('@jinshu.note.mediaProps') }]),
+          )}
+        {block.type === 'columns' &&
+          choice(
+            jinshuText('@jinshu.editor.block.columnCountLabel'),
+            String(block.columns.length),
+            ['2', '3'].map(count => ({ value: count, label: jinshuText('@jinshu.editor.block.columnCount', { count: Number(count) }) })),
+            count => dispatchOps(columnCountOps(block, Number(count))),
+          )}
+        {block.type === 'columns' &&
+          allows({ block: 'columns', field: 'widths' }) &&
+          choice(
+            jinshuText('@jinshu.editor.block.columnWidthsLabel'),
+            wide === null ? 'equal' : String(wide),
+            [
+              { value: 'equal', label: jinshuText('@jinshu.editor.block.columnsEqual') },
+              ...block.columns.map((_, index) => ({ value: String(index), label: jinshuText('@jinshu.editor.block.columnWider', { index: index + 1 }) })),
+            ],
+            value => dispatchOps(columnWidthOps(block, value === 'equal' ? null : Number(value))),
+          )}
+        {action(jinshuText('@jinshu.editor.object.delete'), 'delete', () => deleteSelected(block.id))}
+      </>
+    );
+    const toolbar = { role: 'toolbar' as const, 'aria-label': jinshuText('@jinshu.editor.selection.toolbar'), 'data-testid': props['data-testid'] && `${props['data-testid']}-selection-bar` };
+    return place === 'dock' ? (
+      <view {...toolbar} className={e.selectionBar.dock}>
+        <scroll className={e.selectionBar.scroll}>
+          <view className={e.selectionBar.row}>{items}</view>
+        </scroll>
+        {sep}
+        {more}
+      </view>
+    ) : (
+      <view {...toolbar} className={cx(e.selectionBar.base, e.selectionBar.row)}>
+        {items}
+        {more}
+      </view>
+    );
+  };
+
   rowCtrlImplRef.current = {
     clearRevealingAndReveal: blockId => {
       revealing.set(null);
@@ -3304,9 +3622,6 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
       selectBlock(blockId);
     },
     selectBlock: blockId => selectBlock(blockId),
-    toggleInspecting: () => inspecting.set(!inspecting.value),
-    previewImage: blockId => previewId.set(blockId),
-    pickMediaReplace: (kind, blockId) => pickMedia(kind, null, blockId),
     moveAdjacent: (blockId, step) => {
       const cur = currentDoc() ?? doc;
       if (!cur) return;
@@ -3320,10 +3635,32 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
         noteWord: note(step < 0 ? '@jinshu.note.moveUp' : '@jinshu.note.moveDown'),
       }]);
     },
-    deleteObjectBlock: blockId => {
-      dispatchOps([{ op: 'delete', id: blockId, noteWord: note('@jinshu.note.delete') }]);
-      selectBlock(null);
+    renderSelectionBar: (block, place) => renderSelectionBar(block, place),
+    openCaption: blockId => {
+      const blk = findBlockById(currentDoc() ?? doc!, blockId);
+      if (!blk || readOnly) return;
+      if (inPlaceField(blk, docFormat)) captionOpen.set(blockId);
+      else if (blk.type === 'image' || blk.type === 'audio' || blk.type === 'file') textDialogFor.set(blockId);
     },
+    closeCaption: blockId => {
+      if (captionOpen.value !== blockId) return;
+      captionOpen.set(null);
+      keysEpoch.set(keysEpoch.value + 1);
+    },
+    selectionKeys: block => ({
+      Enter: event => { event.preventDefault(); rowCtrlImplRef.current?.openCaption(block.id); },
+      Escape: event => { event.preventDefault(); leaveSelection(); },
+      Backspace: event => { event.preventDefault(); deleteSelected(block.id); },
+      ArrowUp: event => { event.preventDefault(); selectNeighbor(block.id, -1, block.id); },
+      ArrowDown: event => { event.preventDefault(); selectNeighbor(block.id, 1, block.id); },
+    }),
+    selectionSpace: block => playOrPreview(block),
+    pasteOnSelection: (block, event) => {
+      if (!takesFiles || event.files.length === 0) return;
+      event.preventDefault();
+      addFiles(event.files, block.id);
+    },
+    answerUpload: (blockId, action) => sendMsg({ t: 'media', action, blockId }),
     buildBlockMenuEntries: (block, idx, blockCount, isNonTextSelected) => [
       ...(currentTurnInto(block) !== null
         ? ([
@@ -3357,8 +3694,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
         icon: 'copy',
         onClick: () => dispatchOps([{ op: 'insert', at: { after: block.id }, blocks: [duplicateBlockInput(block)], noteWord: note('@jinshu.note.duplicate') }]),
       },
-      ...(isObjectBlock(block) && !isNonTextSelected
-        ? [{ id: 'sel', label: jinshuText('@jinshu.editor.blockMenu.properties'), icon: 'edit' as const, onClick: () => { selectBlock(block.id); inspecting.set(isMediaBlock(block)); } }]
+      ...((isObjectBlock(block) || block.type === 'columns') && !isNonTextSelected
+        ? [{ id: 'sel', label: jinshuText('@jinshu.editor.blockMenu.select'), icon: 'edit' as const, onClick: () => { endEditing(); selectBlock(block.id); } }]
         : []),
       ...(block.type === 'details'
         ? [{
@@ -3612,11 +3949,14 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
     focusTextBlock: (blk, hit) => rowCtrlImplRef.current!.focusTextBlock(blk, hit),
     selectCoarseObject: id => rowCtrlImplRef.current!.selectCoarseObject(id),
     selectBlock: id => rowCtrlImplRef.current!.selectBlock(id),
-    toggleInspecting: () => rowCtrlImplRef.current!.toggleInspecting(),
-    previewImage: id => rowCtrlImplRef.current!.previewImage(id),
-    pickMediaReplace: (kind, id) => rowCtrlImplRef.current!.pickMediaReplace(kind, id),
     moveAdjacent: (id, step) => rowCtrlImplRef.current!.moveAdjacent(id, step),
-    deleteObjectBlock: id => rowCtrlImplRef.current!.deleteObjectBlock(id),
+    renderSelectionBar: (blk, place) => rowCtrlImplRef.current!.renderSelectionBar(blk, place),
+    openCaption: id => rowCtrlImplRef.current!.openCaption(id),
+    closeCaption: id => rowCtrlImplRef.current!.closeCaption(id),
+    selectionKeys: blk => rowCtrlImplRef.current!.selectionKeys(blk),
+    selectionSpace: blk => rowCtrlImplRef.current!.selectionSpace(blk),
+    pasteOnSelection: (blk, event) => rowCtrlImplRef.current!.pasteOnSelection(blk, event),
+    answerUpload: (id, action) => rowCtrlImplRef.current!.answerUpload(id, action),
     buildBlockMenuEntries: (blk, idx, count, nonTextSel) => rowCtrlImplRef.current!.buildBlockMenuEntries(blk, idx, count, nonTextSel),
     renderInsertPanel: (key, after) => rowCtrlImplRef.current!.renderInsertPanel(key, after),
     renderActivity: act => rowCtrlImplRef.current!.renderActivity(act),
@@ -3959,6 +4299,11 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                 )}
                 </view>
               </view>}
+              {!readOnly && (
+                <text role="status" className={e.moved.base}>
+                  {mediaNotice.value.text ? mediaNotice.value.text + (mediaNotice.value.count % 2 ? '' : '\u200B') : ''}
+                </text>
+              )}
               {reorderBlocks && (
                 <text role="status" className={e.moved.base}>
                   {movedTo.value.place > 0 ? jinshuText('@jinshu.editor.block.moved', { place: movedTo.value.place, count: doc.blocks.length }) + (movedTo.value.count % 2 ? '' : '\u200B') : ''}
@@ -4021,6 +4366,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
             const isFindMatch = matchingBlockIds.has(block.id);
             const isFindCurrent = currentHit?.blockId === block.id;
             const isNonTextSelected = !readOnly && selectedNonTextId.value === block.id;
+            // Only the row holding the selection hears about it, so the others keep their props.
+            const holdsSelection = !readOnly && selectedTopId === block.id;
             const showGutter = !readOnly && isDesktop && (isHovered || isActive || isGutterAdd);
             return (
               <EditorBlockRow
@@ -4040,7 +4387,9 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                 isFindCurrent={isFindCurrent}
                 currentHit={isFindCurrent ? currentHit : undefined}
                 isNonTextSelected={isNonTextSelected}
-                isInspecting={isNonTextSelected && inspecting.value}
+                selectedInside={holdsSelection && !isNonTextSelected ? selectedNonTextId.value : null}
+                captionOpenId={holdsSelection ? captionOpen.value : null}
+                keysEpoch={holdsSelection ? keysEpoch.value : 0}
                 isRevealing={isRevealing}
                 shouldOpenAt={shouldOpenAt}
                 focusMode={focusMode}
@@ -4048,7 +4397,8 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                 isAgentChanged={changedIdSet.has(block.id)}
                 activity={markByBlock.get(block.id)}
                 suggestions={sugByBlock.get(block.id)}
-                uploadRatio={uploads[block.id]}
+                upload={uploads[block.id]}
+                nestedUploads={block.type === 'columns' ? uploadsWithin(uploads, block) : undefined}
                 readOnly={readOnly}
                 isDesktop={isDesktop}
                 isCoarse={isCoarse}
@@ -4061,6 +4411,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                 testId={props['data-testid']}
                 renderCtx={renderCtx}
                 coarseViewCtx={coarseViewCtx}
+                pressCtx={pressCtx}
                 blockCb={baseBlockCb}
                 ctrl={rowCtrl}
               />
@@ -4139,8 +4490,9 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
           style={isKeyboardBar ? { bottom: -dockBleed, paddingBottom: dockBleed + 4 } : undefined}
         >
           <view className={isKeyboardBar ? e.footerInner.keyboard : e.footerInner.base}>
-            {(floatsDock || isKeyboardBar) && toolbarPill}
-            {isKeyboardBar ? (
+            {/* On touch the selected block's bar takes the dock: never under tall media or the keyboard. */}
+            {dockedSelection ? renderSelectionBar(dockedSelection!, 'dock') : (floatsDock || isKeyboardBar) && toolbarPill}
+            {dockedSelection ? null : isKeyboardBar ? (
               <Button label={jinshuText('@jinshu.editor.done')} size="sm" variant="tonal" onClick={endEditing} data-testid={props['data-testid'] && `${props['data-testid']}-done`} />
             ) : (floatsDock || props.toolbarActions || wordCount || chan || (saveAction && saveControl)) && (
               <view className={e.toolbarEnd.base}>
@@ -4229,6 +4581,17 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
         />
       )}
 
+      {selectedBlock && textDialogFor.value === selectedBlock.id && (selectedBlock.type === 'image' || selectedBlock.type === 'audio' || selectedBlock.type === 'file') && (
+        <MediaTextDialog
+          block={selectedBlock}
+          cb={baseBlockCb}
+          onClose={() => {
+            textDialogFor.set(null);
+            keysEpoch.set(keysEpoch.value + 1);
+          }}
+        />
+      )}
+
       {tableOpen.value && !readOnly && (
         <TableSizeDialog
           onCancel={() => tableOpen.set(false)}
@@ -4305,11 +4668,14 @@ interface EditorRowController {
   focusTextBlock(block: JinshuBlock, textHit?: ClickEvent['text']): void;
   selectCoarseObject(blockId: string): void;
   selectBlock(blockId: string | null): void;
-  toggleInspecting(): void;
-  previewImage(blockId: string): void;
-  pickMediaReplace(kind: MediaKind, blockId: string): void;
   moveAdjacent(blockId: string, step: -1 | 1): void;
-  deleteObjectBlock(blockId: string): void;
+  renderSelectionBar(block: JinshuBlock, place: 'float' | 'dock'): JSX.Element;
+  openCaption(blockId: string): void;
+  closeCaption(blockId: string): void;
+  selectionKeys(block: JinshuBlock): EditorKeys;
+  selectionSpace(block: JinshuBlock): void;
+  pasteOnSelection(block: JinshuBlock, event: PasteEvent): void;
+  answerUpload(blockId: string, action: 'retry' | 'dismiss'): void;
   buildBlockMenuEntries(block: JinshuBlock, idx: number, blockCount: number, isNonTextSelected: boolean): MenuEntry[];
   renderInsertPanel(key: string, afterOverride?: string | null): JSX.Element;
   renderActivity(act: AgentActivity): JSX.Element;
@@ -4334,7 +4700,10 @@ interface EditorBlockRowProps {
   readonly isFindCurrent: boolean;
   readonly currentHit: FindHit | undefined;
   readonly isNonTextSelected: boolean;
-  readonly isInspecting: boolean;
+  /** A block nested in this one that is selected (a columns child). */
+  readonly selectedInside: string | null;
+  readonly captionOpenId: string | null;
+  readonly keysEpoch: number;
   readonly isRevealing: boolean;
   readonly shouldOpenAt: boolean;
   readonly focusMode: boolean;
@@ -4342,7 +4711,8 @@ interface EditorBlockRowProps {
   readonly isAgentChanged: boolean;
   readonly activity: AgentActivity | undefined;
   readonly suggestions: readonly Suggestion[] | undefined;
-  readonly uploadRatio: number | undefined;
+  readonly upload: UploadShown | undefined;
+  readonly nestedUploads: Readonly<Record<string, UploadShown>> | undefined;
   readonly readOnly: boolean;
   readonly isDesktop: boolean;
   readonly isCoarse: boolean;
@@ -4355,6 +4725,7 @@ interface EditorBlockRowProps {
   readonly testId: string | undefined;
   readonly renderCtx: BlockRenderContext;
   readonly coarseViewCtx: BlockRenderContext;
+  readonly pressCtx: BlockRenderContext;
   readonly blockCb: BlockEditorCallbacks;
   readonly ctrl: EditorRowController;
 }
@@ -4391,6 +4762,107 @@ function IdleTextRow(props: IdleTextRowProps) {
   );
 }
 
+interface ObjectFrameProps {
+  readonly block: JinshuBlock;
+  readonly selected: boolean;
+  readonly captionOpen: boolean;
+  readonly keysEpoch: number;
+  readonly upload: UploadShown | undefined;
+  readonly isCoarse: boolean;
+  /** What the block edits as while it takes presses (a table's grid, a columns block's editor); its reader body otherwise. */
+  readonly live?: JSX.Element;
+  readonly renderCtx: BlockRenderContext;
+  readonly coarseViewCtx: BlockRenderContext;
+  readonly pressCtx: BlockRenderContext;
+  readonly blockCb: BlockEditorCallbacks;
+  readonly ctrl: EditorRowController;
+}
+
+/**
+ * A table, media, divider, columns or `x-` block in the editor, top-level or in a column. Before it is
+ * selected a press selects it (on touch, wherever it lands); selected, it is outlined, its own controls
+ * work, its caption edits in place, and with a mouse its bar floats over it and its keys reach it.
+ */
+function ObjectFrame(props: ObjectFrameProps) {
+  const { block, selected, captionOpen, keysEpoch, upload, isCoarse, live, renderCtx, coarseViewCtx, pressCtx, blockCb, ctrl } = props;
+  const media = isMediaBlock(block) ? block : null;
+  const inPlace = media && selected ? inPlaceField(block, blockCb.format) : null;
+  let body: JSX.Element;
+  // A columns block's children stay editable whether or not it is selected.
+  if (block.type === 'columns' && live) {
+    body = live;
+  } else if (!selected && isCoarse) {
+    body = (
+      <>
+        <BlockBody block={block} ctx={coarseViewCtx} />
+        {/* Laid over the block, not around it: a table's scroll cannot sit inside a button. */}
+        <button
+          aria-label={media ? mediaBlockName(media) : jinshuText('@jinshu.editor.selection.select')}
+          onClick={() => ctrl.selectCoarseObject(block.id)}
+          className={e.objectBlock.hit}
+        />
+      </>
+    );
+  } else if (!selected && media && block.type !== 'image') {
+    body = <BlockBody block={block} ctx={pressCtx} />;
+  } else {
+    body = live ?? <BlockBody block={inPlace === 'caption' ? withoutCaption(block) : block} ctx={renderCtx} />;
+  }
+  const pct = upload ? Math.round(upload.ratio * 100) : 0;
+  const replacing = upload !== undefined && upload.previewSrc !== undefined && !upload.failed;
+  const previewSrc = replacing && renderCtx.resolveSrc ? renderCtx.resolveSrc(upload.previewSrc!) : upload?.previewSrc;
+  return (
+    <view className={cx(e.objectBlock.base, selected && e.objectBlock.selected)}>
+      {/* First, so Tab goes on to the bar after it, and Shift+Tab comes back. */}
+      {selected && !isCoarse && !captionOpen && (
+        <input
+          key={`keys-${keysEpoch}`}
+          aria-label={media ? mediaBlockName(media) : jinshuText('@jinshu.blockType', { type: block.type })}
+          value=""
+          autoFocus
+          onChange={text => { if (text.includes(' ')) ctrl.selectionSpace(block); }}
+          onPaste={event => ctrl.pasteOnSelection(block, event)}
+          keys={ctrl.selectionKeys(block)}
+          className={e.objectBlock.keys}
+        />
+      )}
+      {selected && !isCoarse && (
+        <view className={e.selectionBar.anchor}>
+          <view className={e.selectionBar.float}>{ctrl.renderSelectionBar(block, 'float')}</view>
+        </view>
+      )}
+      {body}
+      {replacing && (
+        <view className={e.objectBlock.pending}>
+          {block.type === 'image' && previewSrc && <image src={previewSrc} alt="" className={e.objectBlock.pendingPicture} />}
+          <Progress label={jinshuText('@jinshu.editor.media.replacing')} value={pct} valueLabel={`${pct}%`} size="sm" className={e.objectBlock.pendingProgress} />
+        </view>
+      )}
+      {inPlace && (block.type === 'image' || block.type === 'video') && (
+        <MediaCaptionSlot
+          block={block}
+          cb={blockCb}
+          editing={captionOpen}
+          onEdit={() => ctrl.openCaption(block.id)}
+          onDone={() => ctrl.closeCaption(block.id)}
+        />
+      )}
+      {upload && !replacing && !upload.failed && (
+        <Progress label={jinshuText('@jinshu.editor.uploading')} value={pct} valueLabel={`${pct}%`} size="sm" />
+      )}
+      {upload?.failed && (
+        <view role="alert" className={e.objectBlock.failed}>
+          <text className={e.objectBlock.failedText}>
+            {jinshuText(upload.previewSrc !== undefined ? '@jinshu.editor.media.replaceFailed' : '@jinshu.editor.media.uploadFailed')}
+          </text>
+          <Button label={jinshuText('@jinshu.view.retry')} size="sm" variant="tonal" onClick={() => ctrl.answerUpload(block.id, 'retry')} />
+          <Button label={jinshuText('@jinshu.editor.media.dismiss')} size="sm" variant="ghost" onClick={() => ctrl.answerUpload(block.id, 'dismiss')} />
+        </view>
+      )}
+    </view>
+  );
+}
+
 function EditorBlockRow(props: EditorBlockRowProps) {
   const {
     block,
@@ -4408,13 +4880,16 @@ function EditorBlockRow(props: EditorBlockRowProps) {
     isFindCurrent,
     currentHit,
     isNonTextSelected,
-    isInspecting,
+    selectedInside,
+    captionOpenId,
+    keysEpoch,
     focusMode,
     dimmed,
     isAgentChanged,
     activity,
     suggestions,
-    uploadRatio,
+    upload,
+    nestedUploads,
     readOnly,
     isDesktop,
     isCoarse,
@@ -4425,6 +4900,7 @@ function EditorBlockRow(props: EditorBlockRowProps) {
     testId,
     renderCtx,
     coarseViewCtx,
+    pressCtx,
     blockCb,
     ctrl,
   } = props;
@@ -4470,11 +4946,35 @@ function EditorBlockRow(props: EditorBlockRowProps) {
     <>
       {isAgentChanged && <view aria-hidden className={e.block.agentChanged} />}
       {!readOnly && block.type === 'columns' ? (
-            <ColumnsBlockEditor
-              block={block}
-              cb={effectiveCb}
-              renderFallback={fallbackRendererFor(renderCtx)}
-            />
+            (() => {
+              const frameOf = (child: JinshuBlock, live?: JSX.Element) => (
+                <ObjectFrame
+                  block={child}
+                  selected={child.id === block.id ? isNonTextSelected : child.id === selectedInside}
+                  captionOpen={captionOpenId === child.id}
+                  keysEpoch={keysEpoch}
+                  upload={child.id === block.id ? upload : nestedUploads?.[child.id]}
+                  isCoarse={isCoarse}
+                  live={live}
+                  renderCtx={renderCtx}
+                  coarseViewCtx={coarseViewCtx}
+                  pressCtx={pressCtx}
+                  blockCb={effectiveCb}
+                  ctrl={ctrl}
+                />
+              );
+              const editor = (
+                <ColumnsBlockEditor
+                  block={block}
+                  cb={effectiveCb}
+                  renderFallback={fallbackRendererFor(renderCtx)}
+                  renderObject={child => frameOf(child)}
+                  selectedChildId={selectedInside}
+                />
+              );
+              // Framed either way, so selecting it does not remount the editor and lose its open child.
+              return frameOf(block, editor);
+            })()
           ) : !readOnly && block.type === 'list' ? (
             // Opened at an item from outside (a Backspace from below), the editor starts over to take it.
             <ListBlockEditor
@@ -4503,74 +5003,20 @@ function EditorBlockRow(props: EditorBlockRowProps) {
               />
             </view>
           ) : !readOnly ? (
-            <>
-              <view className={cx(e.objectBlock.base, isNonTextSelected && e.objectBlock.selected)}>
-                {isCoarse && !isNonTextSelected ? (
-                  <>
-                    <BlockBody block={block} ctx={coarseViewCtx} />
-                    {/* Laid over the block, not around it: a table's scroll cannot sit inside a button. */}
-                    <button
-                      aria-label={jinshuText('@jinshu.editor.selection.select')}
-                      onClick={() => ctrl.selectCoarseObject(block.id)}
-                      className={e.objectBlock.hit}
-                    />
-                  </>
-                ) : block.type === 'table' ? (
-                  <TableBlockEditor block={block} cb={effectiveCb} />
-                ) : (
-                  <BlockBody block={block} ctx={renderCtx} />
-                )}
-                {uploadRatio !== undefined && (
-                  <Progress label={jinshuText('@jinshu.editor.uploading')} value={Math.round(uploadRatio * 100)} valueLabel={`${Math.round(uploadRatio * 100)}%`} size="sm" />
-                )}
-              </view>
-              {isNonTextSelected && (
-                <view role="toolbar" aria-label={jinshuText('@jinshu.editor.selection.toolbar')} className={e.selectionBar.base} data-testid={testId && `${testId}-selection-bar`}>
-                  {/* No gutter here: the selected block's bar carries its grip. */}
-                  {!isDesktop && (
-                    <view reorderHandle aria-label={jinshuText('@jinshu.editor.block.move', { number: idx + 1 })} className={e.grip.bar}>
-                      <Icon name="grip" size="sm" />
-                    </view>
-                  )}
-                  {idx > 0 && (
-                    <Tooltip content={jinshuText('@jinshu.editor.object.moveUp')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.object.moveUp')} icon="arrow-up" size="sm" onClick={() => ctrl.moveAdjacent(block.id, -1)} /></Tooltip>
-                  )}
-                  {idx < blockCount - 1 && (
-                    <Tooltip content={jinshuText('@jinshu.editor.object.moveDown')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.object.moveDown')} icon="arrow-down" size="sm" onClick={() => ctrl.moveAdjacent(block.id, 1)} /></Tooltip>
-                  )}
-                  {isMediaBlock(block) && hasMedia && (
-                    <Tooltip content={jinshuText('@jinshu.editor.selection.replace')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.selection.replace')} icon="refresh" size="sm" onClick={() => ctrl.pickMediaReplace(block.type as MediaKind, block.id)} /></Tooltip>
-                  )}
-                  {isMediaBlock(block) && (
-                    <Tooltip content={jinshuText('@jinshu.editor.blockMenu.properties')} placement="bottom"><IconButton
-                      label={jinshuText('@jinshu.editor.blockMenu.properties')}
-                      icon="edit"
-                      size="sm"
-                      variant={isInspecting ? 'tonal' : 'ghost'}
-                      onClick={() => ctrl.toggleInspecting()}
-                    /></Tooltip>
-                  )}
-                  {block.type === 'image' && (
-                    <Tooltip content={jinshuText('@jinshu.editor.selection.preview')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.selection.preview')} icon="expand" size="sm" onClick={() => ctrl.previewImage(block.id)} /></Tooltip>
-                  )}
-                  <Tooltip content={jinshuText('@jinshu.editor.object.delete')} placement="bottom"><IconButton
-                    label={jinshuText('@jinshu.editor.object.delete')}
-                    icon="delete"
-                    size="sm"
-                    onClick={() => ctrl.deleteObjectBlock(block.id)}
-                  /></Tooltip>
-                  <view aria-hidden className={e.selectionBar.sep} />
-                  <Menu label={jinshuText('@jinshu.editor.blockMenu')} size="sm" items={blockMenuEntries.filter(entry => !('id' in entry) || !['mv-up', 'mv-dn', 'del', 'sel'].includes(entry.id ?? ''))}>
-                    <Tooltip content={jinshuText('@jinshu.editor.blockMenu')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.blockMenu')} icon="more" size="sm" /></Tooltip>
-                  </Menu>
-                  <Tooltip content={jinshuText('@jinshu.editor.selection.clear')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.selection.clear')} icon="close" size="sm" onClick={() => ctrl.selectBlock(null)} /></Tooltip>
-                </view>
-              )}
-              {isNonTextSelected && isInspecting && block.type === 'image' && <ImageBlockInspector block={block} cb={effectiveCb} />}
-              {isNonTextSelected && isInspecting && (block.type === 'video' || block.type === 'audio' || block.type === 'file') && (
-                <MediaBlockInspector block={block} cb={effectiveCb} />
-              )}
-            </>
+            <ObjectFrame
+              block={block}
+              selected={isNonTextSelected}
+              captionOpen={captionOpenId === block.id}
+              keysEpoch={keysEpoch}
+              upload={upload}
+              isCoarse={isCoarse}
+              live={block.type === 'table' ? <TableBlockEditor block={block} cb={effectiveCb} /> : undefined}
+              renderCtx={renderCtx}
+              coarseViewCtx={coarseViewCtx}
+              pressCtx={pressCtx}
+              blockCb={effectiveCb}
+              ctrl={ctrl}
+            />
           ) : (
             <BlockBody block={block} ctx={renderCtx} />
           )}

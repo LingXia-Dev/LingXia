@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createDocument, heading, paragraph, plainText } from './schema/index.ts';
+import { createDocument, fileBlock, findBlockById, heading, image, paragraph, plainText, video } from './schema/index.ts';
 import { createJinshuSource, createJinshuSources } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
 import { internals } from './source/internal.ts';
@@ -606,18 +606,151 @@ describe('an upload finishing never brings back the local file', () => {
     assert.deepEqual(source.undo({ batchId: 'e' }).problems, []);
     assert.deepEqual(srcs(source), ['https://cdn.example/a.png']);
   });
+});
 
-  it('a replacement undone while uploading stays undone, and redo brings the upload', async () => {
-    const { source, ch, done } = uploading();
-    source.apply({ batchId: 'i', origin: HUMAN, base: 1, ops: [{ op: 'insert', at: { after: 'p2' }, blocks: [{ id: 'img', type: 'image', src: 'https://cdn.example/old.png' }] }] });
+describe('replacing a media file keeps the block', () => {
+  const withMedia = (blocks, media) => {
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('Intro', { id: 'p' }), ...blocks] }), media });
+    const ch = fakeChannel();
+    source.serve({ role: 'editor' }, ch);
+    return { source, ch, block: id => findBlockById(source.getState().doc, id), progress: () => ch.sent.filter(m => m.t === 'upload-progress') };
+  };
+  const steps = source => source.getState().history.filter(e => !e.undone).length;
+
+  it('an image keeps its id, alt, caption and width, takes the new shape, and is one undo step', async () => {
+    const { source, ch, block } = withMedia(
+      [image('https://cdn.example/old.png', { id: 'img', alt: 'A chart', caption: 'Sales', size: 'md', width: 800, height: 600 })],
+      { pick: async () => ({ src: 'https://cdn.example/new.png', width: 400, height: 300 }), upload: async file => ({ src: `https://cdn.example/${file.name}` }) },
+    );
+    const before = steps(source);
     ch.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: 'img' });
     await wait(0);
+    const img = block('img');
+    assert.equal(img.src, 'https://cdn.example/new.png');
+    assert.deepEqual([img.alt, plainText(img.caption), img.size, img.width, img.height], ['A chart', 'Sales', 'md', 400, 300]);
+    assert.equal(steps(source), before + 1);
     source.undo();
-    done('https://cdn.example/new.png');
+    assert.deepEqual([block('img').src, block('img').height], ['https://cdn.example/old.png', 600]);
+    // A file that gives no shape clears the old one, which would distort it.
+    ch.emit({ t: 'media', action: 'files', replacingId: 'img', files: [{ path: 'lx://temp/x', type: 'image/png', name: 'x.png', size: 3 }] });
     await wait(0);
-    assert.deepEqual(srcs(source), ['https://cdn.example/old.png']);
-    source.redo();
-    assert.deepEqual(srcs(source), ['https://cdn.example/new.png']);
+    assert.deepEqual([block('img').src, block('img').width, block('img').height], ['https://cdn.example/x.png', undefined, undefined]);
+  });
+
+  it('a video keeps its caption and policy, clears what the new file does not say, and keeps only chapters within its length', async () => {
+    const { block, ch } = withMedia(
+      [video('https://cdn.example/old.mp4', { id: 'v', poster: 'https://cdn.example/old.jpg', durationMs: 90000, caption: 'Lecture', seek: 'played-only', maxRate: 1.5, chapters: [{ atMs: 0, title: 'Start' }, { atMs: 30000, title: 'Middle' }, { atMs: 70000, title: 'End' }] })],
+      { pick: async () => ({ src: 'https://cdn.example/new.mp4', durationMs: 60000 }) },
+    );
+    ch.emit({ t: 'media', action: 'pick', kind: 'video', replacingId: 'v' });
+    await wait(0);
+    const v = block('v');
+    assert.deepEqual([v.src, v.poster, v.durationMs, plainText(v.caption), v.seek, v.maxRate], ['https://cdn.example/new.mp4', undefined, 60000, 'Lecture', 'played-only', 1.5]);
+    assert.deepEqual(v.chapters.map(c => c.title), ['Start', 'Middle']);
+  });
+
+  it('a file keeps its description and display and takes the new name and facts', async () => {
+    const { block, ch } = withMedia(
+      [fileBlock('https://cdn.example/a.pdf', 'a.pdf', { id: 'f', description: 'Week 3 notes', display: 'inline', pageCount: 12, sizeBytes: 9000 })],
+      { pick: async () => ({ src: 'https://cdn.example/b.pdf', name: 'b.pdf', mimeType: 'application/pdf' }) },
+    );
+    ch.emit({ t: 'media', action: 'pick', kind: 'file', replacingId: 'f' });
+    await wait(0);
+    const f = block('f');
+    assert.deepEqual([f.src, f.name, f.mimeType, f.sizeBytes, f.pageCount, f.description, f.display], ['https://cdn.example/b.pdf', 'b.pdf', 'application/pdf', undefined, undefined, 'Week 3 notes', 'inline']);
+  });
+
+  it('a canceled pick changes nothing and says nothing', async () => {
+    const { source, ch, progress } = withMedia([image('https://cdn.example/old.png', { id: 'img' })], { pick: async () => null, upload: async () => ({ src: 'x' }) });
+    const before = source.getState().revision;
+    ch.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: 'img' });
+    await wait(0);
+    assert.equal(source.getState().revision, before);
+    assert.deepEqual(progress(), []);
+  });
+
+  it('a local file uploads first: the document keeps the old file, the page sees the new one, and it lands as one step', async () => {
+    let finish;
+    const { source, ch, block, progress } = withMedia([image('https://cdn.example/old.png', { id: 'img', alt: 'A chart' })], {
+      pick: async () => ({ file: { path: 'lx://temp/new.png', name: 'new.png', size: 10, type: 'image/png' } }),
+      upload: (file, onProgress) => new Promise(resolve => { onProgress(0.5); finish = resolve; }),
+    });
+    const before = steps(source);
+    ch.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: 'img' });
+    await wait(0);
+    assert.equal(block('img').src, 'https://cdn.example/old.png', 'no local path in the document');
+    assert.deepEqual(progress().at(-1), { t: 'upload-progress', blockId: 'img', ratio: 0.5, previewSrc: 'lx://temp/new.png' });
+    const late = fakeChannel();
+    source.serve({ role: 'editor' }, late);
+    assert.ok(late.sent.some(m => m.t === 'upload-progress' && m.previewSrc === 'lx://temp/new.png'), 'a page opened meanwhile hears it');
+    finish({ src: 'https://cdn.example/new.png', width: 4, height: 3 });
+    await wait(0);
+    assert.deepEqual([block('img').src, block('img').alt, block('img').width], ['https://cdn.example/new.png', 'A chart', 4]);
+    assert.deepEqual(progress().at(-1), { t: 'upload-progress', blockId: 'img', ratio: 1 });
+    assert.equal(steps(source), before + 1);
+    source.undo();
+    assert.equal(block('img').src, 'https://cdn.example/old.png');
+  });
+
+  it('a failed upload keeps the old file and waits: retry uploads again, dismiss gives it up', async () => {
+    let attempt = 0;
+    const { ch, block, progress } = withMedia([image('https://cdn.example/old.png', { id: 'img' })], {
+      pick: async () => ({ file: { path: 'lx://temp/new.png', name: 'new.png', size: 10, type: 'image/png' } }),
+      upload: async () => {
+        attempt += 1;
+        if (attempt < 3) throw new Error('offline');
+        return { src: 'https://cdn.example/new.png' };
+      },
+    });
+    ch.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: 'img' });
+    await wait(0);
+    assert.equal(block('img').src, 'https://cdn.example/old.png');
+    assert.equal(progress().at(-1).failed, true);
+    ch.emit({ t: 'media', action: 'retry', blockId: 'img' });
+    await wait(0);
+    assert.equal(progress().at(-1).failed, true, 'failed again');
+    ch.emit({ t: 'media', action: 'retry', blockId: 'img' });
+    await wait(0);
+    assert.equal(block('img').src, 'https://cdn.example/new.png');
+    assert.equal(attempt, 3);
+
+    const gaveUp = withMedia([image('https://cdn.example/old.png', { id: 'img' })], {
+      pick: async () => ({ file: { path: 'lx://temp/new.png', name: 'new.png', size: 10, type: 'image/png' } }),
+      upload: async () => { throw new Error('offline'); },
+    });
+    gaveUp.ch.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: 'img' });
+    await wait(0);
+    gaveUp.ch.emit({ t: 'media', action: 'dismiss', blockId: 'img' });
+    assert.deepEqual(gaveUp.progress().at(-1), { t: 'upload-progress', blockId: 'img', ratio: 1 });
+    assert.equal(gaveUp.block('img').src, 'https://cdn.example/old.png');
+  });
+
+  it('a new block whose upload failed says so, and giving it up removes the block with its local path', async () => {
+    const { source, ch, progress } = withMedia([], {
+      pick: async () => ({ file: { path: 'lx://temp/a.png', name: 'a.png', size: 10, type: 'image/png' } }),
+      upload: async () => { throw new Error('offline'); },
+    });
+    ch.emit({ t: 'media', action: 'pick', kind: 'image', at: { after: 'p' } });
+    await wait(0);
+    const temp = source.getState().doc.blocks.find(b => b.type === 'image');
+    assert.equal(progress().at(-1).failed, true);
+    assert.equal(progress().at(-1).blockId, temp.id);
+    ch.emit({ t: 'media', action: 'dismiss', blockId: temp.id });
+    assert.deepEqual(source.getState().doc.blocks.map(b => b.type), ['paragraph']);
+  });
+
+  it('one dropped file of the selected block\'s kind replaces it; another kind goes in after it', async () => {
+    const { source, ch, block } = withMedia([image('https://cdn.example/old.png', { id: 'img', caption: 'Kept' })], {
+      pick: async () => null,
+      upload: async file => ({ src: `https://cdn.example/${file.name}` }),
+    });
+    ch.emit({ t: 'media', action: 'files', replacingId: 'img', at: { after: 'img' }, files: [{ path: 'lx://temp/1', type: 'image/png', name: 'shot.png', size: 5 }] });
+    await wait(0);
+    assert.deepEqual([block('img').src, plainText(block('img').caption)], ['https://cdn.example/shot.png', 'Kept']);
+    ch.emit({ t: 'media', action: 'files', replacingId: 'img', at: { after: 'img' }, files: [{ path: 'lx://temp/2', type: 'application/pdf', name: 'notes.pdf', size: 5 }] });
+    await wait(0);
+    assert.deepEqual(source.getState().doc.blocks.map(b => b.type), ['paragraph', 'image', 'file']);
+    assert.equal(block('img').src, 'https://cdn.example/shot.png');
   });
 });
 

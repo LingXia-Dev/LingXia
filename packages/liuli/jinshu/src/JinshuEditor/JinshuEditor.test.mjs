@@ -24,7 +24,7 @@ test('Draft: every block is drawn', async () => {
 // The editor on a live source, through the same channel messages Logic sends.
 
 import { renderPage } from '../testing/harness.mjs';
-import { audio, callout, codeBlock, columns, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, plainText, quote, run, table, video } from '../schema/index.ts';
+import { audio, callout, codeBlock, columns, createDocument, details, fileBlock, findBlockById, heading, image, list, listItem, mathBlock, paragraph, plainText, quote, run, table, video } from '../schema/index.ts';
 import { createJinshuSource } from '../source/index.ts';
 import { agentCall, toolsOver } from '../testing/agent.mjs';
 
@@ -225,24 +225,6 @@ test('approval queue: a large agent edit held by the guard says why, and a save 
   assert.deepEqual(read.data.reviews.map(r => [r.kind, r.resolution]), [['conflict', 'mine']]);
 });
 
-test('phone: a media block has no overlay control until a tap selects it; the bar sits under it', async () => {
-  const doc = createDocument({
-    blocks: [paragraph('Intro', { id: 'p' }), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' }), paragraph('End', { id: 'e' })],
-  });
-  const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
-  const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
-  assert.ok(!hasLabel(screen, 'Block actions'), 'no menu over an unselected block');
-  assert.equal(screen.queryAll(n => n.props.testID === 'w3-selection-bar' || n.props['data-testid'] === 'w3-selection-bar').length, 0);
-  screen.press(byLabel(screen, 'Select block'));
-  await settle();
-  assert.ok(screen.getByTestId('w3-selection-bar'));
-  for (const label of ['Move up', 'Move down', 'Delete', 'Block actions', 'Deselect']) assert.ok(hasLabel(screen, label), label);
-  assert.ok(!hasLabel(screen, 'Select block'));
-  screen.press(byLabel(screen, 'Deselect'));
-  await settle();
-  assert.equal(screen.queryAll(n => labelOf(n) === 'Deselect').length, 0);
-});
-
 test('drag reorder: a block dropped by its grip lands there, as one undo step noted like the menu\'s move', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
   const { screen, settle } = await mountLive(source);
@@ -269,15 +251,14 @@ test('drag reorder: a block dropped by its grip lands there, as one undo step no
   assert.ok(hasText(screen, 'Moved a block up'));
 });
 
-test('drag reorder on a phone: a selected block\'s bar carries the grip', async () => {
+test('drag reorder on a phone: a held block lifts, and the selected block\'s bar carries no grip', async () => {
   const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' }), paragraph('End', { id: 'e' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
   assert.ok(screen.getByTestId('w3-blocks').props.onReorder, 'a held block lifts');
-  screen.press(byLabel(screen, 'Select block'));
+  screen.press(byLabel(screen, 'File: notes.pdf'));
   await settle();
-  const grip = byLabel(screen, 'Move block 2');
-  assert.equal(grip.props.reorderHandle, 1);
+  assert.equal(screen.queryAll(n => n.props.reorderHandle).length, 0);
   screen.reorder(screen.getByTestId('w3-blocks'), 1, 0);
   await settle();
   assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['f', 'p', 'e']);
@@ -299,9 +280,9 @@ test('block menu: "Ask agent" hands the block ids to the app', async () => {
   const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), fileBlock('./notes.pdf', 'notes.pdf', { id: 'f' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, asked, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
-  screen.press(byLabel(screen, 'Select block'));
+  screen.press(byLabel(screen, 'File: notes.pdf'));
   await settle();
-  screen.press(byLabel(screen, 'Block actions'));
+  pressText(screen, 'More');
   await settle();
   pressText(screen, 'Ask agent');
   await settle();
@@ -1170,9 +1151,9 @@ test('block menu: duplicating an audio block gives its transcript new ids', asyn
   const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), audio('https://cdn.example/a.mp3', { id: 'a', title: 'Recap', transcript: [paragraph('Said.', { id: 't1' })] })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
-  screen.press(byLabel(screen, 'Select block'));
+  screen.press(byLabel(screen, 'Audio: Recap'));
   await settle();
-  screen.press(byLabel(screen, 'Block actions'));
+  pressText(screen, 'More');
   await settle();
   pressText(screen, 'Duplicate block');
   await settle();
@@ -1546,11 +1527,21 @@ test('columns: Enter starts a paragraph below, the bar switches 2 and 3 columns 
   await settle();
   assert.deepEqual(cols()[0].blocks.map(b => plainText(b.runs)), ['Left']);
 
+  // The layout is the columns block's own: selected from its block menu, never on a child's bar.
   screen.press(byLabel(screen, 'Edit column block r'));
+  await settle();
+  assert.ok(!hasText(screen, '3 columns'));
+  screen.fire(screen.queryAll(n => String(n.props.elementId ?? '').endsWith('-r-cols'))[0], 'onPointerEnter');
+  await settle();
+  screen.press(byLabel(screen, 'Block actions'));
+  await settle();
+  pressText(screen, 'Select');
   await settle();
   pressText(screen, '3 columns');
   await settle();
   assert.equal(cols().length, 3);
+  pressText(screen, 'Equal widths');
+  await settle();
   pressText(screen, 'Widen column 1');
   await settle();
   assert.deepEqual(source.getState().doc.blocks[0].widths, [2, 1, 1]);
@@ -1637,21 +1628,22 @@ test('agent change bar: the count, View and Undo all mean the latest batch; dism
   assert.ok(hasText(screen, 'Codex changed 1 block'));
 });
 
-test('inspector: a change made elsewhere shows in an untouched field, and leaving it does not undo that change', async () => {
-  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), image('https://cdn.example/a.png', { alt: 'A chart', id: 'img' })] });
+test('caption in place: a change made elsewhere shows in an untouched field, and leaving it does not undo that change', async () => {
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), image('https://cdn.example/a.png', { alt: 'A chart', caption: 'Sales', id: 'img' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source, { pointer: 'coarse', sizeClass: 'compact' });
-  screen.press(byLabel(screen, 'Select block'));
+  screen.press(byLabel(screen, 'Image: A chart'));
   await settle();
-  screen.press(byLabel(screen, 'Edit properties'));
+  pressText(screen, 'Sales');
   await settle();
-  assert.equal(byLabel(screen, 'Alt text').props.inputValue, 'A chart');
-  await toolsOver({ w3: source }).call('jinshu_edit', { doc: 'w3', base: source.getState().revision, ops: [{ op: 'update', id: 'img', attributes: { alt: 'Sales by month' } }] });
+  assert.equal(byLabel(screen, 'Caption').props.inputValue, 'Sales');
+  await toolsOver({ w3: source }).call('jinshu_edit', { doc: 'w3', base: source.getState().revision, ops: [{ op: 'update', id: 'img', attributes: { caption: [{ text: 'Sales by month' }] } }] });
   await settle();
-  assert.equal(byLabel(screen, 'Alt text').props.inputValue, 'Sales by month');
-  screen.blur(byLabel(screen, 'Alt text'));
+  assert.equal(byLabel(screen, 'Caption').props.inputValue, 'Sales by month');
+  screen.blur(byLabel(screen, 'Caption'));
   await settle();
-  assert.equal(source.getState().doc.blocks[1].alt, 'Sales by month');
+  assert.equal(plainText(source.getState().doc.blocks[1].caption), 'Sales by month');
+  assert.ok(!hasLabel(screen, 'Caption'), 'leaving the field closes it');
 });
 
 test('save state: a manually saved document shows Save while dirty, from the channel alone', async () => {
@@ -2806,4 +2798,397 @@ test('desktop: mouse and keyboard preview table dimensions, Escape cancels, and 
   const inserted = source.getState().doc.blocks.at(-1);
   assert.equal(inserted.rows.length, 4);
   assert.ok(inserted.rows.every(row => row.cells.length === 2));
+});
+
+
+// ---------------------------------------------------------------------------------------------
+// Selecting and editing media.
+
+const phone = { pointer: 'coarse', sizeClass: 'compact' };
+const findIn = (node, test) => {
+  const out = [];
+  const walk = n => {
+    if (test(n)) out.push(n);
+    n.children.forEach(walk);
+  };
+  walk(node);
+  return out;
+};
+const selectionBar = screen => screen.queryAll(n => n.testId === 'w3-selection-bar')[0] ?? null;
+/** The bar's controls in order, by name: what an icon-only one is labeled, else the words it shows. */
+const barWords = screen =>
+  findIn(selectionBar(screen), n => Boolean(n.props.onClick)).map(n => labelOf(n) ?? findIn(n, t => t.tag === 'text' && Boolean(t.text)).map(t => t.text).join(''));
+/** The words the bar shows: an icon-only control shows none. */
+const barText = screen => findIn(selectionBar(screen), n => n.tag === 'text' && Boolean(n.text)).map(n => n.text);
+const insideRow = (node, id) => {
+  for (let at = node; at; at = at.parent) if (String(at.props.elementId ?? '').endsWith(`-r-${id}`)) return true;
+  return false;
+};
+const mediaDoc = () =>
+  createDocument({
+    blocks: [
+      paragraph('Intro', { id: 'p' }),
+      image('https://cdn.example/a.png', { id: 'img', alt: 'A chart', width: 4, height: 3 }),
+      video('https://cdn.example/v.mp4', { id: 'v', caption: 'Lecture' }),
+      audio('https://cdn.example/a.mp3', { id: 'a', title: 'Recap' }),
+      fileBlock('https://cdn.example/notes.pdf', 'notes.pdf', { id: 'f' }),
+      columns([{ id: 'c1', blocks: [image('https://cdn.example/b.png', { id: 'ci', alt: 'Inset' })] }, { id: 'c2', blocks: [paragraph('Right', { id: 'r' })] }], { id: 'cols' }),
+      paragraph('End', { id: 'e' }),
+    ],
+  });
+const withMedia = (options = {}) => createJinshuSource({ key: 'w3', defaultDoc: mediaDoc(), media: { pick: async () => null, upload: async file => ({ src: `https://cdn.example/${file.name}` }) }, ...options });
+
+test('phone: the first tap anywhere on media selects it, a columns child too, and its labeled bar takes the dock', async () => {
+  const { screen, settle } = await mountLive(withMedia(), phone);
+  const expected = {
+    'Image: A chart': ['Replace', 'Small', 'Medium', 'Full width', 'Delete', 'More'],
+    'Video: Lecture': ['Replace', 'Delete', 'More'],
+    'Audio: Recap': ['Replace', 'Delete', 'More'],
+    'File: notes.pdf': ['Replace', 'Attachment', 'Inline', 'Delete', 'More'],
+    'Image: Inset': ['Select the Columns around it', 'Replace', 'Small', 'Medium', 'Full width', 'Delete', 'More'],
+  };
+  assert.equal(selectionBar(screen), null);
+  for (const [name, words] of Object.entries(expected)) {
+    // One target over the whole block: a video's play badge, an audio's toggle and a file's Open are under it.
+    screen.press(byLabel(screen, name));
+    await settle();
+    assert.deepEqual(barWords(screen), words, name);
+    assert.ok(!hasLabel(screen, name), `${name}: once selected, the cover is gone and its own controls take taps`);
+  }
+  assert.ok(!insideRow(selectionBar(screen), 'cols'), 'docked at the bottom, not under the block');
+  // With choices in the dock, Replace and Delete give up their words; More is pinned outside the part that scrolls.
+  assert.deepEqual(barText(screen), ['Columns ›', 'Small', 'Medium', 'Full width', 'More']);
+  const scrolled = findIn(selectionBar(screen), n => n.tag === 'scroll');
+  assert.equal(scrolled.length, 1);
+  const more = findIn(selectionBar(screen), n => n.props.onClick && findIn(n, t => t.text === 'More').length > 0)[0];
+  assert.ok(more && findIn(scrolled[0], n => n === more).length === 0, 'More stays outside the scroll');
+  assert.ok(findIn(scrolled[0], n => labelOf(n) === 'Replace').length === 1 && findIn(scrolled[0], n => labelOf(n) === 'Delete').length === 1);
+  assert.ok(!hasLabel(screen, 'Edit paragraph'), 'no text field opened');
+  assert.ok(!hasLabel(screen, 'Deselect'));
+  assert.ok(!hasText(screen, 'Type here'));
+});
+
+test('phone: the chip selects the columns block, whose own bar holds the layout; Back steps out, then deselects', async () => {
+  const source = withMedia();
+  const { screen, settle } = await mountLive(source, phone);
+  screen.press(byLabel(screen, 'Image: Inset'));
+  await settle();
+  JSON.parse(screen.host.__lingxiaTakeReveals());
+  screen.press(byLabel(screen, 'Select the Columns around it'));
+  await settle();
+  const [shown] = JSON.parse(screen.host.__lingxiaTakeReveals());
+  assert.deepEqual([shown.id.endsWith('-r-cols'), shown.block], [true, 'start'], 'scrolled to its top, outline in view above the dock');
+  // The bar stays one line: the layout is one menu button naming the current choice, not a row of options.
+  assert.deepEqual(barWords(screen), ['2 columns', '3 columns', 'Equal widths', 'Delete', 'More']);
+  const groups = findIn(selectionBar(screen), n => n.props.role === 'radiogroup');
+  assert.deepEqual(groups.map(labelOf), ['Columns']);
+  assert.ok(!hasText(screen, 'Widen column 2'), 'the other layouts wait in the menu');
+  pressText(screen, 'Equal widths');
+  await settle();
+  pressText(screen, 'Widen column 2');
+  await settle();
+  assert.deepEqual(findBlockById(source.getState().doc, 'cols').widths, [1, 2]);
+  assert.deepEqual(barWords(screen).slice(0, 3), ['2 columns', '3 columns', 'Widen column 2'], 'the button shows the new choice');
+  screen.press(byLabel(screen, 'Image: Inset'));
+  await settle();
+  screen.requestLeave('back');
+  await settle();
+  assert.ok(barWords(screen).includes('2 columns'), 'Back from a child selects the columns around it');
+  screen.requestLeave('back');
+  await settle();
+  assert.equal(selectionBar(screen), null);
+});
+
+test('desktop: a press on media only selects it, except the play control, which plays too; the bar floats over the block', async () => {
+  const { screen, settle } = await mountLive(withMedia());
+  const ops = [];
+  screen.host.__lingxiaVideoCommand = (_, op) => (ops.push(op), '');
+  const covers = name => screen.queryAll(n => n.tag === 'button' && labelOf(n) === name).length;
+  assert.equal(selectionBar(screen), null);
+  screen.press(byLabel(screen, 'Video: Lecture'));
+  await settle();
+  assert.deepEqual(barWords(screen), ['Replace', 'Delete', 'More']);
+  assert.ok(insideRow(selectionBar(screen), 'v'), 'over the video, not in the dock');
+  assert.deepEqual(ops, [], 'the press did not play');
+  assert.equal(covers('Video: Lecture'), 0, 'selected, its own controls take presses');
+
+  // Unselected again, its play control plays on the first click and selects it.
+  screen.press(byLabel(screen, 'Edit block p'));
+  await settle();
+  screen.press(byLabel(screen, 'Play Lecture'));
+  await settle();
+  assert.deepEqual(ops, ['play']);
+  assert.ok(insideRow(selectionBar(screen), 'v'));
+
+  // The file's Open is under the cover until it is selected.
+  screen.press(byLabel(screen, 'File: notes.pdf'));
+  await settle();
+  assert.ok(insideRow(selectionBar(screen), 'f'));
+  // An audio's play button selects it as well.
+  screen.press(byLabel(screen, 'Play Recap'));
+  await settle();
+  assert.ok(insideRow(selectionBar(screen), 'a'));
+  // A press on text ends the selection.
+  screen.press(byLabel(screen, 'Edit block p'));
+  await settle();
+  assert.equal(selectionBar(screen), null);
+});
+
+test('the bar sets an image\'s width and a file\'s display; More holds the rest, Preview and Open among them', async () => {
+  const source = withMedia();
+  const { screen, settle, asked } = await mountLive(source, desk, 'onFileClick={src => void actions.ask({ ids: [src] })}');
+  screen.press(byLabel(screen, 'A chart'));
+  await settle();
+  pressText(screen, 'Small');
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'img').size, 'sm');
+  pressText(screen, 'More');
+  await settle();
+  for (const item of ['Move up', 'Move down', 'Duplicate block', 'Alt text', 'Preview', 'Ask agent']) assert.ok(hasText(screen, item), item);
+  pressText(screen, 'Preview');
+  await settle();
+  assert.ok(hasLabel(screen, 'Preview'), 'the image opens large');
+  assert.ok(screen.escape());
+  await settle();
+
+  screen.press(byLabel(screen, 'File: notes.pdf'));
+  await settle();
+  pressText(screen, 'Inline');
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'f').display, 'inline');
+  pressText(screen, 'More');
+  await settle();
+  // The card's own Open is live too; this is the menu's.
+  let open = screen.queryAll(n => n.text === 'Open').at(-1);
+  while (!open.props.onClick) open = open.parent;
+  screen.press(open);
+  await settle();
+  assert.deepEqual(asked, [{ ids: ['https://cdn.example/notes.pdf'] }]);
+});
+
+test('caption in place: a faint prompt under selected media edits its caption; Markdown, which holds none, puts the alt text there', async () => {
+  const doc = createDocument({ blocks: [paragraph('Intro', { id: 'p' }), image('https://cdn.example/a.png', { id: 'img', alt: 'A chart' })] });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  assert.ok(!hasText(screen, 'Add a caption'), 'only once selected');
+  screen.press(byLabel(screen, 'A chart'));
+  await settle();
+  pressText(screen, 'Add a caption');
+  await settle();
+  screen.type(byLabel(screen, 'Caption'), 'Sales **by month**');
+  screen.key(byLabel(screen, 'Caption'), 'Enter');
+  await settle();
+  const img = source.getState().doc.blocks[1];
+  assert.deepEqual(img.caption, [{ text: 'Sales ' }, { text: 'by month', bold: true }]);
+  assert.equal(img.alt, 'A chart', 'the caption and the alt text stay apart');
+  assert.ok(!hasLabel(screen, 'Caption'), 'Enter hands back to the image');
+  assert.ok(hasText(screen, 'by month'));
+
+  const md = createJinshuSource({ key: 'w3', format: 'markdown', defaultText: 'Intro\n\n![](https://cdn.example/a.png)\n' });
+  const mdView = await mountLive(md);
+  mdView.screen.press(byLabel(mdView.screen, 'View image'));
+  await mdView.settle();
+  assert.ok(!hasText(mdView.screen, 'Add a caption'));
+  pressText(mdView.screen, 'Add alt text');
+  await mdView.settle();
+  mdView.screen.type(byLabel(mdView.screen, 'Alt text'), 'A chart');
+  mdView.screen.key(byLabel(mdView.screen, 'Alt text'), 'Enter');
+  await mdView.settle();
+  assert.equal(md.getState().doc.blocks[1].alt, 'A chart');
+  assert.match(md.file().text, /!\[A chart\]/);
+  pressText(mdView.screen, 'More');
+  await mdView.settle();
+  assert.ok(!hasText(mdView.screen, 'Alt text'), 'not twice: it is edited in place');
+
+  const locked = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }), desk, 'readOnly');
+  locked.screen.press(byLabel(locked.screen, 'A chart'));
+  await locked.settle();
+  assert.ok(!hasText(locked.screen, 'Add a caption'));
+});
+
+test('alt text: More opens a labeled field that says what it is for', async () => {
+  const source = withMedia();
+  const { screen, settle } = await mountLive(source, phone);
+  screen.press(byLabel(screen, 'Image: A chart'));
+  await settle();
+  pressText(screen, 'More');
+  await settle();
+  pressText(screen, 'Alt text');
+  await settle();
+  assert.ok(hasText(screen, 'Read by screen readers, and shown when the image cannot load'));
+  const field = screen.queryAll(n => (n.tag === 'input' || n.tag === 'textarea') && labelOf(n) === 'Alt text')[0];
+  assert.equal(field.props.inputValue, 'A chart');
+  screen.type(field, 'Sales chart');
+  pressText(screen, 'Done');
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'img').alt, 'Sales chart');
+});
+
+test('replace keeps the block, what was written about it and its place, in one undo step; a canceled pick does nothing', async () => {
+  const picks = [];
+  let next = null;
+  const source = withMedia({ media: { pick: async request => (picks.push(request), next), upload: async file => ({ src: `https://cdn.example/${file.name}` }) } });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Video: Lecture'));
+  await settle();
+  const before = source.getState().doc;
+  pressText(screen, 'Replace');
+  await settle();
+  assert.equal(picks[0].kind, 'video');
+  assert.equal(picks[0].replacing.id, 'v');
+  assert.equal(source.getState().doc, before, 'canceled: nothing changed');
+  assert.ok(!hasText(screen, "Couldn't replace the file"));
+
+  next = { src: 'https://cdn.example/w.mp4', durationMs: 5000 };
+  pressText(screen, 'Replace');
+  await settle();
+  const v = findBlockById(source.getState().doc, 'v');
+  assert.deepEqual([v.src, plainText(v.caption), source.getState().doc.blocks.indexOf(v)], ['https://cdn.example/w.mp4', 'Lecture', 2]);
+  assert.ok(hasText(screen, 'File replaced'), 'announced');
+  assert.ok(selectionBar(screen), 'still selected');
+  source.undo();
+  assert.equal(findBlockById(source.getState().doc, 'v').src, 'https://cdn.example/v.mp4');
+});
+
+test('replace with a local file: the new file shows over the old one while it uploads; a failure keeps the old with Retry and Discard', async () => {
+  let attempts = 0;
+  let finish;
+  const source = withMedia({
+    media: {
+      pick: async () => ({ file: { path: 'lx://temp/new.png', name: 'new.png', size: 4, type: 'image/png' } }),
+      upload: (file, onProgress) => {
+        attempts += 1;
+        onProgress(0.4);
+        return attempts === 1 ? Promise.reject(new Error('offline')) : new Promise(resolve => (finish = resolve));
+      },
+    },
+  });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'A chart'));
+  await settle();
+  pressText(screen, 'Replace');
+  await settle();
+  await flush();
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'img').src, 'https://cdn.example/a.png');
+  assert.ok(hasText(screen, "Couldn't replace the file"));
+  pressText(screen, 'Retry');
+  await settle();
+  assert.ok(hasLabel(screen, 'Replacing'), 'progress over the block');
+  assert.ok(screen.queryAll(n => n.tag === 'image' && n.props.imageSrc === 'lx://temp/new.png').length > 0, 'the new file shows meanwhile');
+  assert.equal(findBlockById(source.getState().doc, 'img').src, 'https://cdn.example/a.png', 'not in the document yet');
+  finish({ src: 'https://cdn.example/new.png' });
+  await flush();
+  await settle();
+  const img = findBlockById(source.getState().doc, 'img');
+  assert.deepEqual([img.src, img.alt], ['https://cdn.example/new.png', 'A chart']);
+  assert.ok(!hasLabel(screen, 'Replacing'));
+});
+
+test('a new block whose upload failed says so, and Discard removes it', async () => {
+  const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc(), media: { pick: async () => null, upload: async () => { throw new Error('offline'); } } });
+  const { screen, settle } = await mountLive(source);
+  screen.drop(screen.queryAll(n => n.props.onDrop)[0], ['shot.png']);
+  await settle();
+  await flush();
+  await settle();
+  assert.ok(hasText(screen, "Couldn't upload the file"));
+  pressText(screen, 'Discard');
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks.map(b => b.type), ['heading', 'paragraph', 'paragraph', 'paragraph']);
+});
+
+test('desktop: one file of its kind dropped or pasted on selected media replaces it; another kind goes in after it', async () => {
+  const source = withMedia();
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'A chart'));
+  await settle();
+  screen.drop(screen.queryAll(n => n.props.onDrop)[0], ['shot.png']);
+  await settle();
+  const img = findBlockById(source.getState().doc, 'img');
+  assert.deepEqual([img.src, img.alt], ['https://cdn.example/shot.png', 'A chart']);
+  const count = source.getState().doc.blocks.length;
+  screen.paste(byLabel(screen, 'Image: A chart'), { text: '', files: ['notes.pdf'] });
+  await settle();
+  const blocks = source.getState().doc.blocks;
+  assert.equal(blocks.length, count + 1);
+  assert.equal(blocks[blocks.findIndex(b => b.id === 'img') + 1].name, 'notes.pdf');
+});
+
+test('desktop keys on selected media: Enter edits its caption, Escape steps out one level at a time, arrows move on, Backspace deletes', async () => {
+  const source = withMedia();
+  const { screen, settle } = await mountLive(source);
+  const ops = [];
+  screen.host.__lingxiaVideoCommand = (_, op) => (ops.push(op), '');
+  // The key target is named by the block, and takes focus as it comes.
+  screen.press(byLabel(screen, 'Inset'));
+  await settle();
+  const keys = () => screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Image: Inset')[0];
+  assert.ok(keys().props.autoFocus);
+  screen.key(keys(), 'Enter');
+  await settle();
+  assert.ok(hasLabel(screen, 'Caption'));
+  screen.key(byLabel(screen, 'Caption'), 'Escape');
+  await settle();
+  assert.ok(keys(), 'back on the image');
+  screen.key(keys(), 'Escape');
+  await settle();
+  assert.ok(barWords(screen).includes('2 columns'), 'then the columns around it');
+  screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Columns')[0], 'Escape');
+  await settle();
+  assert.equal(selectionBar(screen), null);
+
+  screen.press(byLabel(screen, 'A chart'));
+  await settle();
+  screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Image: A chart')[0], 'ArrowDown');
+  await settle();
+  const onVideo = screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Video: Lecture')[0];
+  assert.ok(onVideo, 'Down selects the video');
+  screen.type(onVideo, ' ');
+  await settle();
+  assert.deepEqual(ops, ['play'], 'Space plays');
+  screen.key(onVideo, 'Backspace');
+  await settle();
+  assert.equal(findBlockById(source.getState().doc, 'v'), undefined);
+  assert.ok(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Image: A chart')[0], 'the block before is selected');
+  screen.key(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Image: A chart')[0], 'ArrowUp');
+  await settle();
+  assert.equal(byLabel(screen, 'Edit paragraph').props.inputValue, 'Intro', 'Up into text opens it');
+});
+
+test('desktop: Space shows the selected image large, and a second click on it does too', async () => {
+  const { screen, settle } = await mountLive(withMedia());
+  screen.press(byLabel(screen, 'A chart'));
+  await settle();
+  screen.type(screen.queryAll(n => n.tag === 'input' && labelOf(n) === 'Image: A chart')[0], ' ');
+  await settle();
+  assert.ok(hasLabel(screen, 'Preview'));
+  assert.ok(screen.escape());
+  await settle();
+  screen.press(byLabel(screen, 'A chart'), { source: 'mouse', detail: 2 });
+  await settle();
+  assert.ok(hasLabel(screen, 'Preview'));
+});
+
+test('phone, scrollable: selecting the columns from its child leaves the list at rest, with no anchor left on the wire', async () => {
+  const { screen, settle } = await mountLive(withMedia(), phone, 'scrollable');
+  // Native's part: every row in the window, as a tall phone shows them.
+  const list = () => screen.getByTestId('w3-blocks');
+  screen.host.__lingxiaPrepareWindows({ [list().props.listId]: { start: 0, end: list().props.listCount, leading: 0, trailing: 0 } });
+  screen.host.__lingxiaCommit();
+  screen.rerender({});
+  await settle();
+  screen.press(byLabel(screen, 'Image: Inset'));
+  await settle();
+  JSON.parse(screen.host.__lingxiaTakeReveals());
+  screen.press(byLabel(screen, 'Select the Columns around it'));
+  await settle();
+  assert.equal(JSON.parse(screen.host.__lingxiaTakeReveals()).length, 1, 'shown once');
+  // A list anchor would ride every later frame and pull the list back each time native moved it.
+  assert.equal(list().props.listAnchor, undefined);
+  const shown = screen.nodes.length;
+  screen.rerender({});
+  await settle();
+  assert.deepEqual([screen.nodes.length, list().props.listAnchor], [shown, undefined], 'a second pass changes nothing');
+  assert.deepEqual(JSON.parse(screen.host.__lingxiaTakeReveals()), [], 'and asks for no scroll');
 });

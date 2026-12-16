@@ -122,8 +122,8 @@ export const jinshuEditorRecipe = {
   },
   link: {
     base: 'w-full gap-2.5',
-    text: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-footnote text-text',
-    href: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-footnote font-mono text-text',
+    text: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-footnote text-text placeholder:text-muted',
+    href: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-footnote font-mono text-text placeholder:text-muted',
     sections: 'gap-1',
     sectionsTitle: 'text-caption text-muted',
     sectionList: 'gap-0.5',
@@ -135,7 +135,7 @@ export const jinshuEditorRecipe = {
   math: {
     base: 'w-full gap-2.5',
     preview: 'rounded-control bg-surface-sunken p-3 min-h-14 items-center justify-center',
-    source: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-footnote text-text',
+    source: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-footnote text-text placeholder:text-muted',
     actions: 'flex-row justify-end gap-1.5',
   },
   /** The fields, the count and the button groups wrap among themselves; close stays at the end of the first row. */
@@ -144,7 +144,7 @@ export const jinshuEditorRecipe = {
     row: 'flex-row items-center gap-1.5',
     /** Under the find field: the toggle's width plus the gap. */
     replaceRow: 'flex-row items-center gap-1.5 ps-[38px]',
-    field: 'grow min-w-0 basis-0 rounded-control bg-surface-sunken px-2.5 py-1 text-footnote text-text',
+    field: 'grow min-w-0 basis-0 rounded-control bg-surface-sunken px-2.5 py-1 text-footnote text-text placeholder:text-muted',
     count: 'text-caption tabular-nums text-muted',
     error: 'text-caption text-danger',
     group: 'flex-row items-center gap-0.5',
@@ -205,7 +205,7 @@ export const jinshuEditorRecipe = {
     body: 'grow min-w-0',
   },
   title: {
-    input: 'w-full bg-canvas/0',
+    input: 'w-full bg-canvas/0 placeholder:text-muted',
     button: 'w-full text-start rounded-checkbox hover:bg-text/5',
     empty: 'text-faint',
   },
@@ -234,9 +234,8 @@ export const jinshuEditorRecipe = {
   /** A block's drag handle: in the gutter on desktop, at the start of a selected block's bar on touch. */
   grip: {
     gutter: 'w-4 h-control-sm items-center justify-center rounded-checkbox text-muted hover:bg-text/5',
-    bar: 'size-control-sm items-center justify-center rounded-control text-muted',
   },
-  /** Read, never drawn: says where a dragged block landed. */
+  /** Read, never drawn: says where a dragged block landed, or that a replaced file did. */
   moved: {
     base: 'absolute size-px overflow-hidden opacity-0 pointer-events-none',
   },
@@ -245,13 +244,13 @@ export const jinshuEditorRecipe = {
     scroll: 'w-full overflow-x-auto',
     preview: 'min-w-full items-center justify-center py-1',
     source: 'border-t border-line pt-2.5 gap-1.5',
-    field: 'w-full rounded-control bg-surface px-3 py-1.5 font-mono text-footnote text-text',
+    field: 'w-full rounded-control bg-surface px-3 py-1.5 font-mono text-footnote text-text placeholder:text-muted',
     footer: 'flex-row items-center justify-between',
     hint: 'text-caption text-muted',
   },
   textEditor: {
     base: 'relative w-full',
-    field: 'w-full p-0 bg-canvas/0 text-text',
+    field: 'w-full p-0 bg-canvas/0 text-text placeholder:text-muted',
     /** Typewriter scrolling's invisible target, centered on the caret's line. */
     caretLine: 'absolute start-0 w-px pointer-events-none',
   },
@@ -264,11 +263,29 @@ export const jinshuEditorRecipe = {
     selected: 'ring-2 ring-accent p-1',
     // Coarse pointer: an unselected media or table block is one target that selects it.
     hit: 'absolute inset-0 rounded-container',
+    /** A replacement on its way: the new file over the old one, with how far its upload got. */
+    pending: 'absolute inset-0 z-10 items-center justify-center gap-2 rounded-container bg-canvas/75 p-4',
+    pendingPicture: 'absolute inset-0 size-full rounded-container object-cover opacity-40',
+    pendingProgress: 'w-full max-w-60',
+    failed: 'flex-row flex-wrap items-center gap-2 rounded-control bg-danger-soft ps-3 pe-1.5 py-1.5',
+    failedText: 'grow min-w-0 text-footnote text-danger',
+    /** With a keyboard: holds focus for the selected block, named by it, so its keys reach the editor. */
+    keys: 'absolute top-0 start-0 size-px opacity-0',
   },
-  /** Under the selected block: move, replace, properties, preview, delete, more. */
+  /** A selected block's labeled actions: over it with a mouse or trackpad, in the bottom dock on touch. */
   selectionBar: {
-    base: 'self-start flex-row flex-wrap items-center gap-0.5 rounded-control border border-line bg-surface-raised ps-1 pe-1 py-0.5',
-    sep: 'w-px h-5 bg-line mx-0.5',
+    // No height and sticky at the block's top: the bar floats above it, and stays in view while the block's top is scrolled away.
+    anchor: 'sticky top-12 z-20 h-0 w-full',
+    float: 'absolute start-0 bottom-1.5 max-w-full',
+    base: 'flex-row items-center gap-0.5 rounded-container border border-line bg-surface-overlay px-1 py-1 shadow-raised',
+    dock: 'relative max-w-full min-w-0 flex-row items-center rounded-container border border-line bg-surface-raised px-1.5 py-1 shadow-raised',
+    // Shrinks before More, which stays outside it at the dock's end.
+    scroll: 'min-w-0 shrink overflow-x-auto',
+    row: 'flex-row flex-nowrap items-center gap-0.5 min-w-max',
+    sep: 'w-px h-5 bg-line mx-1 shrink-0',
+    choice: 'shrink-0',
+    chip: 'min-h-control-sm flex-row items-center rounded-control px-2.5 bg-surface-sunken hover:bg-text/10',
+    chipText: 'text-footnote font-medium text-muted',
   },
   /** On a fine pointer: the marks beside the selected words, above them or below where there is no room. */
   bubbleBar: {

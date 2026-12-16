@@ -212,12 +212,21 @@ export const jinshuViewRecipe = {
     frame: 'bg-surface-sunken',
     seekNote: 'text-caption text-muted',
   },
+  /** In an editor, over media not yet selected: a press selects it, and only the play control also plays. */
+  press: {
+    frame: 'relative',
+    cover: 'absolute inset-0 z-10 rounded-container',
+    center: 'absolute inset-0 z-10 items-center justify-center',
+    // Over the player's own start disc, a 44-point target.
+    play: 'size-11 rounded-full',
+    raised: 'relative z-20',
+  },
   chapters: {
     base: 'self-stretch overflow-x-auto',
     row: 'flex-row gap-1 min-w-max',
   },
   file: {
-    card: 'flex-row items-center justify-between gap-3 rounded-container border border-line bg-surface p-3.5',
+    card: 'relative flex-row items-center justify-between gap-3 rounded-container border border-line bg-surface p-3.5',
     badge: 'px-2 py-1 rounded-segment bg-accent-soft text-caption font-mono font-semibold text-accent shrink-0',
     info: 'grow min-w-0 gap-0.5',
     name: 'text-body font-medium text-text',

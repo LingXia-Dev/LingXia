@@ -326,6 +326,34 @@ function withUploaded<T>(value: T, id: string, tempSrc: string, fields: Readonly
   return (out ?? value) as T;
 }
 
+/**
+ * What a replaced media block takes from its new file: the file's own facts, cleared where the new
+ * file does not say, and only the chapters that still fall within a known new length.
+ */
+function replacementFields(block: JinshuBlock, fresh: Extract<PickResult, { src: string }>): Record<string, unknown> {
+  const said = <T>(value: T | undefined): T | null => value ?? null;
+  const within = (chapters: readonly { readonly atMs: number }[] | undefined) => {
+    if (!chapters || fresh.durationMs === undefined) return {};
+    const kept = chapters.filter(chapter => chapter.atMs < fresh.durationMs!);
+    return kept.length === chapters.length ? {} : { chapters: kept.length > 0 ? kept : null };
+  };
+  switch (block.type) {
+    case 'image': {
+      // The two go together: one without the other is no shape.
+      const sized = fresh.width !== undefined && fresh.height !== undefined;
+      return { src: fresh.src, width: sized ? fresh.width : null, height: sized ? fresh.height : null };
+    }
+    case 'video':
+      return { src: fresh.src, poster: said(fresh.poster), durationMs: said(fresh.durationMs), ...within(block.chapters) };
+    case 'audio':
+      return { src: fresh.src, durationMs: said(fresh.durationMs), ...within(block.chapters) };
+    case 'file':
+      return { src: fresh.src, name: fresh.name ?? 'file', mimeType: said(fresh.mimeType), sizeBytes: said(fresh.sizeBytes), pageCount: null };
+    default:
+      return { src: fresh.src };
+  }
+}
+
 function isMarkdownSource(value: unknown): value is MarkdownSource {
   return value !== null && typeof value === 'object' && typeof (value as MarkdownSource).text === 'string' && Array.isArray((value as MarkdownSource).segments);
 }
@@ -1945,48 +1973,74 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     };
   }
 
+  type MediaKind = 'image' | 'video' | 'audio' | 'file';
+  type UploadState = { ratio: number; previewSrc?: string; failed?: boolean; retry?: () => void; dismiss?: () => void };
+  // Uploads under way or failed, by block id: a page that opens later hears them, and a failed one waits for `retry` or `dismiss`.
+  const uploadStates = new Map<string, UploadState>();
+
+  function uploadMsg(blockId: string, state: UploadState): ChannelServerMessage {
+    return {
+      t: 'upload-progress',
+      blockId,
+      ratio: state.ratio,
+      ...(state.previewSrc !== undefined ? { previewSrc: state.previewSrc } : {}),
+      ...(state.failed ? { failed: true } : {}),
+    };
+  }
+
+  /** The kind of block a pasted or dropped file becomes: its MIME type's, or a file block where the format takes no such block. */
+  function kindOfFile(type: string): MediaKind {
+    const typed = /^(image|video|audio)\//.exec(type)?.[1] as 'image' | 'video' | 'audio' | undefined;
+    return typed && formatAllows(format, { block: typed }) ? typed : 'file';
+  }
+
   async function handleMediaPick(msg: Extract<ChannelClientMessage, { t: 'media' }>): Promise<void> {
     if (!options.media?.pick) return;
     const kind = msg.kind ?? 'image';
     if (!formatAllows(format, { block: kind })) return;
     const replacing = msg.replacingId ? findBlockById(doc, msg.replacingId) : undefined;
+    if (msg.replacingId && replacing?.type !== kind) return;
     const picked = await options.media.pick({ kind, replacing });
     if (!picked) return;
-    await insertMedia(kind, picked, msg.at ?? { end: 'doc' }, replacing).uploaded;
+    if (replacing) await replaceMedia(replacing.id, kind, picked);
+    else await insertMedia(kind, picked, msg.at ?? { end: 'doc' }).uploaded;
   }
 
   /**
-   * Pasted or dropped files, in order from `at`: each a block of the kind its MIME type names (a
-   * file block where the format takes no such block), uploaded as a picked file is.
+   * Pasted or dropped files, in order from `at`: each a block of the kind its MIME type names, uploaded
+   * as a picked file is. One file of the kind of `replacingId`'s block replaces that block's file instead.
    */
   async function handleMediaFiles(msg: Extract<ChannelClientMessage, { t: 'media' }>): Promise<void> {
     if (!options.media?.pick || !options.media.upload || !Array.isArray(msg.files)) return;
+    const asPicked = (file: (typeof msg.files)[number]): PickResult => ({ file: { path: file.path, name: file.name ?? 'file', size: file.size, type: file.type } });
+    const target = msg.replacingId && msg.files.length === 1 ? findBlockById(doc, msg.replacingId) : undefined;
+    if (target && target.type === kindOfFile(msg.files[0].type)) {
+      await replaceMedia(target.id, target.type as MediaKind, asPicked(msg.files[0]));
+      return;
+    }
     let at: Position = msg.at ?? { end: 'doc' };
     const uploads: Promise<void>[] = [];
     for (const file of msg.files) {
-      const typed = /^(image|video|audio)\//.exec(file.type)?.[1] as 'image' | 'video' | 'audio' | undefined;
-      const kind = typed && formatAllows(format, { block: typed }) ? typed : 'file';
+      const kind = kindOfFile(file.type);
       if (!formatAllows(format, { block: kind })) continue;
-      const placed = insertMedia(kind, { file: { path: file.path, name: file.name ?? 'file', size: file.size, type: file.type } }, at, undefined);
+      const placed = insertMedia(kind, asPicked(file), at);
       if (placed.id) at = { after: placed.id };
       uploads.push(placed.uploaded);
     }
     await Promise.all(uploads);
   }
 
-  /** Puts `picked` in at `at` (or in place of `replacing`); `uploaded` settles once a local file is uploaded. */
-  function insertMedia(
-    kind: 'image' | 'video' | 'audio' | 'file',
-    picked: PickResult,
-    at: Position,
-    replacing: JinshuBlock | undefined,
-  ): { id: string | null; uploaded: Promise<void> } {
+  /** A local file the app does not upload is kept at its own path. */
+  function keptLocal(picked: PickResult): PickResult {
+    if ('src' in picked || options.media?.upload) return picked;
+    const f = picked.file;
+    return { src: f.path, name: f.name, mimeType: f.type, sizeBytes: f.size };
+  }
+
+  /** Puts `picked` in at `at`; `uploaded` settles once a local file is uploaded, or its upload failed. */
+  function insertMedia(kind: MediaKind, picked: PickResult, at: Position): { id: string | null; uploaded: Promise<void> } {
     if (!options.media) return { id: null, uploaded: Promise.resolve() };
-    // A local file the app does not upload is kept at its own path.
-    if (!('src' in picked) && !options.media.upload) {
-      const f = picked.file;
-      picked = { src: f.path, name: f.name, mimeType: f.type, sizeBytes: f.size };
-    }
+    picked = keptLocal(picked);
 
     if ('src' in picked) {
       const pickedBlk: JinshuBlock =
@@ -1998,84 +2052,141 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
               ? { id: newBlockId('f'), type: 'file', src: picked.src, name: picked.name ?? 'file', mimeType: picked.mimeType, sizeBytes: picked.sizeBytes }
               : { id: newBlockId('img'), type: 'image', src: picked.src, width: picked.width, height: picked.height };
       const newBlk = fitFormat(kind, pickedBlk as unknown as Record<string, unknown>) as unknown as JinshuBlock;
-      apply({
-        batchId: newBlockId('med'),
-        origin: DEFAULT_HUMAN,
-        base: revision,
-        ops: replacing ? [{ op: 'replace', id: replacing.id, blocks: [newBlk] }] : [{ op: 'insert', at, blocks: [newBlk] }],
-      });
+      apply({ batchId: newBlockId('med'), origin: DEFAULT_HUMAN, base: revision, ops: [{ op: 'insert', at, blocks: [newBlk] }] });
       return { id: newBlk.id, uploaded: Promise.resolve() };
     }
 
     const upload = options.media.upload;
     if (!upload) return { id: null, uploaded: Promise.resolve() };
-    // Optimistic upload with temporary `lx://temp/...` block
-    const tempBlockId = replacing ? replacing.id : newBlockId(kind.slice(0, 3));
-    const tempSrc = picked.file.path;
+    // The block shows the local file until the upload lands.
+    const tempBlockId = newBlockId(kind.slice(0, 3));
+    const { file } = picked;
+    const tempSrc = file.path;
     const tempBlk: JinshuBlock =
       kind === 'video'
         ? { id: tempBlockId, type: 'video', src: tempSrc }
         : kind === 'audio'
-          ? { id: tempBlockId, type: 'audio', src: tempSrc, title: picked.file.name }
+          ? { id: tempBlockId, type: 'audio', src: tempSrc, title: file.name }
           : kind === 'file'
-            ? { id: tempBlockId, type: 'file', src: tempSrc, name: picked.file.name, mimeType: picked.file.type, sizeBytes: picked.file.size }
+            ? { id: tempBlockId, type: 'file', src: tempSrc, name: file.name, mimeType: file.type, sizeBytes: file.size }
             : { id: tempBlockId, type: 'image', src: tempSrc };
+    apply({ batchId: newBlockId('med'), origin: DEFAULT_HUMAN, base: revision, ops: [{ op: 'insert', at, blocks: [tempBlk] }] });
 
+    const uploaded = runUpload(
+      tempBlockId,
+      undefined,
+      onProgress => upload(file, onProgress).then(result => landUpload(kind, tempBlockId, tempSrc, result)),
+      () => {
+        // Given up: the block goes, as its own undo step, rather than keep a path that lasts one session.
+        if ((findBlockById(doc, tempBlockId) as { src?: string } | undefined)?.src !== tempSrc) return;
+        apply({ batchId: newBlockId('med'), origin: DEFAULT_HUMAN, base: revision, ops: [{ op: 'delete', id: tempBlockId, noteWord: { key: '@jinshu.note.delete' } }] });
+      },
+    );
+    return { id: tempBlockId, uploaded };
+  }
+
+  /**
+   * Replaces the file of media block `id` in place, as one `update`: what the person wrote about it
+   * stays, and what describes the file comes from the new one. A local file uploads first, the block
+   * keeping its old file meanwhile, so the document never holds the local path.
+   */
+  async function replaceMedia(id: string, kind: MediaKind, picked: PickResult): Promise<void> {
+    if (!options.media) return;
+    picked = keptLocal(picked);
+    if ('src' in picked) {
+      landReplacement(id, kind, picked);
+      broadcast({ t: 'upload-progress', blockId: id, ratio: 1 });
+      return;
+    }
+    const upload = options.media.upload;
+    if (!upload) return;
+    const { file } = picked;
+    await runUpload(id, file.path, onProgress =>
+      upload(file, onProgress).then(result =>
+        landReplacement(id, kind, { ...result, name: file.name, mimeType: result.mimeType ?? file.type, sizeBytes: result.sizeBytes ?? file.size }),
+      ),
+    );
+  }
+
+  function landReplacement(id: string, kind: MediaKind, fresh: Extract<PickResult, { src: string }>): void {
+    const current = findBlockById(doc, id);
+    if (!current || current.type !== kind) return;
+    const attributes = fitFormat(kind, replacementFields(current, fresh));
     apply({
       batchId: newBlockId('med'),
       origin: DEFAULT_HUMAN,
       base: revision,
-      ops: replacing ? [{ op: 'replace', id: replacing.id, blocks: [tempBlk] }] : [{ op: 'insert', at, blocks: [tempBlk] }],
+      ops: [{ op: 'update', id, attributes, noteWord: { key: '@jinshu.note.replaceMedia', args: { kind } } }],
     });
-
-    const file = picked.file;
-    return { id: tempBlockId, uploaded: uploadInto(kind, file, tempBlockId, tempSrc, upload) };
   }
 
-  async function uploadInto(
-    kind: 'image' | 'video' | 'audio' | 'file',
-    file: PickedFile,
-    tempBlockId: string,
-    tempSrc: string,
-    upload: NonNullable<JinshuMediaAdapter['upload']>,
+  /** Runs `work` as the upload into `blockId`, telling pages how far it got; a failure waits for `retry` or `dismiss`. */
+  async function runUpload(
+    blockId: string,
+    previewSrc: string | undefined,
+    work: (onProgress: (ratio: number) => void) => Promise<void>,
+    onDismiss?: () => void,
   ): Promise<void> {
+    const state: UploadState = { ratio: 0, ...(previewSrc !== undefined ? { previewSrc } : {}) };
+    uploadStates.set(blockId, state);
+    broadcast(uploadMsg(blockId, state));
     activeUploads += 1;
     try {
-      const uploaded = await upload(file, ratio => {
-        broadcast({ t: 'upload-progress', blockId: tempBlockId, ratio });
+      await work(ratio => {
+        state.ratio = ratio;
+        if (uploadStates.get(blockId) === state) broadcast(uploadMsg(blockId, state));
       });
-      const fields: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(fitFormat(kind, uploaded))) if (v !== undefined && k !== 'id' && k !== 'type') fields[k] = v;
-      // Outside the undo history, and everywhere the local file is recorded: undo, redo and replay
-      // never bring it back. The draft changes only while the block still shows it.
-      const current = findBlockById(doc, tempBlockId) as { src?: string } | undefined;
-      let nextDoc = doc;
-      if (current?.src === tempSrc) {
-        const res = applyOps(doc, [{ op: 'update', id: tempBlockId, attributes: fields }], registry, options);
-        if (res.problems.some(p => p.severity === 'error')) return;
-        nextDoc = res.doc;
-      }
-      for (const rec of log) {
-        rec.ops = withUploaded(rec.ops, tempBlockId, tempSrc, fields);
-        rec.beforeDoc = withUploaded(rec.beforeDoc, tempBlockId, tempSrc, fields);
-      }
-      const nextSuggestions = withUploaded(suggestions, tempBlockId, tempSrc, fields);
-      if (nextSuggestions !== suggestions) {
-        suggestions = nextSuggestions;
-        broadcast({ t: 'suggestions', suggestions });
-      }
-      broadcast({ t: 'upload-progress', blockId: tempBlockId, ratio: 1 });
-      landedUploads.push({ id: tempBlockId, tempSrc, fields });
-      if (nextDoc !== doc) {
-        doc = nextDoc;
-        revision += 1;
-        pushDocAndMeta();
-      }
-      notify();
+      uploadStates.delete(blockId);
+      broadcast({ t: 'upload-progress', blockId, ratio: 1 });
+    } catch {
+      const failed: UploadState = {
+        ratio: 0,
+        ...(previewSrc !== undefined ? { previewSrc } : {}),
+        failed: true,
+        retry: () => void runUpload(blockId, previewSrc, work, onDismiss),
+        dismiss: () => {
+          uploadStates.delete(blockId);
+          broadcast({ t: 'upload-progress', blockId, ratio: 1 });
+          onDismiss?.();
+        },
+      };
+      uploadStates.set(blockId, failed);
+      broadcast(uploadMsg(blockId, failed));
     } finally {
       activeUploads -= 1;
       if (activeUploads === 0) retryAutoSave();
     }
+  }
+
+  /** The uploaded fields in place of `tempSrc` in block `tempBlockId`. */
+  function landUpload(kind: MediaKind, tempBlockId: string, tempSrc: string, uploaded: Readonly<Record<string, unknown>>): void {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fitFormat(kind, uploaded))) if (v !== undefined && k !== 'id' && k !== 'type') fields[k] = v;
+    // Outside the undo history, and everywhere the local file is recorded: undo, redo and replay
+    // never bring it back. The draft changes only while the block still shows it.
+    const current = findBlockById(doc, tempBlockId) as { src?: string } | undefined;
+    let nextDoc = doc;
+    if (current?.src === tempSrc) {
+      const res = applyOps(doc, [{ op: 'update', id: tempBlockId, attributes: fields }], registry, options);
+      if (res.problems.some(p => p.severity === 'error')) return;
+      nextDoc = res.doc;
+    }
+    for (const rec of log) {
+      rec.ops = withUploaded(rec.ops, tempBlockId, tempSrc, fields);
+      rec.beforeDoc = withUploaded(rec.beforeDoc, tempBlockId, tempSrc, fields);
+    }
+    const nextSuggestions = withUploaded(suggestions, tempBlockId, tempSrc, fields);
+    if (nextSuggestions !== suggestions) {
+      suggestions = nextSuggestions;
+      broadcast({ t: 'suggestions', suggestions });
+    }
+    landedUploads.push({ id: tempBlockId, tempSrc, fields });
+    if (nextDoc !== doc) {
+      doc = nextDoc;
+      revision += 1;
+      pushDocAndMeta();
+    }
+    notify();
   }
 
   function joinAsEditor(channel: JinshuChannel): void {
@@ -2125,6 +2236,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       channel.send({ t: 'save-request', ...pendingAgentSave });
     }
     if (activities.length > 0) channel.send({ t: 'activity', activities });
+    for (const [blockId, state] of uploadStates) channel.send(uploadMsg(blockId, state));
     channel.send(saveStateMsg(getState()));
     if (params?.role === 'editor') joinAsEditor(channel);
     else if (params?.role === 'reader') {
@@ -2193,7 +2305,10 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
           else if (msg.action === 'resolve-conflict' && msg.resolution) void resolveConflict(msg.resolution);
           break;
         case 'media':
-          void (msg.action === 'files' ? handleMediaFiles(msg) : handleMediaPick(msg));
+          if (msg.action === 'retry' || msg.action === 'dismiss') {
+            const failed = msg.blockId ? uploadStates.get(msg.blockId) : undefined;
+            if (failed?.failed) (msg.action === 'retry' ? failed.retry : failed.dismiss)?.();
+          } else void (msg.action === 'files' ? handleMediaFiles(msg) : handleMediaPick(msg));
           break;
         case 'stream-abort':
           if (activeStream && (!msg.streamId || activeStream.streamId === msg.streamId)) {

@@ -10,7 +10,7 @@ export const blockEditorsRecipe = {
     body: 'grow min-w-0',
     /** A list nested in an item, spaced as the reader spaces it. */
     nested: 'pt-1.5',
-    input: 'w-full p-0 bg-canvas/0',
+    input: 'w-full p-0 bg-canvas/0 placeholder:text-muted',
     /** Held to the line's height, so the open item's row does not grow. */
     remove: 'h-6 justify-center',
     itemButton: 'w-full text-start rounded-checkbox hover:bg-text/5',
@@ -29,34 +29,35 @@ export const blockEditorsRecipe = {
     editing: 'gap-2 ring-1 ring-accent',
     header: 'flex-row flex-wrap items-center justify-between gap-2',
     titleInput: 'grow min-w-0 bg-canvas/0',
+    titleField: 'placeholder:text-muted',
     tones: 'flex-row items-center gap-1',
-    body: 'w-full p-0 bg-canvas/0',
+    body: 'w-full p-0 bg-canvas/0 placeholder:text-muted',
     footer: 'flex-row items-center justify-between gap-2',
   },
   quote: {
     preview: 'relative rounded-checkbox hover:bg-text/5',
     previewButton: 'absolute inset-0 rounded-checkbox',
     editing: 'gap-1',
-    body: 'w-full bg-canvas/0',
+    body: 'w-full bg-canvas/0 placeholder:text-muted',
     bodyText: 'text-muted',
   },
   details: {
     // The reader's summary row: same height, inset and chevron.
     header: 'flex-row items-center gap-3 min-h-control-lg py-2.5 -mx-3 px-3 rounded-control',
-    summary: 'grow min-w-0 bg-canvas/0 text-body font-medium text-text',
+    summary: 'grow min-w-0 bg-canvas/0 text-body font-medium text-text placeholder:text-muted',
     toggle: 'size-8 -me-1.5 shrink-0 items-center justify-center rounded-control hover:bg-text/5 active:bg-text/8',
     chevron: {
       base: 'size-5 text-muted transition-transform duration-base ease-standard',
       open: '-rotate-180',
     },
     body: 'pb-4 gap-1',
-    bodyInput: 'w-full p-0 bg-canvas/0',
+    bodyInput: 'w-full p-0 bg-canvas/0 placeholder:text-muted',
   },
   code: {
     editing: 'ring-1 ring-accent',
     fields: 'grow min-w-0 flex-row items-center gap-1.5',
-    filename: 'grow min-w-0 bg-canvas/0 p-0 text-caption font-mono font-medium text-text',
-    language: 'w-20 bg-canvas/0 p-0 text-caption font-mono font-medium text-muted',
+    filename: 'grow min-w-0 bg-canvas/0 p-0 text-caption font-mono font-medium text-text placeholder:text-muted',
+    language: 'w-20 bg-canvas/0 p-0 text-caption font-mono font-medium text-muted placeholder:text-muted',
     // The reader's body padding; the field wraps nothing, so each number stays on its line.
     body: 'self-stretch py-3',
     lines: 'self-stretch flex-row items-start',
@@ -104,19 +105,19 @@ export const blockEditorsRecipe = {
     slot: 'rounded-checkbox',
     /** The block the bar's actions apply to. */
     slotFocused: 'bg-text/3',
-    input: 'w-full bg-canvas/0',
+    input: 'w-full bg-canvas/0 placeholder:text-muted',
     child: 'relative rounded-checkbox hover:bg-text/5',
     childButton: 'absolute inset-0 rounded-checkbox',
     /** An empty paragraph, which would otherwise draw nothing to press. */
     placeholder: 'text-body text-muted',
-    media: 'relative gap-2',
-    mediaTool: 'absolute top-2 end-2 z-10',
   },
-  inspector: {
-    root: 'rounded-control border border-line bg-surface-sunken p-3 gap-2',
-    choices: 'flex-row flex-wrap items-center gap-1.5',
-    label: 'text-caption text-muted',
-    field: 'w-full rounded-checkbox bg-surface px-2.5 py-1.5 text-footnote text-text',
-    src: 'text-caption font-mono text-muted truncate',
+  /** Under selected media: its caption, or a faint prompt while it has none, and the field it becomes. */
+  caption: {
+    button: 'self-center max-w-full rounded-checkbox px-2 py-0.5 hover:bg-text/5',
+    prompt: 'text-footnote text-faint text-center',
+    field: 'w-full rounded-checkbox bg-surface-sunken px-2.5 py-1 text-footnote text-text text-center placeholder:text-muted',
+  },
+  mediaText: {
+    fields: 'w-full gap-4',
   },
 } as const;

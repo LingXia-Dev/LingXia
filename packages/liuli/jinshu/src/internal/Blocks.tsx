@@ -75,7 +75,13 @@ export interface BlockRenderContext {
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
   readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: 'open' | 'download' }) => void;
-  readonly onOpenImage?: (blockId: string) => void;
+  /** `clicks` counts presses in a row, so a second one can preview. */
+  readonly onOpenImage?: (blockId: string, details: { readonly clicks: number }) => void;
+  /**
+   * Set while an editor's media block is not selected: a press anywhere on video, audio or a file selects
+   * it instead of reaching its controls; on the play control, `play` is true, and it plays as well.
+   */
+  readonly onPressMedia?: (blockId: string, details: { readonly play: boolean }) => void;
   /** The reader's code blocks carry Copy; the editor's and a diff's do not. */
   readonly hasCodeCopyButton?: boolean;
   readonly onCopyCode?: (code: string, details: { readonly blockId: string }) => void;
@@ -354,8 +360,8 @@ function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRen
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={cx(sizeClass, r.image.figure)}>
       <button
         aria-label={block.alt || captionText || jinshuText('@jinshu.view.image.open')}
-        onClick={() => {
-          if (ctx.onOpenImage) ctx.onOpenImage(block.id);
+        onClick={event => {
+          if (ctx.onOpenImage) ctx.onOpenImage(block.id, { clicks: event.detail });
           else lightboxOpen.set(true);
         }}
         className={r.image.frame}
@@ -528,11 +534,31 @@ function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRen
   }
 
   const label = block.caption ? plainText(block.caption) : jinshuText('@jinshu.view.video.label');
+  const picture = (
+    <VideoPlayer player={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
+      seekMode={seekMode} maxRate={policy?.maxRate} subtitles={subtitles}
+      className={r.video.frame} data-testid={ctx.testScope && `${ctx.testScope}-video-${block.id}`} />
+  );
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={r.video.base}>
-      <VideoPlayer player={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
-        seekMode={seekMode} maxRate={policy?.maxRate} subtitles={subtitles}
-        className={r.video.frame} data-testid={ctx.testScope && `${ctx.testScope}-video-${block.id}`} />
+      {ctx.onPressMedia ? (
+        <view className={r.press.frame}>
+          {picture}
+          <view className={r.press.center}>
+            <button aria-label={mediaBlockName(block)} onClick={() => ctx.onPressMedia?.(block.id, { play: false })} className={r.press.cover} />
+            <button
+              aria-label={jinshuText('@jinshu.view.audio.play', { title: label })}
+              onClick={() => {
+                void (player.paused ? player.play() : player.pause());
+                ctx.onPressMedia?.(block.id, { play: true });
+              }}
+              className={r.press.play}
+            />
+          </view>
+        </view>
+      ) : (
+        picture
+      )}
       {block.chapters && block.chapters.length > 0 && (
         <ChapterRow blockId={block.id} chapters={block.chapters} maxPlayedMs={tracking.maxPlayedMs} policy={policy} video={player} />
       )}
@@ -544,6 +570,13 @@ function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRen
       )}
     </view>
   );
+}
+
+/** A media block's name for assistive tech: its kind, then what it shows. */
+export function mediaBlockName(block: ImageBlock | VideoBlock | AudioBlock | FileBlock): string {
+  const caption = 'caption' in block && block.caption ? plainText(block.caption) : '';
+  const name = block.type === 'image' ? block.alt || caption : block.type === 'video' ? caption : block.type === 'audio' ? block.title ?? '' : block.name;
+  return name ? jinshuText('@jinshu.editor.media.name', { kind: block.type, name }) : jinshuText('@jinshu.blockType', { type: block.type });
 }
 
 const PLAY_PATH = [{ d: 'M8.25 6.6v10.8a.75.75 0 0 0 1.14.64l8.6-5.4a.75.75 0 0 0 0-1.28l-8.6-5.4a.75.75 0 0 0-1.14.64z', fill: 'currentColor' }] as const;
@@ -578,8 +611,11 @@ function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRen
         <button
           aria-label={playing ? jinshuText('@jinshu.view.audio.pause', { title }) : jinshuText('@jinshu.view.audio.play', { title })}
           data-testid={ctx.testScope && `${ctx.testScope}-audio-${block.id}-toggle`}
-          onClick={() => void (playing ? player.pause() : player.play())}
-          className={r.audio.toggle}
+          onClick={() => {
+            void (playing ? player.pause() : player.play());
+            ctx.onPressMedia?.(block.id, { play: true });
+          }}
+          className={cx(r.audio.toggle, ctx.onPressMedia && r.press.raised)}
         >
           <vector aria-hidden paths={playing ? PAUSE_PATH : PLAY_PATH} viewBox={[0, 0, 24, 24]} className={r.audio.toggleGlyph} />
         </button>
@@ -628,6 +664,7 @@ function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRen
           <view className={r.audio.transcript}>{block.transcript.map((p, idx) => renderBlock(p, idx > 0 ? block.transcript![idx - 1].type : null, ctx))}</view>
         </Details>
       )}
+      {ctx.onPressMedia && <button aria-label={mediaBlockName(block)} onClick={() => ctx.onPressMedia?.(block.id, { play: false })} className={r.press.cover} />}
     </view>
   );
 }
@@ -676,6 +713,7 @@ function JinshuFileBlockView({ block, ctx }: { block: FileBlock; ctx: BlockRende
         <Button label={jinshuText('@jinshu.view.file.open')} size="sm" variant="tonal" onClick={() => act('open')} />
         <Button label={jinshuText('@jinshu.view.file.download')} size="sm" variant="ghost" onClick={() => act('download')} />
       </view>
+      {ctx.onPressMedia && <button aria-label={mediaBlockName(block)} onClick={() => ctx.onPressMedia?.(block.id, { play: false })} className={r.press.cover} />}
     </view>
   );
 }

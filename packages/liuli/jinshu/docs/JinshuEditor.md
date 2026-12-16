@@ -124,13 +124,13 @@ export function AskAgent() {
 | title | `<button>` | no | The document's title; pressing it edits it. |
 | block | `<view>` | yes | One block, with a start-edge mark when an agent changed it. |
 | blocks | `<view>` | yes | The blocks in order. A block dragged by its grip, or held on a phone, follows the pointer while the others make room; the drop is one undo step, the same move as the block menu's. Not in a read-only editor. |
-| gutter | `<view>` | no | On a desktop, beside the hovered block: the grip, insert below, and the block menu (move, duplicate, turn into, properties, ask the agent, delete). |
-| grip | `<view>` | no | A block's drag handle: in the gutter on a desktop, first in a selected block's bar on a phone. Focused, arrows move the block. |
-| moved | `<text>` | no | Read, never drawn: the place a moved block landed at. |
+| gutter | `<view>` | no | On a desktop, beside the hovered block: the grip, insert below, and the block menu (move, duplicate, turn into, select, ask the agent, delete). |
+| grip | `<view>` | no | A block's drag handle, in the gutter on a desktop; on a phone a held block lifts instead. Focused, arrows move the block. |
+| moved | `<text>` | no | Read, never drawn: the place a moved block landed at, or that a replaced file landed. |
 | textEditor | `<view>` | no | The field a text block becomes while edited, in the block's own type. |
-| objectBlock | `<view>` | no | A table, media, divider or `x-` block. On a phone a tap selects it, outlined in accent. |
+| objectBlock | `<view>` | no | A table, media, divider, columns or `x-` block, nested ones too. A first press selects it, outlined in accent, and only then reach its controls; with a mouse a play control plays on that press. Selected media shows its caption, or in Markdown its alt text, to edit in place, and a replacement's progress over the old file. |
 | bubbleBar | `<view>` | no | With a mouse or trackpad, beside the selected words in a text block: the same marks as the bottom toolbar, above the words or below where there is no room. |
-| selectionBar | `<view>` | no | Under a selected block on a phone: move, replace, properties, preview, delete, more, and deselect. |
+| selectionBar | `<view>` | no | The selected block's labeled actions: replace, an image's width, a file's display, a columns block's count and layout, delete, and more, always on one line: a choice too long to sit inline is a menu button showing the current one. In the dock on a phone, led by the block around a nested one; over the block with a mouse, held to the top while it scrolls. |
 | suggestions | `<view>` | no | An agent's suggestions for a block, each with its note, accept and reject. |
 | slashMenu | `<view>` | no | The `/` menu of block types, filtered as the person types. |
 | trailing | `<button>` | no | The empty line after the last block; pressing it starts a new paragraph. |
@@ -156,6 +156,7 @@ export function AskAgent() {
 - Mod+1 to Mod+4, Mod+0: turn the block into a heading of that level, or back into a paragraph.
 - Mod+/: opens or closes the `/` menu.
 - Mod+F: opens find and replace, when `tools` has `find`.
+- On selected media: Enter, Space, Backspace, Escape, arrows: edit the caption (or alt text), play or preview, delete, step out to the block around it and then none, move to the block above or below; Tab reaches the bar.
 - Arrows, Home, End on a block's grip: move the block a place, or to the start or end.
 - Mod+Shift+ArrowUp and ArrowDown: move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu).
 - Mod+Shift+C: copies the block being edited or selected as Markdown.
