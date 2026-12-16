@@ -49,9 +49,10 @@ append_job() {
   fi
 }
 
-# Shard Windows (slowest E2E, plenty of Windows runner concurrency) into 2 shards;
-# keep macOS as 1 job so total macOS runner concurrency does not increase.
-windows_shards=2
+# Shard Windows (slowest E2E, plenty of Windows runner concurrency) into 3 shards: two
+# ran past the suite's 1200 s budget. Keep macOS as 1 job so total macOS runner
+# concurrency does not increase.
+windows_shards=3
 # A title filter can select a single test and leave one shard empty.
 if [[ -n "${WINDOWS_GREP:-}" ]]; then
   windows_shards=1

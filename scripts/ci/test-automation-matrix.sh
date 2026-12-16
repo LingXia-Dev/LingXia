@@ -48,10 +48,11 @@ assert_case() {
   fi
 }
 
-windows_1='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"1/2","shard_index":1}'
-windows_2='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"2/2","shard_index":2}'
+windows_1='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"1/3","shard_index":1}'
+windows_2='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"2/3","shard_index":2}'
+windows_3='{"platform":"windows","os":"windows-latest","exe":".exe","profile":"showcase","shard":"3/3","shard_index":3}'
 macos='{"platform":"macos","os":"macos-latest","exe":"","profile":"showcase","shard":"","shard_index":1}'
-windows="$windows_1,$windows_2"
+windows="$windows_1,$windows_2,$windows_3"
 
 assert_case none false \
   '{"include":[{"platform":"windows","os":"windows-latest","exe":".exe","profile":"skipped","shard":"","shard_index":1}]}'
@@ -66,7 +67,7 @@ assert_case windows-contract-change true \
 assert_case windows-all true \
   "{\"include\":[$windows]}" WINDOWS_ALL=true
 assert_case windows-filtered true \
-  "{\"include\":[${windows_1/1\/2/}]}" WINDOWS_ALL=true WINDOWS_GREP="a first page"
+  "{\"include\":[${windows_1/1\/3/}]}" WINDOWS_ALL=true WINDOWS_GREP="a first page"
 assert_case shared-frontend true \
   "{\"include\":[$windows,$macos]}" FRONTEND_SHARED=true
 assert_case react true \

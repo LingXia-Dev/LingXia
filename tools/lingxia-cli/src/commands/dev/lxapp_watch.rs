@@ -678,10 +678,22 @@ fn run_watch(
                     if !deferred {
                         let waiting: BTreeSet<String> =
                             dirty.union(&mocks_dirty).cloned().collect();
+                        // Name what each waits on: an unexpected rebuild is otherwise untraceable.
+                        let waiting: Vec<String> = waiting
+                            .into_iter()
+                            .map(|app_id| {
+                                let cause = changed
+                                    .get(&app_id)
+                                    .and_then(|paths| paths.iter().next())
+                                    .map(|path| path.display().to_string())
+                                    .unwrap_or_else(|| "edited since its build".to_string());
+                                format!("{} ({cause})", app_id.cyan())
+                            })
+                            .collect();
                         println!(
                             "  {} watcher paused by a test run — rebuild of {} waits until it ends",
                             "•".cyan(),
-                            waiting.into_iter().collect::<Vec<_>>().join(", ").cyan()
+                            waiting.join(", ")
                         );
                         deferred = true;
                     }

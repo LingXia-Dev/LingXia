@@ -1413,11 +1413,22 @@ jobs:
           }
           tar -cf windows-showcase.tar -C target/debug LingXiaDemo.exe assets
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The session's first type-check needs each lxapp's generated native clients, and
+          # `reuse` does not regenerate them: without them it paints a type-error banner
+          # over the top of every page.
+          $clients = @(Get-ChildItem -Force -File -Path examples/*/.lingxia/*, examples/*/*/.lingxia/* -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in 'native.logic.ts', 'native.view.ts', 'native.js' } |
+            ForEach-Object { (Resolve-Path -Relative -LiteralPath $_.FullName).Replace('\', '/') })
+          if ($clients.Count -eq 0) { throw 'The Windows Showcase build generated no native clients' }
+          tar -cf windows-showcase-clients.tar @clients
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v6
         with:
           name: windows-showcase-${{ github.sha }}
-          path: windows-showcase.tar
+          path: |
+            windows-showcase.tar
+            windows-showcase-clients.tar
           if-no-files-found: error
           retention-days: 1
 
@@ -1450,7 +1461,11 @@ jobs:
 
       - name: Unpack Windows host
         shell: pwsh
-        run: tar -xf windows-showcase.tar -C target/debug
+        run: |
+          tar -xf windows-showcase.tar -C target/debug
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          tar -xf windows-showcase-clients.tar
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Run showcase automation
         env:

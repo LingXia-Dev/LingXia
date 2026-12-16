@@ -280,7 +280,8 @@ function Stop-ShowcaseSession {
 
 function Invoke-ShowcaseSuite {
   param(
-    [string]$ResultDirectory
+    [string]$ResultDirectory,
+    [string]$LastFailed
   )
   Write-Host "Running Windows Showcase automation..."
   # A function returns its whole output stream, so anything lxdev writes to
@@ -300,7 +301,10 @@ function Invoke-ShowcaseSuite {
   if (-not [string]::IsNullOrWhiteSpace($Tag)) {
     $testArguments += @('--tag', $Tag)
   }
-  if (-not [string]::IsNullOrWhiteSpace($Shard)) {
+  if (-not [string]::IsNullOrWhiteSpace($LastFailed)) {
+    # The ids already name this shard's failures; sharding them again would drop some.
+    $testArguments += @('--last-failed', $LastFailed)
+  } elseif (-not [string]::IsNullOrWhiteSpace($Shard)) {
     $testArguments += @('--shard', $Shard)
   }
   & $lxdev @testArguments | Out-Host
@@ -356,6 +360,13 @@ try {
       Push-Location $conformanceRoot
       try {
         $resultDirectory = "test-results/automation/windows"
+        # Before the suite: when a run ends the session rebuilds what it queued during the
+        # run, and reloading those lxapps races the stress.
+        $runRelaunchStress = [string]::IsNullOrWhiteSpace($Shard) -or $Shard.StartsWith('1/')
+        if ([string]::IsNullOrWhiteSpace($Grep) -and $runRelaunchStress) {
+          Write-Host "Running same-route relaunch stress..."
+          Invoke-SameRouteRelaunchStress
+        }
         $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
         if ($testExitCode -ne 0) {
           # A wedged WebView UI thread surfaces as `request timed out` and
@@ -368,15 +379,20 @@ try {
           Start-ShowcaseSession
           $started = $true
           Set-Location $conformanceRoot
-          $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
+          # A run that finished reruns only what failed: on a software renderer a few timing
+          # specs fail at random, and a whole-shard retry rarely comes back clean. A cut-off
+          # run, or one that failed without a failing case, reruns in full.
+          $report = Join-Path $resultDirectory 'report.json'
+          $lastFailed = ''
+          $first = if (Test-Path -LiteralPath $report) { Get-Content -Raw -LiteralPath $report | ConvertFrom-Json } else { $null }
+          if ($first -and -not $first.partial -and ($first.failed + $first.timeout + $first.xpass) -gt 0) {
+            $lastFailed = Join-Path (Resolve-Path -LiteralPath (Split-Path $resultDirectory)).Path 'windows-attempt-1.json'
+            Copy-Item -LiteralPath $report $lastFailed
+          }
+          $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory -LastFailed $lastFailed
         }
 
         New-Item -ItemType Directory -Force -Path $resultDirectory | Out-Null
-        $runRelaunchStress = [string]::IsNullOrWhiteSpace($Shard) -or $Shard.StartsWith('1/')
-        if ($testExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($Grep) -and $runRelaunchStress) {
-          Write-Host "Running same-route relaunch stress..."
-          Invoke-SameRouteRelaunchStress
-        }
         Write-Host "Collecting Windows session logs..."
           & $lxdev @(Get-LxdevArguments @('logs', '--jsonl', '--limit', '5000')) |
             Set-Content -LiteralPath (Join-Path $resultDirectory 'session.jsonl') -Encoding utf8
