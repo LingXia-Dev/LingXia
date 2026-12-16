@@ -185,7 +185,7 @@ impl<A: PlatformAdapter> Inner<A> {
         if update.ready {
             self.main().bootstrap_timer += 1;
         }
-        if update.changed {
+        if update.changed || update.local_changed {
             self.revive();
             self.main().dirty = true;
             self.schedule();

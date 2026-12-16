@@ -222,10 +222,18 @@ async function apiLandmarkOnTop(
 ): Promise<DesktopAxNode | undefined> {
   const node = await visibleApiLandmark(desktop, host, label);
   if (!node) return undefined;
-  const hit = await desktop.ax.hitTest({
-    at: regionCenter([node.rect.x, node.rect.y, node.rect.w, node.rect.h]),
-  }).catch(() => undefined);
-  return hit?.name === label ? node : undefined;
+  const probes: [number, number][] = [
+    regionCenter([node.rect.x, node.rect.y, node.rect.w, node.rect.h]),
+    [
+      node.rect.x + Math.min(8, Math.max(1, Math.floor(node.rect.w / 4))),
+      node.rect.y + Math.min(8, Math.max(1, Math.floor(node.rect.h / 4))),
+    ],
+  ];
+  for (const at of probes) {
+    const hit = await desktop.ax.hitTest({ at }).catch(() => undefined);
+    if (hit?.name === label) return node;
+  }
+  return undefined;
 }
 
 // macOS AX reports the Chat placeholder a couple of pixels past the
@@ -359,6 +367,17 @@ async function macWebPageText(
   };
 }
 
+// WebView2 can expose its document under a separate UI Automation root.
+async function windowsWebNodes(desktop: DesktopDriver, host: DesktopWindowInfo, match: string) {
+  const nodes = await desktop.ax.query({ window: host.id, match, all: true });
+  if (nodes.some(node => node.rect.w > 0 && node.rect.h > 0)) return nodes;
+  const views = visibleHostWebViews(host, await desktop.windows());
+  const results = await Promise.all(views.map(view =>
+    desktop.ax.query({ window: view.id, match, all: true }).catch(() => [] as DesktopAxNode[]),
+  ));
+  return results.flat();
+}
+
 async function visibleChatInputAxNode(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
@@ -372,7 +391,7 @@ async function visibleChatInputAxNode(
   }
   const nodes = current?.platform === 'macos'
     ? [await macChatInputNode(desktop, target, current.automation)].filter((node) => node !== undefined)
-    : await desktop.ax.query({ window: target.id, match: 'Message', all: true });
+    : await windowsWebNodes(desktop, target, 'Message');
   const minX = target.bounds.x - CHAT_INPUT_AX_SLOP_PX;
   const minY = target.bounds.y - CHAT_INPUT_AX_SLOP_PX;
   const maxX = target.bounds.x + target.bounds.w + CHAT_INPUT_AX_SLOP_PX;
@@ -1951,7 +1970,7 @@ test('docks the footer Chat WebView physically beside the main after resize', {
       () => desktop.windows(),
       (windows) => visibleHostWebViews(host!, windows).find((window) => (
         window.id === overlayWindow.id
-        && window.bounds.x > host!.bounds.x + host!.bounds.w * 0.55
+        && inRightAside(host!, window.bounds)
         && window.bounds.w < host!.bounds.w * 0.45
       )),
       'Chat WebView in the physical right aside',
@@ -2132,7 +2151,25 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         'dynamic Chat WebView physically replaced the root',
       );
       host = resolveWindowsHostIn(host!, await desktop.windows());
-      await expectExactMainPresentation(host, rootMain, chatMain, () => desktop.windows());
+      // Opening a second main can introduce the desktop sidebar on Windows, shifting the left edge
+      // while keeping the right and bottom edges of the workspace content card unchanged.
+      const expectedMain = rootMain.id === GPU_MAIN_PANE
+        && before.switcherForm !== opened.switcherForm
+        ? chatMain
+        : rootMain;
+      if (expectedMain === chatMain) {
+        expect(sameEdge(
+          chatMain.bounds.x + chatMain.bounds.w,
+          rootMain.bounds.x + rootMain.bounds.w,
+          true,
+        )).toBe(true);
+        expect(sameEdge(
+          chatMain.bounds.y + chatMain.bounds.h,
+          rootMain.bounds.y + rootMain.bounds.h,
+          true,
+        )).toBe(true);
+      }
+      await expectExactMainPresentation(host, expectedMain, chatMain, () => desktop.windows());
     }
 
     hidden = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, rootId) => {
@@ -2506,7 +2543,7 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
       () => desktop.windows(),
       (windows) => visibleHostWebViews(host!, windows).find((window) => (
         window.id !== baselineMain.id
-        && window.bounds.x > host!.bounds.x + host!.bounds.w * 0.55
+        && inRightAside(host!, window.bounds)
         && window.bounds.w < host!.bounds.w * 0.45
       )),
       'declared Chat physical right aside',
@@ -3121,14 +3158,15 @@ async function asidePageTop(
   // its name, and the Chat page's title is its heading). macOS reports text
   // as `statictext` with the text in `value`; Windows UIA as `text` with the
   // text in `name`.
-  const node = (await desktop.ax.query({ window: host.id, match: text, all: true })
+  const target = resolveWindowsHostIn(host, await desktop.windows().catch(() => []));
+  const node = (await windowsWebNodes(desktop, target, text)
     .catch(() => [] as DesktopAxNode[]))
     .find((candidate) => (
       (candidate.role === 'statictext' || candidate.role === 'text')
       && (candidate.name === text || candidate.value === text)
       && candidate.rect.w > 0
       && candidate.rect.h > 0
-      && inRightAside(host, candidate.rect)
+      && inRightAside(target, candidate.rect)
     ));
   if (!node) return undefined;
   const page = await t.automation.lxapp('lingxia-showcase-web').page({ name: pageName }, { timeout: 10_000 })

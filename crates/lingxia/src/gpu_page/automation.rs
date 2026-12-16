@@ -13,18 +13,6 @@ const INACTIVE: &str = "page is not active: the GPU page was disposed";
 const ACT_POLL: std::time::Duration = std::time::Duration::from_millis(16);
 const ACT_SETTLE: std::time::Duration = std::time::Duration::from_secs(4);
 const SOFTWARE_ACT_SETTLE: std::time::Duration = std::time::Duration::from_secs(10);
-
-fn act_settle() -> std::time::Duration {
-    #[cfg(target_os = "windows")]
-    let software = lingxia_view_windows::lingxia_view::renderer::is_software_gpu();
-    #[cfg(not(target_os = "windows"))]
-    let software = false;
-    if software {
-        SOFTWARE_ACT_SETTLE
-    } else {
-        ACT_SETTLE
-    }
-}
 const NO_FRAME: &str = "E_PAGE_NOT_READY: no presented frame";
 /// How long a screenshot waits for a page's next frame: a tab revealed after its surface was
 /// trimmed has nothing to read until it presents again.
@@ -32,7 +20,35 @@ const FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 /// How long a screenshot waits for a `<webview>` to draw before it fails, inside the 5 s
 /// action budget.
 const WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+const SOFTWARE_WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
 const WEB_NOT_READY: &str = "webview not drawn:";
+
+fn is_software_gpu() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        lingxia_view_windows::lingxia_view::renderer::is_software_gpu()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+fn act_settle() -> std::time::Duration {
+    if is_software_gpu() {
+        SOFTWARE_ACT_SETTLE
+    } else {
+        ACT_SETTLE
+    }
+}
+
+fn web_wait() -> std::time::Duration {
+    if is_software_gpu() {
+        SOFTWARE_WEB_WAIT
+    } else {
+        WEB_WAIT
+    }
+}
 
 /// What answers automation requests: a GPU page's native shell, or a window overlay.
 pub(crate) trait Automated: Send + Sync + 'static {
@@ -323,7 +339,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
                         tokio::time::sleep(ACT_POLL).await;
                     }
                     Err(error)
-                        if error.starts_with(WEB_NOT_READY) && start.elapsed() < WEB_WAIT =>
+                        if error.starts_with(WEB_NOT_READY) && start.elapsed() < web_wait() =>
                     {
                         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                     }

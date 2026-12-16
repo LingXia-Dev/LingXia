@@ -1,5 +1,20 @@
 # Workflows
 
+## Run Windows Showcase only
+
+Push the branch, then choose **CI → Run workflow → automation-windows** on that branch or run
+
+```sh
+gh workflow run ci.yml --ref "$(git branch --show-current)" -f focus=automation-windows
+```
+
+This builds the Windows CLI and runs both Windows Showcase shards with workflow
+lint and the CI gate. Use `automation-full` to include macOS and the automation
+type checks. Pull requests keep the automatic checks.
+
+To run matching test titles in one Windows job, add
+`-f windows_grep="a first page whose View fails to load"` to the command.
+
 ## CI quality and caching
 
 Require only `CI Success` in branch protection. It aggregates the scoped jobs,

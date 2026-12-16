@@ -51,7 +51,12 @@ append_job() {
 
 # Shard Windows (slowest E2E, plenty of Windows runner concurrency) into 2 shards;
 # keep macOS as 1 job so total macOS runner concurrency does not increase.
-append_job windows windows-latest .exe "$windows" 2
+windows_shards=2
+# A title filter can select a single test and leave one shard empty.
+if [[ -n "${WINDOWS_GREP:-}" ]]; then
+  windows_shards=1
+fi
+append_job windows windows-latest .exe "$windows" "$windows_shards"
 append_job macos macos-latest '' "$macos" 1
 
 if [[ "${#entries[@]}" -gt 0 ]]; then

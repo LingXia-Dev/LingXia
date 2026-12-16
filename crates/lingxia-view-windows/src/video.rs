@@ -105,10 +105,15 @@ struct Events {
     due: AtomicBool,
     closed: AtomicBool,
     /// The adaptive source once its manifest is read, and the pin it is to honour.
-    adaptive: Mutex<Option<AdaptiveMediaSource>>,
-    pin: Mutex<Option<u32>>,
+    adaptive: Mutex<AdaptiveState>,
     /// The page asked it to play: a source adopted later starts playing.
     wants_play: AtomicBool,
+}
+
+#[derive(Default)]
+struct AdaptiveState {
+    source: Option<AdaptiveMediaSource>,
+    pin: Option<u32>,
 }
 
 impl Events {
@@ -475,10 +480,6 @@ fn adopt(
         return Ok(());
     }
     let source = result.MediaSource()?;
-    let pin = *events.pin.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(nearest) = bound(&source, pin)? {
-        source.SetInitialBitrate(nearest)?;
-    }
     source.PlaybackBitrateChanged(&TypedEventHandler::<
         AdaptiveMediaSource,
         AdaptiveMediaSourcePlaybackBitrateChangedEventArgs,
@@ -511,8 +512,15 @@ fn adopt(
         }
         Ok(())
     }))?;
-    *events.adaptive.lock().unwrap_or_else(|p| p.into_inner()) = Some(source.clone());
+    // A concurrent quality choice must either set the initial bitrate or see
+    // the installed source and restart it. Otherwise the first segment plays on Auto.
+    let mut adaptive = events.adaptive.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(nearest) = bound(&source, adaptive.pin)? {
+        source.SetInitialBitrate(nearest)?;
+    }
     player.SetSource(&MediaSource::CreateFromAdaptiveMediaSource(&source)?)?;
+    adaptive.source = Some(source);
+    drop(adaptive);
     if events.wants_play.load(Ordering::Acquire) {
         player.Play()?;
     }
@@ -646,13 +654,15 @@ impl Player for Video {
                     .bandwidth,
             ),
         };
-        *self.events.pin.lock().unwrap_or_else(|p| p.into_inner()) = pin;
-        let source = self
-            .events
-            .adaptive
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone();
+        let source = {
+            let mut adaptive = self
+                .events
+                .adaptive
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            adaptive.pin = pin;
+            adaptive.source.clone()
+        };
         // Before the manifest is read the pin waits for it; afterwards it bounds the source.
         if let Some(source) = source {
             let nearest = bound(&source, pin)
@@ -662,11 +672,11 @@ impl Player for Video {
             // drops the segments buffered under the old bounds (a seek to exactly where a paused
             // player stands is ignored, so it goes a millisecond on).
             if nearest.is_some() && !self.playing.get() && self.position() < 0.05 {
-                *self
-                    .events
+                self.events
                     .adaptive
                     .lock()
-                    .unwrap_or_else(|p| p.into_inner()) = None;
+                    .unwrap_or_else(|p| p.into_inner())
+                    .source = None;
                 let restarted = self
                     .player
                     .SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>)

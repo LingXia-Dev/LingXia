@@ -10,6 +10,15 @@ use std::time::{Duration, Instant};
 
 /// How long a capture waits for the web views' pictures before it reports them.
 const PICTURE_WAIT: Duration = Duration::from_secs(3);
+const SOFTWARE_PICTURE_WAIT: Duration = Duration::from_secs(10);
+
+fn picture_wait() -> Duration {
+    if crate::renderer::is_software_gpu() {
+        SOFTWARE_PICTURE_WAIT
+    } else {
+        PICTURE_WAIT
+    }
+}
 
 #[derive(Default)]
 struct Mailbox {
@@ -86,6 +95,16 @@ pub(super) struct WebViewState {
 }
 
 impl WebViewState {
+    fn needs_capture(&self, id: &str, degraded: bool) -> bool {
+        // During motion the displayed picture is authoritative. The hidden
+        // native view may no longer produce a fresh preview.
+        !degraded
+            || !self
+                .pictured
+                .get(id)
+                .is_some_and(|at| self.presented.is_some_and(|shown| shown > *at))
+    }
+
     pub(super) fn reset(&mut self) {
         if let Some(scope) = self.scope {
             crate::scene::webview::forget_scope(scope);
@@ -151,10 +170,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
         }));
     }
 
-    /// Main thread, before an automation capture: `Ok` once every shown `<webview>` has a
-    /// picture newer than this capture's request and a frame holding it has presented, so the
-    /// capture draws them in place. A `webview not drawn:` error names the web views that
-    /// have not drawn yet; `allow_not_ready` captures those as their box's background.
+    /// Main thread, before an automation capture: live web views need a fresh presented
+    /// picture. A box already drawing a picture uses the one on screen.
+    /// A `webview not drawn:` error names the web views that have not drawn yet;
+    /// `allow_not_ready` captures those as their box's background.
     pub fn prepare_web_capture(&self, allow_not_ready: bool) -> Result<(), String> {
         self.web_capture(allow_not_ready, true)
     }
@@ -195,13 +214,22 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 loading.iter().map(|m| m.web_id.as_str()).collect(),
             ));
         }
-        let ids: Vec<String> = ready.iter().map(|m| m.web_id.clone()).collect();
-        if ids.is_empty() || !pictures {
+        if !pictures {
             return Ok(());
         }
+        let ids: Vec<String> = ready
+            .iter()
+            .filter(|m| main.webviews.needs_capture(&m.web_id, m.degraded))
+            .map(|m| m.web_id.clone())
+            .collect();
+        if ids.is_empty() {
+            main.webviews.capture_ask = None;
+            return Ok(());
+        }
+        let wait = picture_wait();
         let now = Instant::now();
         let asked = match &main.webviews.capture_ask {
-            Some((at, asked)) if *asked == ids && now.duration_since(*at) < PICTURE_WAIT * 2 => *at,
+            Some((at, asked)) if *asked == ids && now.duration_since(*at) < wait * 2 => *at,
             _ => {
                 main.webviews.capture_ask = Some((now, ids.clone()));
                 let scale = main.snapshot.as_ref().map_or(1.0, |s| s.scale);
@@ -227,7 +255,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             main.webviews.capture_ask = None;
             return Ok(());
         }
-        if now.duration_since(asked) < PICTURE_WAIT {
+        if now.duration_since(asked) < wait {
             return Err(format!(
                 "webview not drawn: picturing <webview> {}",
                 missing.join(", ")
@@ -603,7 +631,19 @@ impl<A: PlatformAdapter> Inner<A> {
 
 #[cfg(test)]
 mod tests {
-    use super::Mailbox;
+    use super::{Duration, Instant, Mailbox, WebViewState};
+
+    #[test]
+    fn only_a_presented_picture_can_stand_in_for_a_hidden_webview() {
+        let mut state = WebViewState::default();
+        let now = Instant::now();
+        assert!(state.needs_capture("wv", true));
+        state.pictured.insert("wv".into(), now);
+        assert!(state.needs_capture("wv", true));
+        state.presented = Some(now + Duration::from_millis(1));
+        assert!(!state.needs_capture("wv", true));
+        assert!(state.needs_capture("wv", false));
+    }
 
     fn sent(mailbox: &mut Mailbox) -> Vec<String> {
         mailbox

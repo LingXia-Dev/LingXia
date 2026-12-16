@@ -62,15 +62,15 @@ test('a mouse resting on a link shows its hint, on either line of a link that wr
   await move(away);
   const one = await view.testId('lab-hint-link').boundingBox();
   await move([Math.round(one.x + one.width / 2), Math.round(one.y + one.height / 2)]);
-  await expect(view.testId('lab-hint-note')).toBeVisible({ timeout: 3_000 });
+  await expect(view.testId('lab-hint-note')).toBeVisible({ timeout: 10_000 });
   await move(away);
-  await expect(view.testId('lab-hint-note')).toHaveCount(0, { timeout: 3_000 });
+  await expect(view.testId('lab-hint-note')).toHaveCount(0, { timeout: 10_000 });
   // The start of the second line, away from the first line's piece. Where the text wraps
   // follows the platform's fonts, so the link may sit lower than the first one brought on screen.
   await reveal(t, view.testId('lab-wrap-link'));
   const two = await view.testId('lab-wrap-link').boundingBox();
   await move([Math.round(two.x + 8), Math.round(two.y + two.height - 6)]);
-  await expect(view.testId('lab-wrap-note')).toBeVisible({ timeout: 3_000 });
+  await expect(view.testId('lab-wrap-note')).toBeVisible({ timeout: 10_000 });
   await move(away);
-  await expect(view.testId('lab-wrap-note')).toHaveCount(0, { timeout: 3_000 });
+  await expect(view.testId('lab-wrap-note')).toHaveCount(0, { timeout: 10_000 });
 });

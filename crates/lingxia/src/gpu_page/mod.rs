@@ -132,7 +132,7 @@ type Created = Result<Arc<dyn NativePage>, String>;
 #[derive(Default)]
 struct Registry {
     /// A creation in flight, with the page instance id it is for.
-    pending: HashMap<Token, (oneshot::Sender<Created>, String)>,
+    pending: HashMap<Token, (Option<oneshot::Sender<Created>>, String)>,
     live: HashMap<Token, Weak<Endpoint>>,
     /// Page instance id to its live token.
     pages: HashMap<String, Token>,
@@ -465,7 +465,7 @@ impl GpuPageViewFactory for Binding {
             let (tx, rx) = oneshot::channel();
             registry()
                 .pending
-                .insert(token, (tx, page.instance_id_string()));
+                .insert(token, (Some(tx), page.instance_id_string()));
             let logic = page.logic_enabled();
             factory.create(
                 token,
@@ -626,6 +626,7 @@ fn register(lease: Lease, native: Arc<dyn NativePage>, logic: bool) -> Arc<Endpo
         _automation: automation,
     });
     let mut registry = registry();
+    registry.pending.remove(&token);
     registry.live.insert(token, Arc::downgrade(&endpoint));
     registry.pages.insert(page, token);
     endpoint
@@ -797,8 +798,13 @@ fn live(token: Token) -> Option<Arc<Endpoint>> {
 
 /// A native shell finished creation (or failed to).
 pub(crate) fn created(token: Token, outcome: Created) {
-    let pending = registry().pending.remove(&token);
-    if let Some((pending, _)) = pending {
+    // Recovery can arrive after the callback but before the creation future resumes.
+    // Keep the page id until register publishes the live endpoint or the lease drops.
+    let pending = registry()
+        .pending
+        .get_mut(&token)
+        .and_then(|(tx, _)| tx.take());
+    if let Some(pending) = pending {
         let _ = pending.send(outcome);
     }
 }
@@ -926,13 +932,12 @@ pub(crate) fn page_of(token: Token) -> Option<PageInstance> {
 
 /// The page a token belongs to, live or still being created.
 fn page_of_any(token: Token) -> Option<PageInstance> {
-    page_of(token).or_else(|| {
-        let page = registry()
-            .pending
-            .get(&token)
-            .map(|(_, page)| page.clone())?;
-        lxapp::find_page_by_instance_id(&page)
-    })
+    // Check pending first so a concurrent promotion cannot slip between lookups.
+    let pending = registry().pending.get(&token).map(|(_, page)| page.clone());
+    match pending {
+        Some(page) => lxapp::find_page_by_instance_id(&page),
+        None => page_of(token),
+    }
 }
 
 /// Page `token`'s View failed and shows recovery: a failure the user sees, logged as an error.

@@ -12,6 +12,7 @@ assert_case() {
 
   local output
   output=$(env \
+    WINDOWS_GREP= \
     FULL=false \
     CROSS_PLATFORM=false \
     MACOS=false \
@@ -53,6 +54,8 @@ assert_case windows-contract-change true \
   "{\"include\":[$windows]}" WINDOWS=true
 assert_case windows-all true \
   "{\"include\":[$windows]}" WINDOWS_ALL=true
+assert_case windows-filtered true \
+  "{\"include\":[${windows_1/1\/2/}]}" WINDOWS_ALL=true WINDOWS_GREP="a first page"
 assert_case shared-frontend true \
   "{\"include\":[$windows,$macos]}" FRONTEND_SHARED=true
 assert_case react true \

@@ -27,7 +27,15 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
         match cycle % 3 {
             // Created, shown, disposed by lxapp, then dropped.
             0 => {
-                let endpoint = register(lease, Arc::new(Shell::default()), true);
+                let (tx, mut rx) = oneshot::channel();
+                registry()
+                    .pending
+                    .insert(token, (Some(tx), lease.page.clone()));
+                created(token, Ok(Arc::new(Shell::default())));
+                let shell = rx.try_recv().unwrap().unwrap();
+                assert_eq!(registry().pending[&token].1, lease.page);
+                let endpoint = register(lease, shell, true);
+                assert!(!registry().pending.contains_key(&token));
                 endpoint
                     .connect(GpuViewGeneration::new_for_test(1))
                     .unwrap();
@@ -39,7 +47,9 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
             // Creation abandoned while still pending.
             _ => {
                 let (tx, _rx) = oneshot::channel();
-                registry().pending.insert(token, (tx, String::new()));
+                registry()
+                    .pending
+                    .insert(token, (Some(tx), lease.page.clone()));
                 drop(lease);
                 created(token, Err("late".into()));
             }

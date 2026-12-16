@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       focus:
-        description: Run only one focused validation job
+        description: Select automatic checks, all showcase platforms, or Windows showcase only
         required: true
         default: auto
         type: choice
@@ -19,6 +19,10 @@ on:
           - auto
           - automation-full
           - automation-windows
+      windows_grep:
+        description: Optional test title filter for automation-windows (one unsharded run)
+        type: string
+        required: false
       base:
         description: Branch the work merges into; the release-note check covers only commits past it
         required: false
@@ -26,7 +30,7 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.focus || 'auto' }}
   # Superseded PR pushes are cancelled; main runs always finish so their
   # rust-cache gets saved (PRs restore it) — a cancelled main run saves none.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -328,6 +332,7 @@ jobs:
           AUTOMATION_SHOWCASE: ${{ steps.filter.outputs.automation_showcase }}
           AUTOMATION_CI: ${{ steps.filter.outputs.automation_ci }}
           RUNNER_SRC: ${{ steps.filter.outputs.runner_src }}
+          WINDOWS_GREP: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep || '' }}
           FOCUS: ${{ github.event_name == 'workflow_dispatch' && inputs.focus || 'auto' }}
           IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # A release/* PR (from Prepare Release PR) only touches Cargo.toml /
@@ -430,7 +435,9 @@ jobs:
           automation=$(sed -n 's/^automation=//p' <<<"$matrix_outputs")
           automation_matrix=$(sed -n 's/^automation_matrix=//p' <<<"$matrix_outputs")
           automation_types=$(any "$rel" "$AUTOMATION_CI" "$AUTOMATION_SHOWCASE" "$TYPEGEN_SRC" "$AUTOMATION_TYPES")
-          if [[ "$FOCUS" != "auto" ]]; then
+          if [[ "$FOCUS" == "automation-windows" ]]; then
+            automation_types=false
+          elif [[ "$FOCUS" == "automation-full" ]]; then
             automation_types=true
           fi
 
@@ -1430,6 +1437,7 @@ jobs:
       - name: Run showcase automation
         env:
           LINGXIA_CI_RESOLVED_CLI: '1'
+          WINDOWS_GREP: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep || '' }}
         if: runner.os == 'Windows'
         working-directory: examples/lingxia-showcase
         shell: pwsh
@@ -1439,6 +1447,7 @@ jobs:
           -BuildJobs 4
           -Tag '!perf'
           -Shard '${{ matrix.shard }}'
+          -Grep $env:WINDOWS_GREP
 
       # Timing specs (`perf`) judge the runner, not the change; they run locally.
       - name: Run showcase automation
@@ -2151,6 +2160,7 @@ jobs:
   # Every page feature and interactive View element kind the showcases use has a spec that
   # drives it the way a user does, and the GPU showcase's shared specs stay in step with React.
   showcase-feature-coverage:
+    if: ${{ inputs.focus != 'automation-windows' }}
     needs: changes
     name: Showcase feature coverage
     runs-on: ubuntu-latest
@@ -2177,7 +2187,7 @@ jobs:
 
   release-tooling:
     needs: changes
-    if: ${{ needs.changes.outputs.release_tooling == 'true' }}
+    if: ${{ inputs.focus != 'automation-windows' && needs.changes.outputs.release_tooling == 'true' }}
     name: Release tooling
     runs-on: ubuntu-latest
     timeout-minutes: 10
