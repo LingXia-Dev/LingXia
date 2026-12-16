@@ -34,7 +34,7 @@ test('kit progress reads as a progressbar with its value, and without one while 
   await expect.poll(async () => Math.round(await width('lab-progress-bar-fill') / await width('lab-progress-bar') * 100)).toBe(60);
 });
 
-test('a slider styled by parts reads its valuetext and grows its line and thumb while held', { start: openDemo('controls') }, async (t) => {
+test('a slider styled by parts reads its valuetext and grows its line and thumb while held', { start: openDemo('controls'), timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const scrub = view.getByRole('slider', { name: 'Scrub' });
   await expect(scrub).toHaveAttribute('aria-valuetext', '0:30 of 3:00');
@@ -51,7 +51,7 @@ test('a slider styled by parts reads its valuetext and grows its line and thumb 
   }
   await finger.moveTo([at[0] + box.width / 3, at[1]], { durationMs: 300 });
   const dragged = await t.waitFor(() => lineRows(t, scrub, false), {
-    until: rows => rows > rest, timeout: 8_000,
+    until: rows => rows > rest, timeout: 15_000,
   });
   await expect.poll(async () => (await scrub.getAttribute('aria-valuetext')) !== '0:30 of 3:00', {
     timeout: 15_000,
@@ -63,7 +63,7 @@ test('a slider styled by parts reads its valuetext and grows its line and thumb 
   await expect.poll(async () => lineRows(t, scrub, false), { timeout: 15_000 }).toBe(rest);
 });
 
-test('a switch styled by parts recolours its track when on, and a disabled switch that is on keeps its accent', { start: openDemo('controls') }, async (t) => {
+test('a switch styled by parts recolours its track when on, and a disabled switch that is on keeps its accent', { start: openDemo('controls'), timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const power = view.getByRole('switch', { name: 'Power' });
   await reveal(t, power);

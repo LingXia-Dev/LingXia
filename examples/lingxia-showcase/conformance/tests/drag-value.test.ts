@@ -13,6 +13,8 @@ test('a sheet dialog reads its detent as its value', {
   await expect(sheet).toHaveValue('2');
   await view.drag(view.testId('lab-detents-title'), { dx: 0, dy: -260, durationMs: 700 });
   await expect(sheet).toHaveValue('1');
+  // The value follows the finger; a key pressed before the release lands is overridden by it.
+  await expect(view.testId('lab-detents-state')).toHaveAttribute('data-state', 'open=true at=0 closed=0');
   await sheet.press('ArrowDown');
   await expect(sheet).toHaveValue('2');
   await sheet.performAction('dismiss');

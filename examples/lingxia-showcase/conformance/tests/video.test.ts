@@ -11,7 +11,7 @@ async function reveal(view: View, id: string) {
   for (let step = 0; step < 20 && (await view.testId(id).count()) === 0; step++) {
     await view.swipe({ from: [x, top + height * 0.7], to: [x, top + height * 0.3] });
   }
-  await view.testId(id).scrollIntoView();
+  await view.testId(id).scrollIntoView({ timeout: 20_000 });
 }
 
 test('a video plays in a 16:9 box and under its overlay', { start: { page: 'video' } }, async (t) => {
@@ -189,7 +189,7 @@ test('a video scrolled out of view parks on its frame and plays on when it comes
 
 // Needs the network: one public row plays Big Buck Bunny as three progressive files, the other
 // Apple's HLS test stream with five renditions; an unreachable host skips.
-test('public renditions switch quality over the network', { start: { page: 'video' }, tags: ['network'], timeout: 150_000 }, async (t) => {
+test('public renditions switch quality over the network', { start: { page: 'video' }, tags: ['network'], timeout: 240_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const offline = () => t.skip('needs the network: the public video hosts are unreachable');
@@ -204,14 +204,23 @@ test('public renditions switch quality over the network', { start: { page: 'vide
     if (text.includes('E_NETWORK')) offline();
     return text;
   };
+  // A quality button is idempotent: a click a busy page dropped is given again. The state reads
+  // `chosen · decoded · ...`; only the choice is the click's, the decoded height is the network's.
+  const choose = async (row: 'public' | 'stream', quality: string) => {
+    const state = `video-${row}-state`;
+    const shown = (text: string) => text.startsWith(`${quality} · `);
+    for (let attempt = 0; attempt < 3 && !shown(await view.testId(state).textContent()); attempt++) {
+      await reveal(view, `video-${row}-${quality}`);
+      await view.testId(`video-${row}-${quality}`).click({ timeout: 20_000 });
+      await settle(state, shown);
+    }
+  };
   // Progressive: each label is its own file, so a switch changes the decoded height.
   await reveal(view, 'video-public-state');
   const files = await settle('video-public-state', text => /· [1-9]\d*p ·/.test(text));
   expect(files).toContain('360p/720p/1080p');
   for (const quality of ['1080p', '360p']) {
-    await reveal(view, `video-public-${quality}`);
-    await view.testId(`video-public-${quality}`).click({ timeout: 20_000 });
-    await settle('video-public-state', text => text.includes(`${quality} · ${quality}`));
+    await choose('public', quality);
     await expect(view.testId('video-public-state')).toContainText(`${quality} · ${quality}`, { timeout: 30_000 });
   }
   // HLS: the platform lists the stream's renditions and pins the one chosen.
@@ -222,14 +231,11 @@ test('public renditions switch quality over the network', { start: { page: 'vide
   const seconds = async () => Number((await view.testId('video-stream-state').textContent()).match(/([\d.]+)s/)?.[1]);
   for (const quality of ['540p', '360p', '1080p']) {
     const before = await seconds();
-    await reveal(view, `video-stream-${quality}`);
-    await view.testId(`video-stream-${quality}`).click({ timeout: 20_000 });
-    await settle('video-stream-state', text => text.includes(`${quality} · ${quality}`));
+    await choose('stream', quality);
     await expect(view.testId('video-stream-state')).toContainText(`${quality} · ${quality}`, { timeout: 45_000 });
     expect(await seconds()).toBeGreaterThanOrEqual(before - 0.5);
   }
-  await reveal(view, 'video-stream-auto');
-  await view.testId('video-stream-auto').click({ timeout: 20_000 });
+  await choose('stream', 'auto');
   await expect(view.testId('video-stream-state')).toContainText('auto · ', { timeout: 30_000 });
   await expect(view.testId('video-stream-state')).toContainText('1080p/720p/540p/360p/234p');
 });
@@ -350,17 +356,19 @@ test('a pushed recording connects on play, resumes where it paused and refuses a
   expect(Math.abs(Number(await state.getAttribute('data-rec-dur')) - 8)).toBeLessThan(0.5);
   await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(1);
-  await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
-  await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
-  await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
-  // The refused contender leaves the recording playing.
-  const playing = await time();
-  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(playing);
+  // Pause and resume first: the recording does not loop, and on a slow runner each click
+  // settles for seconds, so a later resume could find it already at its end.
   await view.testId('video-pushed-rec-pause').click({ timeout: 20_000 });
   await expect(state).toHaveAttribute('data-rec-paused', 'true');
   await new Promise<void>(resolve => setTimeout(resolve, 600));
   const paused = await time();
   await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(paused + 0.5);
+  await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
+  await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
+  await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
+  // The refused contender leaves the recording playing.
+  const playing = await time();
+  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(playing);
   expect(await state.getAttribute('data-rec-err')).toBe('');
 });

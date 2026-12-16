@@ -62,7 +62,14 @@ export async function reveal(t: Fixture, locator: ReturnType<Fixture['app']['vie
     // Past the system's edge-swipe zone (16 dp on gesture-navigation phones), on a card's padding.
     const x = viewport.left + 28, y = viewport.top + viewport.height / 2;
     await view.swipe({ from: [x, y + dy / 2], to: [x, y - dy / 2], durationMs: 600 });
-    await new Promise<void>(resolve => setTimeout(resolve, 600));
+    // A software renderer applies the scroll frames late: judge the next swipe from where it rests.
+    let rest = box.y, still = 0;
+    for (let read = 0; read < 12 && still < 2; read++) {
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+      const now = (await locator.boundingBox()).y;
+      still = now === rest && read > 0 ? still + 1 : 0;
+      rest = now;
+    }
   }
   throw new Error("the element never came on screen");
 }
