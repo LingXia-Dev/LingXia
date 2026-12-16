@@ -313,11 +313,25 @@ fn install_players(env: &mut Env) {
     }
     #[cfg(feature = "gpu")]
     if gpu_enabled() {
-        lingxia_view::renderer::video::install(video::open);
+        lingxia_view::renderer::video::install(open_player);
         lingxia_view::renderer::video::install_webview(video::open_webview);
         return;
     }
     lingxia_view::renderer::video::install(layer::open);
+}
+
+/// Whether the last page to bind fell back to the CPU renderer, which shows video only on layers.
+#[cfg(all(feature = "gpu", target_os = "android"))]
+static CPU_PAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A GPU build still draws on the CPU once the driver refuses: its players then go on layers.
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn open_player(source: &str) -> Result<Box<dyn lingxia_view::renderer::video::Player>, String> {
+    if CPU_PAGES.load(std::sync::atomic::Ordering::Acquire) {
+        layer::open(source)
+    } else {
+        video::open(source)
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -1652,10 +1666,12 @@ extern "system" fn attach<'a>(
                         Ok(id) => {
                             adapter.gpu.store(id, std::sync::atomic::Ordering::Release);
                             adapter.set_target(adapter::Target::Ready);
+                            CPU_PAGES.store(false, std::sync::atomic::Ordering::Release);
                             true
                         }
                         Err(error) => {
                             adapter.set_target(adapter::Target::Unavailable);
+                            CPU_PAGES.store(true, std::sync::atomic::Ordering::Release);
                             adapter::log(&format!(
                                 "GPU unavailable; using CPU reference renderer: {error}"
                             ));

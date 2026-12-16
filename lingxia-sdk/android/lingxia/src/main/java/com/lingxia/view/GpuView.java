@@ -1313,10 +1313,17 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }); }
         @Override public void videoLayers(long[] layers, int[] rects) { onMain(() -> {
             if (destroyed) return;
-            if (!videoLayer.place(layers, rects) || videoLayered || seeThrough || gpuEnabled()) return;
+            if (!videoLayer.place(layers, rects) || videoLayered || seeThrough) return;
             // The cleared picture must show the layer, not black: the page's frames now carry alpha.
             videoLayered = true;
-            surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
+            if (gpuEnabled()) {
+                // A GPU page the driver refused draws on the CPU: it is 8888 already, but its
+                // surface shares the layers' z. Android 11 and later apply the raise live.
+                surface.setZOrderMediaOverlay(true);
+                surface.requestLayout();
+            } else {
+                surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
+            }
         }); }
         @Override public android.view.Surface cpuSurface() {
             // A retained hidden page keeps its surface and draws its catch-up frame, as on the GPU.
