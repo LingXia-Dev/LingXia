@@ -126,6 +126,8 @@ export function createJinshuSources(
           if (leaving && leaving.key !== key) internals(leaving).saveOnLeave();
           leaving = undefined;
           put(pageStateOf(key, 'loading'), undefined);
+          // A source opened before may have missed a change to its file while no page showed it.
+          const reopened = sources.has(key);
           let source: JinshuSource | null;
           try {
             source = await open(key);
@@ -143,6 +145,7 @@ export function createJinshuSources(
           follow(source.getState());
           stop = source.subscribe(follow);
           leaving = source;
+          if (reopened) void source.refresh();
           return source;
         },
       };

@@ -158,6 +158,31 @@ describe('JinshuSource refresh, getVersion and saveAs', () => {
     assert.equal(probes, 1);
     ac.abort();
   });
+
+  it('a page opening a document already open checks its file once, so a change while no page showed it loads', async () => {
+    let stored = { text: '# T\n\nOne\n', version: 'v1' };
+    let probes = 0;
+    const sources = createJinshuSources(() => ({
+      format: 'markdown',
+      load: async () => stored,
+      getVersion: async () => { probes += 1; return { version: stored.version }; },
+    }));
+    const page = signal => ({ update() {}, signal, visible: { watch(cb) { cb(true); return () => {}; } } });
+    const first = new AbortController();
+    await sources.bind(page(first.signal), () => {}).show('k2');
+    first.abort();
+    assert.equal(probes, 0, 'a first open loads; it needs no check');
+
+    stored = { text: '# T\n\nTwo\n', version: 'v2' };
+    const second = new AbortController();
+    const source = await sources.bind(page(second.signal), () => {}).show('k2');
+    await wait(0);
+    await wait(0);
+    assert.equal(probes, 1);
+    assert.match(JSON.stringify(source.getState().doc), /Two/);
+    assert.equal(source.getState().conflicts.length, 0);
+    second.abort();
+  });
 });
 
 const HUMAN = { kind: 'human', id: 'u1' };

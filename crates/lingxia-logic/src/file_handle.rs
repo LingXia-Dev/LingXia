@@ -119,6 +119,25 @@ impl RegisteredHandle {
         *self.racy() = observation;
     }
 
+    /// Records a picker save onto this handle's file and returns its version. A same-stamp overwrite
+    /// of content seen racily keeps the old digest, so a reader holding the old version conflicts.
+    fn observe_saved(
+        &self,
+        stamp: &FileHandleStamp,
+        now_ns: i128,
+        digest: Option<String>,
+    ) -> String {
+        if let Some(new) = digest.as_deref()
+            && self.racy().as_ref().is_some_and(|r| {
+                Some(r.modified_ns) == stamp.modified_ns && r.size == stamp.size && r.digest != new
+            })
+        {
+            return salted_version(stamp, new);
+        }
+        self.observe(stamp, now_ns, || digest);
+        stamp_version(stamp)
+    }
+
     fn needs_verify(&self, stamp: &FileHandleStamp) -> bool {
         self.racy()
             .as_ref()
@@ -157,10 +176,21 @@ fn registry() -> std::sync::MutexGuard<'static, HashMap<RegistryKey, Arc<Registe
         .unwrap_or_else(|e| e.into_inner())
 }
 
+/// A file picked again in the same scope keeps its handle, so every opener edits one document.
 fn register(scope: Scope<'_>, opened: OpenedFileHandle) -> (String, Arc<RegisteredHandle>) {
+    let mut handles = registry();
+    let probe = scope.key("");
+    if let Some((key, entry)) = handles.iter().find(|(key, entry)| {
+        key.appid == probe.appid
+            && key.session_id == probe.session_id
+            && key.plugin_id == probe.plugin_id
+            && entry.grant == opened.grant
+    }) {
+        return (key.id.clone(), entry.clone());
+    }
     let id = Uuid::new_v4().to_string();
     let entry = Arc::new(RegisteredHandle::new(opened));
-    registry().insert(scope.key(&id), entry.clone());
+    handles.insert(scope.key(&id), entry.clone());
     (id, entry)
 }
 
@@ -828,8 +858,8 @@ pub(crate) async fn pick_save_file_scoped(
     let registered = result.map(|choice| match choice {
         UserChoice::Chosen((opened, stamp)) => {
             let (id, entry) = register_handle(&ctx, &lxapp, plugin_id.as_deref(), opened);
-            entry.observe(&stamp, now_ns, payload_digest);
-            Some((id, entry, stamp_version(&stamp)))
+            let version = entry.observe_saved(&stamp, now_ns, payload_digest());
+            Some((id, entry, version))
         }
         UserChoice::Dismissed => None,
     });
@@ -1003,6 +1033,49 @@ mod tests {
         assert!(lookup(scope("reg.app", 2, None), &id).is_none());
         assert!(lookup(scope("reg.app", 1, Some("pl")), &plugin_id).is_some());
         assert!(lookup(scope("reg.app", 1, None), &plugin_id).is_none());
+    }
+
+    #[test]
+    fn picking_an_open_file_again_returns_its_handle_in_that_scope_only() {
+        let (first, entry) = register(scope("re.app", 1, None), opened("/docs/same.md"));
+        let (again, again_entry) = register(scope("re.app", 1, None), opened("/docs/same.md"));
+        assert_eq!(first, again);
+        assert!(
+            Arc::ptr_eq(&entry, &again_entry),
+            "one entry keeps one version history"
+        );
+
+        let (other_file, _) = register(scope("re.app", 1, None), opened("/docs/other.md"));
+        let (plugin, _) = register(scope("re.app", 1, Some("pl")), opened("/docs/same.md"));
+        let (next_session, _) = register(scope("re.app", 2, None), opened("/docs/same.md"));
+        assert_ne!(other_file, first);
+        assert_ne!(plugin, first, "a plugin never shares the host app's handle");
+        assert_ne!(next_session, first);
+    }
+
+    #[test]
+    fn a_save_over_an_open_file_in_the_same_tick_still_conflicts_with_its_reader() {
+        let platform = FakePlatform::default();
+        put(&platform, "/docs/same-tick.md", "notes.md", b"old", T);
+        let (_, entry) = register(scope("st.app", 1, None), opened("/docs/same-tick.md"));
+        let loaded = read(&platform, &entry, T + SECOND / 2);
+
+        // The save picker overwrites it within the same whole-second tick, same size.
+        put(&platform, "/docs/same-tick.md", "notes.md", b"new", T);
+        let (_, again) = register(scope("st.app", 1, None), opened("/docs/same-tick.md"));
+        let stamp = block_on(lingxia_service::file::stat_file_handle(
+            &platform,
+            &again.grant,
+        ))
+        .unwrap();
+        let saved = again.observe_saved(&stamp, T + SECOND / 2, Some(sha256_hex(b"new")));
+
+        assert_ne!(saved, loaded, "the reader's base version no longer matches");
+        assert_eq!(
+            stat(&platform, &entry, T + SECOND),
+            saved,
+            "the file reports the saver's version"
+        );
     }
 
     #[test]

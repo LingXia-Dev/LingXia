@@ -144,6 +144,7 @@ const videos = r.files.filter(f => f.type.startsWith('video/'))
 
 `lx.pick.file({ mode: 'readwrite' })` returns a `FileHandle`; `lx.pick.saveFile({ suggestedName, data | from })`
 creates one. A handle is valid for this launch; keep `handle.id` and get it back with `lx.fs.handle(id)`.
+Picking a file already open this launch returns the same handle (`id`) where the OS reports it as the same file; key documents by `id`.
 
 ```ts
 const r = await lx.pick.file({ mode: 'readwrite', filters: [{ extensions: ['md'] }] })
