@@ -56,8 +56,7 @@ pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
                 .parent()
                 .context("Windows executable directory")?
                 .join("assets");
-            let host_assets =
-                platform::windows::resolve_windows_assets_dir(&ctx.project_root)?;
+            let host_assets = platform::windows::resolve_windows_assets_dir(&ctx.project_root)?;
             reuse_assets(&assets, &host_assets, &ctx.config, &server, &ws_url)?;
             println!(
                 "Reused Windows host and bundles in {:.1}s",
