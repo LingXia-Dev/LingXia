@@ -589,16 +589,25 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         create_webview_parent_window(webtag)
     }
 
-    fn destroy_webview_parent(&self, _webtag_key: &str, view: WindowsWebViewNativeView) {
+    fn destroy_webview_parent(&self, webtag_key: &str, view: WindowsWebViewNativeView) {
         let hwnd = hwnd_from_handle(view.window);
         // The shared workspace can also be the retiring page's native parent;
         // it outlives that page and must never be destroyed with it.
         if stored_primary_host_window() == Some(hwnd) {
             return;
         }
-        unsafe {
-            let _ = WindowsAndMessaging::DestroyWindow(hwnd);
+        // DestroyWindow fails on any thread but the owner's, and a GPU page tears down on
+        // its own thread while its parent belongs to the UI thread: the window stayed up.
+        let owner = unsafe { WindowsAndMessaging::GetWindowThreadProcessId(hwnd, None) };
+        if owner != 0 && owner != unsafe { GetCurrentThreadId() } {
+            let window = view.window;
+            let key = webtag_key.to_owned();
+            let destroy = Box::new(move || destroy_parent_unless_hosting(&key, window));
+            if post_to_window_thread(window, destroy) {
+                return;
+            }
         }
+        destroy_parent_unless_hosting(webtag_key, view.window);
     }
 
     fn prepare_destroy_webview_parent(
@@ -13410,6 +13419,25 @@ fn window_webtag_key(hwnd: HWND) -> Option<String> {
         None
     } else {
         Some(unsafe { (*raw).clone() })
+    }
+}
+
+/// Destroy a retired page's parent, unless the host has since presented another page in it:
+/// that page's own windows are its children and would go with it.
+fn destroy_parent_unless_hosting(webtag_key: &str, window: isize) {
+    let hosting = WEBTAG_WINDOWS
+        .get()
+        .and_then(|windows| windows.lock().ok())
+        .is_some_and(|windows| {
+            windows
+                .iter()
+                .any(|(key, host)| *host == window && key != webtag_key)
+        });
+    if hosting || stored_primary_host_window() == Some(hwnd_from_handle(window)) {
+        return;
+    }
+    unsafe {
+        let _ = WindowsAndMessaging::DestroyWindow(hwnd_from_handle(window));
     }
 }
 

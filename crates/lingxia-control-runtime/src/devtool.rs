@@ -227,9 +227,16 @@ pub(crate) async fn lxapp_dev_page_wait(
             });
         }
 
-        if let Some(script) = query_script.as_deref()
-            && let Some(evaluated) = auto::eval_in_page_webview(&page, script).await
-        {
+        let evaluated = match (selector, query_script.as_deref()) {
+            // A GPU page has no WebView to run the query script in; it answers queries itself.
+            (Some(selector), _) if auto::page_is_gpu(&app, Some(&instance_id)) => Some(
+                auto::page_query(&app, Some(&instance_id), selector, index, false, Some(4096))
+                    .await,
+            ),
+            (_, Some(script)) => auto::eval_in_page_webview(&page, script).await,
+            _ => None,
+        };
+        if let Some(evaluated) = evaluated {
             match evaluated {
                 Ok(element) => {
                     last_error = None;
