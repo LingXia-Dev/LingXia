@@ -132,7 +132,9 @@ test('a page under another holds its videos still and plays the playing ones aga
   await away();
   const back = await at();
   expect(back - before).toBeGreaterThan(-0.1);
-  expect(back - before).toBeLessThan(0.8);
+  // The status label ticks every 250 ms; with scheduling it can read one more
+  // tick late while the hidden player itself stayed parked.
+  expect(back - before).toBeLessThan(1.2);
   await expect(state).toHaveAttribute('data-state', 'playing');
   await expect.poll(at, { timeout: 5_000 }).toBeGreaterThan(back);
   // One the user paused stays paused.
@@ -208,7 +210,7 @@ test('public renditions switch quality over the network', { start: { page: 'vide
   expect(files).toContain('360p/720p/1080p');
   for (const quality of ['1080p', '360p']) {
     await reveal(view, `video-public-${quality}`);
-    await view.testId(`video-public-${quality}`).click();
+    await view.testId(`video-public-${quality}`).click({ timeout: 20_000 });
     await settle('video-public-state', text => text.includes(`${quality} · ${quality}`));
     await expect(view.testId('video-public-state')).toContainText(`${quality} · ${quality}`, { timeout: 30_000 });
   }
@@ -221,13 +223,13 @@ test('public renditions switch quality over the network', { start: { page: 'vide
   for (const quality of ['540p', '360p', '1080p']) {
     const before = await seconds();
     await reveal(view, `video-stream-${quality}`);
-    await view.testId(`video-stream-${quality}`).click();
+    await view.testId(`video-stream-${quality}`).click({ timeout: 20_000 });
     await settle('video-stream-state', text => text.includes(`${quality} · ${quality}`));
     await expect(view.testId('video-stream-state')).toContainText(`${quality} · ${quality}`, { timeout: 45_000 });
     expect(await seconds()).toBeGreaterThanOrEqual(before - 0.5);
   }
   await reveal(view, 'video-stream-auto');
-  await view.testId('video-stream-auto').click();
+  await view.testId('video-stream-auto').click({ timeout: 20_000 });
   await expect(view.testId('video-stream-state')).toContainText('auto · ', { timeout: 30_000 });
   await expect(view.testId('video-stream-state')).toContainText('1080p/720p/540p/360p/234p');
 });

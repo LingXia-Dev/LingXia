@@ -94,6 +94,8 @@ async function desktopApp(t: Fixture): Promise<TestApp> {
   if (targetPlatform && targetPlatform !== actual) {
     throw new Error(`requested ${targetPlatform}, but the running showcase reports ${actual}`);
   }
+  // Specs without their own start inherit the last spec's page; start from the shared home root.
+  if ((await app.nav.current()).name !== 'home') await app.nav.go({ tab: 'home' });
   return app;
 }
 
@@ -174,6 +176,25 @@ function desktopShowcaseHost(
     ))[0];
 }
 
+/** The showcase workspace window: Windows has parked page parents beside it. */
+async function showcaseHost(
+  desktop: DesktopDriver,
+  platform: string,
+  windows?: readonly DesktopWindowInfo[],
+): Promise<DesktopWindowInfo | undefined> {
+  const live = windows ?? await desktop.windows();
+  if (platform === 'windows' && current?.automation) {
+    const own = await current.automation.lxapps.windows().catch(() => []);
+    const main = own.find((window) => window.main)
+      ?? own.find((window) => window.visible && window.width > 0 && window.height > 0);
+    if (main) {
+      const match = live.find((window) => window.id === main.id);
+      if (match) return match;
+    }
+  }
+  return desktopShowcaseHost(platform, live);
+}
+
 function nativeWindowExtent(
   platform: string,
   host: DesktopWindowInfo,
@@ -250,7 +271,7 @@ interface ChatPageInput {
 // accessibility reaches only with the Accessibility grant. The page reports its
 // input and whether WebKit shows it; the web view's own frame, which this app
 // serves, places it on screen.
-async function macChatInputNode(
+async function chatInputNode(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
   automation: Fixture['automation'],
@@ -277,8 +298,9 @@ async function macChatInputNode(
     });
   })) as ChatPageInput;
   if (!page.visible || !page.input) return undefined;
-  const origin = await macWebViewOrigin(desktop, host, page.viewport);
+  const origin = await webViewOrigin(desktop, host, page.viewport);
   if (!origin) return undefined;
+  const scale = current?.platform === 'windows' ? host.scale : 1;
   return {
     id: origin.id,
     role: 'textarea',
@@ -286,21 +308,42 @@ async function macChatInputNode(
     enabled: !page.input.disabled,
     focused: page.input.focused,
     rect: {
-      x: origin.x + Math.round(page.input.x),
-      y: origin.y + Math.round(page.input.y),
-      w: Math.round(page.input.width),
-      h: Math.round(page.input.height),
+      x: origin.x + Math.round(page.input.x * scale),
+      y: origin.y + Math.round(page.input.y * scale),
+      w: Math.round(page.input.width * scale),
+      h: Math.round(page.input.height * scale),
     },
   };
 }
 
 // The native frame of the web view showing a page with this viewport: the web view is
 // this app's own element, so it is in the tree without the grant, sized to its page.
-async function macWebViewOrigin(
+async function webViewOrigin(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
   viewport: { width: number; height: number },
 ): Promise<{ id: string; x: number; y: number } | undefined> {
+  // WebView2 can drop its UIA subtree on focus changes. Only project DOM
+  // coordinates when a single visible child matches the physical viewport.
+  if (current?.platform === 'windows') {
+    const views = visibleHostWebViews(host, await desktop.windows()).filter(({ bounds }) =>
+      Math.abs(bounds.w - viewport.width * host.scale) <= host.scale &&
+      Math.abs(bounds.h - viewport.height * host.scale) <= host.scale);
+    if (views.length === 1) {
+      const [view] = views;
+      return { id: view.id, x: view.bounds.x, y: view.bounds.y };
+    }
+    if (views.length > 0) return undefined;
+    // Composition-hosted WebViews are child surfaces of the workspace host and
+    // do not always appear as top-level windows. Their pane sits at the
+    // bottom-right of the host content card, inset from the frame.
+    const inset = nativeWindowExtent('windows', host, SHELL_CONTENT_INSET_DIP);
+    return {
+      id: host.id,
+      x: host.bounds.x + host.bounds.w - inset - Math.round(viewport.width * host.scale),
+      y: host.bounds.y + host.bounds.h - inset - Math.round(viewport.height * host.scale),
+    };
+  }
   const views: DesktopAxNode[] = [];
   const walk = (node: DesktopAxNode) => {
     if (node.role === 'group'
@@ -320,7 +363,7 @@ async function macWebViewOrigin(
 
 // macOS: a showcase-web page's innermost element with this text, placed on screen
 // through its web view, while WebKit shows the page.
-async function macWebPageText(
+async function webPageText(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
   automation: Fixture['automation'],
@@ -347,8 +390,9 @@ async function macWebPageText(
     rect: { x: number; y: number; width: number; height: number } | null;
   };
   if (!probe.visible || !probe.rect || probe.rect.width <= 0 || probe.rect.height <= 0) return undefined;
-  const origin = await macWebViewOrigin(desktop, host, probe.viewport);
+  const origin = await webViewOrigin(desktop, host, probe.viewport);
   if (!origin) return undefined;
+  const scale = current?.platform === 'windows' ? host.scale : 1;
   return {
     origin,
     node: {
@@ -358,10 +402,10 @@ async function macWebPageText(
       enabled: true,
       focused: false,
       rect: {
-        x: origin.x + Math.round(probe.rect.x),
-        y: origin.y + Math.round(probe.rect.y),
-        w: Math.round(probe.rect.width),
-        h: Math.round(probe.rect.height),
+        x: origin.x + Math.round(probe.rect.x * scale),
+        y: origin.y + Math.round(probe.rect.y * scale),
+        w: Math.round(probe.rect.width * scale),
+        h: Math.round(probe.rect.height * scale),
       },
     },
   };
@@ -390,8 +434,11 @@ async function visibleChatInputAxNode(
       ?? host;
   }
   const nodes = current?.platform === 'macos'
-    ? [await macChatInputNode(desktop, target, current.automation)].filter((node) => node !== undefined)
+    ? [await chatInputNode(desktop, target, current.automation)].filter((node) => node !== undefined)
     : await windowsWebNodes(desktop, target, 'Message');
+  if (current?.platform === 'windows' && !nodes.some(node => node.enabled && node.rect.w && node.rect.h)) {
+    return chatInputNode(desktop, target, current.automation);
+  }
   const minX = target.bounds.x - CHAT_INPUT_AX_SLOP_PX;
   const minY = target.bounds.y - CHAT_INPUT_AX_SLOP_PX;
   const maxX = target.bounds.x + target.bounds.w + CHAT_INPUT_AX_SLOP_PX;
@@ -526,7 +573,8 @@ async function revealRailSidebar<T>(
           foreground.bounds.x + nativeWindowExtent(platform, foreground, 22),
           foreground.bounds.y + nativeWindowExtent(platform, foreground, 16),
         ];
-        await desktop.pointer.move({ at: point });
+        // A separate move would let the control's tooltip open under the
+        // pointer before the click lands; click moves and presses in one gesture.
         await desktop.pointer.click({ at: point });
       }
       await parkPointerOverContent(desktop, foreground);
@@ -705,7 +753,7 @@ async function expectExactMainPresentation(
       ? candidate
       : undefined;
   }, 'main WebView restored to its exact presentation', 60_000).catch((error) => {
-    throw new Error(`${String(error)}; last observed host WebViews: ${lastObserved}`);
+    throw new Error(`${String(error)}; baseline ${JSON.stringify(baseline.bounds)}, active ${active.id}, scale ${host.scale}, last observed host WebViews: ${lastObserved}`);
   });
   expectSingleWorkspaceHost(host, windows);
 }
@@ -1447,7 +1495,7 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   ).toBeTruthy();
   await t.step('desktop doctor and host window', async () => undefined);
 
-  let host = desktopShowcaseHost(platform, await desktop.windows());
+  let host = await showcaseHost(desktop, platform);
   if (!host) throw new Error(`visible ${platform} showcase host window was not found`);
   const originalBounds = { ...host.bounds };
   const originalPage = await app.nav.current();
@@ -1792,7 +1840,7 @@ test('docks the footer Chat WebView physically beside the main after resize', {
   expect(doctor.capabilities.pointer).toBeTruthy();
   expect(doctor.capabilities.windowManagement).toBeTruthy();
 
-  let host = windowsHost(await desktop.windows());
+  let host = await showcaseHost(desktop, 'windows');
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   // Regular begins at 600 DIP, while one horizontal aside needs 360 DIP for
@@ -2033,7 +2081,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   await automationPhase('remove prior Chat presentation', () => closeChatSurface(t, app));
   const before = await automationPhase('snapshot clean surface layout', () => app.surfaceLayout());
   const initialWindows = await automationPhase('snapshot desktop windows', () => desktop.windows());
-  let host = desktopShowcaseHost(platform, initialWindows);
+  let host = await showcaseHost(desktop, platform, initialWindows);
   if (!host) throw new Error(`visible ${platform} workspace was not found before dynamic main gate`);
   // Windows: the root main's pane, its WebView window or a GPU page's derived pane.
   let baselineMain: DesktopWindowInfo | undefined;
@@ -2465,7 +2513,7 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
     throw new Error('pinned lxapp gate requires one free Pin slot');
   }
 
-  let host = windowsHost(await desktop.windows());
+  let host = await showcaseHost(desktop, 'windows');
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const originalPage = (await app.info()).currentPage;
@@ -3085,7 +3133,7 @@ async function visibleHostAxNode(
     const windows = await desktop.windows().catch(() => []);
     target = resolveWindowsHostIn(host, windows);
   }
-  const nodes = await desktop.ax.query({ window: target.id, match, all: true }).catch(() => []);
+  const nodes = await windowsWebNodes(desktop, target, match).catch(() => [] as DesktopAxNode[]);
   return nodes
     .filter((node) => (
       node.rect.w > 0
@@ -3148,47 +3196,15 @@ async function asidePageTop(
   pageName: 'chat' | 'feedback',
   text: string,
 ): Promise<{ top: number; left: number } | undefined> {
-  if (platform === 'macos') {
-    const found = await macWebPageText(desktop, host, t.automation, pageName, text);
-    return found && inRightAside(host, found.node.rect)
-      ? { top: found.origin.y, left: found.origin.x }
-      : undefined;
-  }
-  // The text node itself, never the web area (it carries the page title as
-  // its name, and the Chat page's title is its heading). macOS reports text
-  // as `statictext` with the text in `value`; Windows UIA as `text` with the
-  // text in `name`.
-  const target = resolveWindowsHostIn(host, await desktop.windows().catch(() => []));
-  const node = (await windowsWebNodes(desktop, target, text)
-    .catch(() => [] as DesktopAxNode[]))
-    .find((candidate) => (
-      (candidate.role === 'statictext' || candidate.role === 'text')
-      && (candidate.name === text || candidate.value === text)
-      && candidate.rect.w > 0
-      && candidate.rect.h > 0
-      && inRightAside(target, candidate.rect)
-    ));
-  if (!node) return undefined;
-  const page = await t.automation.lxapp('lingxia-showcase-web').page({ name: pageName }, { timeout: 10_000 })
-    .catch(() => undefined);
-  if (!page) return undefined;
-  const offset = await page.view.eval(({ document }) => {
-    // The innermost element carrying the label comes last in document order.
-    const all = Array.from(document.querySelectorAll('body *'));
-    const match = all.filter((element) => {
-      const label = element.textContent?.trim() ?? '';
-      return label === 'AI Chat' || label === 'Help us improve';
-    }).pop();
-    if (!match) return null;
-    const rect = match.getBoundingClientRect();
-    return { top: rect.top, left: rect.left };
-  }).catch(() => null) as { top: number; left: number } | null;
-  if (!offset) return undefined;
-  // DOM rects are CSS pixels; Windows AX rects are physical pixels.
-  return {
-    top: node.rect.y - nativeWindowExtent(platform, host, offset.top),
-    left: node.rect.x - nativeWindowExtent(platform, host, offset.left),
-  };
+  // Project the element from the page DOM onto its native web view: WebView2
+  // can drop its UIA subtree on focus changes, leaving the AX path empty.
+  const target = platform === 'windows'
+    ? resolveWindowsHostIn(host, await desktop.windows().catch(() => []))
+    : host;
+  const found = await webPageText(desktop, target, t.automation, pageName, text);
+  return found && inRightAside(target, found.node.rect)
+    ? { top: found.origin.y, left: found.origin.x }
+    : undefined;
 }
 
 /** A bundled lxapp other than Chat, opened as a main beside the Chat aside. */
@@ -3209,7 +3225,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
   const app = await desktopApp(t);
   const platform = await runtimePlatform(app);
   const desktop = t.automation.desktop;
-  let host = desktopShowcaseHost(platform, await desktop.windows());
+  let host = await showcaseHost(desktop, platform);
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const floatKey = `automation-aside-float-${Date.now()}`;
@@ -3272,8 +3288,9 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
       }, `Chat feedback page ready (${phase})`);
       const feedback = await waitForValue(
         async () => (platform === 'macos'
-          ? (await macWebPageText(desktop, host!, t.automation, 'feedback', 'Help us improve'))?.node
-          : await visibleHostAxNode(desktop, host!, 'Help us improve')),
+          ? (await webPageText(desktop, host!, t.automation, 'feedback', 'Help us improve'))?.node
+          : await visibleHostAxNode(desktop, host!, 'Help us improve')
+            ?? (await webPageText(desktop, host!, t.automation, 'feedback', 'Help us improve'))?.node),
         `feedback page rendered (${phase})`,
         60_000,
       );
@@ -3548,7 +3565,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
 }, async (t) => {
   const app = await desktopApp(t);
   const desktop = t.automation.desktop;
-  let host = desktopShowcaseHost('macos', await desktop.windows());
+  let host = await showcaseHost(desktop, 'macos');
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   try {
@@ -3693,7 +3710,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     // Focus the Chat page on its heading, not in a text field: a field may
     // consume Escape itself, and only an unconsumed Escape leaves Maximize.
     const heading = await waitForValue(
-      async () => (await macWebPageText(desktop, host!, t.automation, 'chat', 'AI Chat'))?.node,
+      async () => (await webPageText(desktop, host!, t.automation, 'chat', 'AI Chat'))?.node,
       'Chat heading to focus the aside',
     );
     await desktop.window.focus({ window: host.id });
@@ -4199,7 +4216,7 @@ async function visibleBrowserAsideFrame(
   }
   // macOS: its web view's native frame says where; the page's own text is web content AX
   // reaches only with the grant.
-  const origin = await macWebViewOrigin(desktop, host, page);
+  const origin = await webViewOrigin(desktop, host, page);
   if (!origin) return undefined;
   const rect = { x: origin.x, y: origin.y, w: page.width, h: page.height };
   return rectInside(host, rect) && rectOnEdge(host, rect, edge) ? rect : undefined;
@@ -4285,7 +4302,7 @@ test('docks a URL aside on every edge, shows it, and closes it from the browser 
   const platform = await runtimePlatform(app);
   const desktop = t.automation.desktop;
   const browser = t.automation.browser;
-  let host = desktopShowcaseHost(platform, await desktop.windows());
+  let host = await showcaseHost(desktop, platform);
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const namespace = `aside-edges-${Date.now().toString(36)}`;
@@ -4365,7 +4382,7 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
   const platform = await runtimePlatform(app);
   const desktop = t.automation.desktop;
   const browser = t.automation.browser;
-  let host = desktopShowcaseHost(platform, await desktop.windows());
+  let host = await showcaseHost(desktop, platform);
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const namespace = `aside-lifecycle-${Date.now().toString(36)}`;
@@ -4640,7 +4657,7 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
   const desktop = t.automation.desktop;
   const platform = await runtimePlatform(app);
   await skipWithoutSystemDrag(t, desktop, platform);
-  let host = desktopShowcaseHost(platform, await desktop.windows());
+  let host = await showcaseHost(desktop, platform);
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const draft = `promote-draft-${Date.now().toString(36)}`;
@@ -4918,7 +4935,7 @@ test('moves a dragged URL aside tab into the main browser without reloading it',
   const browser = t.automation.browser;
   const platform = await runtimePlatform(app);
   await skipWithoutSystemDrag(t, desktop, platform);
-  let host = desktopShowcaseHost(platform, await desktop.windows());
+  let host = await showcaseHost(desktop, platform);
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const namespace = `aside-promote-${Date.now().toString(36)}`;

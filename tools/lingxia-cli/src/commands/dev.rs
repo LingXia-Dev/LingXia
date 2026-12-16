@@ -1368,7 +1368,10 @@ fn run_background_owner<T>(
         log_path.display()
     );
 
-    let deadline = std::time::Instant::now() + ready_within;
+    let started = std::time::Instant::now();
+    let deadline = started + ready_within;
+    let mut next_status = started + Duration::from_secs(30);
+    let ci = std::env::var("CI").as_deref() == Ok("true");
     let failure = loop {
         if let Some(status) = child
             .try_wait()
@@ -1377,7 +1380,15 @@ fn run_background_owner<T>(
             break BackgroundFailure::Exited(status.to_string());
         }
         match ready(child.id()) {
-            Ok(Some(session)) => return Ok(session),
+            Ok(Some(session)) => {
+                if ci {
+                    eprintln!(
+                        "Dev session startup took {:.1}s",
+                        started.elapsed().as_secs_f64()
+                    );
+                }
+                return Ok(session);
+            }
             Ok(None) => {}
             Err(err) => {
                 stop_background_owner(&mut child);
@@ -1386,6 +1397,13 @@ fn run_background_owner<T>(
         }
         if interrupted.load(Ordering::Acquire) {
             break BackgroundFailure::Interrupted;
+        }
+        if ci && std::time::Instant::now() >= next_status {
+            eprintln!(
+                "Waiting for dev session ({}s elapsed)",
+                started.elapsed().as_secs()
+            );
+            next_status = std::time::Instant::now() + Duration::from_secs(30);
         }
         if std::time::Instant::now() >= deadline {
             break BackgroundFailure::NotReady(ready_within);

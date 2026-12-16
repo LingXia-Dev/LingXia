@@ -24,6 +24,17 @@ assert_case() {
     "$@" \
     bash "$script_dir/automation-matrix.sh")
 
+  local expected_windows=false expected_macos=false
+  local windows_matrix='{"include":[{"shard":"","shard_index":1}]}'
+  if [[ "$expected_matrix" == *'"platform":"windows"'* && "$expected_automation" == true ]]; then
+    expected_windows=true
+    windows_matrix=${expected_matrix/,$macos/}
+  fi
+  if [[ "$expected_matrix" == *'"platform":"macos"'* ]]; then expected_macos=true; fi
+  grep -Fxq "automation_windows=$expected_windows" <<<"$output"
+  grep -Fxq "automation_macos=$expected_macos" <<<"$output"
+  grep -Fxq "windows_matrix=$windows_matrix" <<<"$output"
+
   local actual_automation
   actual_automation=$(sed -n 's/^automation=//p' <<<"$output")
   local actual_matrix

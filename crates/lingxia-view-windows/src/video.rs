@@ -114,6 +114,8 @@ struct Events {
 struct AdaptiveState {
     source: Option<AdaptiveMediaSource>,
     pin: Option<u32>,
+    /// Position to restore once a replacement adaptive source is attached.
+    resume_at: Option<f64>,
 }
 
 impl Events {
@@ -520,7 +522,13 @@ fn adopt(
     }
     player.SetSource(&MediaSource::CreateFromAdaptiveMediaSource(&source)?)?;
     adaptive.source = Some(source);
+    let resume_at = adaptive.resume_at.take();
     drop(adaptive);
+    if let Some(at) = resume_at
+        && let Ok(session) = player.PlaybackSession()
+    {
+        let _ = session.SetPosition(span(at));
+    }
     if events.wants_play.load(Ordering::Acquire) {
         player.Play()?;
     }
@@ -640,6 +648,12 @@ impl Player for Video {
         self.renditions().into_iter().map(|r| r.label).collect()
     }
 
+    /// An adaptive stream pins its renditions through `SetDesired*Bitrate` on the playing
+    /// player; a second player of the same HLS manifest can be left without frames.
+    fn quality_in_place(&self, _label: Option<&str>) -> bool {
+        true
+    }
+
     fn set_quality(&mut self, label: Option<&str>) -> Result<(), VideoError> {
         join_mta();
         let pin = match label {
@@ -667,16 +681,20 @@ impl Player for Video {
         if let Some(source) = source {
             let nearest = bound(&source, pin)
                 .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
-            // Bounds reach only segments not fetched yet. Before anything played, the source
-            // starts over at the pinned rendition, so its first frame is that one; later, a seek
-            // drops the segments buffered under the old bounds (a seek to exactly where a paused
-            // player stands is ignored, so it goes a millisecond on).
-            if nearest.is_some() && !self.playing.get() && self.position() < 0.05 {
-                self.events
-                    .adaptive
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .source = None;
+            // A running AdaptiveMediaSource keeps already chosen segments for the old bounds, so
+            // reattach it on the same player under the new pin; adopt() seeks back to the same
+            // place before playing. Never open a second player for the same manifest.
+            if nearest.is_some() {
+                let at = self.position();
+                {
+                    let mut adaptive = self
+                        .events
+                        .adaptive
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner());
+                    adaptive.source = None;
+                    adaptive.resume_at = Some(at);
+                }
                 let restarted = self
                     .player
                     .SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>)
@@ -684,7 +702,12 @@ impl Player for Video {
                 match restarted {
                     Ok(()) => return Ok(()),
                     Err(error) => {
-                        log::debug!(target: "lingxia_view", "video restart at the pin: {error}")
+                        log::debug!(target: "lingxia_view", "video restart at the pin: {error}");
+                        self.events
+                            .adaptive
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .resume_at = None;
                     }
                 }
             }

@@ -53,9 +53,8 @@ runs:
       shell: bash
       run: bash scripts/ci/resolve-cli.sh --dest target/debug --profile release
 
-    # Only main saves: PR-scoped entries are invisible to other PRs and churn
-    # the 10 GB budget, while PRs still restore main's entry for the same fingerprint.
-    - if: inputs.use-artifact != 'true' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
+    # A manually focused Windows run can reuse its branch's CLI on the next dispatch.
+    - if: inputs.use-artifact != 'true' && (github.ref == 'refs/heads/main' || (runner.os == 'Windows' && github.event.inputs.focus == 'automation-windows')) && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
         path: |

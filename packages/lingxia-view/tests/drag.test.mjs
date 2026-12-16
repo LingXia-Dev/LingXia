@@ -257,6 +257,16 @@ test('a controlled settle waits for Logic: taken late stays put, refused or unan
       assert.deepEqual(sentFrames(s, 2), [0, 0], `${name}: a rejection springs back once`);
       assert.equal(hasLocalUpdates(), false, name);
     }
+    // Rejected before any frame echoed the settled index: the first frame already carries the
+    // page's index, with no follow-up frame to lose.
+    {
+      const s = setup();
+      settle(s.frame(), 2);
+      const id = s.request();
+      receiveActionResponse({ v: 2, kind: 'res', id, ok: false, error: { code: 'E_X', message: 'no' } });
+      assert.deepEqual(sentFrames(s, 2), [0, 0], `${name}: an early rejection sends the page's index`);
+      assert.equal(hasLocalUpdates(), false, name);
+    }
     // Resolved with a snapshot that keeps 0: refused.
     {
       const s = setup();

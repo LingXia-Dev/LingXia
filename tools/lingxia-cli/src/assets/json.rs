@@ -110,13 +110,7 @@ pub(super) fn build_app_json_from_config_with_pairing(
         );
     }
     if let Some(dev_ws_url) = dev_ws_url.map(str::trim).filter(|value| !value.is_empty()) {
-        obj.insert("devWsUrl".to_string(), serde_json::json!(dev_ws_url));
-        if let Some(dev_bundle_base_url) = dev_bundle_base_url(dev_ws_url) {
-            obj.insert(
-                "devBundleBaseUrl".to_string(),
-                serde_json::json!(dev_bundle_base_url),
-            );
-        }
+        set_dev_urls(&mut obj, dev_ws_url);
     }
     if let Some(pairing) = dev_pairing {
         obj.insert("devPairing".to_string(), serde_json::to_value(pairing)?);
@@ -355,6 +349,16 @@ fn store_listing_ids_from_config(config: &LingXiaConfig) -> HashMap<String, Stri
             .map(|store| store.app_id.as_str()),
     );
     ids
+}
+
+pub(crate) fn set_dev_urls(obj: &mut serde_json::Map<String, serde_json::Value>, dev_ws_url: &str) {
+    obj.insert("devWsUrl".to_string(), serde_json::json!(dev_ws_url));
+    if let Some(dev_bundle_base_url) = dev_bundle_base_url(dev_ws_url) {
+        obj.insert(
+            "devBundleBaseUrl".to_string(),
+            serde_json::json!(dev_bundle_base_url),
+        );
+    }
 }
 
 fn dev_bundle_base_url(dev_ws_url: &str) -> Option<String> {

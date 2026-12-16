@@ -863,7 +863,11 @@ impl Presenter {
         let mut shared = context.lock()?;
         let surface = pollster::block_on(shared.create_surface(&source, width, height))?;
         let info = shared.devices[surface.dev_id].adapter().get_info();
-        if matches!(info.device_type, wgpu::DeviceType::Cpu) {
+        // DXGI does not always flag WARP with DXGI_ADAPTER_FLAG_SOFTWARE, and its
+        // Basic Render Driver name identifies it on those machines too.
+        if matches!(info.device_type, wgpu::DeviceType::Cpu)
+            || info.name.contains("Microsoft Basic Render Driver")
+        {
             SOFTWARE_ADAPTER.store(true, Ordering::Relaxed);
         }
         let adapter = adapter_record(&info);

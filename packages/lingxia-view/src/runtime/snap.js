@@ -25,6 +25,10 @@ export function controlledSnap(key, index) {
   if (index === record.index || index !== record.from) { settled.delete(key); return index; }
   if (!record.sent) {
     record.sent = true;
+    // The answer already arrived before a frame could echo the settled index:
+    // send the page's index now rather than leaving a two-frame window where a
+    // missed follow-up keeps the element on the refused point.
+    if (record.rejected || clock() >= record.deadline) { settled.delete(key); return index; }
     if (!open(record)) render.candidate.invalidateAfterCommit = true;
     return record.index;
   }

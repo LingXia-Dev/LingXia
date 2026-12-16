@@ -5,15 +5,32 @@ import { openDemo } from './open-demo';
 // the last page and the panel's top. A swipe must hold where it settled while the answer is pending.
 
 /** Which page sits in the pager's box, sampled until `until` holds or `ms` pass. */
-async function pagesSeen(t: Fixture, pager: Locator, ms: number, until: () => Promise<boolean>) {
+async function pagesSeen(
+  t: Fixture,
+  pager: Locator,
+  ms: number,
+  until: () => Promise<boolean>,
+  from = 0,
+) {
   const view = t.app.view;
   const box = await pager.boundingBox();
   const seen: number[] = [];
+  // Sampling starts before the release animation paints its first frame, so
+  // skip the page the swipe began on until another page is seen; a later
+  // return to it is still recorded.
+  let moved = false;
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     for (const index of [0, 1, 2]) {
       const page = await view.testId(`lab-held-page-${index}`).boundingBox().catch(() => null);
-      if (page && Math.abs(page.x - box.x) < box.width / 4) { if (seen[seen.length - 1] !== index) seen.push(index); break; }
+      if (page && Math.abs(page.x - box.x) < box.width / 4) {
+        if (!moved) {
+          if (index === from) break;
+          moved = true;
+        }
+        if (seen[seen.length - 1] !== index) seen.push(index);
+        break;
+      }
     }
     if (await until()) break;
   }
@@ -40,7 +57,7 @@ test('a pager held in Logic waits for its answer, and springs back once from a r
   await expect(state).toHaveAttribute('data-state', 'page=1 panel=1 refused=none');
 
   await swipe();
-  const refused = await pagesSeen(t, pager, 1500, async () => false);
+  const refused = await pagesSeen(t, pager, 1500, async () => false, 1);
   // Held on the last page while Logic answers, then back to page 1 once, and it stays.
   const fromLast = refused.slice(refused.indexOf(2));
   expect(fromLast.join('→'), `pages seen ${refused.join('→')}`).toBe('2→1');

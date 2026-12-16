@@ -18,6 +18,7 @@ use icons::validate_app_ui_svg_icon;
 use icons::{prepare_app_ui_icons, sync_windows_design_icons};
 #[cfg(test)]
 use json::build_app_json_from_config;
+pub(crate) use json::set_dev_urls;
 use json::{
     build_app_json_from_config_with_pairing, build_ui_json_from_config,
     build_windows_ui_json_from_config,

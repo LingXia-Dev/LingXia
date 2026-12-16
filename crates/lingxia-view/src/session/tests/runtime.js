@@ -4591,6 +4591,10 @@ ${trace2}`);
     }
     if (!record3.sent) {
       record3.sent = true;
+      if (record3.rejected || clock2() >= record3.deadline) {
+        settled2.delete(key);
+        return index;
+      }
       if (!open(record3)) render.candidate.invalidateAfterCommit = true;
       return record3.index;
     }

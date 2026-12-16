@@ -1677,7 +1677,7 @@ export interface NavWaitOptions {
   waitUntil?: NavWaitUntil;
   /**
    * Milliseconds `waitUntil: 'ready'` waits, at most 60000.
-   * @default 15000
+   * @default 60000
    */
   timeoutMs?: number;
 }

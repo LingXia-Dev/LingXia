@@ -102,7 +102,8 @@ const DECLINED_RETRIES: u32 = 4;
 pub const REFUSED_PRESENTS: u32 = 4;
 
 /// How long a shown page may owe a frame before a running test hears of it.
-pub const FRAME_GAP: Duration = Duration::from_secs(1);
+/// Debug builds on integrated GPUs can take over a second for a stepped frame burst.
+pub const FRAME_GAP: Duration = Duration::from_secs(3);
 
 /// On a software GPU rasterizer (e.g. Windows WARP in headless CI VMs), a single normal frame can
 /// take 1–4 s on CPU; keep the health gate active for real hangs without failing normal frames.

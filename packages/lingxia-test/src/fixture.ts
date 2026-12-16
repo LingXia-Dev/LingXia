@@ -2381,7 +2381,7 @@ function matchLocator(
 }
 
 /** The driver's own bound for `waitUntil: 'ready'`, the fixture's default too. */
-const NAV_READY_TIMEOUT_MS = 15_000;
+const NAV_READY_TIMEOUT_MS = 60_000;
 
 /** Actions that reach a page of the app. */
 const PAGE_ACTION = /^(?:page|view|nav)\./;

@@ -69,7 +69,7 @@ test('a mouse resting on a link shows its hint, on either line of a link that wr
   // follows the platform's fonts, so the link may sit lower than the first one brought on screen.
   await reveal(t, view.testId('lab-wrap-link'));
   const two = await view.testId('lab-wrap-link').boundingBox();
-  await move([Math.round(two.x + 8), Math.round(two.y + two.height - 6)]);
+  await move([Math.round(two.x + 8), Math.round(two.y + two.height * 0.75)]);
   await expect(view.testId('lab-wrap-note')).toBeVisible({ timeout: 10_000 });
   await move(away);
   await expect(view.testId('lab-wrap-note')).toHaveCount(0, { timeout: 10_000 });

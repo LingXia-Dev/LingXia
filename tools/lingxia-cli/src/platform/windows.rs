@@ -60,9 +60,7 @@ impl Platform for WindowsPlatform {
     fn build(&self, config: &BuildConfig) -> Result<BuildArtifacts> {
         ensure_supported_host()?;
         let windows_dir = resolve_windows_dir(&config.project_root)?;
-        let cargo_target_dir = resolve_cargo_target_dir(&config.project_root);
         let assets_dir = resolve_windows_assets_dir(&config.project_root)?;
-        let profile_dir = config.profile.as_str();
 
         println!(
             "{} Building Windows app from {}",
@@ -94,17 +92,7 @@ impl Platform for WindowsPlatform {
             };
         })?;
 
-        let exe_name = resolve_windows_executable_name(config, &windows_dir)?;
-        let exe_path = cargo_target_dir
-            .join(profile_dir)
-            .join(executable_file_name(&exe_name));
-        if !exe_path.exists() {
-            return Err(anyhow!(
-                "Windows executable not found after build: {}",
-                exe_path.display()
-            ));
-        }
-
+        let exe_path = built_executable(config)?;
         sync_assets_next_to_exe(&assets_dir, &exe_path)?;
 
         Ok(BuildArtifacts::Windows { exe_path })
@@ -386,6 +374,24 @@ fn executable_file_name(name: &str) -> String {
     } else {
         format!("{name}.exe")
     }
+}
+
+pub(crate) fn built_executable(config: &BuildConfig) -> Result<PathBuf> {
+    let windows_dir = resolve_windows_dir(&config.project_root)?;
+    let cargo_target_dir = resolve_cargo_target_dir(&config.project_root);
+    let profile_dir = config.profile.as_str();
+    let exe_name = resolve_windows_executable_name(config, &windows_dir)?;
+    let exe_path = cargo_target_dir
+        .join(profile_dir)
+        .join(executable_file_name(&exe_name));
+    if !exe_path.exists() {
+        return Err(anyhow!(
+            "Windows executable not found: {}",
+            exe_path.display()
+        ));
+    }
+
+    Ok(exe_path)
 }
 
 fn sync_assets_next_to_exe(assets_src: &Path, exe_path: &Path) -> Result<()> {

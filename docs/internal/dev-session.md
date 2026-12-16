@@ -287,6 +287,15 @@ from; local builds and suffixed names are never touched. A CI job or scripted
 test must set its own `LINGXIA_HOME` (and `LINGXIA_RUNNER_INSTANCE`), or it
 installs into the user's Runners.
 
+## Windows Showcase CI
+
+With `CI=true`, `LINGXIA_CI_WINDOWS_STAGE=build` prepares the Windows dev host
+and embedded assets without a session address and exits before launch. CI shares
+only the executable and adjacent `assets/` within that workflow run.
+Each `reuse` launch writes its own dev URLs, copies the path bundles from assets
+to its own session, and publishes fresh manifests before launch. Never share a
+live session directory or a paired host. Ordinary dev launches still build.
+
 ## Platform notes
 
 - Windows over SSH: `lingxia dev` starts the host or Runner through a

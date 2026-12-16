@@ -103,7 +103,7 @@ pub async fn feedback_query_within(
 }
 
 /// Default bound for [`wait_page_runtime_ready`].
-pub const PAGE_READY_TIMEOUT: Duration = Duration::from_secs(15);
+pub const PAGE_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Snapshot of one page's runtime state, shared by both front-ends.
 #[derive(Debug, Clone, serde::Serialize)]

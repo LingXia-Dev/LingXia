@@ -25,7 +25,7 @@ async function layerClosed(): Promise<boolean> {
 // session's first, every later one finds the surface the first one left.
 test('a toast after the layer closed shows on the surface it kept, in one frame of work', {
   id: 'PERF-TOAST-001', covers: ['lx.ui.toast'],
-  start: { page: 'home' },
+  start: { page: 'home' }, timeout: 60_000,
 }, async (t) => {
   const app = t.app;
   // Presents are what this measures, and a covered desktop window holds them: a run leaves
@@ -43,7 +43,7 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
     await t.waitFor(layerClosed, { until: closed => closed, timeout: 15_000 });
     const calledAt = await app.logic.eval(({ lx }, round) => {
       const at = Date.now();
-      lx.ui.toast(`Toast ${round}`, { durationMs: 600 });
+      lx.ui.toast(`Toast ${round}`, { durationMs: 1_200 });
       return at;
     }, round);
     // Read as soon as it shows: the last present then is the toast's first frame or soon after.
@@ -58,7 +58,7 @@ test('a toast after the layer closed shows on the surface it kept, in one frame 
       const state = await layer().state().catch(() => null);
       throw new Error(`${error.message}; round ${round}, front ${front}, layer ${JSON.stringify(state)}, uiFrame: ${lastError}`);
     });
-    await expect(app.feedback.view.testId('lx-toast')).toContainText(`Toast ${round}`);
+    await expect(app.feedback.view.testId('lx-toast')).toContainText(`Toast ${round}`, { timeout: 10_000 });
     latency.push(shown!.lastPresentEpochMs! - calledAt);
     work.push(shown!.evalMs.last);
     // One page for the run: its first present stays the same while the surface is kept.

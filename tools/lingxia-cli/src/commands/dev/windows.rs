@@ -6,6 +6,13 @@ use super::*;
 const WINDOWS_APP_ICON_PATH_ENV: &str = "LINGXIA_APP_ICON_PATH";
 
 pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
+    let stage = std::env::var("LINGXIA_CI_WINDOWS_STAGE").unwrap_or_default();
+    if !stage.is_empty()
+        && (std::env::var("CI").as_deref() != Ok("true")
+            || !matches!(stage.as_str(), "build" | "reuse"))
+    {
+        return Err(anyhow!("Invalid Windows CI build stage: {stage}"));
+    }
     let platform_name = platform_session_name(PlatformType::Windows);
     take_over_target_session(&ctx.project_root, platform_name)?;
     let platform = platform::windows::WindowsPlatform::new();
@@ -22,10 +29,7 @@ pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
     let session = server.session().clone();
 
     let run_result = (|| -> Result<()> {
-        let platforms_to_build = vec![PlatformType::Windows];
-        prepare_dev_host_assets(&ctx, &server, &platforms_to_build, Some(&ws_url))?;
-
-        println!("{}", "Step 1/2: Building...".bold());
+        let started = std::time::Instant::now();
         let build_config = BuildConfig {
             project_root: ctx.project_root.clone(),
             profile: ctx.build_profile,
@@ -46,8 +50,41 @@ pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
             native_only: false,
         };
 
-        let artifacts = platform.build(&build_config)?;
-        let exe_path = artifacts.path().to_path_buf();
+        let exe_path = if stage == "reuse" {
+            let exe = platform::windows::built_executable(&build_config)?;
+            let assets = exe
+                .parent()
+                .context("Windows executable directory")?
+                .join("assets");
+            let host_assets =
+                platform::windows::resolve_windows_assets_dir(&ctx.project_root)?;
+            reuse_assets(&assets, &host_assets, &ctx.config, &server, &ws_url)?;
+            println!(
+                "Reused Windows host and bundles in {:.1}s",
+                started.elapsed().as_secs_f64()
+            );
+            exe
+        } else {
+            // Only the consuming session has a usable loopback address.
+            let address = (stage != "build").then_some(ws_url.as_str());
+            prepare_dev_host_assets(&ctx, &server, &[PlatformType::Windows], address)?;
+            println!(
+                "Windows assets ready in {:.1}s",
+                started.elapsed().as_secs_f64()
+            );
+            println!("{}", "Step 1/2: Building...".bold());
+            let native = std::time::Instant::now();
+            let artifacts = platform.build(&build_config)?;
+            println!(
+                "Windows host built in {:.1}s: {}",
+                native.elapsed().as_secs_f64(),
+                artifacts.path().display()
+            );
+            if stage == "build" {
+                return Ok(());
+            }
+            artifacts.path().to_path_buf()
+        };
 
         // Dev: stage a badged copy of the launcher icon and point the
         // SDK at it via env, so the running window/taskbar shows the D badge
@@ -55,7 +92,10 @@ pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
         // `lingxia build` copies into its dist).
         let windows_build_dir = platform::windows::resolve_windows_build_dir(&ctx.project_root)?;
         let staged_icon = crate::platform::windows::env_icon::stage_dev_badged_icon(
-            &platform::windows::resolve_windows_assets_dir(&ctx.project_root)?,
+            &exe_path
+                .parent()
+                .context("Windows executable directory")?
+                .join("assets"),
             ctx.config
                 .app
                 .as_ref()
@@ -83,6 +123,51 @@ pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
     })();
 
     stop_dev_server(server, run_result)
+}
+
+// GitHub Actions downloads a fresh copy of the same run's host per shard.
+// Recreate the dev manifests and addresses even on a retry in the same job.
+fn reuse_assets(
+    assets: &Path,
+    host_assets: &Path,
+    config: &LingXiaConfig,
+    server: &server::DevServerHandle,
+    ws_url: &str,
+) -> Result<()> {
+    // A debug host bakes the asset directory it was built with into the
+    // executable (`LINGXIA_WINDOWS_DEBUG_ASSET_DIR`), so it reads
+    // `host_assets`, not necessarily the copy beside the packaged exe.
+    let same_dir = match (fs::canonicalize(assets), fs::canonicalize(host_assets)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    };
+    if !same_dir {
+        platform::apple::copy_dir_recursive(assets, host_assets)?;
+    }
+    let app: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&fs::read(assets.join("app.json"))?)?;
+    let mut app = app;
+    crate::host_assets::set_dev_urls(&mut app, ws_url);
+    let bytes = serde_json::to_vec_pretty(&app)?;
+    fs::write(assets.join("app.json"), &bytes)?;
+    if !same_dir {
+        fs::write(host_assets.join("app.json"), &bytes)?;
+    }
+    if let Some(resources) = &config.resources {
+        for bundle in resources
+            .lxapp_bundles()
+            .filter(|bundle| bundle.path.is_some())
+        {
+            let id = &bundle.app_id;
+            let from = assets.join(id);
+            if !from.join("lxapp.json").is_file() {
+                return Err(anyhow!("Missing Windows CI bundle {id}"));
+            }
+            platform::apple::copy_dir_recursive(&from, &server.build_dir(id))?;
+        }
+    }
+    server.publish_configured(config)?;
+    Ok(())
 }
 
 fn launch_and_wait_windows_app(

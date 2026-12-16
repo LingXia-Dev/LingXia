@@ -518,6 +518,7 @@ test('a playing kaleidoscope moves its pattern frame by frame, holds it when pau
   const view = t.app.view;
   // Frames run only when stepped, so each picture is known.
   await view.environment({ appearance: 'light', still: true });
+  t.defer(() => view.environment(null));
   const canvas = view.testId('lab-kaleidoscope');
   const state = view.testId('lab-kaleidoscope-state');
   await canvas.scrollIntoView();
@@ -537,13 +538,16 @@ test('a playing kaleidoscope moves its pattern frame by frame, holds it when pau
     [cx + d * Math.cos(f * Math.PI / 3), cy + d * Math.sin(f * Math.PI / 3)] as [number, number]));
   const ring = ringAt(await centre());
   await view.advanceFrames(1, 0);
+  await view.settled();
   const first = await sample(t, ring);
   expect(near((await sample(t, ring))[0], first[0], 8), 'without a step the pattern holds').toBe(true);
   await view.advanceFrames(30, 33);
+  await view.settled();
   const moved = await sample(t, ring);
   expect(moved.some((pixel, i) => apart(first[i], pixel)), 'a second of frames moves the pattern').toBe(true);
   await view.testId('lab-kaleidoscope-play').click();
   await expect(state).toHaveAttribute('data-state', 'sectors=6 strokes=0 playing=false');
+  await view.settled();
   const [cx, cy] = await centre();
   const paused = await sample(t, ringAt([cx, cy]));
   paused.forEach((pixel, i) => expect(near(pixel, moved[i], 8), `paused, point ${i} stays where the last frame left it`).toBe(true));

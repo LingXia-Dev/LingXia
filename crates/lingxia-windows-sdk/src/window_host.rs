@@ -6538,7 +6538,11 @@ fn active_host_window() -> Option<HWND> {
 }
 
 fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
-    ACTIVE_WEBTAG
+    // The primary workspace host is the shell the user sees. A page's own
+    // native parent can become the active webtag during navigation; attaching
+    // new panels there would leave the workspace behind.
+    let primary = primary_host_window_except(excluded);
+    let mapped = ACTIVE_WEBTAG
         .get()
         .and_then(|slot| slot.lock().ok())
         .and_then(|slot| slot.as_ref().map(|webtag| webtag.key().to_string()))
@@ -6550,8 +6554,9 @@ fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
             Some(*hwnd) != excluded
                 && is_valid_host_window(*hwnd)
                 && host_window_owner_is_live(*hwnd)
-        })
-        .or_else(|| primary_host_window_except(excluded))
+        });
+    primary
+        .or(mapped)
         .or_else(|| focused_registered_host_window_except(excluded))
         .or_else(|| first_visible_registered_host_window_except(excluded))
 }
@@ -6580,7 +6585,9 @@ fn set_primary_host_window(hwnd: HWND) {
 
 fn primary_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
     let hwnd = stored_primary_host_window()?;
-    if Some(hwnd) == excluded || !is_valid_host_window(hwnd) || !host_window_owner_is_live(hwnd) {
+    // stored_primary_host_window already proves it is a live top-level window;
+    // its original page WebView may have been torn down after navigation.
+    if Some(hwnd) == excluded || !host_window_owner_is_live(hwnd) {
         return None;
     }
     Some(hwnd)
@@ -6645,6 +6652,12 @@ fn host_window_owner_is_live(hwnd: HWND) -> bool {
     if host_window_is_retiring(hwnd) {
         return false;
     }
+    // The shared workspace outlives any one page WebView: its original owning
+    // page can be torn down after navigation while the host window keeps
+    // presenting the current page (and any asides attached to it).
+    if stored_primary_host_window() == Some(hwnd) {
+        return true;
+    }
     // Native mains own their HWND independently of any WebView controller.
     if NATIVE_MAIN_WINDOWS
         .get()
@@ -6660,6 +6673,12 @@ fn host_window_owner_is_live(hwnd: HWND) -> bool {
 }
 
 fn host_window_is_retiring(hwnd: HWND) -> bool {
+    // A workspace host can also be the native parent of the page WebView that
+    // was just navigated away from. That page's parent retirement must not
+    // retire the live primary workspace host.
+    if stored_primary_host_window() == Some(hwnd) {
+        return false;
+    }
     RETIRING_HOST_WINDOWS
         .get()
         .and_then(|windows| windows.lock().ok())

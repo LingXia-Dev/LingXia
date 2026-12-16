@@ -983,7 +983,7 @@ export interface NavWaitOptions {
    * stack changed.
    */
   waitUntil?: "commit" | "ready";
-  /** Bound for `'ready'` in ms (default 15000), clamped to the test's remaining budget. */
+  /** Bound for `'ready'` in ms (default 60000), clamped to the test's remaining budget. */
   timeout?: number;
 }
 

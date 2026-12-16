@@ -20,7 +20,7 @@ on:
           - automation-full
           - automation-windows
       windows_grep:
-        description: Optional test title filter for automation-windows (one unsharded run)
+        description: Optional title or ID regex for automation-windows (one unsharded run)
         type: string
         required: false
       base:
@@ -64,8 +64,9 @@ jobs:
       sdk_android: ${{ steps.compute.outputs.sdk_android }}
       harmony: ${{ steps.compute.outputs.harmony }}
       npm: ${{ steps.compute.outputs.npm }}
-      automation: ${{ steps.compute.outputs.automation }}
-      automation_matrix: ${{ steps.compute.outputs.automation_matrix }}
+      automation_windows: ${{ steps.compute.outputs.automation_windows }}
+      automation_macos: ${{ steps.compute.outputs.automation_macos }}
+      windows_matrix: ${{ steps.compute.outputs.windows_matrix }}
       automation_types: ${{ steps.compute.outputs.automation_types }}
       templates: ${{ steps.compute.outputs.templates }}
       cli_build: ${{ steps.compute.outputs.cli_build }}
@@ -432,8 +433,6 @@ jobs:
             FRONTEND_SHARED="$automation_frontend_shared" \
             REACT="$automation_react" \
             bash scripts/ci/automation-matrix.sh)
-          automation=$(sed -n 's/^automation=//p' <<<"$matrix_outputs")
-          automation_matrix=$(sed -n 's/^automation_matrix=//p' <<<"$matrix_outputs")
           automation_types=$(any "$rel" "$AUTOMATION_CI" "$AUTOMATION_SHOWCASE" "$TYPEGEN_SRC" "$AUTOMATION_TYPES")
           if [[ "$FOCUS" == "automation-windows" ]]; then
             automation_types=false
@@ -475,8 +474,7 @@ jobs:
             echo "sdk_android=$sdk_android"
             echo "harmony=$harmony"
             echo "npm=$npm"
-            echo "automation=$automation"
-            echo "automation_matrix=$automation_matrix"
+            grep -E '^(automation_windows|automation_macos|windows_matrix)=' <<<"$matrix_outputs"
             echo "automation_types=$automation_types"
             echo "templates=$templates"
             echo "cli_build=$cli_build"
@@ -559,7 +557,7 @@ jobs:
 
   build-cli-macos:
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || (needs.changes.outputs.automation == 'true' && inputs.focus != 'automation-windows') }}
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true' }}
     name: Build CLI (macos)
     runs-on: macos-latest
     timeout-minutes: 30
@@ -588,7 +586,7 @@ jobs:
 
   build-cli-windows:
     needs: changes
-    if: ${{ needs.changes.outputs.automation == 'true' }}
+    if: ${{ needs.changes.outputs.automation_windows == 'true' }}
     name: Build CLI (windows)
     runs-on: windows-latest
     timeout-minutes: 45
@@ -819,7 +817,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Restore-only: automation-windows-react saves the one Windows cache
+          # Restore-only: build-windows-showcase saves the one Windows cache
           # on main; a second multi-GB copy evicted other OSes from the 10 GB budget.
           shared-key: windows
           save-if: false
@@ -1369,16 +1367,12 @@ jobs:
       - name: Scaffold, check and build every template variant
         run: node tools/lingxia-cli/tests/templates.mjs target/debug/lingxia
 
-  showcase-automation:
-    needs: [changes, fmt, workflow-lint, build-cli-macos, build-cli-windows, view-unit-tests]
-    name: automation-${{ matrix.platform }}-${{ matrix.profile }}${{ matrix.shard != '' && format(' ({0})', matrix.shard) || '' }}
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation == 'true' }}
-    runs-on: ${{ matrix.os }}
-    # A cold Windows rust-cache (new toolchain or runner image) means a full CLI + host compile.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.automation_matrix) }}
+  build-windows-showcase:
+    needs: [changes, fmt, workflow-lint, build-cli-windows]
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_windows == 'true' }}
+    name: Build Windows Showcase
+    runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -1386,21 +1380,10 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: maxim-lobanov/setup-xcode@v1
-        if: runner.os == 'macOS'
-        with:
-          xcode-version: "26.0"
-
       - uses: Swatinem/rust-cache@v2
         with:
-          # Each OS has one cache for its host-debug jobs. Windows react alone
-          # saves it on main (it builds the CLI with vendored OpenSSL plus the
-          # host); on macOS rust-test saves, so automation only restores.
-          shared-key: ${{ matrix.platform }}
-          cache-on-failure: true
-          # Cancelled PR automation must release the concurrency group instead
-          # of spending minutes archiving a target directory in its post step.
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.platform == 'windows' && matrix.shard_index == 1 }}
+          shared-key: windows
+          save-if: ${{ github.ref == 'refs/heads/main' || inputs.focus == 'automation-windows' }}
 
       - uses: ./.github/actions/build-web-packages
 
@@ -1408,37 +1391,72 @@ jobs:
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
           use-artifact: 'true'
-      - uses: ./.github/actions/bootstrap-apple-sdk
-        with:
-          cli: ./target/debug/lingxia
-        if: runner.os == 'macOS'
-
-      - name: Install showcase test dependencies
-        working-directory: examples/lingxia-showcase/conformance
-        shell: bash
-        run: |
-          for attempt in 1 2 3; do
-            if npm ci; then
-              exit 0
-            fi
-            if [[ "$attempt" == 3 ]]; then
-              exit 1
-            fi
-            delay=$((attempt * 10))
-            echo "npm ci failed (attempt $attempt/3); retrying in ${delay}s..."
-            sleep "$delay"
-          done
 
       - name: Test Windows UI Automation worker initialization
-        if: runner.os == 'Windows' && matrix.shard_index == 1
         shell: bash
         run: bash scripts/ci/cargo-test-required.sh -p lingxia-device-io --features ax --lib automation_initializes_each_worker_thread
+
+      - name: Build dev host and embedded apps
+        working-directory: examples/lingxia-showcase
+        shell: pwsh
+        env:
+          LINGXIA_CI_WINDOWS_STAGE: build
+          CARGO_BUILD_JOBS: '4'
+        run: ../../target/debug/lingxia.exe dev --platform windows
+
+      - name: Package Windows host without session state
+        shell: pwsh
+        run: |
+          $app = Get-Content target/debug/assets/app.json -Raw | ConvertFrom-Json
+          if ($app.devWsUrl -or $app.devBundleBaseUrl -or $app.devPairing) {
+            throw 'Windows Showcase assets contain session-specific configuration'
+          }
+          tar -cf windows-showcase.tar -C target/debug LingXiaDemo.exe assets
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-showcase-${{ github.sha }}
+          path: windows-showcase.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-showcase:
+    needs: [changes, build-windows-showcase]
+    if: ${{ !failure() && !cancelled() && needs.build-windows-showcase.result == 'success' }}
+    name: automation-windows-showcase${{ matrix.shard != '' && format(' ({0})', matrix.shard) || '' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.windows_matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: ./.github/actions/build-web-packages
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-showcase-${{ github.sha }}
+
+      - name: Unpack Windows host
+        shell: pwsh
+        run: tar -xf windows-showcase.tar -C target/debug
 
       - name: Run showcase automation
         env:
           LINGXIA_CI_RESOLVED_CLI: '1'
+          LINGXIA_CI_WINDOWS_STAGE: reuse
           WINDOWS_GREP: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep || '' }}
-        if: runner.os == 'Windows'
         working-directory: examples/lingxia-showcase
         shell: pwsh
         run: >-
@@ -1449,13 +1467,69 @@ jobs:
           -Shard '${{ matrix.shard }}'
           -Grep $env:WINDOWS_GREP
 
+      - name: Show session diagnostics
+        if: always()
+        working-directory: examples/lingxia-showcase
+        shell: bash
+        run: |
+          ../../target/debug/lxdev.exe status --json || true
+          ../../target/debug/lxdev.exe logs --limit 1000 || true
+
+      - name: Stop showcase session
+        if: always()
+        working-directory: examples/lingxia-showcase
+        shell: bash
+        run: ../../target/debug/lingxia.exe dev stop || true
+
+      - name: Upload automation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: showcase-automation-windows-showcase${{ matrix.shard != '' && format('-shard-{0}', matrix.shard_index) || '' }}
+          path: |
+            examples/lingxia-showcase/.lingxia/dev/**
+            examples/lingxia-showcase/.lingxia/background/**
+            examples/lingxia-showcase/.lingxia/logs/**
+            examples/lingxia-showcase/.lingxia/crash-reports/**
+            examples/lingxia-showcase/conformance/test-results/**
+          if-no-files-found: warn
+
+  showcase-automation:
+    needs: [changes, fmt, workflow-lint, build-cli-macos, view-unit-tests]
+    name: automation-macos-showcase
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_macos == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
+          save-if: 'false'
+
+      - uses: ./.github/actions/build-web-packages
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+      - uses: ./.github/actions/bootstrap-apple-sdk
+        with:
+          cli: ./target/debug/lingxia
+
       # Timing specs (`perf`) judge the runner, not the change; they run locally.
       - name: Run showcase automation
         env:
           LINGXIA_CI_RESOLVED_CLI: '1'
           LXDEV_TEST_TAG: '!perf'
-          LXDEV_TEST_SHARD: ${{ matrix.shard }}
-        if: runner.os == 'macOS'
         shell: bash
         run: |
           result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
@@ -1481,14 +1555,14 @@ jobs:
         working-directory: examples/lingxia-showcase
         shell: bash
         run: |
-          ../../target/debug/lxdev${{ matrix.exe }} status --json || true
-          ../../target/debug/lxdev${{ matrix.exe }} logs --limit 1000 || true
+          ../../target/debug/lxdev status --json || true
+          ../../target/debug/lxdev logs --limit 1000 || true
 
       - name: Stop showcase session
         if: always()
         working-directory: examples/lingxia-showcase
         shell: bash
-        run: ../../target/debug/lingxia${{ matrix.exe }} dev stop || true
+        run: ../../target/debug/lingxia dev stop || true
 
       # A crashed host exits the dev session silently (the jsonl just stops);
       # the runner's crash report is the only stack we get. ReportCrash writes
@@ -1497,7 +1571,7 @@ jobs:
       # VM is fresh, so any report is suspicious) and keep ReportCrash's own
       # unified-log trail so a missing report is itself diagnosable.
       - name: Collect macOS crash reports
-        if: always() && runner.os == 'macOS'
+        if: always()
         env:
           WAIT_FOR_CRASH_REPORT: ${{ job.status != 'success' }}
         working-directory: examples/lingxia-showcase
@@ -1525,7 +1599,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: showcase-automation-${{ matrix.platform }}-${{ matrix.profile }}${{ matrix.shard != '' && format('-shard-{0}', matrix.shard_index) || '' }}
+          name: showcase-automation-macos-showcase
           path: |
             examples/lingxia-showcase/.lingxia/dev/**
             examples/lingxia-showcase/.lingxia/background/**
@@ -2246,6 +2320,8 @@ jobs:
       - harmony-native
       - harmony-har
       - showcase-automation-types
+      - build-windows-showcase
+      - windows-showcase
       - showcase-automation
       - templates
       - release-tooling
@@ -2266,7 +2342,11 @@ jobs:
             echo "❌ View unit tests did not succeed (result=${{ needs.view-unit-tests.result }})"
             exit 1
           fi
-          if [[ "${{ needs.changes.outputs.automation }}" == "true" && "${{ needs.showcase-automation.result }}" != "success" ]]; then
+          if [[ "${{ needs.changes.outputs.automation_windows }}" == "true" && "${{ needs.windows-showcase.result }}" != "success" ]]; then
+            echo "❌ Windows Showcase did not succeed (result=${{ needs.windows-showcase.result }})"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.automation_macos }}" == "true" && "${{ needs.showcase-automation.result }}" != "success" ]]; then
             echo "❌ Showcase automation did not succeed (result=${{ needs.showcase-automation.result }})"
             exit 1
           fi

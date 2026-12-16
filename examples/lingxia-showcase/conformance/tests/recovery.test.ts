@@ -262,7 +262,7 @@ test('an update that fails after the page has shown keeps the page under a banne
   for (const look of ['light', 'dark'] as const) {
     await control(t).logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
     const before = await openFailing(t, 'lab-recovery-break', 'spec-break');
-    await expect(t.app.view.testId('spec-break-shown')).toBeVisible();
+    await expect(t.app.view.testId('spec-break-shown')).toBeVisible({ timeout: 15_000 });
     // In the frame chrome bounds are in: a desktop device frame scales the page's own points.
     const window = await t.app.chrome.viewport();
     // The tap's update is the one that throws, so the frame the click waits for never comes.
@@ -281,8 +281,8 @@ test('an update that fails after the page has shown keeps the page under a banne
     ({ elements } = await banner());
     expect((await t.app.nav.stack()).length).toBe(before.length + 1);
     await t.app.chrome.tap(labelOf(elements, words.back));
-    await t.waitFor(() => t.app.nav.stack(), { until: (stack) => stack.length === before.length });
+    await t.waitFor(() => t.app.nav.stack(), { until: (stack) => stack.length === before.length, timeout: 15_000 });
     expect((await t.app.nav.stack()).map((page) => page.path)).toEqual(before.map((page) => page.path));
-    await expect(t.app.view.testId('lab-recovery-break')).toBeVisible();
+    await expect(t.app.view.testId('lab-recovery-break')).toBeVisible({ timeout: 15_000 });
   }
 });

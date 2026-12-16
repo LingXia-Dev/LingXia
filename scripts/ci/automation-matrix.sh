@@ -57,6 +57,15 @@ if [[ -n "${WINDOWS_GREP:-}" ]]; then
   windows_shards=1
 fi
 append_job windows windows-latest .exe "$windows" "$windows_shards"
+echo "automation_windows=$windows"
+echo "automation_macos=$macos"
+# GitHub can expand the matrix before it skips a disabled job.
+if is_true "$windows"; then
+  joined=$(IFS=,; echo "${entries[*]}")
+  echo "windows_matrix={\"include\":[$joined]}"
+else
+  echo 'windows_matrix={"include":[{"shard":"","shard_index":1}]}'
+fi
 append_job macos macos-latest '' "$macos" 1
 
 if [[ "${#entries[@]}" -gt 0 ]]; then
