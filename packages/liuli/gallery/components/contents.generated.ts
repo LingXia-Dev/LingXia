@@ -135,6 +135,8 @@ import { Content as Conversation } from '../content/conversation';
 /** In the workspace, a category's tiles show a page through `onSelect`; the other contents ignore it. */
 export type GalleryContent = Component<{ onSelect?: (page: string) => void }>;
 
+export const filledPages = new Set<string>(["playground","list-and-detail","conversation"]);
+
 export const contents: Record<string, GalleryContent> = {
   "category-foundations": CategoryFoundations,
   "category-actions": CategoryActions,

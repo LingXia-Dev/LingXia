@@ -1,14 +1,15 @@
-import { t, useEnv, useLocal } from '@lingxia/view';
+import { t, useBackHandler, useEnv, useLocal } from '@lingxia/view';
 import { NavList, type NavListSection } from '@liulidesign/core/NavList';
 import { ListDetail } from '@liulidesign/core/ListDetail';
 import { Content as Overview } from '../content/home';
 import { entries, galleryCategories, packageStatus, version } from './catalog.generated';
-import { contents } from './contents.generated';
+import { IconButton } from '@liulidesign/core/IconButton';
+import { GalleryPage } from './Layout';
+import { contents, filledPages } from './contents.generated';
 import { categoryTitle, entryName, statusText } from './text';
 
 // The gallery in a wide window: every page in one list, the chosen one beside it. It shows the
-// same content the phone pages do, so a page reads the same in both. On a phone the gallery's own
-// pages do this job, so this renders only on a wide screen.
+// same content the phone pages do, so a page reads the same in both.
 
 const overview = 'home';
 // In the page's language, so these are built while rendering.
@@ -68,5 +69,27 @@ export function Workspace({ page, onSelect }: WorkspaceProps) {
         </ListDetail.Detail>
       </ListDetail>
     </page>
+  );
+}
+
+// Keep the selected example on home across rotation. Pushing a new page here would
+// tear down the workspace before the destination can present its first frame.
+export function CompactEntry({ page, onBack }: { page: string; onBack: () => void }) {
+  const Page = pages.has(page) ? contents[page] : undefined;
+  useBackHandler(onBack, { enabled: Page !== undefined });
+  if (!Page) return <GalleryPage><Overview /></GalleryPage>;
+  const title = titleOf(page);
+  return (
+    <GalleryPage
+      isFilled={filledPages.has(page)}
+      header={
+        <view className="flex-row items-center gap-2 px-2 py-1">
+          <IconButton icon="chevron-start" label={t('workspace.list')} variant="ghost" onClick={onBack} data-testid="gallery-back" />
+          <text role="heading" aria-level={1} className="shrink font-semibold text-text" data-testid="gallery-title">{title}</text>
+        </view>
+      }
+    >
+      <Page />
+    </GalleryPage>
   );
 }

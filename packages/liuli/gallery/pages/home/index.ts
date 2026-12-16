@@ -1,4 +1,4 @@
-import { publish, pushEntryWhenNarrow, rememberEntry, rememberedEntry, signIn, takeHandedOff } from '../../logic/pages';
+import { publish, rememberEntry, rememberedEntry, signIn, takeHandedOff } from '../../logic/pages';
 import { definePage } from '@lingxia/logic';
 import { audioNext, audioPause, audioPlay, audioPrevious, audioRate, audioRepeat, audioSeek, audioSkipTo, player } from '../../logic/audio';
 
@@ -6,8 +6,6 @@ export default definePage({
   data: { page: '' },
   follow: { audio: player.state },
   setup(thisPage) {
-    let unwatch = undefined as (() => void) | undefined;
-    let covered = false;
     const actions = {
       // The workspace's choice, kept so the layout that follows a resize or relaunch opens on it.
       async select({ page }: { page: string }) {
@@ -29,18 +27,10 @@ export default definePage({
         if (query?.page) takeHandedOff();
         const page = query?.page || (await rememberedEntry());
         if (page) thisPage.update(d => { d.page = page; });
-        unwatch = pushEntryWhenNarrow(() => thisPage.data.page, thisPage.env, () => covered);
       },
       onShow() {
-        covered = false;
         const page = takeHandedOff();
         if (page) thisPage.update(d => { d.page = page; });
-      },
-      onHide() {
-        covered = true;
-      },
-      onUnload() {
-        unwatch?.();
       },
       actions,
     };

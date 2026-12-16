@@ -593,6 +593,8 @@ function contentsModule(entries, guides) {
     '/** In the workspace, a category\'s tiles show a page through `onSelect`; the other contents ignore it. */',
     'export type GalleryContent = Component<{ onSelect?: (page: string) => void }>;',
     '',
+    `export const filledPages = new Set<string>(${JSON.stringify([...guides.foundations, ...guides.patterns].filter(guide => guide.layout === 'fill').map(guide => guide.page))});`,
+    '',
     'export const contents: Record<string, GalleryContent> = {',
     ...pages.map(page => `  ${JSON.stringify(page)}: ${pascal(page)},`),
     '};',

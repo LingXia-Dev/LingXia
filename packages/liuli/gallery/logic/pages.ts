@@ -1,9 +1,6 @@
-// Logic every gallery page shares. A wide window shows the gallery as one workspace on the home page
-// and a narrow one as pushed pages, so the open entry follows the layout: the workspace pushes its
-// entry's page when the window is narrow, and a pushed page returns to the workspace, selected there,
-// when it is wide. The build reads a page's actions from what its own `setup` returns, so pages
-// call these from actions written there.
-import { lx, type ConfiguredPageName } from '@lingxia/logic';
+// Pushed phone pages hand their selection to home when the workspace becomes wide.
+// Home keeps that selection in its compact layout when the window narrows again.
+import { lx } from '@lingxia/logic';
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -78,21 +75,6 @@ export function returnToWorkspaceWhenWide(page: string, env: PageEnv, covered: (
     rememberEntry(page);
     // Back to home: `back` stops at the root, and the stack holds ten pages at most.
     void lx.nav.back(10);
-  });
-}
-
-/**
- * Home: in a narrow window with an entry open, push that entry's page, whether the window narrowed or
- * home came back narrow with a remembered entry; not while another page covers home. Returns the
- * unsubscribe.
- */
-export function pushEntryWhenNarrow(entry: () => string, env: PageEnv, covered: () => boolean): () => void {
-  return watchClass(env, sizeClass => {
-    const page = entry();
-    if (sizeClass !== 'compact' || !page || page === 'home' || covered()) return;
-    rememberEntry('');
-    // Entries are the catalog's page names, remembered as text.
-    void lx.nav.go({ page: page as ConfiguredPageName });
   });
 }
 

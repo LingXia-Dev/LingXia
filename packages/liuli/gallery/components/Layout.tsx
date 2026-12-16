@@ -5,10 +5,11 @@ import { createContext, cx, t, useElement, useContext, useEnv, useLocal, type Ch
 // The gallery's one page skeleton: every page takes its rhythm from these, never its own classes.
 
 /** A gallery page: a scrolling column with the page gutter and section spacing. */
-export function GalleryPage({ children, isFilled = false }: { children: Child; isFilled?: boolean }) {
+export function GalleryPage({ children, header, isFilled = false }: { children: Child; header?: Child; isFilled?: boolean }) {
   const env = useEnv();
   return (
     <page className="bg-canvas">
+      {header}
       {isFilled ? (
         // A pattern that owns its height: it fills what the page leaves, so the keyboard shortens it and nothing scrolls under.
         <view className="grow basis-0 min-h-0 px-4 pt-4 pb-3">{children}</view>
