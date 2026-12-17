@@ -1,3 +1,13 @@
+#![cfg_attr(
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        all(target_os = "windows", feature = "webview2"),
+        all(target_os = "linux", target_env = "ohos")
+    )),
+    allow(dead_code)
+)]
 //! Per-WebView event normalizer: adapters submit [`NativeSignal`]s captured on
 //! the native callback thread; the normalizer owns navigation identity,
 //! exactly-once terminals, orphan synthesis, document generations, state
@@ -660,7 +670,10 @@ pub(crate) fn current_document_binding(native_view_id: NativeWebViewId) -> Docum
 
 /// Revoke one currently bound document restored without fresh navigation
 /// evidence. Returns false when nothing was bound.
-#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(all(target_os = "windows", feature = "webview2"), test)),
+    allow(dead_code)
+)]
 pub(crate) fn invalidate_restored_document(
     webtag: &WebTag,
     native_view_id: NativeWebViewId,

@@ -3,7 +3,7 @@
         target_os = "android",
         target_os = "ios",
         target_os = "macos",
-        target_os = "windows",
+        all(target_os = "windows", feature = "webview2"),
         all(target_os = "linux", target_env = "ohos")
     )),
     allow(dead_code)
@@ -3668,6 +3668,10 @@ pub(crate) fn find_webview_by_native_view_id(
 }
 
 /// The person acted in this view: the host saw it, or has only the engine's word (`by_engine`).
+#[cfg_attr(
+    all(target_os = "windows", not(feature = "webview2")),
+    allow(dead_code)
+)]
 pub(crate) fn person_acted(webtag: &WebTag, native_view_id: NativeWebViewId, by_engine: bool) {
     let Some(webview) = find_webview_by_native_view_id(webtag, native_view_id) else {
         return;
@@ -3682,7 +3686,7 @@ pub(crate) fn person_acted(webtag: &WebTag, native_view_id: NativeWebViewId, by_
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "webview2"))]
 pub(crate) fn first_browser_webview() -> Option<Arc<WebView>> {
     WEBVIEW_INSTANCES
         .get()

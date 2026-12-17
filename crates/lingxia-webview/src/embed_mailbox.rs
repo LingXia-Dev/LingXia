@@ -102,7 +102,12 @@ pub fn canonical_origin(raw: &str) -> Option<String> {
 
 /// Shared JS body that installs `window.lingxia.postMessage(data, options)`
 /// given a closure-private `sendWire(str)` function.
-#[cfg(any(target_os = "ios", target_os = "macos", windows, test))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    all(windows, feature = "webview2"),
+    test
+))]
 macro_rules! embed_install_body {
     ($send_setup:expr, $fullscreen_polyfill:expr) => {
         concat!(
@@ -194,8 +199,8 @@ pub(crate) const APPLE_BOOTSTRAP_SCRIPT: &str = embed_install_body!(
 
 /// Windows document-created bootstrap. WebView2 reports the top-level document's own URL as
 /// each message's source, and gives the element fullscreen API natively.
-#[cfg(any(windows, test))]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(any(all(windows, feature = "webview2"), test))]
+#[cfg_attr(not(all(windows, feature = "webview2")), allow(dead_code))]
 pub(crate) const WINDOWS_BOOTSTRAP_SCRIPT: &str = embed_install_body!(
     concat!(
         "  var w = window.chrome && window.chrome.webview;\n",

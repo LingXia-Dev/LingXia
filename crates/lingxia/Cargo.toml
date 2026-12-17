@@ -15,9 +15,10 @@ links = "lingxia"
 [features]
 default = ["standard", "webview"]
 # WebView pages, URL surfaces, the View `<webview>` element and their platform entry points.
-# Without it a WebView page or `<webview>` reports not-supported, and no WebView backend is
-# linked except on Windows, where it also hosts GPU page windows.
-webview = ["dep:lingxia-webview", "lxapp/webview", "lingxia-automation?/webview"]
+# Without it a WebView page or `<webview>` reports not-supported, and no WebView backend
+# (including `webview2-com` on Windows) is linked; on Windows `lingxia-webview` retains only
+# the pure-Win32 native page-window host used by GPU/CPU View pages.
+webview = ["dep:lingxia-webview", "lingxia-webview/webview2", "lxapp/webview", "lingxia-automation?/webview"]
 # Route and store tests (`lingxia::test_host!`, `test_store!`): a dev-dependency feature;
 # `lingxia build` refuses it. They run on the recording fake platform.
 testing = ["lxapp/testing", "lingxia-platform/testing", "lingxia-platform/fake"]

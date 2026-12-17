@@ -92,6 +92,7 @@ pub enum LogLevel {
     Error,
 }
 
+#[cfg_attr(all(windows, not(feature = "webview2")), allow(dead_code))]
 mod activation;
 pub use activation::EngineActivation;
 mod embed_mailbox;
@@ -131,7 +132,7 @@ mod harmony_document;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(all(target_os = "windows", feature = "webview2"), test))]
 #[path = "windows/document.rs"]
 mod windows_document;
 

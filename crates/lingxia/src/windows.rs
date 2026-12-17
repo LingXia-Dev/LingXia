@@ -148,6 +148,7 @@ pub fn browser_address_bar_focused() {
 /// common platform bootstrap. Returns runtime information on success.
 pub fn init(platform: Platform) -> crate::Result<crate::RuntimeInfo> {
     crate::logging::init();
+    #[cfg(feature = "webview")]
     lingxia_webview::platform::windows::set_webview_user_data_dir(
         platform.app_cache_dir().join("webview2"),
     );
@@ -198,11 +199,11 @@ pub fn set_default_window_size(width: i32, height: i32) {
 /// exactly `width` x `height` physical pixels, accounting for the caption,
 /// borders, and any attached menu bar.
 ///
-/// Resolves the lxapp's current page webview and resizes the window
+/// Resolves the lxapp's current page webtag and resizes the window
 /// presenting it (attached surfaces resolve to their group host window).
 pub fn resize_app_window_content(appid: &str, width: i32, height: i32) -> Result<(), String> {
-    let webview = current_page_webview(appid)?;
-    lingxia_windows_contract::resize_host_window_content(&webview.webtag(), width, height)
+    let webtag = current_page_webtag(appid)?;
+    lingxia_windows_contract::resize_host_window_content(&webtag, width, height)
         .map_err(|err| err.to_string())
 }
 
@@ -236,17 +237,10 @@ pub fn set_surface_viewport(appid: &str, width: f64, height: f64) -> bool {
         .unwrap_or(false)
 }
 
-fn current_page_webview(appid: &str) -> Result<std::sync::Arc<lingxia_webview::WebView>, String> {
+fn current_page_webtag(appid: &str) -> Result<WebTag, String> {
     let app = lxapp::try_get(appid).ok_or_else(|| format!("lxapp is not active: {appid}"))?;
     let page = app.current_page().map_err(|err| err.to_string())?;
-    #[cfg(feature = "webview")]
-    let webview = page.webview();
-    #[cfg(not(feature = "webview"))]
-    let webview = {
-        let _ = page;
-        None
-    };
-    webview.ok_or_else(|| "page WebView is not ready".to_string())
+    Ok(page.webtag())
 }
 
 fn install_lifecycle_bridge() {
