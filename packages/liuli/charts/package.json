@@ -1,6 +1,7 @@
 {
   "name": "@liulidesign/charts",
   "version": "0.1.0-preview.1",
+  "license": "MIT",
   "description": "Liuli (琉璃) charts: figures and small charts for LingXia GPU pages, as TSX source components.",
   "type": "module",
   "sideEffects": false,

@@ -1,6 +1,7 @@
 {
   "name": "@liulidesign/core",
   "version": "0.1.0-preview.1",
+  "license": "MIT",
   "description": "Liuli (琉璃): LingXia's design system for GPU pages, as TSX source components.",
   "type": "module",
   "sideEffects": false,
