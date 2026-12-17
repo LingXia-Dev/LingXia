@@ -135,3 +135,18 @@ test('a stream takes a signal: aborting it cancels the stream', async () => {
   assert.deepEqual(frames().map(({ kind, id }) => [kind, id]), [['cancel', frame.id]]);
   await assert.rejects(stream.result, reason => reason === 'enough');
 });
+
+test('a shared frozen abort reason settles every request without annotating the caller error', async () => {
+  const view = setup();
+  describe(() => h('text'), view);
+  const controller = new AbortController();
+  const reason = Object.freeze(new Error('stop'));
+  const calls = [1, 2].map(n => view.actions.save(n, { signal: controller.signal }));
+  const sent = frames();
+  controller.abort(reason);
+  assert.deepEqual(frames().map(({ kind, id }) => ({ kind, id })), sent.map(({ id }) => ({ kind: 'cancel', id })));
+  for (const call of calls) await assert.rejects(call, error => error === reason);
+  for (const { id } of sent) assert.equal(reply(id, 'late'), false);
+  assert.equal('action' in reason, false);
+  assert.deepEqual(frames(), []);
+});

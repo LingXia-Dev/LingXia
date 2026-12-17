@@ -238,8 +238,8 @@ export function configureActions(metadata) {
       resolve(value) { release(); settle.resolve(value); },
       reject(cause) {
         release();
-        // `App.onError` names the action a failed handler called.
-        if (cause instanceof Error && cause.action === undefined) cause.action = name;
+        // Abort reasons belong to the caller and may be shared or frozen.
+        if (!canceled && cause instanceof Error && cause.action === undefined) cause.action = name;
         settle.reject(cause);
         // Nobody awaited or caught it: the page log shows it instead of the failure vanishing.
         Promise.resolve().then(() => {
