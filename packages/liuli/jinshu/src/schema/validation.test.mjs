@@ -201,3 +201,20 @@ describe('op notes', () => {
     assert.ok(!free.problems.some(p => p.severity === 'error'));
   });
 });
+
+it('checks text, mark and split offsets against the field after each edit and rolls back the batch', () => {
+  const doc = normalizeDocument({ version: 1, blocks: [paragraph('abc', { id: 'p' })] });
+  const target = { blockId: 'p' };
+  const shrink = { op: 'text', target, from: 1, to: 3, insert: [] };
+  for (const stale of [
+    { op: 'text', target, from: 2, to: 2, insert: [{ text: 'x' }] },
+    { op: 'mark', target, from: 0, to: 2, add: { bold: true } },
+    { op: 'split', id: 'p', at: 2, newId: 'q' },
+  ]) {
+    const result = applyOps(doc, [shrink, stale]);
+    assert.deepEqual(result.doc, doc);
+    assert.equal(result.problems[0].opIndex, 1);
+    assert.match(result.problems[0].message, /p\.runs.*0\.\.1/);
+  }
+  assert.deepEqual(applyOps(doc, [shrink, { op: 'split', id: 'p', at: 1, newId: 'q' }]).problems, []);
+});

@@ -827,6 +827,8 @@ function applyOneInner(
     problems.push({ severity: 'error', opIndex, ...p });
     return true;
   };
+  const outside = (id: string, field: string, offset: number, length: number) =>
+    fail({ code: 'INVALID', id, message: `Offset ${offset} outside ${id}.${field} (valid range 0..${length}).` });
   const blocks = working.blocks as JinshuBlock[];
 
   switch (op.op) {
@@ -1176,6 +1178,7 @@ function applyOneInner(
       const loc = findBlockLocation(blocks, op.target.blockId);
       const blk = loc ? loc.list[loc.index] : undefined;
       if (blk?.type === 'code' && (op.target.field === undefined || op.target.field === 'code') && loc) {
+        if (op.to > blk.code.length) return outside(blk.id, 'code', op.to, blk.code.length);
         if (isSurrogateSplit(blk.code, op.from) || isSurrogateSplit(blk.code, op.to)) {
           return fail({ code: 'INVALID', id: op.target.blockId, message: 'Text offset splits a UTF-16 surrogate pair.' });
         }
@@ -1184,6 +1187,8 @@ function applyOneInner(
       }
       const fieldRef = getInlineField(working, op.target.blockId, op.target.field);
       if (!fieldRef) return fail({ code: 'NOT_FOUND', id: op.target.blockId, message: `Text target "${op.target.blockId}" not found.` });
+      const length = inlineLength(fieldRef.inlines);
+      if (op.to > length) return outside(op.target.blockId, typeof op.target.field === 'object' ? JSON.stringify(op.target.field) : op.target.field ?? 'runs', op.to, length);
       if (isInlineSurrogateSplit(fieldRef.inlines, op.from) || isInlineSurrogateSplit(fieldRef.inlines, op.to)) {
         return fail({ code: 'INVALID', id: op.target.blockId, message: 'Text offset splits a UTF-16 surrogate pair.' });
       }
@@ -1206,6 +1211,8 @@ function applyOneInner(
       }
       const fieldRef = getInlineField(working, op.target.blockId, op.target.field);
       if (!fieldRef) return fail({ code: 'NOT_FOUND', id: op.target.blockId, message: `Mark target "${op.target.blockId}" not found.` });
+      const length = inlineLength(fieldRef.inlines);
+      if (op.to > length) return outside(op.target.blockId, typeof op.target.field === 'object' ? JSON.stringify(op.target.field) : op.target.field ?? 'runs', op.to, length);
       if (isInlineSurrogateSplit(fieldRef.inlines, op.from) || isInlineSurrogateSplit(fieldRef.inlines, op.to)) {
         return fail({ code: 'INVALID', id: op.target.blockId, message: 'Mark offset splits a UTF-16 surrogate pair.' });
       }
@@ -1220,11 +1227,13 @@ function applyOneInner(
       if (blk.type !== 'paragraph' && blk.type !== 'heading') {
         return fail({ code: 'INVALID', id: op.id, message: `Cannot split block of type "${blk.type}".` });
       }
+      const length = inlineLength(blk.runs);
+      if (op.at > length) return outside(op.id, 'runs', op.at, length);
       if (!Number.isInteger(op.at) || op.at < 0 || isInlineSurrogateSplit(blk.runs, op.at)) {
         return fail({ code: 'INVALID', id: op.id, message: 'Split offset is negative or splits a UTF-16 surrogate pair.' });
       }
       const [before, after] = splitInlinesAt(blk.runs, op.at);
-      const atEnd = op.at >= inlineLength(blk.runs);
+      const atEnd = op.at === length;
       loc.list[loc.index] = { ...blk, runs: before };
       // Enter at end of heading creates a paragraph
       const second: JinshuBlock = blk.type === 'heading' && atEnd
