@@ -158,7 +158,7 @@ export function Rail() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The current row's value, or `null` when none is current. |
 | `onChange` | `((value: string) => void)` |  | Runs with the value of a row chosen by a tap, a click or Enter. |
 | `label` (required) | `string` |  | Names the list for assistive tech: "Mailboxes", "Components". |
@@ -172,7 +172,8 @@ export function Rail() {
 | `className` | `string` |  | On the outermost box: the list, or the column holding the header, the rows and the footer. |
 | `data-testid` | `string` |  | On the list; each row gets `<testid>-<value>`, its hint (a rail's, or a cut label's) `<testid>-<value>-hint`, each section heading `<testid>-section-<id>`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

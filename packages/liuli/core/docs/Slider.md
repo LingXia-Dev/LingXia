@@ -240,7 +240,7 @@ export function Sizes() {
 | `bind` | `Local<number> \| Local<SliderRange>` |  | A View-local cell the slider reads and writes; use it or `value` with `onChange`. Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`. |
 | `value` | `number \| SliderRange` |  | The app's value; pass `onChange` with it. Two thumbs that cannot cross: `[lower, upper]`. |
 | `onChange` | `((value: number) => void) \| ((value: SliderRange) => void)` |  | Runs with each new value while dragging, snapped to `step`. |
-| `onChangeEnd` | `((value: number) => void) \| ((value: number) => void) \| ((value: SliderRange) => void) \| ((value: SliderRange) => void)` |  | Runs once when a drag ends, with the value it ended on: for work too heavy to do at every step, such as saving. |
+| `onChangeEnd` | `((value: number) => void) \| ((value: SliderRange) => void)` |  | Runs once when a drag ends, with the value it ended on: for work too heavy to do at every step, such as saving. |
 | `thumbLabels` | `readonly [string, string]` |  | Each thumb's name, read after the slider's label: `['Minimum', 'Maximum']`. |
 | `minStepsBetweenThumbs` | `number` | `0` | The fewest steps the thumbs keep apart: the one being moved stops there. |
 | `valueLabel` | `string` |  | The value in words, drawn at the end of the label row and read as the value: "40%", "1:24 of 3:10". Liuli formats no numbers. |
@@ -257,8 +257,9 @@ export function Sizes() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the slider. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
 - `thumbLabels` + `minStepsBetweenThumbs` | `hasValueBubble` + `bufferedValue`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

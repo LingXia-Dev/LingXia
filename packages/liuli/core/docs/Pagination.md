@@ -163,7 +163,8 @@ export function PageSize() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the control; a page is `<id>-<n>`, the arrows `<id>-previous` and `<id>-next`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

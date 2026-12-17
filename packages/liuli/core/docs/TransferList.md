@@ -66,7 +66,8 @@ export function Columns() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; the panes' lists are `<testid>-source` and `<testid>-target` (a box `<testid>-source-<value>`), their searches `-source-search` and `-target-search`, the moves `-add` and `-remove`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## TransferListItem props
 

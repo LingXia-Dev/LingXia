@@ -168,7 +168,7 @@ export function Inline() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<V \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<V> \| Local<V \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
 | `value` | `V \| null` |  | The chosen option's value; `null` while none is chosen. |
 | `onChange` | `((value: V) => void)` |  | Runs with the option chosen by a tap or by arrowing onto it. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`. |
@@ -179,7 +179,8 @@ export function Inline() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each option gets `<testid>-<value>`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

@@ -128,7 +128,8 @@ export function Empty() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the editor; the box gets `<testid>-box`, each token `<testid>-token-<value>`, the list `<testid>-panel`, each suggestion `<testid>-suggestion-<value>`, the new entry `<testid>-create`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

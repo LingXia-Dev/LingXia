@@ -129,20 +129,21 @@ export function Grouped() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<V \| null>` |  | A View-local cell the select reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<V \| null> \| Local<V>` |  | A View-local cell the select reads and writes; use it or `value` with `onChange`. |
+| `hasClear` | `boolean` | `false` | Show a clear button when a choice is selected. Clearing writes `null`. |
 | `value` | `V \| null` |  | The chosen option's value; `null` shows the placeholder. |
-| `onChange` | `((value: V \| null) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
+| `onChange` | `((value: V \| null) => void) \| ((value: V) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`. |
-| `items` (required) | `readonly SelectOption<V>[]` |  | The choices, in order; the platform shows them as a list or a menu. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
+| `items` (required) | `readonly SelectOption<V>[]` |  | The choices in order. Their values infer the union passed to `onChange`. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
-| `hasClear` | `boolean` | `false` | Show a clear button before the chevron when a choice is selected. |
 | `clearLabel` | `string` |  | Accessible name for the clear button; defaults to "Clear <label>". |
 | `onFocus` | `(() => void)` |  | Runs when a key or assistive tech moves focus to the select; a press does not focus it. |
 | `onBlur` | `(() => void)` |  | Runs when that focus leaves it. Check a choice in `onChange`: a tap never focuses or blurs the select. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the select. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

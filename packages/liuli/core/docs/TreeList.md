@@ -163,7 +163,7 @@ export function People() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The selected node's id, or null. |
 | `onChange` | `((id: string) => void)` |  | Runs with the id of the row that was pressed; a branch is selected and toggled by the same press. |
 | `label` (required) | `string` |  | Names the tree for assistive tech: "Folders". |
@@ -176,7 +176,8 @@ export function People() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

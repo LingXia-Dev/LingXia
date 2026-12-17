@@ -111,6 +111,14 @@ function choices(name, typeName) {
  * each, so an unrelated file can reorder them; a union of string literals is printed sorted.
  */
 function typeText(type) {
+  // The bound and controlled alternatives can declare the same callback independently.
+  if (type.isUnion() && !type.aliasSymbol) {
+    const members = type.types.filter(member => !(member.flags & ts.TypeFlags.Undefined));
+    if (members.length > 1 && members.every(member => member.getCallSignatures().length)) {
+      const signatures = members.map(member => `(${typeText(member)})`);
+      return [...new Set(signatures)].join(' | ');
+    }
+  }
   // `NoInfer<V>` steers inference only; a reader sees `V`.
   const text = checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope)
     .replace(/ \| undefined$/, '').replace(/NoInfer<(\w+)>/g, '$1');
@@ -295,6 +303,10 @@ function reference(doc, entry) {
   };
   table('## Props', entry.props);
   if (entry.choices.length) lines.push('', ...entry.choices.map(choice => `- ${choiceLine(choice)}.`));
+  if (entry.choices.some(choice => choice.length === 2 && choice.flat().sort().join(',') === 'bind,value') &&
+      entry.props.some(prop => prop.name === 'onChange')) {
+    lines.push('- With `bind`, the optional `onChange` runs once after the cell is updated.');
+  }
   for (const [component, rows] of Object.entries(entry.otherProps)) {
     lines.push('');
     table(`## ${component} props`, rows);

@@ -145,7 +145,8 @@ export function Empty() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the field's button; the calendar is `<id>-calendar`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

@@ -124,7 +124,8 @@ export function Single() {
 | `zoomOutLabel` | `string` |  | The zoom button's name while it is enlarged: "Zoom out". Defaults to "Zoom out" in the page's language. |
 | `data-testid` | `string` |  |  |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

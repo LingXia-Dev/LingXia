@@ -948,7 +948,7 @@ export function Resizable() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The row drawn and read as selected. |
 | `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
 | `loadMoreAction` | `((event: LoadMoreEvent) => void \| Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
@@ -989,8 +989,9 @@ export function Resizable() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the table; a row is `<id>-<key>`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
 - `renderRowDetail` | `rowChildren` + `onLoadRowChildren`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## TableColumn props
 

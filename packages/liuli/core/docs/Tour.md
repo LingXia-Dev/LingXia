@@ -115,7 +115,8 @@ export function Spotlight() {
 | `hasSpotlight` | `boolean` | `false` | Dims the page but a hole around the target, which follows it as it moves or scrolls; presses inside the hole still reach the target, presses on the dimmed rest do nothing. For a step that must be seen before anything else is touched. |
 | `data-testid` | `string` |  | On the callout. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

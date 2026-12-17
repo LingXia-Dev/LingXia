@@ -192,7 +192,7 @@ export function ToPage() {
 | `label` (required) | `string` |  | The accessible name: a short summary of the card, since its content is not read separately. |
 | `description` | `string` |  | Read after the name, not drawn: the detail the card shows that the name leaves out, such as a price or a count. |
 | `disabled` | `boolean` | `false` |  |
-| `onClick` | `(() => void) \| (() => void)` |  | Runs after the group's choice. |
+| `onClick` | `(() => void)` |  | Runs after the group's choice. |
 | `selected` | `boolean` | `false` | Marks the card as chosen; reported as pressed, so a press turns it on and off. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 | `value` | `string` |  | Inside a `ClickableCardGroup`: what the group's value carries when this card is chosen. |
@@ -202,7 +202,7 @@ export function ToPage() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `selection` | `"multiple" \| "single"` | `'single'` | One card at a time, read as a radio group. Any number of cards, each read as pressed and marked with a check. |
-| `bind` | `Local<string \| null> \| Local<readonly string[]>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null> \| Local<readonly string[]>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| readonly string[] \| null` |  | The chosen card's value; `null` while none is chosen. The chosen cards' values. |
 | `onChange` | `((value: string) => void) \| ((value: readonly string[]) => void)` |  | Runs with the card chosen by a tap or by arrowing onto it. Runs with the chosen values after a press, in the cards' order of choosing. |
 | `label` (required) | `string` |  | Names the group for assistive input. |

@@ -4461,14 +4461,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "placeholder",
-        "required": false,
-        "kind": "text"
-      },
-      {
         "name": "hasClear",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "placeholder",
+        "required": false,
+        "kind": "text"
       },
       {
         "name": "clearLabel",

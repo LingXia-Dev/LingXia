@@ -2926,7 +2926,7 @@
         },
         {
           "name": "bind",
-          "type": "Local<string | null> | Local<CalendarRange>",
+          "type": "Local<string> | Local<string | null> | Local<CalendarRange>",
           "required": false,
           "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
         },
@@ -3066,8 +3066,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -3420,7 +3419,7 @@
           },
           {
             "name": "onClick",
-            "type": "(() => void) | (() => void)",
+            "type": "(() => void)",
             "required": false,
             "description": "Runs after the group's choice."
           },
@@ -3458,7 +3457,7 @@
           },
           {
             "name": "bind",
-            "type": "Local<string | null> | Local<readonly string[]>",
+            "type": "Local<string> | Local<string | null> | Local<readonly string[]>",
             "required": false,
             "description": "A View-local cell the group reads and writes; use it or `value` with `onChange`."
           },
@@ -3827,8 +3826,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -4134,8 +4132,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -4549,8 +4546,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -5651,8 +5647,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -6824,8 +6819,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -7334,13 +7328,13 @@
         },
         {
           "name": "onFocus",
-          "type": "(() => void) | (() => void)",
+          "type": "(() => void)",
           "required": false,
           "description": "Runs when the field takes focus. Runs as a part takes focus, unless focus came straight from the other part."
         },
         {
           "name": "onBlur",
-          "type": "(() => void) | (() => void)",
+          "type": "(() => void)",
           "required": false,
           "description": "Runs when the field loses focus: the moment to check a day the person has finished with. Runs as a part loses focus, unless focus went straight to the other part. A part holds focus only while its choice is made, so each pick runs `onFocus` then `onBlur`, as on a DateInput without a time."
         },
@@ -7426,8 +7420,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ],
         [
@@ -7945,8 +7938,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -8590,7 +8582,7 @@
           },
           {
             "name": "confirmAction",
-            "type": "(() => void | Promise<unknown>) | (() => void | Promise<unknown>)",
+            "type": "(() => void | Promise<unknown>)",
             "required": false,
             "description": "Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. A returned promise keeps the dialog open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
           },
@@ -12482,8 +12474,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -12971,8 +12962,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -15810,8 +15800,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -15998,7 +15987,7 @@
       "props": [
         {
           "name": "bind",
-          "type": "Local<string | null>",
+          "type": "Local<string> | Local<string | null>",
           "required": false,
           "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
         },
@@ -16084,8 +16073,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -16505,8 +16493,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -16756,7 +16743,7 @@
       "props": [
         {
           "name": "bind",
-          "type": "Local<string | null>",
+          "type": "Local<string> | Local<string | null>",
           "required": false,
           "description": "A View-local cell holding the heading being read; a press writes it, and the scroll's `onVisibleChange` can too."
         },
@@ -16818,8 +16805,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -17205,8 +17191,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -17476,8 +17461,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -17711,7 +17695,7 @@
         },
         {
           "name": "onOpenChange",
-          "type": "((open: boolean) => void) | ((open: boolean) => void) | ((open: boolean) => void)",
+          "type": "((open: boolean) => void)",
           "required": false,
           "description": "Runs when the panel opens or closes: a press, a tap outside, Escape, or interest coming and going. Runs when a tap outside, Escape or back closes it; set `open` from it, or the panel cannot be closed."
         },
@@ -18836,7 +18820,7 @@
         },
         {
           "name": "bind",
-          "type": "Local<V | null>",
+          "type": "Local<V> | Local<V | null>",
           "required": false,
           "description": "A View-local cell the group reads and writes; use it or `value` with `onChange`."
         },
@@ -18914,8 +18898,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -19778,8 +19761,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -20296,8 +20278,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -20585,9 +20566,16 @@
         },
         {
           "name": "bind",
-          "type": "Local<V | null>",
+          "type": "Local<V | null> | Local<V>",
           "required": false,
           "description": "A View-local cell the select reads and writes; use it or `value` with `onChange`."
+        },
+        {
+          "name": "hasClear",
+          "type": "boolean",
+          "required": false,
+          "description": "Show a clear button when a choice is selected. Clearing writes `null`.",
+          "default": "false"
         },
         {
           "name": "value",
@@ -20597,7 +20585,7 @@
         },
         {
           "name": "onChange",
-          "type": "((value: V | null) => void)",
+          "type": "((value: V | null) => void) | ((value: V) => void)",
           "required": false,
           "description": "Runs with the chosen option's value, or `null` when cleared."
         },
@@ -20611,20 +20599,13 @@
           "name": "items",
           "type": "readonly SelectOption<V>[]",
           "required": true,
-          "description": "The choices, in order; the platform shows them as a list or a menu. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string."
+          "description": "The choices in order. Their values infer the union passed to `onChange`."
         },
         {
           "name": "placeholder",
           "type": "string",
           "required": false,
           "description": "Shown in the box while nothing is chosen."
-        },
-        {
-          "name": "hasClear",
-          "type": "boolean",
-          "required": false,
-          "description": "Show a clear button before the chevron when a choice is selected.",
-          "default": "false"
         },
         {
           "name": "clearLabel",
@@ -20664,8 +20645,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -21155,7 +21135,7 @@
         },
         {
           "name": "onChangeEnd",
-          "type": "((value: number) => void) | ((value: number) => void) | ((value: SliderRange) => void) | ((value: SliderRange) => void)",
+          "type": "((value: number) => void) | ((value: SliderRange) => void)",
           "required": false,
           "description": "Runs once when a drag ends, with the value it ended on: for work too heavy to do at every step, such as saving."
         },
@@ -21277,8 +21257,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ],
         [
@@ -22242,8 +22221,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -22557,8 +22535,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -22808,7 +22785,7 @@
       "props": [
         {
           "name": "bind",
-          "type": "Local<string | null>",
+          "type": "Local<string> | Local<string | null>",
           "required": false,
           "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
         },
@@ -23193,8 +23170,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ],
         [
@@ -23720,8 +23696,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -24180,8 +24155,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -24723,8 +24697,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -25421,8 +25394,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -26342,8 +26314,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -27185,8 +27156,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -27814,8 +27784,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -28039,8 +28008,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],
@@ -28176,7 +28144,7 @@
       "props": [
         {
           "name": "bind",
-          "type": "Local<string | null>",
+          "type": "Local<string> | Local<string | null>",
           "required": false,
           "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
         },
@@ -28261,8 +28229,7 @@
             "bind"
           ],
           [
-            "value",
-            "onChange"
+            "value"
           ]
         ]
       ],

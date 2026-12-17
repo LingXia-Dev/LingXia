@@ -209,8 +209,8 @@ export function Delivery() {
 | `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. |
 | `hasTime` | `boolean` | `false` | Adds a time of day beside the day: the value becomes `YYYY-MM-DDTHH:mm`, set once both parts are. |
 | `placeholder` | `string` |  | Shown while empty, such as "Choose a date"; never a substitute for `label`. |
-| `onFocus` | `(() => void) \| (() => void)` |  | Runs when the field takes focus. Runs as a part takes focus, unless focus came straight from the other part. |
-| `onBlur` | `(() => void) \| (() => void)` |  | Runs when the field loses focus: the moment to check a day the person has finished with. Runs as a part loses focus, unless focus went straight to the other part. A part holds focus only while its choice is made, so each pick runs `onFocus` then `onBlur`, as on a DateInput without a time. |
+| `onFocus` | `(() => void)` |  | Runs when the field takes focus. Runs as a part takes focus, unless focus came straight from the other part. |
+| `onBlur` | `(() => void)` |  | Runs when the field loses focus: the moment to check a day the person has finished with. Runs as a part loses focus, unless focus went straight to the other part. A part holds focus only while its choice is made, so each pick runs `onFocus` then `onBlur`, as on a DateInput without a time. |
 | `controlClassName` | `string` |  | Classes for the bordered box. |
 | `step` | `number` | `60` | With `hasTime`, seconds between the times offered: 900 offers every quarter hour. |
 | `dateLabel` | `string` |  | With `hasTime`, the date part's accessible name: "Start date". Defaults to "Date" in the page's language. |
@@ -224,8 +224,9 @@ export function Delivery() {
 | `className` | `string` |  | Classes for the field column. |
 | `data-testid` | `string` |  | On the editor; with `hasTime`, on the group, and the parts get `<testid>-date` and `<testid>-time`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` | `value`: props from one side only.
 - `placeholder` + `controlClassName` | `step` + `dateLabel` + `timeLabel`: props from one side only.
+- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 
