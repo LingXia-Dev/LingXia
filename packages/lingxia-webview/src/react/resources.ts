@@ -306,11 +306,19 @@ export function useAction(
 
   const run = React.useCallback(
     async (...args: unknown[]): Promise<Outcome> => {
-      const { params, signal: given } = runArguments(args);
       if (!mounted.current) return Object.freeze({ ok: false, error: UNMOUNTED });
       stop();
       const current = ++ticket.current;
       const live = () => mounted.current && current === ticket.current;
+      let input: ReturnType<typeof runArguments>;
+      try {
+        input = runArguments(args);
+      } catch (cause) {
+        const error = resourceError(cause);
+        update({ status: "failed", error });
+        return Object.freeze({ ok: false, error });
+      }
+      const { params, signal: given } = input;
       const controller = (running.current = new AbortController());
       // Forwarded for this run only: a signal that outlives many runs keeps nothing.
       const forward = () => controller.abort(given?.reason);

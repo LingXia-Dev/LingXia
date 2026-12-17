@@ -152,3 +152,26 @@ test('a shared frozen abort reason settles every request without annotating the 
   assert.equal('action' in reason, false);
   assert.deepEqual(frames(), []);
 });
+
+test('run preserves empty business objects and returns an outcome for misplaced options', async () => {
+  const view = setup();
+  let save;
+  describe(() => { save = useAction(view.actions.save); return h('text'); }, view);
+  for (const signal of [undefined, 'mine']) {
+    const outcome = save.run({ signal });
+    const [frame] = frames();
+    assert.deepEqual(frame.params, signal === undefined ? {} : { signal });
+    reply(frame.id, 'ok');
+    assert.equal((await outcome).ok, true);
+  }
+  const controller = new AbortController();
+  const invalid = await save.run({ signal: controller.signal });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error.message, /options second/);
+  assert.deepEqual(frames(), []);
+  const pending = save.run(undefined, { signal: controller.signal });
+  const [sent] = frames();
+  assert.equal(sent.params, undefined);
+  controller.abort();
+  assert.equal((await pending).error.code, 'E_ABORT');
+});

@@ -144,10 +144,18 @@ export function actionResource(state, report) {
   return {
     get state() { return snapshot; },
     async run(...args) {
-      const { params, signal: given } = callArguments(args);
       if (!mounted || !definition.action) return unmounted(report);
       stop();
       const current = ++ticket;
+      let input;
+      try {
+        input = callArguments(args);
+      } catch (cause) {
+        const error = resourceError(cause, report);
+        update({ status: 'failed', error });
+        return Object.freeze({ ok: false, error });
+      }
+      const { params, signal: given } = input;
       const controller = new AbortController();
       const signal = controller.signal;
       // Forwarded for this run only: a signal that outlives many runs (a component's) keeps nothing.
