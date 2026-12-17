@@ -55,6 +55,8 @@ pub struct WindowsAdapter {
     /// simulated device shown at the Runner's fit. See [`DisplayList::raster_at`].
     pub(crate) raster_scale: Mutex<Option<f32>>,
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
+    /// Incremental CPU rasterizer buffers and last frame, shared with readback/screenshots.
+    pub(crate) scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
     /// The attached GPU presenter, or 0.
     #[cfg(feature = "gpu")]
     pub(crate) gpu: AtomicU64,
@@ -109,6 +111,7 @@ impl WindowsAdapter {
             facts: Mutex::new(None),
             raster_scale: Mutex::new(None),
             raster: OnceLock::new(),
+            scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             #[cfg(feature = "gpu")]
             gpu: AtomicU64::new(0),
             #[cfg(feature = "gpu")]
@@ -294,13 +297,17 @@ impl Presenter for WindowsAdapter {
             display.raster_at(scale);
         }
         if self.see_through.load(Ordering::Relaxed) {
+            #[cfg(feature = "gpu")]
             lingxia_view::renderer::beneath::see_through(
                 &mut display,
                 self.token,
                 self.gpu.load(Ordering::Acquire),
                 |id| surfaces::presenter(id).ok().flatten(),
             );
+            #[cfg(not(feature = "gpu"))]
+            display.set_see_through();
         } else {
+            #[cfg(feature = "gpu")]
             lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         #[cfg(feature = "gpu")]
@@ -323,13 +330,11 @@ impl Presenter for WindowsAdapter {
         }
         #[cfg(not(feature = "gpu"))]
         {
-            if self.see_through.load(Ordering::Relaxed) {
-                return Ok(None);
-            }
             Ok(Some(Frame::Cpu(Box::new(display), generation)))
         }
     }
 
+    #[cfg(feature = "gpu")]
     fn on_cpu(&self) -> bool {
         self.route() == Route::Cpu
     }
@@ -415,6 +420,11 @@ impl Presenter for WindowsAdapter {
     fn on_screen(&self) -> bool {
         crate::view::on_screen(self.hwnd.load(Ordering::Acquire))
     }
+
+    fn release_transient(&self) {
+        self.scratch.release();
+        *self.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
 }
 
 /// Raster thread; the pixels reach the window on its thread. Every frame is reported once,
@@ -423,9 +433,11 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
     let Some(strong) = host.upgrade() else {
         return;
     };
-    let frame = match display.rasterize() {
+    let (epoch, mut scratch) = strong.adapter().scratch.take();
+    let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
+            strong.adapter().scratch.put(epoch, scratch);
             strong.deferred_presented(generation, false);
             return strong.fail(error);
         }
@@ -438,6 +450,8 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
     for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
+    scratch.recycle(frame.pixels);
+    strong.adapter().scratch.put(epoch, scratch);
     let dispatcher = strong.adapter().dispatcher;
     drop(strong);
     let host = host.clone();
@@ -446,15 +460,17 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             return;
         };
         let adapter = host.adapter();
-        *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = Some(CpuFrame {
-            width,
-            height,
-            bgra,
-        });
-        let shown = crate::view::repaint(
-            adapter.hwnd.load(Ordering::Acquire),
-            adapter.first_due.load(Ordering::Acquire),
-        );
+        let hwnd = adapter.hwnd.load(Ordering::Acquire);
+        let shown = if adapter.see_through.load(Ordering::Relaxed) {
+            crate::layered::present(hwnd, width, height, &bgra)
+        } else {
+            *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = Some(CpuFrame {
+                width,
+                height,
+                bgra,
+            });
+            crate::view::repaint(hwnd, adapter.first_due.load(Ordering::Acquire))
+        };
         host.deferred_presented(generation, shown);
     }));
 }
@@ -525,11 +541,20 @@ impl EnvironmentSource for WindowsAdapter {
     }
 
     fn environment(&self) -> Option<FrameEnvironment> {
-        self.facts
+        let environment = self
+            .facts
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()?
-            .environment()
+            .environment()?;
+        #[cfg(feature = "gpu")]
+        let cpu = crate::is_cpu_fallback();
+        #[cfg(not(feature = "gpu"))]
+        let cpu = true;
+        if cpu {
+            self.scratch.prepare(environment.width, environment.height);
+        }
+        Some(environment)
     }
 }
 

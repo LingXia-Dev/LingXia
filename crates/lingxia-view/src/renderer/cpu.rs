@@ -219,6 +219,19 @@ impl PageScratch {
         Some((width, height, rgba))
     }
 
+    /// The frame page `id` last drew as a PNG, for automation screenshots on the CPU path.
+    pub fn screenshot_png(id: u64) -> Result<Option<Vec<u8>>, String> {
+        use image::ImageEncoder;
+        let Some((width, height, pixels)) = Self::frame(id) else {
+            return Ok(None);
+        };
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&pixels, width, height, image::ExtendedColorType::Rgba8)
+            .map_err(|e| format!("VIEW_SURFACE: screenshot: {e}"))?;
+        Ok(Some(png))
+    }
+
     /// Memory pressure: every live page drops what its CPU frames reuse.
     pub fn release_all() {
         let all: Vec<_> = PAGE_SCRATCHES

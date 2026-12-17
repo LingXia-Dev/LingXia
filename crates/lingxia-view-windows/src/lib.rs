@@ -31,6 +31,7 @@ mod fonts;
 mod ime;
 mod keys;
 mod late;
+mod layered;
 mod overlay;
 #[cfg(test)]
 mod page_tests;
@@ -361,6 +362,16 @@ fn dispatcher_of(hwnd: isize) -> Option<Dispatcher> {
     (pages.iter().find(|p| p.hwnd == hwnd)).map(|p| p.dispatcher)
 }
 
+/// Set when runtime GPU presenter setup fails so subsequent pages and overlays go straight to CPU
+/// (and overlays omit `WS_EX_NOREDIRECTIONBITMAP`, which `UpdateLayeredWindow` rejects).
+#[cfg(feature = "gpu")]
+static CPU_FALLBACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "gpu")]
+pub(crate) fn is_cpu_fallback() -> bool {
+    CPU_FALLBACK.load(Ordering::Acquire)
+}
+
 fn simulation() -> Option<Simulation> {
     SIMULATION.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
@@ -678,9 +689,9 @@ impl Page {
     pub fn set_see_through(&self) {
         let adapter = self.host.adapter();
         adapter.see_through.store(true, Ordering::Relaxed);
-        // Frames wait for the GPU presenter: a see-through window cannot show CPU frames.
+        // Wait for the GPU presenter probe unless this process has already fallen back to CPU.
         #[cfg(feature = "gpu")]
-        {
+        if !is_cpu_fallback() {
             *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
                 lingxia_view::renderer::surfaces::Target::Waiting;
         }
@@ -777,7 +788,17 @@ impl Page {
         } else {
             self.settled();
             self.leave();
+            self.release_cpu_buffers();
         }
+    }
+
+    /// Drops cached CPU pixel buffers (GDI frame, layered DIB, and raster scratch) when hidden
+    /// or destroyed so idle/background windows hold minimal RAM.
+    pub(crate) fn release_cpu_buffers(&self) {
+        let adapter = self.host.adapter();
+        *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        layered::release(self.hwnd);
+        adapter.scratch.release();
     }
 
     fn show_window(&self, shown: bool) {
@@ -1347,9 +1368,15 @@ impl Page {
         use lingxia_view::renderer::gpu::SurfaceSource;
         use lingxia_view::renderer::surfaces::{self, Target};
         let adapter = self.host.adapter();
+        if is_cpu_fallback() {
+            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Unavailable;
+            self.host.surface_attached();
+            return;
+        }
         let Some(window) = surface::Hwnd::new(self.hwnd) else {
             return;
         };
+        let hwnd = self.hwnd;
         let tree = composition::tree(self.hwnd);
         let existing = adapter.gpu.load(Ordering::Acquire);
         *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Waiting;
@@ -1393,38 +1420,33 @@ impl Page {
             dispatcher.post(Box::new(move || {
                 let Some(host) = host.upgrade() else { return };
                 let adapter = host.adapter();
-                if let Err(error) = &attached
-                    && adapter.see_through.load(Ordering::Relaxed)
-                {
-                    overlay::gpu_unavailable(adapter.hwnd.load(Ordering::Acquire), error);
-                    return;
-                }
                 let target = surfaces::landed(&adapter.gpu, &attached);
                 match attached {
                     Ok(id) => {
+                        CPU_FALLBACK.store(false, Ordering::Release);
                         let (record, backend) = surfaces::describe(id).unwrap_or_default();
                         adapter::log(&format!(
                             "backend={backend} surface={id} attachMs={ms} adapter={record}"
                         ));
                     }
                     Err(error) => {
+                        CPU_FALLBACK.store(true, Ordering::Release);
                         adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
+                        if adapter.see_through.load(Ordering::Relaxed) {
+                            overlay::reset_if_noredirection(hwnd);
+                        }
                     }
                 }
                 *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = target;
-                host.surface_changed();
+                host.surface_attached();
             }));
         });
     }
 
     #[cfg(not(feature = "gpu"))]
     fn attach(&self, _width: u32, _height: u32) {
-        if self.host.adapter().see_through.load(Ordering::Relaxed) {
-            overlay::gpu_unavailable(self.hwnd, "GPU renderer disabled at build time");
-            return;
-        }
         adapter::log("GPU disabled at build time; using CPU renderer");
-        self.host.surface_changed();
+        self.host.surface_attached();
     }
 
     #[cfg(feature = "gpu")]
@@ -1432,64 +1454,65 @@ impl Page {
         self.host.adapter().gpu.load(Ordering::Acquire)
     }
 
-    /// The newest GPU frame: width, height and straight RGBA rows; `None` on the CPU path.
+    /// The newest frame: width, height and straight RGBA rows, from GPU or CPU scratch.
     fn readback(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
         #[cfg(feature = "gpu")]
         {
             let id = self.gpu();
-            if id == 0 {
-                return Ok(None);
+            if id != 0 {
+                return run_pumping(CAPTURE_LIMIT, move || {
+                    lingxia_view::renderer::surfaces::readback(id)
+                })
+                .ok_or("VIEW_SURFACE: the render thread did not answer")?;
             }
-            run_pumping(CAPTURE_LIMIT, move || {
-                lingxia_view::renderer::surfaces::readback(id)
-            })
-            .ok_or("VIEW_SURFACE: the render thread did not answer")?
         }
-        #[cfg(not(feature = "gpu"))]
-        Ok(None)
+        Ok(lingxia_view::renderer::cpu::PageScratch::frame(
+            self.host.adapter().scratch.id(),
+        ))
     }
 
-    /// The newest GPU frame as straight RGBA rows; `None` on the CPU path.
+    /// The newest frame as straight RGBA rows, from GPU or CPU scratch.
     pub fn capture_rgba(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
         #[cfg(feature = "gpu")]
         {
             let id = self.gpu();
-            if id == 0 {
-                return Ok(None);
+            if id != 0 {
+                return run_pumping(CAPTURE_LIMIT, move || {
+                    lingxia_view::renderer::surfaces::capture(id)
+                })
+                .ok_or("VIEW_SURFACE: the render thread did not answer")?;
             }
-            run_pumping(CAPTURE_LIMIT, move || {
-                lingxia_view::renderer::surfaces::capture(id)
-            })
-            .ok_or("VIEW_SURFACE: the render thread did not answer")?
         }
-        #[cfg(not(feature = "gpu"))]
-        Ok(None)
+        Ok(lingxia_view::renderer::cpu::PageScratch::frame(
+            self.host.adapter().scratch.id(),
+        ))
     }
 
-    /// The newest GPU frame as a PNG; `None` on the CPU path.
+    /// The newest frame as a PNG, from GPU or CPU scratch.
     pub fn screenshot_png(&self) -> Result<Option<Vec<u8>>, String> {
         #[cfg(feature = "gpu")]
         {
             let id = self.gpu();
-            if id == 0 {
-                return Ok(None);
+            if id != 0 {
+                return render::run_now(move || {
+                    lingxia_view::renderer::surfaces::screenshot_png(id)
+                })
+                .ok_or("VIEW_SURFACE: render thread gone")?;
             }
-            run_pumping(CAPTURE_LIMIT, move || {
-                lingxia_view::renderer::surfaces::screenshot_png(id)
-            })
-            .ok_or("VIEW_SURFACE: the render thread did not answer")?
         }
-        #[cfg(not(feature = "gpu"))]
-        Ok(None)
+        lingxia_view::renderer::cpu::PageScratch::screenshot_png(self.host.adapter().scratch.id())
     }
 
     /// Hidden: the presenter drops its render targets; the surface keeps its last frame.
     pub fn trim_surface(&self) {
-        let id = self.gpu();
-        if id != 0 {
-            lingxia_view::renderer::beneath::trim(id, move || {
-                render::run(move || lingxia_view::renderer::surfaces::trim(id));
-            });
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id != 0 {
+                lingxia_view::renderer::beneath::trim(id, move || {
+                    render::run(move || lingxia_view::renderer::surfaces::trim(id));
+                });
+            }
         }
     }
 
@@ -1531,6 +1554,7 @@ impl Page {
         self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
+        self.release_cpu_buffers();
         #[cfg(feature = "gpu")]
         {
             self.retire_presenter();

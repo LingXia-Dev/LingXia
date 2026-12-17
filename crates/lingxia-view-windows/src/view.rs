@@ -219,6 +219,7 @@ pub(crate) fn release_window(hwnd: HWND) {
     crate::scheme_fade::close(page);
     crate::recovery::forget(page);
     crate::composition::forget(page);
+    crate::layered::release(page);
     crate::uia::window_destroyed(hwnd);
     crate::file_drop::revoke(hwnd);
 }
@@ -1439,9 +1440,14 @@ fn paint(page: &Page, hwnd: HWND) {
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: Begin/EndPaint pair on this thread's window.
     let dc = unsafe { BeginPaint(hwnd, &mut paint) };
-    {
+    // See-through overlays composite via DirectComposition or `UpdateLayeredWindow`; never paint
+    // an opaque GDI backdrop into them.
+    if !adapter.see_through.load(Ordering::Relaxed) {
         let frame = adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner());
+        #[cfg(feature = "gpu")]
         let gpu = adapter.gpu.load(Ordering::Acquire) != 0;
+        #[cfg(not(feature = "gpu"))]
+        let gpu = false;
         draw(dc, paint.rcPaint, frame.as_ref().filter(|_| !gpu), fill);
     }
     // SAFETY: as above.
