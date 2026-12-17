@@ -154,6 +154,8 @@ internal final class LxAppSheetViewController: UIViewController,
             self.runAfterDismiss()
         }
         if presentingViewController != nil {
+            // Dismissing the sheet takes a picker shown over it down too, telling no delegate.
+            SystemPickerGate.abandon(presentedBy: self)
             dismiss(animated: animated, completion: finish)
         } else {
             finish()

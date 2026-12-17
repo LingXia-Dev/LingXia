@@ -34,6 +34,7 @@ rong::js_api! {
 /// so pass an app link to `lx.nav.go` yourself. Rejects when scanning fails or the host returns an invalid payload.
 ///
 /// @throws {E_INVALID_ARG} An unknown entry in `formats`.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The scanner failed.
@@ -49,7 +50,12 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
     };
 
     let app = lxapp.clone();
-    let work = async move { Ok(lingxia_service::media::scan_code(&*app.platform, request).await) };
+    let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
+        Ok(lingxia_service::media::scan_code(&*app.platform, request).await)
+    };
     let owner = crate::ui::owner_end(&lxapp);
     let scanned = crate::pick::abortable(
         &ctx,

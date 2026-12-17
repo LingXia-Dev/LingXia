@@ -101,6 +101,11 @@ enum LxAppFile {
         }
         switch op {
         case "open":
+            // Checked before the coordinator is replaced, so a pending one keeps its answer.
+            if SystemPickerGate.isOpen {
+                emitFileHandleError(callbackId, code: "E_INVALID_STATE", reason: "pickerOpen", message: "a system picker is already open")
+                return true
+            }
             guard let presenter = LxApp.topViewController() else {
                 emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "no presenter")
                 return true
@@ -118,6 +123,11 @@ enum LxAppFile {
             fileHandleCoordinator = coord
             return coord.present(from: presenter)
         case "save":
+            // Checked before the coordinator is replaced, so a pending one keeps its answer.
+            if SystemPickerGate.isOpen {
+                emitFileHandleError(callbackId, code: "E_INVALID_STATE", reason: "pickerOpen", message: "a system picker is already open")
+                return true
+            }
             guard let presenter = LxApp.topViewController() else {
                 emitFileHandleError(callbackId, code: "E_IO", reason: nil, message: "no presenter")
                 return true
@@ -167,6 +177,10 @@ enum LxAppFile {
         filtersJson: String,
         callbackId: UInt64
     ) -> Bool {
+        if SystemPickerGate.isOpen {
+            let _ = onCallback(callbackId, false, SystemPickerGate.pickerOpenCode)
+            return false
+        }
         guard let presenter = LxApp.topViewController() else {
             let _ = onCallback(callbackId, false, "1000")
             return false
@@ -203,6 +217,10 @@ enum LxAppFile {
         startIn: String,
         callbackId: UInt64
     ) -> Bool {
+        if SystemPickerGate.isOpen {
+            let _ = onCallback(callbackId, false, SystemPickerGate.pickerOpenCode)
+            return false
+        }
         guard let presenter = LxApp.topViewController() else {
             let _ = onCallback(callbackId, false, "1000")
             return false
@@ -375,7 +393,15 @@ private final class IOSDocumentPickerCoordinator: NSObject, UIDocumentPickerDele
         controller.modalPresentationStyle = .formSheet
         applyStartIn(startIn, to: controller)
         picker = controller
-        presenter.present(controller, animated: true)
+        SystemPickerGate.present(controller, from: presenter, abandoned: { [weak self] in
+            guard let self, !self.didFinish else { return }
+            self.emitPayload(canceled: true, paths: [])
+            self.finish()
+        }) { [weak self] busy in
+            guard let self else { return }
+            let _ = onCallback(self.callbackId, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+            self.finish()
+        }
         let _ = title
         return true
     }
@@ -525,7 +551,15 @@ private final class IOSLocalFileChooserCoordinator: NSObject {
         let nav = UINavigationController(rootViewController: controller)
         nav.modalPresentationStyle = UIModalPresentationStyle.fullScreen
         navigationController = nav
-        presenter.present(nav, animated: true)
+        SystemPickerGate.present(nav, from: presenter, abandoned: { [weak self] in
+            guard let self, !self.didFinish else { return }
+            self.emitPayload(canceled: true, paths: [])
+            self.finish()
+        }) { [weak self] busy in
+            guard let self else { return }
+            let _ = onCallback(self.callbackId, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+            self.finish()
+        }
         return true
     }
 
@@ -1215,7 +1249,19 @@ private final class IOSFileHandlePickerCoordinator: NSObject, UIDocumentPickerDe
         }
         controller.delegate = self
         controller.modalPresentationStyle = .formSheet
-        presenter.present(controller, animated: true)
+        SystemPickerGate.present(controller, from: presenter, abandoned: { [weak self] in
+            guard let self, !self.didFinish else { return }
+            emitFileHandleJson(self.callbackId, ["canceled": true])
+            self.finish()
+        }) { [weak self] busy in
+            guard let self, !self.didFinish else { return }
+            if busy {
+                emitFileHandleError(self.callbackId, code: "E_INVALID_STATE", reason: "pickerOpen", message: "a system picker is already open")
+            } else {
+                emitFileHandleError(self.callbackId, code: "E_IO", reason: nil, message: "no presenter")
+            }
+            self.finish()
+        }
         return true
     }
 

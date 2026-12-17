@@ -32,7 +32,7 @@ struct JSShareResult {
 /// ```
 ///
 /// @throws {E_INVALID_ARG} Nothing to share, a field of the wrong type, or a file the lxapp may not read.
-/// @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front.
+/// @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front, or a system picker is open (`reason` `'pickerOpen'`).
 async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let options = parse_share_options(options)?;
@@ -60,6 +60,7 @@ async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
         ));
     }
 
+    let _sheet = lxapp.begin_modal_picker().map_err(crate::i18n::js_error)?;
     let result = lxapp
         .platform
         .share(ShareRequest {

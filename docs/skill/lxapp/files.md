@@ -119,9 +119,11 @@ const response = await task.result; // a Response: any HTTP status resolves
 
 ## Picking files
 
-`lx.pick.*` resolve `{ status: 'ok', … }` or `{ status: 'canceled' }`. Each
-`PickedFile` is `{ path, name, size, type }`: `type` is the MIME type derived
-from `name`'s extension, so branch on `type`, never on `path`.
+`lx.pick.*` resolve `{ status: 'ok', … }` or `{ status: 'canceled' }`. One
+picker is open at a time per app: a second call while one is up rejects
+`E_INVALID_STATE` with `reason` `'pickerOpen'`. Each `PickedFile` is
+`{ path, name, size, type }`: `type` is the MIME type derived from `name`'s
+extension, so branch on `type`, never on `path`.
 
 ```ts
 const r = await lx.pick.media({ kinds: ['image', 'video'] })

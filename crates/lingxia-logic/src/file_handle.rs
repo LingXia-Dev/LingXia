@@ -1405,8 +1405,10 @@ pub(crate) async fn pick_editable_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
-    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
         lingxia_service::file::open_file_handle(&*app.platform, request)
             .await
             .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
@@ -1448,6 +1450,7 @@ pub(crate) async fn pick_editable_file_scoped(
 /// @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
 /// @throws {E_NOT_FOUND} `from` does not exist.
 /// @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The picker or write failed, or the device is full (`reason` `'storageFull'`, `data` a `StorageFullErrorData`).
@@ -1541,8 +1544,10 @@ pub(crate) async fn pick_save_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
-    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
         lingxia_service::file::save_file_handle(&*app.platform, request)
             .await
             .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
@@ -1602,12 +1607,12 @@ mod tests {
             grant: FileHandleGrant(grant.to_string()),
             name: "notes.md".to_string(),
             mime_type: None,
+            identity: None,
         }
     }
 
     fn memory() -> Scope {
         Scope {
-            identity: None,
             store: StoreId::Memory("mem.app".to_string()),
             plugin: None,
         }
@@ -2160,11 +2165,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_refreshed_grant_reaches_the_store() {
-        let dir = tempfile::tempdir().unwrap();
-        let platform = FakePlatform::default();
-        let scope = app(dir.path(), None);
     /// A file last changed long ago whose writes all land in tick `T`, as on a whole-second clock.
     fn whole_second_file(platform: &FakePlatform, grant: &str) -> Arc<RegisteredHandle> {
         let mut entry = FakeFileHandleEntry::new("notes.md", b"# c0\n".to_vec());
@@ -2661,6 +2661,11 @@ mod tests {
         assert_eq!(entry.grant(), bookmark("b2"));
     }
 
+    #[test]
+    fn a_refreshed_grant_reaches_the_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
         put(&platform, "bookmark:old", "notes.md", b"x", T);
         let registry = Mutex::new(Registry::default());
         let picked = reg(&platform, &registry, &scope, "bookmark:old", 1);

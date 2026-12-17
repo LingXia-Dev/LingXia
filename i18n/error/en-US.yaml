@@ -40,6 +40,7 @@ err_code:
   4002: "Bluetooth disabled"
   4003: "NFC disabled"
   4004: "Feature not enabled"
+  4005: "Another picker is already open"
 
   # 5xxx - Network errors
   5000: "Network error"

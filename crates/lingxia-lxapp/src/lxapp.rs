@@ -49,6 +49,7 @@ mod launch;
 mod logic_lease;
 #[cfg(feature = "js-appservice")]
 pub use logic_lease::LogicLease;
+pub use page_instance_host::ModalPickerGuard;
 #[cfg(not(feature = "js-appservice"))]
 mod logic_lease {
     #[derive(Default)]

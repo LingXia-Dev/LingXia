@@ -39,7 +39,11 @@ extension LxAppMedia {
                 callbackId: callback_id
             )
             controller.modalPresentationStyle = .fullScreen
-            presenter.present(controller, animated: true)
+            SystemPickerGate.present(controller, from: presenter, abandoned: { [weak controller] in
+                controller?.reportCancelled()
+            }) { busy in
+                let _ = onCallback(callback_id, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+            }
         }
         return true
 #else
@@ -462,7 +466,7 @@ final class ScanCodeViewController: UIViewController {
         dismiss(animated: true)
     }
 
-    private func reportCancelled() {
+    func reportCancelled() {
         guard !hasReported else { return }
         hasReported = true
         stopScanLineAnimation()

@@ -567,6 +567,7 @@ async fn pick_file_scoped(
 /// Pick one or more files to read in this session.
 ///
 /// @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -613,8 +614,10 @@ async fn run_file_picker(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
-    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
         lingxia_service::file::pick_files(&*app.platform, request)
             .await
             .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
@@ -676,6 +679,7 @@ async fn run_file_picker(
 /// @supports pick.directory
 /// @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage.
 /// @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 async fn pick_directory(
@@ -705,8 +709,10 @@ async fn pick_directory_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
-    let _modal_picker = lxapp.begin_modal_picker();
     let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
         lingxia_service::file::pick_directory(&*app.platform, request)
             .await
             .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))

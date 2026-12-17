@@ -130,6 +130,7 @@ fn map_wire_error(err: WireError) -> Error {
         Some("fileReadOnly") => base.with_reason("fileReadOnly"),
         Some("fileTooLarge") => base.with_reason("fileTooLarge"),
         Some("storageFull") => base.with_reason("storageFull"),
+        Some("pickerOpen") => base.with_reason("pickerOpen"),
         _ => base,
     }
 }
@@ -146,9 +147,9 @@ struct OpenWireResponse {
     #[serde(default)]
     mime_type: Option<String>,
     #[serde(default)]
-    error: Option<WireError>,
     identity: Option<String>,
     #[serde(default)]
+    error: Option<WireError>,
 }
 
 pub(crate) fn parse_open_response(payload: &str) -> Result<UserChoice<OpenedFileHandle>, Error> {
@@ -168,8 +169,8 @@ pub(crate) fn parse_open_response(payload: &str) -> Result<UserChoice<OpenedFile
         grant: FileHandleGrant(grant),
         name,
         mime_type: parsed.mime_type,
-    }))
         identity: parsed.identity,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -184,9 +185,9 @@ struct SaveWireResponse {
     #[serde(default)]
     mime_type: Option<String>,
     #[serde(default)]
-    stamp: Option<WireStamp>,
     identity: Option<String>,
     #[serde(default)]
+    stamp: Option<WireStamp>,
     #[serde(default)]
     error: Option<WireError>,
 }
@@ -215,8 +216,8 @@ pub(crate) fn parse_save_response(
             grant: FileHandleGrant(grant),
             name,
             mime_type: parsed.mime_type,
-        },
             identity: parsed.identity,
+        },
         stamp,
     )))
 }
@@ -290,10 +291,26 @@ struct RetainedWireResponse {
 }
 
 pub(crate) fn parse_retained_response(payload: &str) -> Result<Vec<FileHandleGrant>, Error> {
+    let parsed: RetainedWireResponse = serde_json::from_str(payload)
+        .map_err(|e| Error::internal(format!("parse fileHandle retained response failed: {e}")))?;
+    if let Some(err) = parsed.error {
+        return Err(map_wire_error(err));
+    }
+    Ok(parsed.grants.into_iter().map(FileHandleGrant).collect())
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picker_already_open_keeps_its_code_and_reason() {
+        let reply =
+            r#"{"error":{"code":"E_INVALID_STATE","reason":"pickerOpen","message":"open"}}"#;
+        let err = parse_open_response(reply).unwrap_err();
+        assert!(err.is(lingxia_error::code::INVALID_STATE));
+        assert_eq!(err.reason(), Some("pickerOpen"));
+    }
 
     #[test]
     fn open_and_save_replies_carry_the_identity() {
@@ -318,11 +335,4 @@ mod tests {
         };
         assert_eq!(opened.identity.as_deref(), Some("path:/d/n.md"));
     }
-}
-    let parsed: RetainedWireResponse = serde_json::from_str(payload)
-        .map_err(|e| Error::internal(format!("parse fileHandle retained response failed: {e}")))?;
-    if let Some(err) = parsed.error {
-        return Err(map_wire_error(err));
-    }
-    Ok(parsed.grants.into_iter().map(FileHandleGrant).collect())
 }

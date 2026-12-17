@@ -113,6 +113,7 @@ pub const REASONS: &[(&str, &str)] = &[
     ("fileReadOnly", code::PERMISSION_DENIED),
     ("fileTooLarge", code::QUOTA),
     ("handleForgotten", code::NOT_FOUND),
+    ("pickerOpen", code::INVALID_STATE),
 ];
 
 /// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it
@@ -178,6 +179,7 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (4002, code::INVALID_STATE, None),
     (4003, code::INVALID_STATE, None),
     (4004, code::INVALID_STATE, None),
+    (4005, code::INVALID_STATE, Some("pickerOpen")),
     (5000, code::NETWORK, None),
     (5001, code::NETWORK, Some("networkUnavailable")),
     (5002, code::TIMEOUT, None),

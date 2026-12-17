@@ -447,6 +447,54 @@ mod tests {
         assert_eq!(listeners, 0);
     }
 
+    /// Stands in for the picker gate a work future holds.
+    struct Held(Rc<RefCell<bool>>);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            *self.0.borrow_mut() = false;
+        }
+    }
+
+    #[test]
+    fn what_the_picker_holds_outlives_an_abort_until_the_picker_answers() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        let (answer, answered) = tokio::sync::oneshot::channel::<u32>();
+        let open = Rc::new(RefCell::new(true));
+        let held = Held(open.clone());
+        let work = async move {
+            let _held = held;
+            Ok(answered.await.unwrap())
+        };
+        on_local(async {
+            let call = abortable(&ctx, Some(signal(&ctx, false)), None, work, || 0, |_| {});
+            let (result, ()) = futures::join!(call, async {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                let _: rong::JSValue = ctx
+                    .eval(Source::from_bytes(
+                        "signal.aborted = true; signal.listeners.slice().forEach(f => f());",
+                    ))
+                    .unwrap();
+            });
+            assert!(result.unwrap_err().is_code(rong::error::E_ABORT));
+            assert!(*open.borrow(), "the picker is still on screen");
+            answer.send(7).unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        });
+        assert!(!*open.borrow());
+
+        let open = Rc::new(RefCell::new(true));
+        let held = Held(open.clone());
+        let failing = async move {
+            let _held = held;
+            Err::<u32, _>(crate::i18n::js_internal_error("picker failed"))
+        };
+        let result = on_local(abortable(&ctx, None, None, failing, || 0, |_| {}));
+        assert!(result.is_err());
+        assert!(!*open.borrow(), "a failed picker frees the gate");
+    }
+
     #[test]
     fn its_page_unloading_settles_the_pick_as_canceled_and_drops_the_later_answer() {
         let runtime = <rong::RongJS as JSEngine>::runtime();

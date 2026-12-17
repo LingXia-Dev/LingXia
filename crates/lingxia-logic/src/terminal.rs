@@ -346,6 +346,9 @@ async fn schemes_import_file(
     };
     let picker = app.clone();
     let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = picker.begin_modal_picker().map_err(crate::i18n::js_error)?;
         lingxia_service::file::pick_files(&*picker.platform, request)
             .await
             .map_err(|error| crate::i18n::js_error(error))

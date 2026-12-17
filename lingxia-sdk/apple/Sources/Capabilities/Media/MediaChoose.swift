@@ -126,7 +126,12 @@ extension LxAppMedia {
                         }
                     }
 
-                    presenter.present(videoController, animated: true)
+                    SystemPickerGate.present(videoController, from: presenter, abandoned: {
+                        let _ = onCallback(callbackId, false, LxAppDismissal.userDismissedCode)
+                        sendDone(callbackId)
+                    }) { busy in
+                        let _ = onCallback(callbackId, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+                    }
                 }
                 return
             }
@@ -157,7 +162,12 @@ extension LxAppMedia {
                     }
                 }
             }
-            presenter.present(photoController, animated: true)
+            SystemPickerGate.present(photoController, from: presenter, abandoned: {
+                let _ = onCallback(callbackId, false, LxAppDismissal.userDismissedCode)
+                sendDone(callbackId)
+            }) { busy in
+                let _ = onCallback(callbackId, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+            }
         }
     }
 

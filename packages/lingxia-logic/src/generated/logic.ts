@@ -700,6 +700,7 @@ export interface PickApi {
    * ```
    *
    * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -721,6 +722,7 @@ export interface PickApi {
    * ```
    *
    * @throws {E_INVALID_ARG} A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker failed.
@@ -2409,8 +2411,9 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `fileReadOnly` with `E_PERMISSION_DENIED`
  * - `fileTooLarge` with `E_QUOTA`
  * - `handleForgotten` with `E_NOT_FOUND`
+ * - `pickerOpen` with `E_INVALID_STATE`
  */
-export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten';
+export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen';
 
 /** The reasons each code may carry, for `LxReasonOf<C>`. */
 export type LxReasonByCode = {
@@ -2425,7 +2428,7 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_INVALID_DATA: 'videoDecodeFailed' | 'imageDecodeFailed';
     /** The reasons an error with this code may carry. */
-    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired';
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired' | 'pickerOpen';
     /** The reasons an error with this code may carry. */
     E_IO: 'storageFull';
     /** The reasons an error with this code may carry. */
@@ -4645,7 +4648,7 @@ export interface Lx {
    * const { outcome } = await lx.share({ title: 'LingXia', text: 'Try this app' });
    * ```
    * @throws {E_INVALID_ARG} Nothing to share, a field of the wrong type, or a file the lxapp may not read.
-   * @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front.
+   * @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front, or a system picker is open (`reason` `'pickerOpen'`).
    */
   share(options: ShareOptions): Promise<ShareResult>;
   readonly storage: Storage<LxStorageValues>;
@@ -4896,6 +4899,7 @@ export interface PickApi {
   /**
    * Pick one or more files to read in this session.
    * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
@@ -4910,6 +4914,7 @@ export interface PickApi {
    * @supports pick.directory
    * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage.
    * @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    */
@@ -4927,22 +4932,23 @@ export interface PickApi {
    * @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
    * @throws {E_NOT_FOUND} `from` does not exist.
    * @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The picker or write failed, or the device is full (`reason` `'storageFull'`, `data` a `StorageFullErrorData`).
    */
   saveFile(options: SaveFileOptions): Promise<SaveFileResult>;
   /**
-   * Lets the person get pictures and videos from where they choose: the library, the camera, or
-   * either, asked first in a host-drawn sheet. Library items are copied to temp on mobile; desktop
-   * returns the user's file. For one camera item with set options, see `lx.pick.capture`;
-   * compression is `lx.media.compressImage`. Resolves `{ status: 'canceled' }` when the person
-   * dismisses the sheet, picker or camera, otherwise `{ status: 'ok', files }`.
+   * Lets the person get pictures and videos from the library, the camera, or either, asked first
+   * in a host-drawn sheet. Library items are copied to temp on mobile; desktop returns the user's
+   * file. For one camera item with set options, see `lx.pick.capture`. Resolves
+   * `{ status: 'canceled' }` when the person dismisses the sheet, picker or camera.
    * @supports pick.camera
    * @throws {E_INVALID_ARG} A `sources` or `kinds` entry outside its union, an empty `sources`,
    * or a `limit` of 0.
    * @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
    * such a host opens the library without asking.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted; the source sheet is closed.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
@@ -4957,6 +4963,7 @@ export interface PickApi {
    * @supports pick.camera
    * @throws {E_INVALID_ARG} A `kind` other than `'image'` or `'video'`.
    * @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The camera failed.
@@ -4968,6 +4975,7 @@ export interface PickApi {
    * completed scan resolves `{ status: 'ok', value, format }`; nothing is opened,
    * so pass an app link to `lx.nav.go` yourself. Rejects when scanning fails or the host returns an invalid payload.
    * @throws {E_INVALID_ARG} An unknown entry in `formats`.
+   * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
    * @throws {E_IO} The scanner failed.

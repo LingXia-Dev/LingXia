@@ -35,17 +35,17 @@ rong::js_api! {
     }
 }
 
-/// Lets the person get pictures and videos from where they choose: the library, the camera, or
-/// either, asked first in a host-drawn sheet. Library items are copied to temp on mobile; desktop
-/// returns the user's file. For one camera item with set options, see `lx.pick.capture`;
-/// compression is `lx.media.compressImage`. Resolves `{ status: 'canceled' }` when the person
-/// dismisses the sheet, picker or camera, otherwise `{ status: 'ok', files }`.
+/// Lets the person get pictures and videos from the library, the camera, or either, asked first
+/// in a host-drawn sheet. Library items are copied to temp on mobile; desktop returns the user's
+/// file. For one camera item with set options, see `lx.pick.capture`. Resolves
+/// `{ status: 'canceled' }` when the person dismisses the sheet, picker or camera.
 ///
 /// @supports pick.camera
 /// @throws {E_INVALID_ARG} A `sources` or `kinds` entry outside its union, an empty `sources`,
 /// or a `limit` of 0.
 /// @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
 /// such a host opens the library without asking.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted; the source sheet is closed.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
@@ -62,6 +62,10 @@ async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JS
     let camera = CameraSettings::from_media_option(opts.camera)?;
     let routes = media_routes(&sources, mode, camera_available(&ctx))?;
     let signal = opts.signal.clone();
+    // Held from the source sheet to the picker's answer, so two calls never stack either.
+    let picker = LxApp::from_ctx(&ctx)?
+        .begin_modal_picker()
+        .map_err(crate::i18n::js_error)?;
     let route = if routes.len() > 1 {
         match choose_route(&ctx, &routes, signal.clone()).await? {
             Some(route) => route,
@@ -79,7 +83,7 @@ async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JS
         ),
         Route::Camera(mode) => (MediaSource::Camera, mode, 1, camera),
     };
-    let picked = abortable_pick(&ctx, signal, source, mode, count, camera).await?;
+    let picked = abortable_pick(&ctx, signal, source, mode, count, camera, Some(picker)).await?;
     match picked {
         Some(files) => crate::pick::files_result(&ctx, &files),
         None => canceled(&ctx),
@@ -168,6 +172,7 @@ fn route_label(route: Route, split: bool) -> I18nKey {
 /// @supports pick.camera
 /// @throws {E_INVALID_ARG} A `kind` other than `'image'` or `'video'`.
 /// @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The camera failed.
@@ -183,14 +188,24 @@ async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSO
         return Err(camera_unavailable("pick.capture"));
     }
     let camera = CameraSettings::new(options.facing, options.max_duration_ms);
-    let picked = abortable_pick(&ctx, options.signal, MediaSource::Camera, mode, 1, camera).await?;
+    let picked = abortable_pick(
+        &ctx,
+        options.signal,
+        MediaSource::Camera,
+        mode,
+        1,
+        camera,
+        None,
+    )
+    .await?;
     match picked.and_then(|files| files.into_iter().next()) {
         Some(file) => crate::pick::file_result(&ctx, &file),
         None => canceled(&ctx),
     }
 }
 
-/// `run_pick` until `signal` aborts; a later answer's copies are deleted.
+/// `run_pick` until `signal` aborts; a later answer's copies are deleted. `picker` is the gate
+/// a caller already holds, else it is taken here.
 async fn abortable_pick(
     ctx: &JSContext,
     signal: Option<JSObject>,
@@ -198,10 +213,11 @@ async fn abortable_pick(
     mode: PickMediaMode,
     max_count: u32,
     camera: CameraSettings,
+    picker: Option<lxapp::ModalPickerGuard>,
 ) -> JSResult<Option<Vec<crate::pick::PickedFile>>> {
     let lxapp = LxApp::from_ctx(ctx)?;
     let owned = ctx.clone();
-    let work = async move { run_pick(&owned, source, mode, max_count, camera).await };
+    let work = async move { run_pick(&owned, source, mode, max_count, camera, picker).await };
     let owner = crate::ui::owner_end(&lxapp);
     crate::pick::abortable(
         ctx,
@@ -214,15 +230,21 @@ async fn abortable_pick(
     .await
 }
 
-/// `None` when the person dismissed the picker or camera.
+/// `None` when the person dismissed the picker or camera. Holds the gate only until the picker
+/// answers: it outlives an abort, as the picker does, but not the copy to temp after.
 async fn run_pick(
     ctx: &JSContext,
     source: MediaSource,
     mode: PickMediaMode,
     max_count: u32,
     camera: CameraSettings,
+    picker: Option<lxapp::ModalPickerGuard>,
 ) -> JSResult<Option<Vec<crate::pick::PickedFile>>> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    let picker = match picker {
+        Some(picker) => picker,
+        None => lxapp.begin_modal_picker().map_err(crate::i18n::js_error)?,
+    };
     let request = PickMediaRequest {
         max_count,
         mode,
@@ -232,14 +254,15 @@ async fn run_pick(
         owner: lxapp.dialog_owner(),
     };
 
-    let arr: Vec<MediaKey> =
-        match lingxia_service::media::pick_media(&*lxapp.platform, request).await {
-            Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),
-            Ok(UserChoice::Dismissed) => return Ok(None),
-            Err(err) => {
-                return Err(crate::i18n::js_refused_error(lingxia_error::code::IO, err));
-            }
-        };
+    let answer = lingxia_service::media::pick_media(&*lxapp.platform, request).await;
+    drop(picker);
+    let arr: Vec<MediaKey> = match answer {
+        Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),
+        Ok(UserChoice::Dismissed) => return Ok(None),
+        Err(err) => {
+            return Err(crate::i18n::js_refused_error(lingxia_error::code::IO, err));
+        }
+    };
 
     let mut out: Vec<crate::pick::PickedFile> = Vec::new();
     let offered = arr.len();

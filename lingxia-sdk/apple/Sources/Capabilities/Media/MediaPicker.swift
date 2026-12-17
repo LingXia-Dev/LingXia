@@ -137,7 +137,11 @@ final class MediaPickerViewController: UIViewController, UICollectionViewDataSou
         let picker = MediaPickerViewController(mode: mode, maxCount: Int(maxCount), callbackId: callbackId)
         let nav = UINavigationController(rootViewController: picker)
         nav.modalPresentationStyle = .fullScreen
-        parent.present(nav, animated: true)
+        SystemPickerGate.present(nav, from: parent, abandoned: {
+            let _ = onCallback(callbackId, false, LxAppDismissal.userDismissedCode)
+        }) { busy in
+            let _ = onCallback(callbackId, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+        }
     }
 
     /// Lightweight picker for internal use (e.g., ScanCode selecting one image)
