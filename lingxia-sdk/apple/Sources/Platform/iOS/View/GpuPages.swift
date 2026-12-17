@@ -99,6 +99,7 @@ final class GpuPageView: UIView {
     var handleGrab: (which: Int32, dx: CGFloat, dy: CGFloat)?
     let webContainer: GpuWebViewContainer
     let metalView = GpuMetalSurfaceView()
+    private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// The colours the page asks its host to paint around it; nil before its first frame.
     var hostChrome: GpuHostChrome? {
         didSet {
@@ -232,9 +233,10 @@ final class GpuPageView: UIView {
     }
 
     @objc private func suspend() {
-        guard attached else { return }
         // Back from the background, the page shows this until its new surface presents.
-        if window != nil, cover == nil { cover = makeCover(over: metalView.layer) }
+        if attached, window != nil, cover == nil { cover = makeCover(over: metalView.layer) }
+        cpuPresenter.setHidden(true)
+        guard attached else { return }
         coverArmed = false
         attached = false
         gpuPageSuspend(token)
@@ -243,9 +245,13 @@ final class GpuPageView: UIView {
     /// Left the window: keep the surface, trimmed, under a snapshot of the last frame. The
     /// retention policy releases it if the page is not kept.
     private func park() {
-        guard attached else { return }
+        guard attached else {
+            cpuPresenter.setHidden(true)
+            return
+        }
         if cover == nil { cover = makeCover(over: metalView.layer) }
         coverArmed = false
+        cpuPresenter.setHidden(true)
         gpuPageTrim(token)
     }
 
@@ -287,10 +293,14 @@ final class GpuPageView: UIView {
         onRevealed = nil
     }
 
-    /// Clears any CPU-rendered `CGImage` from `metalView.layer.contents` without touching
-    /// `CAMetalLayer` when presenting Metal drawables (`contents == nil`).
+    /// Releases any CPU-rendered `IOSurface`s or `CGImage` from `metalView.layer.contents`
+    /// without touching `CAMetalLayer` when presenting Metal drawables.
     func clearCpuContents() {
         let layer = metalView.layer
+        if cpuPresenter.hasPresented {
+            cpuPresenter.release(layer: layer)
+            return
+        }
         guard layer.contents != nil else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -341,6 +351,9 @@ final class GpuPageView: UIView {
     }
 
     @objc private func resume() {
+        if window != nil, !isHidden, cpuPresenter.setHidden(false), cover == nil {
+            gpuPageRender(token, false)
+        }
         report()
     }
 
@@ -442,7 +455,11 @@ final class GpuPageView: UIView {
             if pending { gpuPageVsync(token) }
         }
         report()
-        gpuPageSetVisible(token, window != nil && !isHidden)
+        let visible = window != nil && !isHidden
+        gpuPageSetVisible(token, visible)
+        if visible, cpuPresenter.setHidden(false), cover == nil {
+            gpuPageRender(token, false)
+        }
         armCover()
     }
 
@@ -1358,6 +1375,13 @@ final class GpuPageView: UIView {
     }
 
     func show(pixels: UnsafeRawPointer, length: Int, width: Int, height: Int) -> Bool {
+        let layer = metalView.layer
+        layer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
+        if cpuPresenter.present(
+            pixels: pixels, length: length, width: width, height: height, on: layer)
+        {
+            return true
+        }
         guard width > 0, height > 0, length == width * height * 4,
               let provider = CGDataProvider(data: Data(bytes: pixels, count: length) as CFData),
               let image = CGImage(
@@ -1368,8 +1392,7 @@ final class GpuPageView: UIView {
                           | CGImageAlphaInfo.premultipliedFirst.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
-        metalView.layer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
-        metalView.layer.contents = image
+        layer.contents = image
         return true
     }
 }
@@ -1629,6 +1652,7 @@ public enum GpuPages {
             view.webContainer.clearAll()
             view.pullToRefresh = nil
             view.removeFromSuperview()
+            view.releaseSurface()
         }
     }
 

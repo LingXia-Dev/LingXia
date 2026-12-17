@@ -86,6 +86,7 @@ final class GpuPageView: NSView {
     var recoveryCovers = false
     let webContainer: GpuWebViewContainer
     let metalView = GpuMetalSurfaceView()
+    private lazy var cpuPresenter = GpuCpuSurfacePresenter()
 
     /// A simulated phone (the Runner): its viewport, its system bars, the host bars over the
     /// page and its width, all in the phone's points; nil measures the window as a desktop
@@ -275,11 +276,16 @@ final class GpuPageView: NSView {
         super.viewDidHide()
         middlePress.end()
         gpuPageSetVisible(token, false)
+        cpuPresenter.setHidden(true)
     }
 
     override func viewDidUnhide() {
         super.viewDidUnhide()
-        gpuPageSetVisible(token, window != nil && !isHiddenOrHasHiddenAncestor)
+        let visible = window != nil && !isHiddenOrHasHiddenAncestor
+        gpuPageSetVisible(token, visible)
+        if visible, cpuPresenter.setHidden(false) {
+            gpuPageRender(token, false)
+        }
     }
 
     override func viewDidMoveToWindow() {
@@ -302,6 +308,7 @@ final class GpuPageView: NSView {
         if window == nil {
             middlePress.end()
             dropSchemeFade()
+            cpuPresenter.setHidden(true)
         }
         if window == nil, attached {
             coverWithLastFrame()
@@ -412,7 +419,15 @@ final class GpuPageView: NSView {
             gpuPageSuspend(token)
         }
         uncover()
+        cpuPresenter.release(layer: layer)
         layer.drawableSize = CGSize(width: 1, height: 1)
+    }
+
+    /// Drops cached CPU `IOSurface`s and `PageScratch` pixels (or idle GPU targets) when an
+    /// overlay window is ordered out while keeping its presenter bound.
+    func trimHiddenOverlay() {
+        cpuPresenter.release(layer: metalView.layer)
+        gpuPageTrim(token)
     }
 
     /// An overlay's window was ordered in, or its parent's occlusion changed.
@@ -436,6 +451,11 @@ final class GpuPageView: NSView {
             gpuPageVsync(token)
         }
         gpuPageWindowVisible(token, visible)
+        if !shown {
+            cpuPresenter.setHidden(true)
+        } else if cpuPresenter.setOccluded(!visible) {
+            gpuPageRender(token, false)
+        }
         if !shown, attached, !keepsPresenterHidden {
             // Shown again, the page shows this until its new surface presents.
             coverWithLastFrame()
@@ -1001,6 +1021,13 @@ final class GpuPageView: NSView {
     }
 
     func show(pixels: UnsafeRawPointer, length: Int, width: Int, height: Int) -> Bool {
+        guard let layer = metalView.layer else { return false }
+        fitContents(width: CGFloat(width))
+        if cpuPresenter.present(
+            pixels: pixels, length: length, width: width, height: height, on: layer)
+        {
+            return true
+        }
         guard width > 0, height > 0, length == width * height * 4,
               let provider = CGDataProvider(data: Data(bytes: pixels, count: length) as CFData),
               let image = CGImage(
@@ -1011,8 +1038,7 @@ final class GpuPageView: NSView {
                           | CGImageAlphaInfo.premultipliedFirst.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
-        fitContents(width: CGFloat(width))
-        metalView.layer?.contents = image
+        layer.contents = image
         return true
     }
 }

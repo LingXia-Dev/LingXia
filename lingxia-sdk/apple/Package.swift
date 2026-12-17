@@ -139,6 +139,7 @@ let package = Package(
                 .linkedFramework("JavaScriptCore"),
                 .linkedFramework("WebKit"),
                 .linkedFramework("VideoToolbox"),
+                .linkedFramework("IOSurface"),
                 // LZFSE, for the system emoji font's images on iOS.
                 .linkedLibrary("compression"),
                 .linkedFramework("QuickLookThumbnailing", .when(platforms: [.iOS])),
