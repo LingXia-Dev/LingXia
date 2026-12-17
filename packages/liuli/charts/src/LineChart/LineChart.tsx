@@ -407,8 +407,8 @@ export function LineChart<Row extends ChartRecord<Row>>({
     return onBrushChange({ from: keys[first], to: keys[last] });
   } : undefined;
   const brushed = brushing.value ?? (brush ? [keys.indexOf(brush.from), keys.indexOf(brush.to)] as const : null);
-  const brushPath: VectorPath[] = brushed && brushed[0] >= 0 && brushed[1] >= 0 ? (() => {
-    const at = (index: number) => (places ? places[index] * box : (index / (data.length - 1)) * box);
+  const brushPath: VectorPath[] = brushed && brushed.every(index => index >= 0 && index < data.length) ? (() => {
+    const at = (index: number) => xAt(index) * box;
     const [a, b] = [at(Math.min(...brushed)), at(Math.max(...brushed))];
     return [{ key: 'brush', d: `M${a} ${frame[1]}H${b}V${frame[1] + frame[3]}H${a}Z`, fill: 'accent/12', stroke: 'accent', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }];
   })() : [];

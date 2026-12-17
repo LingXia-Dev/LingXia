@@ -675,3 +675,17 @@ test('Events: the trend\'s label stands on its own line clear of the visits line
   assert.ok(!overlap(release, outage), 'the place labels clear each other');
   assert.ok([release, outage].every(each => each.start >= 0 && each.end <= width && !overlap(each, box)), 'inside the plot and clear of the trend label');
 });
+
+test('a single-row brush stays centered and a missing endpoint hides it', async () => {
+  for (const to of ['A', 'gone']) {
+    const screen = laidOut(await renderPage(`
+      import { LineChart } from '@liulidesign/charts/LineChart';
+      export function render() {
+        return <page><LineChart rows={[{ t: 'A', v: 1 }]} x="t" y="v" label="Chart" brush={{ from: 'A', to: '${to}' }} /></page>;
+      }`));
+    const paths = screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths);
+    const brush = paths.find(path => path.key === 'brush');
+    if (to === 'A') assert.match(brush.d, /^M50 .*H50V/);
+    else assert.equal(brush, undefined);
+  }
+});
