@@ -1878,16 +1878,8 @@ mod cli_tests {
                 .to_string(),
             "End a session (a no-op when none is running)"
         );
-        assert_eq!(
-            dev.find_subcommand("listen")
-                .unwrap()
-                .get_about()
-                .unwrap()
-                .to_string(),
-            "Develop this lxapp on a device whose host app is already installed"
-        );
         let names: Vec<&str> = dev.get_subcommands().map(|c| c.get_name()).collect();
-        assert_eq!(names, ["stop", "listen"]);
+        assert_eq!(names, ["stop", "pair", "devices"]);
         let mut help = Vec::new();
         Cli::command().write_help(&mut help).unwrap();
         let help = String::from_utf8(help).unwrap();
