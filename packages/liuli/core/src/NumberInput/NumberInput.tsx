@@ -97,13 +97,19 @@ export function NumberInput(props: NumberInputProps) {
   const [prefixId, suffixId] = [`${id}-prefix`, `${id}-suffix`];
   const clamp = (value: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
   // Rounded through the exponent, so 2400.555 to two places is 2400.56 as written, not as stored in binary.
-  const places = decimals === undefined ? undefined : Math.min(20, Math.max(0, Math.floor(decimals)));
-  const round = (value: number) => places === undefined || !Number.isFinite(value) ? value : Number(`${Math.round(Number(`${value}e${places}`))}e-${places}`);
+  const places = decimals === undefined || !Number.isFinite(decimals) ? undefined : Math.min(20, Math.max(0, Math.floor(decimals)));
+  const settleNumber = (value: number) => {
+    if (places === undefined || decimalsOf(value) <= places) return clamp(value);
+    const [mantissa, exponent = '0'] = String(value).split('e');
+    const shifted = Number(`${mantissa}e${Number(exponent) + places}`);
+    if (!Number.isSafeInteger(Math.trunc(shifted))) return clamp(value);
+    return clamp(Number(`${Math.round(shifted)}e-${places}`));
+  };
   const input = (text: string) => {
     const parsed = parse(text);
     // Once left, a value set without focus (an autofill, a test) settles at once: rounded, not shown as typed.
     if (hasLeft.value) {
-      const settled = typeof parsed === 'number' ? round(parsed) : parsed;
+      const settled = typeof parsed === 'number' ? settleNumber(parsed) : parsed;
       if (settled !== undefined && settled !== current) set(settled);
       return;
     }
@@ -114,9 +120,9 @@ export function NumberInput(props: NumberInputProps) {
   const nudge = (steps: number) => {
     // From an empty field the first press lands on the minimum, or on zero.
     // Rounded to the decimals in play, so a tenth added three times is 0.3 and a typed 4.5 keeps its half.
-    const next = current === null ? clamp(min ?? 0) : clamp(round(Number((current + steps * step).toFixed(Math.max(decimalsOf(step), decimalsOf(current))))));
+    const next = current === null ? settleNumber(min ?? 0) : settleNumber(Number((current + steps * step).toFixed(Math.max(decimalsOf(step), decimalsOf(current)))));
     typed.set('');
-    if (next !== current) set(next);
+    if (Number.isFinite(next) && next !== current) set(next);
   };
   const jump = (value: number) => { typed.set(''); if (value !== current) set(value); };
   // Leaving the field settles it: a typed number is rounded to `decimals`, one outside the range moves to its nearest end, and the text becomes the value's own.
@@ -124,7 +130,10 @@ export function NumberInput(props: NumberInputProps) {
     typed.set('');
     isEditing.set(false);
     hasLeft.set(true);
-    if (current !== null && clamp(round(current)) !== current) set(clamp(round(current)));
+    if (current !== null) {
+      const next = settleNumber(current);
+      if (next !== current) set(next);
+    }
     onBlur?.();
   };
   // Up and Down step as the buttons do, Page Up and Page Down by ten steps; Home and End go to an end the range has.

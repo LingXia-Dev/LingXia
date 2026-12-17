@@ -180,3 +180,20 @@ test('a typed number keeps its decimals, unless decimals rounds it as the field 
   }
   assert.deepEqual([value(screen, 'any'), value(screen, 'whole')], ['2.6', '3']);
 });
+
+test('blur and autofill settle tiny decimals and clamp to the same range', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { NumberInput } from '@liulidesign/core/NumberInput';
+    export function render() {
+      const amount = useLocal<number | null>(1);
+      return <page><NumberInput label="Amount" bind={amount} min={0} max={10} decimals={2} data-testid="amount" /></page>;
+    }`);
+  const field = () => screen.getByTestId('amount');
+  screen.focus(field());
+  screen.type(field(), '0.0000001');
+  screen.blur(field());
+  assert.equal(value(screen, 'amount'), '0');
+  screen.type(field(), '99');
+  assert.equal(value(screen, 'amount'), '10');
+});
