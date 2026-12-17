@@ -275,6 +275,7 @@ mod tests {
                 publisher_display_name: None,
                 store: None,
                 js_engine: Default::default(),
+                gpu: None,
             }),
             features: None,
             capabilities: None,

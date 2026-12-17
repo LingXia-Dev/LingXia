@@ -237,6 +237,7 @@ fn generated_app_json_embeds_store_listing_ids() {
         }),
         dmg: None,
         script_interrupt: false,
+        gpu: None,
     });
     let app_json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
     let value: serde_json::Value = serde_json::from_str(&app_json).unwrap();

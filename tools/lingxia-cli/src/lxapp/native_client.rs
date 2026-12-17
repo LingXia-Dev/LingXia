@@ -1363,7 +1363,7 @@ mod tests {
         let manifest = root.join("lingxia/Cargo.toml");
         let mut text = fs::read_to_string(&manifest).unwrap();
         text.push_str(
-            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nbrowser-shell = []\n",
+            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nbrowser-shell = []\nandroid-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n",
         );
         fs::write(manifest, text).unwrap();
         package(
@@ -1486,7 +1486,9 @@ mod tests {
         // The CLI passes the host's capabilities as `lingxia/<feature>`.
         let manifest = root.join("lingxia/Cargo.toml");
         let mut text = fs::read_to_string(&manifest).unwrap();
-        text.push_str("\n[features]\nstandard = []\nwebview = []\nwebview-input = []\n");
+        text.push_str(
+            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nandroid-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n",
+        );
         fs::write(manifest, text).unwrap();
         extension("scanner", "com.foo.scanner", "1.4.2");
         extension("deep", "com.foo.deep", "1.0.0");
@@ -1673,7 +1675,9 @@ mod tests {
         package(root, "lingxia", "lingxia", &[], "");
         let manifest = root.join("lingxia/Cargo.toml");
         let mut text = fs::read_to_string(&manifest).unwrap();
-        text.push_str("\n[features]\nstandard = []\nwebview = []\nwebview-input = []\n");
+        text.push_str(
+            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nwindows-gpu = []\n",
+        );
         fs::write(manifest, text).unwrap();
         package(root, "shared", "shared", &[], "pub mod models;\n");
         write(root, "shared/src/models.rs", "pub struct User;\n");

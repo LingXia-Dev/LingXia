@@ -285,7 +285,7 @@ cloud = []
                         crate::versions::current_versions().lingxia_crate
                     };
                     fs::write(stub.join("Cargo.toml"), format!(
-                        "[package]\nname = \"{name}\"\nversion = \"{version}\"\nedition = \"2024\"\n[features]\nstandard = []\nbrowser-shell = []\nterminal-runtime = []\nwebview-input = []\n")).unwrap();
+                        "[package]\nname = \"{name}\"\nversion = \"{version}\"\nedition = \"2024\"\n[features]\nstandard = []\nbrowser-shell = []\nterminal-runtime = []\nwebview-input = []\nandroid-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n")).unwrap();
                     fs::write(stub.join("src/lib.rs"), "").unwrap();
                     let mut dep = toml::Table::new();
                     dep.insert(

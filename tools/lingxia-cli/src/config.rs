@@ -1819,6 +1819,11 @@ pub struct MacosConfig {
     /// reject private SPI.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub script_interrupt: bool,
+
+    /// Whether the GPU renderer is built in: `true` (the default) or `false`.
+    /// Without it pages draw on the CPU and the library carries no GPU code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<bool>,
 }
 
 /// The DMG install window: the app on the left, an Applications link on the
@@ -1899,6 +1904,10 @@ pub struct WindowsConfig {
     /// The engine Logic and View run on.
     #[serde(default, skip_serializing_if = "WindowsJsEngine::is_default")]
     pub js_engine: WindowsJsEngine,
+    /// Whether the GPU renderer is built in: `true` (the default) or `false`.
+    /// Without it pages draw on the CPU and the library carries no GPU code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<bool>,
 }
 
 /// `windows.jsEngine`: QuickJS with its JIT, or JavaScriptCore built from source.
@@ -2246,6 +2255,15 @@ impl LingXiaConfig {
         {
             features.push("jscore-interrupt".to_string());
         }
+        if platform == "macos"
+            && self
+                .macos
+                .as_ref()
+                .and_then(|macos| macos.gpu)
+                .unwrap_or(true)
+        {
+            features.push("macos-gpu".to_string());
+        }
         if platform == "windows"
             && self
                 .windows
@@ -2253,6 +2271,15 @@ impl LingXiaConfig {
                 .is_some_and(|windows| windows.js_engine == WindowsJsEngine::Jscore)
         {
             features.push("windows-jscore".to_string());
+        }
+        if platform == "windows"
+            && self
+                .windows
+                .as_ref()
+                .and_then(|windows| windows.gpu)
+                .unwrap_or(true)
+        {
+            features.push("windows-gpu".to_string());
         }
         features
     }

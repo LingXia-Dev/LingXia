@@ -719,8 +719,17 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
     assert!(!config.desktop_runtime_enabled("ios"));
     assert!(!config.desktop_runtime_enabled("harmony"));
 
-    // Without the webview capability no platform links WebView code.
-    for platform in ["macos", "windows", "android", "ios", "harmony"] {
+    // Without the webview capability no platform links WebView code;
+    // macOS and Windows enable their GPU feature by default.
+    assert_eq!(
+        config.native_features_for_platform("macos"),
+        vec!["standard".to_string(), "macos-gpu".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("windows"),
+        vec!["standard".to_string(), "windows-gpu".to_string()]
+    );
+    for platform in ["android", "ios", "harmony"] {
         assert_eq!(
             config.native_features_for_platform(platform),
             vec!["standard".to_string()],
@@ -734,13 +743,46 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
         vec![
             "standard".to_string(),
             "webview".to_string(),
-            "webview-input".to_string()
+            "webview-input".to_string(),
+            "macos-gpu".to_string()
         ]
     );
     assert_eq!(
         config.native_features_for_platform("harmony"),
         vec!["standard".to_string(), "webview".to_string()]
     );
+}
+
+#[test]
+fn desktop_gpu_defaults_on_and_can_be_disabled_per_platform() {
+    let macos_gpu = "macos-gpu".to_string();
+    let windows_gpu = "windows-gpu".to_string();
+    let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+
+    // Default: enabled on macOS and Windows, never on mobile.
+    assert!(config.native_features_for_platform("macos").contains(&macos_gpu));
+    assert!(config.native_features_for_platform("windows").contains(&windows_gpu));
+    for platform in ["android", "ios", "harmony"] {
+        let features = config.native_features_for_platform(platform);
+        assert!(!features.contains(&macos_gpu), "{platform}");
+        assert!(!features.contains(&windows_gpu), "{platform}");
+    }
+
+    // Disabling macos.gpu drops macos-gpu without touching windows-gpu or webview.
+    config.capabilities.as_mut().unwrap().webview = true;
+    config.macos = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let macos_features = config.native_features_for_platform("macos");
+    assert!(!macos_features.contains(&macos_gpu));
+    assert!(macos_features.contains(&"webview".to_string()));
+    assert!(config.native_features_for_platform("windows").contains(&windows_gpu));
+
+    // Disabling windows.gpu drops windows-gpu without touching macos.gpu or webview.
+    config.macos = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
+    config.windows = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let windows_features = config.native_features_for_platform("windows");
+    assert!(!windows_features.contains(&windows_gpu));
+    assert!(windows_features.contains(&"webview".to_string()));
+    assert!(config.native_features_for_platform("macos").contains(&macos_gpu));
 }
 
 #[test]
@@ -878,6 +920,7 @@ fn proxy_capability_adds_proxy_feature_on_desktop() {
             "browser-shell".to_string(),
             "webview-input".to_string(),
             "proxy".to_string(),
+            "macos-gpu".to_string(),
         ]
     );
 }
@@ -901,11 +944,19 @@ fn terminal_capability_enables_macos_and_windows_runtime() {
     assert!(!config.desktop_runtime_enabled("android"));
     assert_eq!(
         config.native_features_for_platform("macos"),
-        vec!["standard".to_string(), "terminal-runtime".to_string()]
+        vec![
+            "standard".to_string(),
+            "terminal-runtime".to_string(),
+            "macos-gpu".to_string(),
+        ]
     );
     assert_eq!(
         config.native_features_for_platform("windows"),
-        vec!["standard".to_string(), "terminal-runtime".to_string()]
+        vec![
+            "standard".to_string(),
+            "terminal-runtime".to_string(),
+            "windows-gpu".to_string(),
+        ]
     );
 }
 
