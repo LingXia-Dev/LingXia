@@ -59,9 +59,18 @@ async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ regio
  */
 async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
   const deadline = Date.now() + 5_000;
+  // A <webview> that has not drawn yet refuses the capture; on a slow host it draws in seconds.
+  const drawnBy = Date.now() + 30_000;
   let last = '';
   for (;;) {
-    const shot = await t.automation.lxapps.screenshot();
+    let shot: Shot;
+    try {
+      shot = await t.automation.lxapps.screenshot();
+    } catch (error) {
+      if (!/has not drawn its content yet/.test(String(error)) || Date.now() > drawnBy) throw error;
+      await new Promise<void>(resolve => setTimeout(resolve, 500));
+      continue;
+    }
     if ((shot.base64 === last && shot.base64 !== previous) || Date.now() > deadline) return shot;
     last = shot.base64;
     await new Promise<void>(resolve => setTimeout(resolve, 200));
@@ -76,7 +85,7 @@ for (const { name } of showcasePages) {
     ...(fixture ? {} : { start: { page: name } }),
     // Synchronous WKWebView creation/snapshot on slow macOS CI VMs can stall the
     // host page just past the 1 s frame_gap threshold.
-    ...(name === 'view-web' ? { pageHealth: { frameGap: false } } : {}),
+    ...(name === 'view-web' ? { pageHealth: { frameGap: false }, timeout: 90_000 } : {}),
   }, async (t) => {
     if (fixture) return t.skip(fixture);
     let probe: Shot;

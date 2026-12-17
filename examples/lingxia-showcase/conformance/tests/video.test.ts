@@ -255,7 +255,7 @@ test('public renditions switch quality over the network', { start: { page: 'vide
 
 // An app that picks the quality before playback: the stream loads paused, and the first frame
 // that plays is the chosen rendition, from the start.
-test('an HLS quality chosen before playback starts plays from its first frame', { start: { page: 'video' }, tags: ['network'], timeout: 90_000 }, async (t) => {
+test('an HLS quality chosen before playback starts plays from its first frame', { start: { page: 'video' }, tags: ['network'], timeout: 180_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const state = view.testId('video-pinned-state');
@@ -270,10 +270,13 @@ test('an HLS quality chosen before playback starts plays from its first frame', 
   }
   const seconds = (text: string) => Number(text.match(/([\d.]+)s$/)?.[1]);
   expect(seconds(await state.textContent()), 'nothing plays before the quality is chosen').toBe(0);
-  await view.testId('video-pinned-play').click();
-  const first = await t.waitFor(() => state.textContent(), {
-    until: text => seconds(text) > 0 && /· [1-9]\d*p ·/.test(text), timeout: 30_000,
-  });
+  // The button pins the quality and plays, so a click a busy page dropped is given again.
+  const playing = (text: string) => seconds(text) > 0 && /· [1-9]\d*p ·/.test(text);
+  for (let attempt = 0; attempt < 3 && !playing(await state.textContent()); attempt++) {
+    await view.testId('video-pinned-play').click({ timeout: 20_000 });
+    await t.waitFor(() => state.textContent(), { until: playing, timeout: 20_000 }).catch(() => undefined);
+  }
+  const first = await t.waitFor(() => state.textContent(), { until: playing, timeout: 10_000 });
   expect(first, 'the first frame that plays is the chosen rendition').toContain('360p · 360p');
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 10_000 }).toBeGreaterThan(seconds(first) + 1);
 });
