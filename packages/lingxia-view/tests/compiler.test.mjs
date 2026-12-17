@@ -1178,7 +1178,7 @@ export function render() {
   });
 });
 
-test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, links, menu items, spreads, aria-disabled and readOnly stay quiet', async () => {
+test('VIEW_INERT warns on unhandled controlled values and inert buttons but allows internal and read-only state', async () => {
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
@@ -1196,6 +1196,11 @@ export function render() {
     <checkbox aria-label="Synced" value={true} readOnly />
     <switch aria-label="Locked" value={false} readOnly />
     <checkbox aria-label="Loose" value={true} />
+    <input aria-label="Fixed" value="text" />
+    <textarea aria-label="Note" value="text" readOnly />
+    <slider aria-label="Amount" defaultValue={1} />
+    <switch aria-label="Internal" />
+    <select aria-label="Locked size" value="s" options={[{ value: 's', label: 'S' }]} />
     <popover id="tip"><text>tip</text></popover>
   </view>;
 }`,
@@ -1203,10 +1208,11 @@ export function render() {
     const { warnings } = await build();
     await load(root);
     const inert = warnings.filter(line => line.includes('VIEW_INERT'));
-    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5', 'page.tsx:16:5']);
-    assert.match(inert[0], /this <select> does nothing: add onChange or bind, or mark it disabled$/);
-    assert.match(inert[1], /this <button> does nothing: add onClick, or mark it disabled or aria-disabled/);
-    assert.match(inert[2], /this <checkbox> does nothing: add onChange or bind, or mark it disabled or readOnly/);
+    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:7:5', 'page.tsx:16:5', 'page.tsx:17:5', 'page.tsx:21:5']);
+    assert.match(inert[3], /this <select> does nothing: add onChange or bind, or mark it disabled$/);
+    assert.match(inert[0], /this <button> does nothing: add onClick, or mark it disabled or aria-disabled/);
+    assert.match(inert[2], /this <input>.*disabled or readOnly/);
+    assert.match(inert[1], /this <checkbox> does nothing: add onChange or bind, or mark it disabled or readOnly/);
   });
 });
 
