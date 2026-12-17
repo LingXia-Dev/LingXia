@@ -504,6 +504,24 @@ mod tests {
             "List running dev sessions; `--check` probes one and exits nonzero unless it is ready"
         );
         assert_eq!(about("mock"), "Choose who answers the running app's calls");
+        let system: Vec<String> = cli
+            .find_subcommand("host")
+            .and_then(|host| host.find_subcommand("system"))
+            .map(|system| {
+                system
+                    .get_subcommands()
+                    .map(|verb| format!("{}: {}", verb.get_name(), verb.get_about().unwrap()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(
+            system
+                .iter()
+                .map(|line| line.split(':').next().unwrap())
+                .collect::<Vec<_>>(),
+            ["answer", "snapshot", "click", "fill", "dismiss"],
+            "{system:?}"
+        );
         let long_help = |name: &str| {
             Cli::command()
                 .find_subcommand_mut(name)

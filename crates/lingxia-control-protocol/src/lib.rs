@@ -13,6 +13,7 @@ pub mod mock;
 #[cfg(feature = "project")]
 pub mod pages;
 pub mod scenario;
+pub mod system_dialog;
 
 /// Text helpers shared by the test runtime and `lxdev`.
 pub mod text {
@@ -282,15 +283,122 @@ pub mod methods {
         /// (`t.app.system.answer` / `requests` / `clear`). Release builds do not
         /// register these handlers.
         pub mod system {
-            /// Book an answer for the next system dialog of `kind` (`pick.file`,
-            /// `openFile`, `pick.media`, `pick.capture`, `pick.code`, `share`,
-            /// `openExternal`). Args: `{ kind, answer }`.
+            /// Book an answer for the next system dialog of `kind` (one of
+            /// [`crate::system_dialog::KINDS`]). Args: `{ kind, answer }`. The
+            /// dev session refuses it from a client while a run holds the
+            /// dialog operator.
             pub const ANSWER: &str = "session.system.answer";
             /// Read (and optionally clear) normalized native requests recorded at
             /// the platform edge. Args: `{ kind?, clear? }`.
             pub const REQUESTS: &str = "session.system.requests";
             /// Clear all booked system dialog answers and recorded requests.
             pub const CLEAR: &str = "session.system.clear";
+        }
+
+        /// The dialog operator: the dev session's hand on the phone's OS
+        /// dialogs. Answered by the dev server itself and never relayed to
+        /// the runtime; [`PEERS`](operator::PEERS) decides which peer may send
+        /// each method. Results are [`crate::system_dialog`] types.
+        pub mod operator {
+            pub const PREFIX: &str = "session.operator.";
+            /// `{}` → `OperatorDoctor`; never starts or prompts anything.
+            pub const DOCTOR: &str = "session.operator.doctor";
+            /// `{ runId, timeoutMs? }` → `OperatorDoctor`: start the backend
+            /// and hold it for the run until the run ends.
+            pub const ENSURE: &str = "session.operator.ensure";
+            /// `{ runId, attempt, runtimeEpoch }` → `{ token }`.
+            pub const CLAIM: &str = "session.operator.claim";
+            /// `{ token }` → `{ canceled, dismissed }`.
+            pub const RELEASE: &str = "session.operator.release";
+            /// `{ token, appid, kind, answer, request }` → `{ armed, requestId }`.
+            pub const PRESENT: &str = "session.operator.present";
+            /// `{ token, requestId, reason }` → `{ state }`.
+            pub const CANCEL: &str = "session.operator.cancel";
+            /// `{ token, requestId, outcome }` → `{ drive }`.
+            pub const COMPLETE: &str = "session.operator.complete";
+            /// `{ token }` → `{ drives, dismissed, failures }`.
+            pub const SETTLE: &str = "session.operator.settle";
+            /// `{}` → `{ dismissed }`: Back until the app's dialog is gone.
+            pub const DISMISS: &str = "session.operator.dismiss";
+            /// `{}` → `{ dialog, nodes }` of the app's dialog on screen.
+            pub const SNAPSHOT: &str = "session.operator.snapshot";
+            /// `{ ref }` → `{ dialog | null }`; `ref` from the latest snapshot.
+            pub const CLICK: &str = "session.operator.click";
+            /// `{ ref, text }` → `{ text }`, the field's text read back.
+            pub const FILL: &str = "session.operator.fill";
+            /// `{ token, name, text }` → `{ id, name }`.
+            pub const DOCUMENT_CREATE: &str = "session.operator.document.create";
+            /// `{ token, id, text }` → `{}`.
+            pub const DOCUMENT_WRITE: &str = "session.operator.document.write";
+            /// `{ token, id }` → `{}`.
+            pub const DOCUMENT_REMOVE: &str = "session.operator.document.remove";
+
+            /// Who sent a request over the dev websocket.
+            #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+            pub enum Peer {
+                /// `lxdev` and other controllers.
+                Client,
+                /// The app's runtime connection.
+                Runtime,
+            }
+
+            const BOTH: &[Peer] = &[Peer::Client, Peer::Runtime];
+            const CLIENT: &[Peer] = &[Peer::Client];
+            const RUNTIME: &[Peer] = &[Peer::Runtime];
+
+            /// Every operator method and the peers that may send it.
+            pub const PEERS: &[(&str, &[Peer])] = &[
+                (DOCTOR, BOTH),
+                (ENSURE, RUNTIME),
+                (CLAIM, RUNTIME),
+                (RELEASE, RUNTIME),
+                (PRESENT, RUNTIME),
+                (CANCEL, RUNTIME),
+                (COMPLETE, RUNTIME),
+                (SETTLE, RUNTIME),
+                (DISMISS, CLIENT),
+                (SNAPSHOT, CLIENT),
+                (CLICK, CLIENT),
+                (FILL, CLIENT),
+                (DOCUMENT_CREATE, RUNTIME),
+                (DOCUMENT_WRITE, RUNTIME),
+                (DOCUMENT_REMOVE, RUNTIME),
+            ];
+
+            /// Whether `peer` may send `method`; an unlisted method is refused.
+            pub fn allows(method: &str, peer: Peer) -> bool {
+                PEERS
+                    .iter()
+                    .any(|(name, peers)| *name == method && peers.contains(&peer))
+            }
+
+            /// Wire error codes. Each message leads with its slug (`(slug): …`).
+            pub mod code {
+                pub const UNAVAILABLE: &str = "system_operator_unavailable";
+                pub const START_FAILED: &str = "system_operator_start_failed";
+                pub const BUSY: &str = "system_operator_busy";
+                pub const RESERVED: &str = "system_operator_reserved";
+                pub const MISMATCH: &str = "system_operator_mismatch";
+                pub const RUN_UNKNOWN: &str = "system_run_unknown";
+                pub const TOKEN_SUPERSEDED: &str = "system_token_superseded";
+                pub const TOKEN_STALE: &str = "system_token_stale";
+                pub const DIALOG_NOT_OWNED: &str = "system_dialog_not_owned";
+                pub const DIALOG_PRESENT: &str = "system_dialog_present";
+                pub const CLEANUP_FAILED: &str = "system_cleanup_failed";
+
+                /// The exit-code slug a wire code is reported under.
+                pub fn slug(code: &str) -> &str {
+                    match code {
+                        UNAVAILABLE | BUSY => "unavailable",
+                        START_FAILED | MISMATCH | RUN_UNKNOWN | DIALOG_PRESENT | CLEANUP_FAILED => {
+                            "failed"
+                        }
+                        RESERVED | DIALOG_NOT_OWNED => "permission",
+                        TOKEN_SUPERSEDED | TOKEN_STALE => "stale",
+                        other => other,
+                    }
+                }
+            }
         }
     }
 
@@ -704,6 +812,9 @@ pub mod dev_session {
         /// handles [`crate::mock::companion`] requests and reads
         /// [`super::DevSessionPrepareParams::mock`].
         pub const MOCK: &str = "mock";
+        /// A runtime that books shown system dialog answers and so may send
+        /// the runtime-peer `session.operator.*` methods.
+        pub const SYSTEM_DIALOGS_SHOWN: &str = "systemDialogs.shown";
     }
 
     /// A session counted ready after its grace without its home on screen.

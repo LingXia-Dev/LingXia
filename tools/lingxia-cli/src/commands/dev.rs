@@ -26,6 +26,7 @@ pub(crate) mod log_store;
 mod lxapp_manifest;
 mod lxapp_watch;
 mod mocks;
+pub(crate) mod operator;
 pub(crate) mod pairing;
 pub(crate) mod playground;
 mod server;

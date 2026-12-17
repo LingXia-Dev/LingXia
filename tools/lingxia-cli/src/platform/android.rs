@@ -12,6 +12,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub(crate) mod dialog_operator;
 mod doctor;
 pub use doctor::doctor_checks;
 

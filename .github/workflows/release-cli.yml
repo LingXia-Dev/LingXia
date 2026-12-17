@@ -386,6 +386,19 @@ jobs:
           cp "$apk" "dist/android-dev-app/lingxia-dev-${version}-android-arm64.apk"
           ls -lh dist/android-dev-app/
 
+      # A release `lingxia dev` downloads this instead of building it; the build id is what
+      # its `ready` line and hello must name.
+      - name: Build Android dialog operator
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          lingxia-sdk/android/gradlew -p lingxia-sdk/android :lingxia-dialog-operator:assembleRelease \
+            -Plingxia.operator.build="release-${version}"
+          dir=lingxia-sdk/android/dialog-operator/build/outputs/apk/release
+          apk="$dir/$(jq -r '.elements[0].outputFile' "$dir/output-metadata.json")"
+          grep -qxF 'com.lingxia.dialogoperator.Main: void main(java.lang.String[])' \
+            lingxia-sdk/android/dialog-operator/build/outputs/seeds.txt
+          cp "$apk" "dist/android-dev-app/lingxia-dialog-operator-android-${version}.apk"
+
       - name: Upload Android dev-host APK
         uses: actions/upload-artifact@v6
         with:

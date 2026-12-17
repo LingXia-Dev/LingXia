@@ -1,0 +1,2 @@
+-keep class com.lingxia.dialogoperator.Main { public static void main(java.lang.String[]); }
+-printseeds build/outputs/seeds.txt

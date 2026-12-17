@@ -71,6 +71,16 @@ dialogs) and real OS gestures.
   coordinates are content pixels on Windows and content points on macOS;
   divide Retina screenshot positions by the scale.
 - `host applink <url>`: [App links](../app/applinks.md#testing).
+- `host system answer <KIND> [--file PATH | --cancel | --deny | --text T]` books the
+  app's next dialog of that kind: it answers without showing and starts nothing on the
+  phone. Pickers take `--file`; `pick.saveFile` takes one, the path the app then
+  writes (an existing file is replaced). Refused while a test run holds the operator.
+- `host system snapshot | click --ref eN | fill --ref eN TEXT | dismiss` drive the
+  app's OS dialog on screen: Android phones on USB, API 29+ (verified on 31). A ref
+  is never reused; one from an older snapshot is `stale`. A permission prompt or
+  share sheet only dismisses; with TalkBack on, taps are refused.
+- These verbs hold the phone's one UiAutomation client until 60 s after the last
+  one: `uiautomator dump` fails meanwhile. `host doctor` row `system` shows it.
 
 ## `lxdev browser`
 

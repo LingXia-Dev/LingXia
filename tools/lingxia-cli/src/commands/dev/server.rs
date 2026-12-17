@@ -193,6 +193,22 @@ impl DevServerHandle {
         Some(payload)
     }
 
+    /// The session's dialog operator; it stops with the session.
+    pub(crate) fn set_operator(&self, operator: super::operator::DialogOperator) {
+        let _ = self.state.operator.set(Arc::new(operator));
+    }
+
+    /// Ends the operator on its own thread, so the caller's other teardown
+    /// (the adb reverse rule) runs beside it; idempotent.
+    pub(crate) fn stop_operator_beside(&self) -> thread::JoinHandle<()> {
+        let operator = self.state.operator.get().cloned();
+        thread::spawn(move || {
+            if let Some(operator) = operator {
+                operator.stop();
+            }
+        })
+    }
+
     pub fn runtime_connected(&self) -> bool {
         self.state.runtime_sender().is_some()
     }
@@ -260,6 +276,9 @@ impl DevServerHandle {
 
     pub fn stop(mut self) -> Result<()> {
         self.stop_flag.store(true, Ordering::Release);
+        if let Some(operator) = self.state.operator.get() {
+            operator.stop();
+        }
         if let Some(watch) = self.watch.take() {
             watch.join();
         }
@@ -303,6 +322,8 @@ impl SessionLogWriter {
 
 #[path = "companion_relay.rs"]
 mod companion_relay;
+#[path = "operator_relay.rs"]
+mod operator_relay;
 
 pub(crate) struct DevServerState {
     pub(crate) project_root: PathBuf,
@@ -390,6 +411,10 @@ pub(crate) struct DevServerState {
     installed_refusal: Mutex<Option<String>>,
     /// Mobile dev-bridge pairing & mutual auth state (`Some` for mobile hosts).
     pairing: std::sync::OnceLock<Arc<PairingServerState>>,
+    /// The dialog operator; set by a platform that has one.
+    operator: std::sync::OnceLock<Arc<super::operator::DialogOperator>>,
+    /// The capabilities the connected runtime declared in its hello.
+    runtime_capabilities: Mutex<Vec<String>>,
 }
 
 pub(crate) struct PairingServerState {
@@ -660,6 +685,8 @@ impl DevServerState {
             installed_host: AtomicBool::new(false),
             installed_refusal: Mutex::new(None),
             pairing: std::sync::OnceLock::new(),
+            operator: std::sync::OnceLock::new(),
+            runtime_capabilities: Mutex::new(Vec::new()),
         }
     }
 
@@ -1201,6 +1228,21 @@ impl DevServerState {
         Self::watch_status(&mut self.lock_watch_leases()).paused
     }
 
+    fn set_runtime_capabilities(&self, capabilities: Vec<String>) {
+        *self
+            .runtime_capabilities
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = capabilities;
+    }
+
+    fn runtime_has(&self, capability: &str) -> bool {
+        self.runtime_capabilities
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .any(|declared| declared == capability)
+    }
+
     fn set_runtime_build(&self, build: Option<lingxia_control_protocol::dev_session::PeerBuild>) {
         *self
             .runtime_build
@@ -1359,8 +1401,13 @@ impl DevServerState {
             .runtime_sender
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let replaced = guard.is_some();
+        let replaced_id = guard.as_ref().map(|(id, _)| *id);
+        let replaced = replaced_id.is_some();
         *guard = Some((runtime_id, sender));
+        // The replaced connection's runs hold nothing any more.
+        if let (Some(replaced_id), Some(operator)) = (replaced_id, self.operator.get()) {
+            operator.release_runtime(replaced_id);
+        }
         // A new connection reports its own state; until then it is answering.
         self.set_app_foreground(true);
         // Cancel any in-flight "runtime gone" teardown from a previous disconnect.
@@ -1507,6 +1554,13 @@ impl DevServerState {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn runtime_entry(&self) -> Option<(u64, Sender<DevSessionMessage>)> {
+        self.runtime_sender
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     fn runtime_sender(&self) -> Option<Sender<DevSessionMessage>> {
         self.runtime_sender
             .lock()
@@ -1599,6 +1653,10 @@ impl DevServerState {
             return;
         };
         let released = state.release_held_runs();
+        state.set_runtime_capabilities(Vec::new());
+        if let Some(operator) = state.operator.get() {
+            operator.release_runtime(runtime_id);
+        }
         // A dev scenario and the live mock selection fail closed with the
         // connection, on both sides.
         let companion = state.clone();
@@ -1704,6 +1762,9 @@ impl DevServerState {
         } else {
             false
         };
+        if ended && let Some(operator) = self.operator.get() {
+            operator.release_run(run_id, None);
+        }
         ended.then(|| lingxia_control_protocol::scenario::test_owner(run_id))
     }
 
@@ -2623,7 +2684,7 @@ fn handle_connection(
                 let DevSessionMessage::Hello {
                     version,
                     role: DevSessionRole::Runtime,
-                    capabilities: _,
+                    capabilities: peer_capabilities,
                     build: peer_build,
                 } = hello
                 else {
@@ -2642,6 +2703,7 @@ fn handle_connection(
                 }
                 admit(&mut websocket)?;
                 state.set_runtime_build(peer_build);
+                state.set_runtime_capabilities(peer_capabilities);
                 state.runtime_connected_now();
                 super::pairing::write_bound_device(
                     Some(state.output.root()),
@@ -2695,7 +2757,7 @@ fn handle_hello_connection(
     let DevSessionMessage::Hello {
         version,
         role,
-        capabilities: _,
+        capabilities: peer_capabilities,
         build: peer_build,
     } = hello
     else {
@@ -2730,6 +2792,7 @@ fn handle_hello_connection(
                 return Ok(());
             }
             state.set_runtime_build(peer_build);
+            state.set_runtime_capabilities(peer_capabilities);
             state.runtime_connected_now();
             handle_devtool_connection(websocket, writer, state)
         }
@@ -3604,7 +3667,18 @@ fn handle_devtool_connection(
         .context("Failed to set devtool websocket read timeout")?;
 
     let (outgoing_tx, outgoing_rx) = mpsc::channel::<DevSessionMessage>();
+    // Through `adb reverse` the app's connection arrives from loopback.
+    let over_usb = websocket
+        .get_ref()
+        .peer_addr()
+        .is_ok_and(|peer| peer.ip().is_loopback());
+    let link_sender = outgoing_tx.clone();
     let (runtime_id, replaced_runtime) = state.claim_runtime_sender(outgoing_tx);
+    let link = RuntimeLink {
+        id: runtime_id,
+        sender: link_sender,
+        over_usb,
+    };
     if replaced_runtime {
         eprintln!("[lingxia dev] devtool runtime reconnected; replacing stale runtime connection");
     } else {
@@ -3640,6 +3714,7 @@ fn handle_devtool_connection(
                     ParsedWireMessage::Wire(message) => {
                         route_runtime_message(
                             *message,
+                            &link,
                             state,
                             &event_tx,
                             &mut dropped_event_batch_warning,
@@ -3667,8 +3742,17 @@ fn handle_devtool_connection(
     result
 }
 
+/// The runtime connection a message came in on.
+#[derive(Clone)]
+struct RuntimeLink {
+    id: u64,
+    sender: Sender<DevSessionMessage>,
+    over_usb: bool,
+}
+
 fn route_runtime_message(
     message: DevSessionMessage,
+    link: &RuntimeLink,
     state: &Arc<DevServerState>,
     event_tx: &mpsc::SyncSender<Vec<DevSessionEvent>>,
     dropped_event_batch_warning: &mut bool,
@@ -3725,6 +3809,28 @@ fn route_runtime_message(
                 if let Some(sender) = state.runtime_sender() {
                     let _ = sender.send(reply);
                 }
+            });
+        }
+        // Answered here, never relayed; a drive can wait on the phone.
+        DevSessionMessage::Request(request)
+            if request
+                .method
+                .starts_with(lingxia_control_protocol::methods::session::operator::PREFIX) =>
+        {
+            // Answered for, and only to, the connection that asked.
+            let link = link.clone();
+            let state = Arc::clone(state);
+            thread::spawn(move || {
+                let reply = state.operator_reply(
+                    operator_relay::Caller::Runtime {
+                        id: link.id,
+                        over_usb: link.over_usb,
+                    },
+                    request.id,
+                    &request.method,
+                    request.params,
+                );
+                let _ = link.sender.send(reply);
             });
         }
         DevSessionMessage::Hello { .. }
@@ -4086,6 +4192,22 @@ fn handle_client_connection(
         return Ok(());
     }
 
+    if method.starts_with(lingxia_control_protocol::methods::session::operator::PREFIX) {
+        let reply = state.operator_reply(operator_relay::Caller::Client, id, &method, params);
+        send_wire_message(&mut websocket, &reply)?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
+    // A booking would be taken by the run's own dialogs.
+    if method == lingxia_control_protocol::methods::session::system::ANSWER
+        && let Some(reply) = state.system_answer_refusal(&id)
+    {
+        send_wire_message(&mut websocket, &reply)?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
     if method.as_str() == lingxia_control_protocol::methods::session::SHUTDOWN {
         if let Some(by) = params
             .as_ref()
@@ -4423,9 +4545,9 @@ where
 mod tests {
     use super::{
         AttachedLxapp, BootstrapRejection, DevServerState, PairingServerState, RelayWait,
-        TEST_RUN_LEASE, accept_websocket, dev_port, handle_watch_request, persist_runtime_events,
-        read_wire_message, resolve_lxapp_dir, route_runtime_message, send_wire_message,
-        session_token, wait_for_result,
+        RuntimeLink, TEST_RUN_LEASE, accept_websocket, dev_port, handle_watch_request,
+        persist_runtime_events, read_wire_message, resolve_lxapp_dir, route_runtime_message,
+        send_wire_message, session_token, wait_for_result,
     };
     use lingxia_control_protocol::dev_session::{
         DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, WatchPauseArgs,
@@ -4473,6 +4595,18 @@ mod tests {
         }
     }
 
+    /// The link of the runtime `state` holds now, as its connection would carry it.
+    fn current_link(state: &Arc<DevServerState>) -> RuntimeLink {
+        let (id, sender) = state
+            .runtime_entry()
+            .unwrap_or_else(|| (0, mpsc::channel().0));
+        RuntimeLink {
+            id,
+            sender,
+            over_usb: true,
+        }
+    }
+
     fn app_state(state: &Arc<DevServerState>, foreground: bool) {
         let (events, _rx) = mpsc::sync_channel(4);
         let event =
@@ -4481,11 +4615,154 @@ mod tests {
             DevSessionMessage::EventBatch {
                 events: vec![event],
             },
+            &current_link(state),
             state,
             &events,
             &mut false,
         )
         .unwrap();
+    }
+
+    fn runtime_request(
+        state: &Arc<DevServerState>,
+        id: &str,
+        method: &str,
+        params: Option<serde_json::Value>,
+    ) {
+        let (events, _rx) = mpsc::sync_channel(4);
+        route_runtime_message(
+            DevSessionMessage::Request(lingxia_control_protocol::ControlRequest {
+                id: id.into(),
+                method: method.into(),
+                params,
+            }),
+            &current_link(state),
+            state,
+            &events,
+            &mut false,
+        )
+        .unwrap();
+    }
+
+    fn error_of(message: DevSessionMessage) -> (String, String) {
+        let DevSessionMessage::Response(response) = message else {
+            panic!("{message:?}");
+        };
+        let error = response.error.expect("an error");
+        (error.code, error.message)
+    }
+
+    /// The session answers `session.operator.*` itself, to the peer the allowlist names only.
+    #[test]
+    fn operator_methods_are_answered_here_and_only_for_their_peer() {
+        use super::operator_relay::Caller;
+        use lingxia_control_protocol::methods::session::operator as op;
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        let (runtime, _) = state.claim_runtime_sender(tx);
+
+        // The app may not drive the on-screen hand, and it gets the answer, not a relay.
+        runtime_request(
+            &state,
+            "r1",
+            op::CLICK,
+            Some(serde_json::json!({ "ref": "e1" })),
+        );
+        let (code, message) = error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap());
+        assert_eq!(code, "permission");
+        assert!(message.starts_with("(permission): "), "{message}");
+
+        // Without `systemDialogs.shown` in its hello the app's ensure is unsupported.
+        runtime_request(
+            &state,
+            "r2",
+            op::ENSURE,
+            Some(serde_json::json!({ "runId": "run-1" })),
+        );
+        assert_eq!(
+            error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap()).0,
+            "unsupported"
+        );
+        assert!(rx.try_recv().is_err());
+
+        // With the capability, a run the session did not admit is unknown.
+        state.set_runtime_capabilities(vec![
+            lingxia_control_protocol::dev_session::capabilities::SYSTEM_DIALOGS_SHOWN.to_string(),
+        ]);
+        runtime_request(
+            &state,
+            "r3",
+            op::ENSURE,
+            Some(serde_json::json!({ "runId": "run-x" })),
+        );
+        assert_eq!(
+            error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap()).0,
+            op::code::RUN_UNKNOWN
+        );
+
+        // A replaced connection's ensure is stale, even for the active run, and is answered on it alone.
+        *state.lock_active_test_run() = Some(("run-1".to_string(), Instant::now()));
+        let stale = current_link(&state);
+        let (new_tx, new_rx) = mpsc::channel();
+        let (replacement, _) = state.claim_runtime_sender(new_tx);
+        let (events, _events_rx) = mpsc::sync_channel(4);
+        route_runtime_message(
+            DevSessionMessage::Request(lingxia_control_protocol::ControlRequest {
+                id: "r4".into(),
+                method: op::ENSURE.into(),
+                params: Some(serde_json::json!({ "runId": "run-1" })),
+            }),
+            &stale,
+            &state,
+            &events,
+            &mut false,
+        )
+        .unwrap();
+        assert_eq!(
+            error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap()).0,
+            op::code::TOKEN_STALE
+        );
+        assert!(new_rx.recv_timeout(Duration::from_millis(200)).is_err());
+        // A connection from off the USB phone gets no hold either.
+        let (code, _) = error_of(state.operator_reply(
+            Caller::Runtime {
+                id: replacement,
+                over_usb: false,
+            },
+            "r5".into(),
+            op::ENSURE,
+            Some(serde_json::json!({ "runId": "run-1" })),
+        ));
+        assert_eq!(code, op::code::UNAVAILABLE);
+        let runtime = replacement;
+
+        // A client may not call a runtime-only method; doctor answers both without starting anything.
+        let (code, _) =
+            error_of(state.operator_reply(Caller::Client, "c1".into(), op::ENSURE, None));
+        assert_eq!(code, "permission");
+        let (code, _) = error_of(state.operator_reply(
+            Caller::Client,
+            "c2".into(),
+            "session.operator.unknown",
+            None,
+        ));
+        assert_eq!(code, "permission");
+        let DevSessionMessage::Response(doctor) = state.operator_reply(
+            Caller::Runtime {
+                id: runtime,
+                over_usb: true,
+            },
+            "c3".into(),
+            op::DOCTOR,
+            None,
+        ) else {
+            panic!()
+        };
+        assert_eq!(doctor.result.unwrap()["state"], "unavailable");
+        let (code, message) =
+            error_of(state.operator_reply(Caller::Client, "c4".into(), op::SNAPSHOT, None));
+        assert_eq!(code, op::code::UNAVAILABLE);
+        assert!(message.starts_with("(unavailable): "), "{message}");
     }
 
     #[test]
@@ -5720,6 +5997,7 @@ mod tests {
             let mut dropped_event_batch_warning = false;
             route_runtime_message(
                 DevSessionMessage::EventBatch { events: Vec::new() },
+                &current_link(&state),
                 &state,
                 &event_tx,
                 &mut dropped_event_batch_warning,
@@ -5731,6 +6009,7 @@ mod tests {
 
             route_runtime_message(
                 DevSessionMessage::success("poll".to_string(), None),
+                &current_link(&state),
                 &state,
                 &event_tx,
                 &mut dropped_event_batch_warning,

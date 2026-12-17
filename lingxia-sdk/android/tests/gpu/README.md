@@ -32,6 +32,9 @@ concatenation in a probe are not checked.
 
 - `probes/`: Java UiAutomation probes compiled to a temporary jar and run through
   adb `app_process` on the connected device.
+  A phone has one UiAutomation client: a probe fails while a `lingxia dev` session's
+  dialog operator runs (`lxdev host doctor`, row `system`); it lets go 60 s after the
+  last `lxdev host system` verb.
 - `scripts/`: Node drivers, Python pixel checks and the local file fixture server.
 - `fixtures/`: renderer injection fixtures.
 

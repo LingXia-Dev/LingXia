@@ -36,6 +36,7 @@ recoverable from the code alone.
 - [`browser-runtime.md`](docs/internal/browser-runtime.md) — `lingxia-browser` navigation/tab/download ownership, `lingxia-browser-shell` persistence and GPU system pages, and `lingxia-proxy` local CONNECT/MITM/WebView coordination.
 - [`host-control-ipc.md`](docs/internal/host-control-ipc.md) — external CLI/IPC control (`dev-bridge` vs `local-control` IPC), single-binary product CLI startup, dev/product feature gating, and dispatch/error framing.
 - [`test-runner.md`](docs/internal/test-runner.md) — test isolation, deadlines, result schema, and interrupted-run reporting.
+- [`system-dialogs.md`](docs/internal/system-dialogs.md) — the dialog operator that drives OS dialogs for `lxdev host system`: its transport, start secret, ownership checks and lifetime. Read before touching `commands/dev/operator/` or `lingxia-sdk/android/dialog-operator`.
 - [`companion-protocol.md`](docs/internal/companion-protocol.md) — how scenario `function` rules and the Function half of mocks reach the dev session's companion: capabilities, `scenario.*` and `mock.*` messages, owners and their lifetime. Read before changing the relay or implementing a companion.
 - [`dev-session.md`](docs/internal/dev-session.md) — `lingxia dev` session broker and files, dev websocket transport, bundle sync, mock readiness, and CLI/Runner version checks.
 - [`storage.md`](docs/internal/storage.md) · [`update-pipeline.md`](docs/internal/update-pipeline.md) — managed file storage and cache maintenance, update signing and installation.

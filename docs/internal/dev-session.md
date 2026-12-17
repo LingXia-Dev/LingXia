@@ -191,6 +191,42 @@ A 40 MiB limit bounds every dev WebSocket message: a test poll can carry
 not fit in 16 MiB once base64-encoded. The relay and the CLI receiver share
 the limit.
 
+## Dialog operator
+
+`session.operator.*` is answered by the session itself and never relayed:
+each method is accepted only from the peer `methods::session::operator::PEERS`
+names, before its params are read. A runtime's request carries the
+connection it came in on and is answered on that one only; `ensure` is
+served only to a connection that came through the session's `adb reverse`
+(loopback), so from the phone the operator drives. An Android session with a USB phone owns one
+operator (`commands/dev/operator/`). It starts on first use, never from
+`doctor`, and never builds inside a verb's wait: the APK builds in the
+background when the session starts.
+
+- lxdev verbs run one at a time, from admission through the device call to
+  publishing their refs. `lxdev host system` holds the operator until 60 s
+  after its last verb; then the phone's UiAutomation is free again.
+- A runtime's `ensure` names a run: one this session did not admit is
+  `system_run_unknown`; the app only reaches it after declaring
+  `systemDialogs.shown`, and a replaced connection's `ensure` is stale. The
+  hold is reserved before anything waits, tied to the run and the runtime
+  connection, so a second run is `busy` at once; each caller waits under its
+  own ticket, and one that gives up removes only its own. If no caller got
+  the hold, the lxdev hold it displaced comes back with its idle release, or
+  the backend stops. The run's terminal, the connection dropping or being
+  replaced, or the session stopping ends it, even mid-start; a release names
+  the run and its connection, so an old caller never ends a newer hold. A
+  start runs against its caller's deadline. While it is held, lxdev verbs and a client's
+  `session.system.answer` are refused `system_operator_reserved`.
+- On `lingxia dev stop` the operator and the adb reverse rule go together,
+  inside the 5 s the stop waits: the operator closes the socket under a
+  blocked verb (which fails at once), closes stdin, kills the `adb shell`
+  after 1 s and removes its forward meanwhile, all within 2.5 s; the reverse
+  removal beside it has the same bound. No device call or stop runs under the lifecycle lock.
+  The stdin closing ends the device process however the CLI exits.
+
+Invariants are in `system-dialogs.md`.
+
 ## Bundle sync
 
 Owned by `lingxia` (`devtool` feature).

@@ -124,6 +124,11 @@ pub enum DevAppCommand {
         #[command(subcommand)]
         command: GestureCommand,
     },
+    /// Book answers for the app's OS dialogs, or drive the one on screen (lxdev only)
+    System {
+        #[command(subcommand)]
+        command: crate::system::SystemCommand,
+    },
     /// Inject an App Link (warm path)
     Applink {
         /// `https://` AppLink URL
@@ -939,12 +944,14 @@ impl MouseButtonArg {
 
 pub fn execute(context: &AppContext, options: AppOptions) -> Result<()> {
     match options.command {
+        DevAppCommand::Own(AppCommand::Doctor { json }) => execute_dev_doctor(context, json),
         DevAppCommand::Own(command) => execute_own(context, command),
         DevAppCommand::Focus { window, json } => execute_focus(context, window, json),
         DevAppCommand::Feedback { command } => execute_feedback(context, command),
         DevAppCommand::Chrome { scope, tap, json } => execute_chrome(context, scope, tap, json),
         DevAppCommand::Aside { command } => execute_aside(context, command),
         DevAppCommand::Gesture { command } => execute_gesture(context, command),
+        DevAppCommand::System { command } => crate::system::execute(context, command),
         DevAppCommand::Applink { url, json } => execute_applink(context, url, json),
     }
 }
@@ -1007,6 +1014,52 @@ fn execute_applink(context: &AppContext, url: String, json_output: bool) -> Resu
 }
 
 fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
+    let data = doctor_data(context)?;
+    if json_output {
+        println!("{}", encode_machine_json(&data)?);
+        return Ok(());
+    }
+    print_doctor(context, &data);
+    Ok(())
+}
+
+/// The doctor plus the dev session's dialog operator, which a product has not.
+fn execute_dev_doctor(context: &AppContext, json_output: bool) -> Result<()> {
+    let mut data = doctor_data(context)?;
+    // A session that cannot answer for its operator still has the app's doctor to show.
+    let (system, row) = match context
+        .transport
+        .request(methods::session::operator::DOCTOR, None)
+    {
+        Ok(system) => {
+            let system = system.unwrap_or(Value::Null);
+            let row = serde_json::from_value::<
+                lingxia_control_protocol::system_dialog::OperatorDoctor,
+            >(system.clone())
+            .map_or_else(
+                |_| "unavailable: the session's answer is not an operator doctor".to_string(),
+                |doctor| crate::system::doctor_row(&doctor),
+            );
+            (system, row)
+        }
+        Err(error) => (
+            json!({ "state": "unavailable", "detail": error.to_string() }),
+            format!("unavailable: {error}"),
+        ),
+    };
+    if let Value::Object(map) = &mut data {
+        map.insert("system".to_string(), system);
+    }
+    if json_output {
+        println!("{}", encode_machine_json(&data)?);
+        return Ok(());
+    }
+    print_doctor(context, &data);
+    println!("system       {row}");
+    Ok(())
+}
+
+fn doctor_data(context: &AppContext) -> Result<Value> {
     let mut data = context
         .transport
         .request(methods::app::DOCTOR, None)?
@@ -1014,11 +1067,10 @@ fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
     if let (Value::Object(map), Some(session)) = (&mut data, context.session.as_ref()) {
         map.insert("session_id".to_string(), json!(session));
     }
-    if json_output {
-        println!("{}", encode_machine_json(&data)?);
-        return Ok(());
-    }
+    Ok(data)
+}
 
+fn print_doctor(context: &AppContext, data: &Value) {
     let capabilities = data.get("capabilities").and_then(Value::as_object);
     let supported = |name: &str| {
         capabilities
@@ -1048,7 +1100,6 @@ fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
         .and_then(Value::as_str)
         .unwrap_or("unsupported");
     println!("modifiers    {modifiers}");
-    Ok(())
 }
 
 fn require_desktop_input(context: &AppContext, what: &str) -> Result<()> {
@@ -1405,6 +1456,7 @@ mod tests {
             .map(|command| command.get_name().to_string())
             .collect();
         assert!(!names.iter().any(|name| name == "applink"), "{names:?}");
+        assert!(!names.iter().any(|name| name == "system"), "{names:?}");
         assert!(names.iter().any(|name| name == "screenshot"), "{names:?}");
     }
 

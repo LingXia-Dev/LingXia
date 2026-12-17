@@ -59,6 +59,14 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
     }
     // Bind every IPv4 interface so both USB reverse (`127.0.0.1`) and wireless LAN work.
     let (mut server, ports) = start_forwarded_server_lan(&ctx, platform_name)?;
+    // Dialogs are driven over USB only: the operator is reached through `adb forward`.
+    server.set_operator(super::operator::DialogOperator::new(
+        "android",
+        Some(Arc::new(super::operator::android::AndroidBackend::new(
+            usb_device.as_ref().map(|(serial, _)| serial.clone()),
+            application_id.clone(),
+        ))),
+    ));
     let host_ws_url = server.ws_url();
     let session = server.session().clone();
 
@@ -150,6 +158,10 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
             print_mobile_dev_started("Android", &[]);
             ctx.watch_embedded_lxapps(&mut server);
             wait_for_interrupt_with_pairing(stop_requested, &pin_rx)?;
+            // The operator and the reverse rule go together, inside one stop budget.
+            let stopping = server.stop_operator_beside();
+            drop(_forward);
+            let _ = stopping.join();
             return finish_installed(&server);
         }
 
@@ -221,6 +233,9 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
         print_mobile_dev_started("Android", &[]);
         ctx.watch_embedded_lxapps(&mut server);
         wait_for_interrupt(stop_requested)?;
+        let stopping = server.stop_operator_beside();
+        drop(_forward);
+        let _ = stopping.join();
         Ok(())
     })();
 

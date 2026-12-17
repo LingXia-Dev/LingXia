@@ -25,3 +25,6 @@ include(":lingxia", ":lingxia-core", ":lingxia-webview", ":lingxia-camera", ":li
 project(":lingxia-core").projectDir = file("lingxia")
 project(":lingxia").projectDir = file("lingxia-full")
 include(":compatibility")
+// Built on its own by the CLI; hosts include SDK modules by projectDir, so they never configure it.
+include(":lingxia-dialog-operator")
+project(":lingxia-dialog-operator").projectDir = file("dialog-operator")

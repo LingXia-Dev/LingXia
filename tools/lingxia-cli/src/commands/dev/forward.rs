@@ -93,11 +93,13 @@ fn run_adb_reverse(device: Option<&str>, ports: Ports) -> Result<()> {
     ensure_command_success(output, "adb reverse")
 }
 
+/// Bounded: it runs on the way out, where a wedged adb must not hold the session.
 fn run_adb_reverse_remove(device: Option<&str>, port: u16) -> Result<()> {
-    let output = adb_command(device)
-        .args(["reverse", "--remove", &format!("tcp:{port}")])
-        .output()
-        .context("Failed to execute adb reverse --remove")?;
+    let output = crate::platform::android::dialog_operator::output_within(
+        adb_command(device).args(["reverse", "--remove", &format!("tcp:{port}")]),
+        super::operator::android::STOP_WITHIN,
+    )
+    .context("Failed to execute adb reverse --remove")?;
     ensure_command_success(output, "adb reverse --remove")
 }
 
