@@ -1590,6 +1590,9 @@ pub struct LxApp {
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
+    /// Bumped as each reLaunch begins: a navigation that sees it move on its way to the
+    /// platform was overtaken. See `PageInstance::navigate_to_internal`.
+    pub(crate) relaunch_epoch: AtomicU64,
     /// The first page `onLaunch` (or a cold link's `onOpen`) chose; a cold open waits on it.
     pub(crate) launch_gate: launch::LaunchGate,
     /// `Date.now()` by which Logic must decide, sent with `onLaunch`; `None` when nothing waits.
@@ -2830,6 +2833,7 @@ impl LxApp {
             destroy_deferred: AtomicBool::new(false),
             windowless_launch: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
+            relaunch_epoch: AtomicU64::new(0),
             launch_gate: Default::default(),
             launch_deadline_ms: Mutex::new(None),
             nav_current: Mutex::new(Default::default()),

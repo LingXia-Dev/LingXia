@@ -977,6 +977,65 @@ impl LxApp {
         Ok(())
     }
 
+    /// A navigation a later reLaunch overtook on its way to the platform: that one presents
+    /// the app, so a reLaunch or tab switch is done where it went; a push, a replace or a
+    /// plugin open is cancelled, its page never shown. `target` leaves the stack it may have
+    /// reached last, and ends if it outlived the reLaunch without being its page.
+    pub(crate) fn settle_overtaken_navigation(
+        &self,
+        target: PageInstance,
+        nav_type: crate::page::NavigationType,
+    ) -> Result<PageInstance, lingxia_error::Error> {
+        use crate::lifecycle::PageLifecycleEvent;
+        use crate::page::NavigationType;
+        let target_id = target.instance_id_string();
+        let current = self.current_page().ok();
+        let is_current = current
+            .as_ref()
+            .is_some_and(|page| page.instance_id_string() == target_id);
+        if !is_current {
+            self.drop_from_page_stack(&target_id);
+            if self.get_page_by_instance_id_str(&target_id).is_some() {
+                if target.owes_on_unload() {
+                    target.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
+                }
+                self.remove_pages(&[target_id]);
+            }
+        }
+        let landed = self.current_page().ok();
+        if let Some(landed) = &landed {
+            let path = landed.path();
+            self.with_tabbar_mut(|t| {
+                match t.find_index_by_path(&path) {
+                    Some(index) => t.set_selected_index(index),
+                    None => t.clear_selected_index(),
+                };
+            });
+            self.sync_host_ui();
+            self.publish_current_page();
+        }
+        match nav_type {
+            NavigationType::Launch | NavigationType::SwitchTab => {
+                // The reLaunch may not have put its page up yet; this one is done either way.
+                Ok(landed.unwrap_or(target))
+            }
+            _ => Err(lingxia_error::Error::aborted(
+                "the navigation was overtaken by a reLaunch",
+            )),
+        }
+    }
+
+    /// Drop one instance's entry from the navigation stack, wherever it is.
+    pub(crate) fn drop_from_page_stack(&self, instance_id: &str) {
+        let new_len = {
+            let state = self.state.lock().unwrap();
+            let mut stack = state.page_stack.lock().unwrap();
+            stack.retain(|id| id != instance_id);
+            stack.len()
+        };
+        self.check_plugin_flow_after_stack_shrink(new_len);
+    }
+
     /// Push a page instance onto the navigation stack.
     pub(crate) fn push_to_page_stack(
         &self,

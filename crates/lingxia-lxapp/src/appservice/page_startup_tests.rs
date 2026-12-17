@@ -441,6 +441,82 @@ fn page_startup_relaunch_builds_exactly_one_page() {
     }
 }
 
+/// The stack as paths, bottom first.
+fn stack_paths(app: &LxApp) -> Vec<String> {
+    app.get_page_stack_pages().iter().map(|page| page.path()).collect()
+}
+
+#[test]
+fn page_startup_a_relaunch_another_overtakes_settles_where_that_one_went() {
+    let f = Fixture::new();
+    f.app.create_page_for_entry(PATH);
+    let (app, platform) = (f.app.clone(), f.app.platform.clone());
+    f.app.platform.before("navigate", move || {
+        // A second reLaunch arrives while the first is on its way to the platform; when the
+        // first gets there, the page it would show is gone.
+        app.relaunch(OTHER).unwrap();
+        platform.fail("navigate", lingxia_error::Error::internal("no page for that webtag"));
+    });
+    let landed = f.app.relaunch(PATH);
+    f.app.platform.succeed("navigate");
+    let Ok(landed) = landed else {
+        panic!("an overtaken reLaunch is not a failure")
+    };
+    assert_eq!(landed.path(), OTHER, "it lands where the later one went");
+    assert_eq!(stack_paths(&f.app), [OTHER]);
+}
+
+#[test]
+fn page_startup_a_push_a_relaunch_overtakes_is_cancelled_and_leaves_no_dead_page() {
+    let f = Fixture::new();
+    let home = f.app.create_page_for_entry(PATH);
+    let app = f.app.clone();
+    f.app.platform.before("navigate", move || {
+        // The reLaunch retired the pushed page; the platform still says yes to the push it
+        // retired. Then the push's own answer comes back refused.
+        app.relaunch(PATH).unwrap();
+        app.platform.fail("navigate", lingxia_error::Error::internal("no page for that webtag"));
+    });
+    let pushed = home.navigate_to_url(OTHER, crate::page::NavigationType::Forward);
+    f.app.platform.succeed("navigate");
+    let Err(cancelled) = pushed else {
+        panic!("a push a reLaunch overtook never showed, so it did not open")
+    };
+    assert_eq!(cancelled.code(), lingxia_error::code::ABORT, "{cancelled}");
+    assert_eq!(stack_paths(&f.app), [PATH], "the retired push is off the stack");
+}
+
+#[test]
+fn page_startup_two_resets_to_one_page_leave_the_later_ones_page_up() {
+    let f = Fixture::new();
+    f.app.create_page_for_entry(OTHER);
+    let (app, platform) = (f.app.clone(), f.app.platform.clone());
+    f.app.platform.before("navigate", move || {
+        app.relaunch(PATH).unwrap();
+        platform.fail("navigate", lingxia_error::Error::internal("no page for that webtag"));
+    });
+    let landed = f.app.relaunch(PATH);
+    f.app.platform.succeed("navigate");
+    let Ok(landed) = landed else {
+        panic!("an overtaken reLaunch is not a failure")
+    };
+    let current = f.app.current_page().expect("the later reset's page stays up");
+    assert_eq!(landed.instance_id_string(), current.instance_id_string());
+    assert_eq!(stack_paths(&f.app), [PATH]);
+}
+
+#[test]
+fn page_startup_a_navigation_the_platform_refuses_still_fails() {
+    let f = Fixture::new();
+    f.app.create_page_for_entry(PATH);
+    f.app
+        .platform
+        .fail("navigate", lingxia_error::Error::internal("the platform refused"));
+    let refused = f.app.relaunch(OTHER);
+    f.app.platform.succeed("navigate");
+    assert!(refused.is_err(), "nothing overtook it, so the refusal stands");
+}
+
 #[test]
 fn page_startup_same_page_replace_creates_fresh_instance_and_unloads_old() {
     let _host = crate::headless_webviews();

@@ -215,6 +215,7 @@ fn fake_digest_hex(bytes: &[u8]) -> String {
 struct State {
     calls: Vec<Call>,
     failures: HashMap<&'static str, Error>,
+    before: HashMap<&'static str, Box<dyn FnOnce() + Send>>,
     assets: HashMap<String, Vec<u8>>,
     secure: HashMap<String, Vec<u8>>,
     file_references: HashMap<String, Vec<u8>>,
@@ -427,6 +428,12 @@ impl FakePlatform {
 
     pub fn succeed(&self, method: &'static str) {
         self.state().failures.remove(method);
+    }
+
+    /// Run `hook` once, inside the next call to `method` and before it is recorded: what
+    /// else happens while that call is on its way. Only `navigate` takes one.
+    pub fn before(&self, method: &'static str, hook: impl FnOnce() + Send + 'static) {
+        self.state().before.insert(method, Box::new(hook));
     }
 
     /// An asset `read_asset` and `asset_dir_iter` will find.
@@ -1332,6 +1339,10 @@ impl NativeHost for FakePlatform {
         webtag: String,
         animation_type: AnimationType,
     ) -> Result<(), Error> {
+        let hook = self.state().before.remove("navigate");
+        if let Some(hook) = hook {
+            hook();
+        }
         self.record(Call::Navigate {
             app: appid,
             page: webtag,

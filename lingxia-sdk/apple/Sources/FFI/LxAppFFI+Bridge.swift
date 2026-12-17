@@ -1003,7 +1003,9 @@ extension LxApp {
 
         return executeOnMain {
             guard let page = WebViewManager.page(appId: appIdString, webtag: webtagString) else {
-                LXLog.error("navigate: no page for \(webtagString)", category: "LxAppFFI")
+                // The runtime says whether this is a failure: a page a later navigation
+                // retired on the way here is not one, and it logs a real one itself.
+                LXLog.debug("navigate: no page for \(webtagString)", category: "LxAppFFI")
                 return false
             }
             if let controller = LxAppActiveHost.activeController,

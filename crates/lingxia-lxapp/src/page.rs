@@ -71,6 +71,7 @@ static HOME_FIRST_READY: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 
 static RELAUNCH_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 
+
 /// Runs as a reLaunch begins, while the pages it ends are still on screen.
 pub fn set_relaunch_observer(observer: fn()) {
     let _ = RELAUNCH_OBSERVER.set(observer);
@@ -3108,6 +3109,7 @@ impl PageInstance {
         // Public entry points run this before resolving PageSvc/query state;
         // keep the same preflight here as a backstop for direct native calls.
         lxapp.validate_navigation_entry(&target_url, nav_type)?;
+        let mut relaunch_epoch = lxapp.relaunch_epoch.load(Ordering::SeqCst);
         if let Some(page) = &target_page
             && page.is_discarded()
         {
@@ -3128,6 +3130,8 @@ impl PageInstance {
         match nav_type {
             NavigationType::Launch | NavigationType::SwitchTab => {
                 if nav_type == NavigationType::Launch {
+                    // First, so a navigation still on its way sees it was overtaken.
+                    relaunch_epoch = lxapp.relaunch_epoch.fetch_add(1, Ordering::SeqCst) + 1;
                     // reLaunch ends every page, not only the stack: a tab
                     // page switchTab parked off it would otherwise come back
                     // — as the "relaunched" page or on a later switchTab —
@@ -3274,11 +3278,21 @@ impl PageInstance {
         }
 
         // 6. Perform the native navigation
-        (*lxapp.platform).navigate(
+        if let Err(error) = (*lxapp.platform).navigate(
             self.appid(),
             target_page.webtag().key().to_string(),
             nav_type.to_animation(),
-        )?;
+        ) {
+            let target_id = target_page.instance_id_string();
+            let live = lxapp.get_page_by_instance_id_str(&target_id).is_some();
+            if lxapp.relaunch_epoch.load(Ordering::SeqCst) != relaunch_epoch || !live {
+                return lxapp.settle_overtaken_navigation(target_page, nav_type);
+            }
+            crate::error!("{}", error)
+                .with_appid(self.appid())
+                .with_path(target_page.path());
+            return Err(error);
+        }
 
         lxapp.sync_host_ui();
         lxapp.publish_current_page();
