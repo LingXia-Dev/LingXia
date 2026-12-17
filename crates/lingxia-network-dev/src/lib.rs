@@ -431,10 +431,14 @@ impl JSNetworkDriver {
                 }
             },
         };
+        // Each call starts the spec's capture over: an unfinished call from before it no
+        // longer counts as lost, nor does a loss not read yet.
         registry::with_registry(|routes| {
             routes
                 .captures
-                .enable(&scope.run_id, &app.appid, limit, || (scope.live)())
+                .enable(&scope.run_id, &app.appid, limit, || (scope.live)())?;
+            routes.calls.begin_contract(&app.appid);
+            Ok::<_, String>(())
         })
         .map_err(auto_err)
     }

@@ -323,6 +323,9 @@ pub(crate) struct CallLog {
     next_id: u64,
     calls: VecDeque<Call>,
     incomplete_contract_apps: std::collections::BTreeSet<String>,
+    /// Per app, the last call id before its capture last began: a call at or before it
+    /// belongs to an earlier spec.
+    contract_boundary: std::collections::BTreeMap<String, u64>,
 }
 
 impl CallLog {
@@ -331,6 +334,7 @@ impl CallLog {
             next_id: 0,
             calls: VecDeque::new(),
             incomplete_contract_apps: std::collections::BTreeSet::new(),
+            contract_boundary: std::collections::BTreeMap::new(),
         }
     }
 
@@ -347,6 +351,12 @@ impl CallLog {
             && let Some(evicted) = self.calls.pop_front()
             && evicted.duration_ms.is_none()
             && evicted.contract
+            // One an earlier spec left unfinished was never this spec's to check: a
+            // request its page dropped would otherwise fail whichever spec reads later.
+            && self
+                .contract_boundary
+                .get(&evicted.appid)
+                .is_none_or(|boundary| evicted.id > *boundary)
         {
             self.incomplete_contract_apps.insert(evicted.appid.clone());
         }
@@ -404,6 +414,14 @@ impl CallLog {
     }
 
     pub(crate) fn clear_contract_status(&mut self, appid: &str) {
+        self.incomplete_contract_apps.remove(appid);
+    }
+
+    /// `appid`'s capture begins again (a spec starts): only a call from here on counts
+    /// toward [`Self::take_incomplete_contract`]; a loss nobody read is the last spec's.
+    pub(crate) fn begin_contract(&mut self, appid: &str) {
+        self.contract_boundary
+            .insert(appid.to_string(), self.next_id);
         self.incomplete_contract_apps.remove(appid);
     }
 

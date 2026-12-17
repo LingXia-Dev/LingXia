@@ -2331,6 +2331,29 @@ mod scenarios {
         assert_eq!(recent[0]["status"], 200);
     }
 
+    #[test]
+    fn only_an_unfinished_call_of_the_capture_now_reads_as_lost() {
+        let mut calls = capture::CallLog::new();
+        calls.begin_contract("app");
+        // Left unfinished by an earlier spec: its page dropped it.
+        calls.begin("app", "fetch", "get", "https://api.test/left", true);
+        calls.begin_contract("app");
+        for _ in 0..capture::MAX_CALLS {
+            calls.begin("app", "fetch", "get", "https://api.test/ok", false);
+        }
+        assert!(
+            !calls.take_incomplete_contract("app"),
+            "a later spec is not failed for a call an earlier one left"
+        );
+
+        // One of this spec's own, evicted before it settled, still does.
+        calls.begin("app", "fetch", "get", "https://api.test/mine", true);
+        for _ in 0..capture::MAX_CALLS {
+            calls.begin("app", "fetch", "get", "https://api.test/ok", false);
+        }
+        assert!(calls.take_incomplete_contract("app"));
+    }
+
     fn exchange(recording: &mut Recording, method: &str, url: &str, settled: Settled) {
         recording.push(Exchange {
             method: method.to_string(),
