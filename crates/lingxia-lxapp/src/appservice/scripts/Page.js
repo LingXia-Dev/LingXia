@@ -1017,6 +1017,14 @@ function createDraft(base) {
       for (let s = state; s && !s.modified; s = s.parent) s.modified = true;
       return state.copy;
     };
+    const assign = (key, next) => {
+      if (next === undefined && !Array.isArray(value)) {
+        throw new TypeError(`page.set/page.update: "${String(key)}" is undefined. Omit the key or delete an optional key in page.update.`);
+      }
+      write()[key] = next;
+      state.children.delete(key);
+      return true;
+    };
     const proxy = new Proxy(Array.isArray(value) ? [] : {}, {
       get(_, key) {
         const child = current()[key];
@@ -1029,9 +1037,7 @@ function createDraft(base) {
         return made.proxy;
       },
       set(_, key, next) {
-        write()[key] = next;
-        state.children.delete(key);
-        return true;
+        return assign(key, next);
       },
       deleteProperty(_, key) {
         delete write()[key];
@@ -1040,9 +1046,7 @@ function createDraft(base) {
       },
       defineProperty(_, key, descriptor) {
         if (!("value" in descriptor)) throw new TypeError("Page data cannot contain accessors");
-        write()[key] = descriptor.value;
-        state.children.delete(key);
-        return true;
+        return assign(key, descriptor.value);
       },
       has: (_, key) => key in current(),
       ownKeys: () => Reflect.ownKeys(current()),

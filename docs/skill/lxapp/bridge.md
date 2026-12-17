@@ -38,7 +38,8 @@ export default definePage({
 
 - `page.data` is read-only. `page.update` runs the recipe on a copy and sends
   the View only what changed, at any depth.
-- `page.set({ saving: false })` replaces whole keys; `update` edits inside them.
+- `page.set({ saving: false })` replaces whole keys. Omit unchanged keys.
+  Assigning `undefined` throws. Remove an optional key with `page.update(d => { delete d.item })`.
   A helper in `logic/` takes `PageLike<Data>` (`data`, `set`, `update`) from `@lingxia/logic`.
 - The call is synchronous; replication is asynchronous. `await page.flush()`
   waits until the View has everything written so far.

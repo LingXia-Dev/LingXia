@@ -321,6 +321,11 @@ assert.throws(() => run(`cleanPage.update(d => { d.items[1] = undefined; })`), /
 assert.throws(() => run(`cleanPage.update(d => { delete d.items[1]; })`), /arrays cannot contain undefined/);
 assert.throws(() => run(`cleanPage.update(d => { d.items.push(undefined); })`), /arrays cannot contain undefined/);
 assert.deepEqual(JSON.parse(run('JSON.stringify(cleanPage.data.items)')), ['a', 'b'], 'rejected array updates leave items intact');
+assert.throws(() => run(`cleanPage.set({ opt: 1, items: undefined })`), /items.*undefined.*delete/);
+assert.equal(run(`'opt' in cleanPage.data`), false);
+assert.throws(() => run(`cleanPage.update(d => { d.bag.x = undefined; })`), /x.*undefined.*delete/);
+run(`cleanPage.update(d => { delete d.bag.x; })`);
+assert.equal(run(`'x' in cleanPage.data.bag`), false);
 run(`cleanPage.update(d => { d.bag = { keep: 2, drop: undefined }; })`);
 assert.equal(run(`'drop' in cleanPage.data.bag`), false, 'undefined object keys inside updates are omitted');
 console.log('Page data JSON array and object normalization checks passed.');

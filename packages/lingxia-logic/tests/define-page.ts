@@ -58,6 +58,8 @@ definePage({
     actions: {
       set() {
         page.set({ n: 1 });
+        // @ts-expect-error undefined cannot delete a required key
+        page.set({ n: undefined });
         page.set({ label: 'a', tags: [] });
         // Values read from page.data go back in whole.
         page.set({ tags: page.data.tags.filter(Boolean), box: page.data.box, pair: page.data.pair });
@@ -80,6 +82,8 @@ definePage({
 // A helper takes any page whose data has the keys it touches.
 function resetCount(page: PageLike<{ n: number }>): number {
   page.set({ n: 0 });
+  // @ts-expect-error helpers use the same write contract
+  page.set({ n: undefined });
   page.set({ n: page.data.n });
   page.update(d => { d.n += 1; });
   // @ts-expect-error a recipe is synchronous through PageLike too

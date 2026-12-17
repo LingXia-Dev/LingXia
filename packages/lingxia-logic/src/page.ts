@@ -105,7 +105,10 @@ type SyncReturn<R> = R extends PromiseLike<unknown>
 
 // A key's read-only form is accepted: `set` replaces whole keys, so `page.data` values can go back in.
 /** The keys `page.set` assigns, each as JSON data in its mutable or read-only form. */
-type SetPatch<Data> = Partial<DeepReadonly<Data>> & JsonData<Partial<DeepReadonly<Data>>>;
+type SetValues<Data> = DeepReadonly<Data> & JsonData<DeepReadonly<Data>>;
+type SetPatch<Data, K extends keyof SetValues<Data>> = {
+  [P in K]-?: Exclude<SetValues<Data>[P], undefined>;
+};
 
 type RecipeReturn<R, Data> = R extends PromiseLike<unknown>
   ? { 'LingXia type error': 'a recipe is synchronous; await first, then update' }
@@ -122,7 +125,7 @@ export interface PageLike<Data> {
   // Only the synchronous check: one that compares the return with `Data` would refuse a page with more keys.
   update<R>(recipe: (draft: Data) => R & SyncReturn<R>): void;
   /** Assign whole keys, as `page.set` does. */
-  set(patch: SetPatch<Data>): void;
+  set<K extends keyof SetValues<Data>>(patch: SetPatch<Data, K>): void;
 }
 
 /** Augmented by `.lingxia/native.logic.ts` when the host app defines `#[lingxia::native]` routes. */
@@ -146,8 +149,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * another `update`; ignored after the page unloads.
    */
   update<R>(recipe: UpdateRecipe<Data, R>): void;
-  /** Replace whole keys: `page.set({ loading: false })`. Same timing and rules as `update`. */
-  set(patch: SetPatch<Data>): void;
+  /** Replace whole keys: `page.set({ loading: false })`. Omit unchanged keys. Delete optional keys in `update`. */
+  set<K extends keyof SetValues<Data>>(patch: SetPatch<Data, K>): void;
   /**
    * Resolves when the View has everything updated so far. Call it from a hook or an action.
    * @throws {E_INVALID_STATE} While `setup` runs; or the page unloaded first: `reason` `'pageUnloaded'`.
