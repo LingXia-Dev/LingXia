@@ -158,11 +158,23 @@ test('a video scrolled out of view parks on its frame and plays on when it comes
   // rather than going with an unmounted row.
   const { left, top, width, height } = await view.viewport();
   const x = left + width / 2;
+  // A software renderer applies a swipe's scroll late: judging the next swipe before this one
+  // rests would overshoot past the mounted rows.
+  const rest = async () => {
+    let last = (await hero.boundingBox()).y, still = 0;
+    for (let read = 0; read < 12 && still < 2; read++) {
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+      const now = (await hero.boundingBox()).y;
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
+  };
   const away = async () => {
     for (let step = 0; step < 8; step++) {
       const box = await hero.boundingBox();
       if (box.y + box.height < top) return;
       await view.swipe({ from: [x, top + height * 0.7], to: [x, top + height * 0.3] });
+      await rest();
     }
     throw new Error('the hero video did not leave the view');
   };
@@ -176,7 +188,8 @@ test('a video scrolled out of view parks on its frame and plays on when it comes
   expect(await at()).toBe(parked);
   await hero.scrollIntoView();
   await expect(state).toHaveAttribute('data-state', 'playing');
-  await expect.poll(at, { timeout: 5_000 }).toBeGreaterThan(parked);
+  // Moving, not past `parked`: the loop may wrap once it plays on.
+  await expect.poll(at, { timeout: 5_000 }).not.toBe(parked);
   // One the page paused stays paused when it comes back.
   await view.testId('video-hero-toggle').click();
   await expect(state).toHaveAttribute('data-paused-by', 'api');
