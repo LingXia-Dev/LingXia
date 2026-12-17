@@ -297,7 +297,6 @@ impl Bitmap {
         bucket: Bucket,
         large: impl FnOnce() -> Result<(), ImageError>,
     ) -> Result<Self, ImageError> {
-        use resvg::{tiny_skia, usvg};
         let options = usvg::Options {
             image_href_resolver: usvg::ImageHrefResolver {
                 resolve_data: Box::new(|_, _, _| None),
@@ -323,7 +322,7 @@ impl Bitmap {
             ((width * scale).round() as u32).clamp(1, MAX_DIMENSION),
             ((height * scale).round() as u32).clamp(1, MAX_DIMENSION),
         ];
-        let at = tiny_skia::Transform::from_scale(
+        let at = usvg::Transform::from_scale(
             asked[0] as f32 / size.width(),
             asked[1] as f32 / size.height(),
         );
@@ -331,16 +330,13 @@ impl Bitmap {
         if picture.large() {
             large()?;
         }
-        let canvas = picture.draw()?;
-        let target = [canvas.width(), canvas.height()];
+        let pixels = picture.draw()?;
+        let target = [u32::from(pixels.width()), u32::from(pixels.height())];
         // Drawn smaller, it takes too much for any larger box as well.
         let smaller = target != asked;
         if smaller {
             scale = (f64::from(target[0]) / width).min(f64::from(target[1]) / height);
         }
-        // Both are premultiplied RGBA8.
-        let mut pixels = Pixmap::new(target[0] as u16, target[1] as u16);
-        pixels.data_as_u8_slice_mut().copy_from_slice(canvas.data());
         Ok(Self {
             pixels: Arc::new(pixels),
             scale,

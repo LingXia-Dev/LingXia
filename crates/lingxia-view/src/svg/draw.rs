@@ -3,10 +3,9 @@
 //! a panic, and often a second one while the first unwinds, which ends the process. One that ends
 //! as far below may be left out of the picture, and nothing worse.
 use super::{budget, too_large};
-use crate::scene::image::ImageError;
-use resvg::{
-    tiny_skia::{Pixmap, Rect, Transform},
-    usvg::{self, ClipPath, Group, ImageKind, Mask, Node, Paint, filter},
+use crate::{pixmap::Pixmap, renderer::svg_raster, scene::image::ImageError};
+use usvg::{
+    ClipPath, Group, ImageKind, Mask, Node, Paint, Transform, filter, tiny_skia_path::Rect,
 };
 
 /// How far above the canvas a shape that reaches it may begin, in pixels: half of what breaks. A
@@ -25,7 +24,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// `tree` as `resvg::render` draws it at `at` into a picture of `asked`. One that takes too
+    /// `tree` as it is drawn at `at` into a picture of `asked`. One that takes too
     /// much memory or time for that is drawn smaller as a whole, down to 256 pixels on the longer
     /// side; refused is what is too much there too, or has a shape too tall for the rasterizer.
     pub fn new(tree: usvg::Tree, at: Transform, asked: (u32, u32)) -> Result<Self, ImageError> {
@@ -58,9 +57,20 @@ impl Picture {
 
     pub fn draw(self) -> Result<Pixmap, ImageError> {
         let (width, height) = self.size;
-        let mut pixels = Pixmap::new(width, height).ok_or_else(|| too_large("it has no pixels"))?;
-        resvg::render(&self.tree, self.at, &mut pixels.as_mut());
-        Ok(pixels)
+        let side = |side: u32| {
+            u16::try_from(side)
+                .ok()
+                .filter(|side| *side > 0)
+                .ok_or_else(|| too_large("it has no pixels, or too many"))
+        };
+        let at = self.at;
+        let at = kurbo::Affine::new([at.sx, at.ky, at.kx, at.sy, at.tx, at.ty].map(f64::from));
+        Ok(svg_raster::render(
+            &self.tree,
+            at,
+            side(width)?,
+            side(height)?,
+        ))
     }
 }
 

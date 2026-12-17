@@ -2,8 +2,8 @@
 //! to measure it. A curve is cut until it is right to a quarter of a pixel, so a long or wide one
 //! takes many cuts, and one past [`ENDLESS`] up to a second and 80 MB.
 use super::{CURVE, LINE, curves};
-use resvg::tiny_skia::{self, Point};
 use std::str::FromStr;
+use usvg::tiny_skia_path::{self, Point};
 
 /// The pixels past which `f32` cannot tell a quarter of one, and the cuts go on until it cannot
 /// tell the cuts.
@@ -33,7 +33,7 @@ impl Place {
         Self::matrix([at.a, at.b, at.c, at.d, at.e, at.f])
     }
 
-    pub fn at(at: tiny_skia::Transform) -> Self {
+    pub fn at(at: tiny_skia_path::Transform) -> Self {
         Self::matrix([at.sx, at.ky, at.kx, at.sy, at.tx, at.ty].map(f64::from))
     }
 
@@ -145,8 +145,8 @@ impl Outline {
     }
 
     /// A path usvg has read.
-    pub fn read(path: &tiny_skia::Path) -> Self {
-        use tiny_skia::PathSegment as S;
+    pub fn read(path: &tiny_skia_path::Path) -> Self {
+        use tiny_skia_path::PathSegment as S;
         let (mut outline, mut at) = (Self::default(), Point::zero());
         for segment in path.segments() {
             let points = match segment {

@@ -1,6 +1,5 @@
 use super::*;
 use crate::scene::image::{Bitmap, Bucket};
-use resvg::tiny_skia;
 use std::time::{Duration, Instant};
 
 const DOT: &str = r#"<path d="M0 0h8v8h-8z"/>"#;
@@ -590,10 +589,10 @@ fn a_shape_may_reach_far_outside_its_picture() {
 }
 
 /// A document as it is drawn for a box of `side` pixels.
-fn tree(svg: &str, side: u32) -> (usvg::Tree, tiny_skia::Transform) {
+fn tree(svg: &str, side: u32) -> (usvg::Tree, usvg::Transform) {
     let tree = parse(svg.as_bytes(), &usvg::Options::default()).unwrap();
     let [x, y] = [tree.size().width(), tree.size().height()].map(|part| side as f32 / part);
-    (tree, tiny_skia::Transform::from_scale(x, y))
+    (tree, usvg::Transform::from_scale(x, y))
 }
 
 const SQUARE: &str = "M0 0H8V8H0z";
@@ -772,10 +771,10 @@ fn a_drawing_just_within_its_limits_is_drawn_as_it_would_be_without_them() {
     let (whole, at) = tree(&svg, 8);
     let [kept, _] = budget::count(&whole, at, (8, 8), budget::LIMITS).unwrap();
     assert!(kept > 97 * budget::LIMITS[0] / 100, "{kept}");
-    let mut pixels = tiny_skia::Pixmap::new(8, 8).unwrap();
-    resvg::render(&whole, at, &mut pixels.as_mut());
+    let scale = kurbo::Affine::scale(f64::from(at.sx));
+    let pixels = crate::renderer::svg_raster::render(&whole, scale, 8, 8);
     let drawn = Bitmap::decode(svg.as_bytes()).unwrap();
-    assert_eq!(drawn.pixels().data_as_u8_slice(), pixels.data());
+    assert_eq!(drawn.pixels().data_as_u8_slice(), pixels.data_as_u8_slice());
     // Work: one octave more is refused.
     let noise = |octaves: u32| {
         let filter = format!(

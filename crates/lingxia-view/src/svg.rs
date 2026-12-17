@@ -9,7 +9,6 @@ pub use draw::Picture;
 
 use crate::scene::image::{ImageError, ImageErrorCode};
 use outline::{Outline, Place};
-use resvg::usvg;
 use roxmltree::Node;
 use simplecss::{DeclarationTokenizer, StyleSheet};
 use std::{

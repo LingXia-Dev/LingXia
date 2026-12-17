@@ -3,14 +3,11 @@
 //! drawn into, and a few hundred bytes can ask for any number of them. An allocation that fails
 //! ends the process, and what fits may draw for hours.
 use super::outline::{Outline, Place};
-use resvg::{
-    tiny_skia::{self, PathSegment, PathStroker, Point, Rect, Transform},
-    usvg::{
-        BlendMode, ClipPath, Group, ImageKind, Mask, Node, Paint, Path, Pattern, Stroke, Tree,
-        filter,
-    },
-};
 use std::borrow::Cow;
+use usvg::{
+    BlendMode, ClipPath, Group, ImageKind, Mask, Node, Paint, Path, Pattern, Stroke, Tree, filter,
+    tiny_skia_path::{self, PathSegment, PathStroker, Point, Rect, Transform},
+};
 
 /// The most pixels in memory at one time, 256 MB, and the most work. A unit is about a nanosecond on
 /// an Apple M4, where the weights below were measured, and up to four on an Intel laptop.
@@ -256,7 +253,7 @@ impl Cost {
     /// Up to a pixel wide it makes none, but paints along the path.
     fn stroke(
         &mut self,
-        path: &tiny_skia::Path,
+        path: &tiny_skia_path::Path,
         stroke: &Stroke,
         at: Transform,
         canvas: Canvas,
@@ -292,7 +289,7 @@ impl Cost {
 
     fn thin(
         &mut self,
-        path: &tiny_skia::Path,
+        path: &tiny_skia_path::Path,
         paint: &Paint,
         at: Transform,
         canvas: Canvas,
@@ -311,7 +308,7 @@ impl Cost {
 
     fn shape(
         &mut self,
-        path: &tiny_skia::Path,
+        path: &tiny_skia_path::Path,
         paint: &Paint,
         at: Transform,
         canvas: Canvas,
@@ -345,7 +342,7 @@ impl Cost {
     /// How many edges the rasterizer sorts for `path`, at most, and how many quarter rows they pass
     /// together, their work counted: it goes from edge to edge in every quarter row, and moves an
     /// edge past each one it crosses, one by one.
-    fn edges(&mut self, path: &tiny_skia::Path, canvas: Canvas) -> Option<[u64; 2]> {
+    fn edges(&mut self, path: &tiny_skia_path::Path, canvas: Canvas) -> Option<[u64; 2]> {
         // Rounded as the rasterizer rounds.
         let row = |y: f32| i64::from(((y * 256.0) as i32).saturating_add(32) >> 6);
         let rows = 4 * i64::from(canvas.height);
@@ -592,7 +589,7 @@ fn is_thin(width: f32, at: Transform) -> bool {
 
 /// How many pixels a thin stroke of `path` goes along, at most, with some for each line it is made
 /// of, those off the canvas too.
-fn along(path: &tiny_skia::Path, canvas: Canvas) -> u64 {
+fn along(path: &tiny_skia_path::Path, canvas: Canvas) -> u64 {
     let sides = canvas.width as f32 + canvas.height as f32;
     let mut pixels = 0.0;
     let mut part = |points: &[Point]| {
@@ -635,7 +632,7 @@ fn along(path: &tiny_skia::Path, canvas: Canvas) -> u64 {
 }
 
 /// How many dashes a stroke is cut into, at most: the length counted is that of the control points.
-fn dashes(path: &tiny_skia::Path, stroke: &Stroke) -> u64 {
+fn dashes(path: &tiny_skia_path::Path, stroke: &Stroke) -> u64 {
     let Some(dash) = stroke.dasharray() else {
         return 0;
     };
