@@ -4,6 +4,7 @@ set -euo pipefail
 
 timeout_seconds=${1:-600}
 # LXDEV_TEST_TAG, when set, is passed as `lxdev test --tag` (CI: '!perf').
+# LXDEV_TEST_LAST_FAILED, when set, names a report whose failures alone are rerun.
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 showcase_root="$repo_root/examples/lingxia-showcase"
 conformance_root="$showcase_root/conformance"
@@ -53,6 +54,13 @@ echo "Starting macOS Showcase..."
 (cd "$showcase_root" && "$lingxia" "${dev_args[@]}")
 
 echo "Running macOS Showcase automation..."
+# The report already names this shard's failures; sharding them again would drop some.
+selection=()
+if [[ -n "${LXDEV_TEST_LAST_FAILED:-}" ]]; then
+  selection=(--last-failed "$LXDEV_TEST_LAST_FAILED")
+elif [[ -n "${LXDEV_TEST_SHARD:-}" ]]; then
+  selection=(--shard "$LXDEV_TEST_SHARD")
+fi
 set +e
 (
   cd "$conformance_root"
@@ -61,7 +69,7 @@ set +e
   "$lxdev" --session "$session_name" test --preset macos \
     --timeout-secs "$timeout_seconds" \
     ${LXDEV_TEST_TAG:+--tag "$LXDEV_TEST_TAG"} \
-    ${LXDEV_TEST_SHARD:+--shard "$LXDEV_TEST_SHARD"} \
+    ${selection[@]+"${selection[@]}"} \
     ${fixture_base:+--arg "httpBase=$fixture_base"} \
     --output-dir "test-results/automation/macos"
 )

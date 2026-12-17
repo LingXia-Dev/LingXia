@@ -1562,6 +1562,11 @@ jobs:
             if [[ -d "$result_dir" ]]; then
               mv "$result_dir" "${result_dir}-attempt-${attempt}"
             fi
+            # A run that finished reruns only what failed; a cut-off run reruns in full.
+            report="$PWD/${result_dir}-attempt-${attempt}/report.json"
+            if [[ -f "$report" ]] && node -e 'const r = require(process.argv[1]); process.exit(!r.partial && r.failed + r.timeout + r.xpass > 0 ? 0 : 1)' "$report"; then
+              export LXDEV_TEST_LAST_FAILED="$report"
+            fi
             echo "Retrying macOS Showcase automation after recycling the session..."
           done
 
