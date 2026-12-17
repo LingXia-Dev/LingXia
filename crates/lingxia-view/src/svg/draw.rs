@@ -72,6 +72,15 @@ impl Picture {
             side(height)?,
         ))
     }
+
+    /// Drawn with straight alpha, as an icon is taken.
+    pub fn draw_straight(self) -> Result<image::RgbaImage, ImageError> {
+        let pixels = self.draw()?;
+        let (width, height) = (u32::from(pixels.width()), u32::from(pixels.height()));
+        let pixels = pixels.take_rgba8(peniko::ImageAlphaType::Alpha);
+        image::RgbaImage::from_raw(width, height, pixels)
+            .ok_or_else(|| too_large("it has no pixels"))
+    }
 }
 
 /// Whether everything a group draws can be drawn, each thing where resvg places it.

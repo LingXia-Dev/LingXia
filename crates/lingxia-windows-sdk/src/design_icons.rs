@@ -304,26 +304,7 @@ fn decode_icon_argb_premultiplied(
 #[cfg(feature = "shell-chrome")]
 fn embedded_svg_image(icon: WindowsDesignIcon, size: u32) -> Option<image::RgbaImage> {
     let svg = std::str::from_utf8(icon.embedded_svg()?).ok()?;
-    let tree = crate::svg_icon::parse(svg).ok()?;
-    let svg_size = tree.size();
-    let max_side = svg_size.width().max(svg_size.height());
-    if max_side <= 0.0 {
-        return None;
-    }
-    let scale = size as f32 / max_side;
-    let mut pixmap = tiny_skia::Pixmap::new(size, size)?;
-    let transform = tiny_skia::Transform::from_translate(
-        (size as f32 - svg_size.width() * scale) / 2.0,
-        (size as f32 - svg_size.height() * scale) / 2.0,
-    )
-    .post_scale(scale, scale);
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
-    let mut image = image::RgbaImage::new(size, size);
-    for (pixel, out) in pixmap.pixels().iter().zip(image.pixels_mut()) {
-        let color = pixel.demultiply();
-        *out = image::Rgba([color.red(), color.green(), color.blue(), color.alpha()]);
-    }
-    Some(image)
+    crate::svg_icon::fitted(svg, size).ok()
 }
 
 #[cfg(not(feature = "shell-chrome"))]
