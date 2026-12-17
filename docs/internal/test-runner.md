@@ -110,6 +110,20 @@ and produces a client-side partial report.
   scenarios, test-clock leases, and opt-in dialog watches. After user `afterEach` and LIFO
   `t.defer`, framework reclamation and the attempt's end strip all attempt-owned resources whether
   or not the body settled; any teardown error stops the run.
+- **System dialog answers end with the attempt**: `systemAnswersEnd(attempt)` runs right after the
+  dialog watches end, also for a stuck body, and `endAttempt` runs it again as a no-op fallback.
+  It classifies every answer, cancels and settles open drives, emits one `system_dialog`
+  diagnostic per shown answer, then deletes saved documents, removes fixture documents and
+  releases the attempt's operator token. Unused, incomplete and mismatched answers fail the test
+  in `body` with `E_SYSTEM_DIALOG`, kept apart from the body's verdict so a `test.fail` absorbs
+  them only when its `expected` matches; cleanup failures stop the run. Nothing clears the
+  answers earlier: that would erase the evidence.
+- **`requires.systemDialogs`**: the dialog operator is prepared once, before the `case_started`
+  of the first selected test that declares it, between `preparing` and `prepared` diagnostics.
+  Meanwhile the runtime deadline is paused, the run budget does not count, and the CLI watchdog
+  holds to the 900 s preparation bound and moves its run bound by the time taken. No operator for
+  the platform skips those tests; an `ensure` failure or a busy operator stops the run. Their
+  watchdog adds `SYSTEM_DIALOG_CLEANUP_BUDGET_MS`.
 
 ### Layered deadlines and run budgets
 

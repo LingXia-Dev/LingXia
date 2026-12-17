@@ -48,6 +48,7 @@ import type {
   RetryMatchers,
   SourceLocation,
   TestApp,
+  TestSystem,
   TestMetrics,
   PageDefinition,
   JsonPageData,
@@ -92,7 +93,7 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef } from "@lingxia/logic/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef, SystemDialogAnswer, SystemDialogKind, SystemDocument } from "@lingxia/logic/automation";
 
 export { TimeoutError };
 
@@ -1227,26 +1228,27 @@ export class LiveFixture implements Fixture {
         };
       })(),
       system: (() => {
-        let registeredCleanup = false;
+        const sys = () => {
+          const system = driver().system;
+          if (!system) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
+          return system;
+        };
+        const frozen = (doc: SystemDocument): SystemDocument => Object.freeze({ id: doc.id, name: doc.name });
+        // The attempt's finalizer reads what the answers did: clearing them at the end would erase it.
         return {
-          answer: (kind, answer) => this.act("system.answer", kind, async () => {
-            const sys = driver().system;
-            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
-            if (!registeredCleanup) {
-              registeredCleanup = true;
-              this.defer(async () => { await driver().system?.clear(); });
-            }
-            await sys.answer(kind, answer);
-          }),
-          requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
-            const sys = driver().system;
-            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
-            return sys.requests(kind, options);
-          }),
-          clear: () => this.act("system.clear", "", async () => {
-            const sys = driver().system;
-            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
-            await sys.clear();
+          answer: ((kind: SystemDialogKind, answer: SystemDialogAnswer, options?: { shown?: boolean }) =>
+            this.act("system.answer", kind, async () => {
+              await (sys().answer as (k: string, a: unknown, o?: unknown) => Promise<void>)(kind, answer, options);
+            })) as TestSystem["answer"],
+          requests: (kind, options) => this.act("system.requests", kind ?? "", () => sys().requests(kind, options)),
+          clear: () => this.act("system.clear", "", async () => { await sys().clear(); }),
+          documents: Object.freeze({
+            create: (name: string, text: string) =>
+              this.act("system.documents.create", name, async () => frozen(await sys().documents.create(name, text))),
+            write: (doc: SystemDocument, text: string) =>
+              this.act("system.documents.write", doc?.name ?? "", () => sys().documents.write(doc, text)),
+            remove: (doc: SystemDocument) =>
+              this.act("system.documents.remove", doc?.name ?? "", () => sys().documents.remove(doc)),
           }),
         };
       })(),

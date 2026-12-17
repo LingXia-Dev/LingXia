@@ -738,6 +738,8 @@ export function installFakeHost(world, options = {}) {
       : async () => logs,
     ...(options.networkLog ? { networkLog: options.networkLog } : {}),
     ...attempts.functions,
+    // Further host functions, e.g. `systemDialogs` and `systemAnswersEnd`.
+    ...(options.host ?? {}),
   };
 
   globalThis.lx = {

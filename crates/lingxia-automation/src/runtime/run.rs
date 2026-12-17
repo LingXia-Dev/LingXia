@@ -46,6 +46,43 @@ pub(crate) struct RunShared {
     quarantine: Arc<Quarantine>,
     /// Spec attempts and revocation of the run's context.
     pub(crate) authority: Arc<RunAuthority>,
+    /// Time the deadline stands or stood still: the spec waits on work that is not its own.
+    paused: Mutex<Paused>,
+}
+
+#[derive(Default)]
+struct Paused {
+    /// Ended pauses.
+    done: Duration,
+    /// Start of the running pause, if one is.
+    since: Option<Instant>,
+    depth: u32,
+}
+
+impl Paused {
+    fn total(&self) -> Duration {
+        self.done + self.since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+}
+
+/// A pause of the run's deadline; it resumes when this drops.
+pub(crate) struct DeadlinePause {
+    run: std::sync::Weak<RunShared>,
+}
+
+impl Drop for DeadlinePause {
+    fn drop(&mut self) {
+        let Some(run) = self.run.upgrade() else {
+            return;
+        };
+        let mut paused = run.paused.lock().unwrap_or_else(|err| err.into_inner());
+        paused.depth = paused.depth.saturating_sub(1);
+        if paused.depth == 0
+            && let Some(since) = paused.since.take()
+        {
+            paused.done += since.elapsed();
+        }
+    }
 }
 
 /// How the program ended, held while the run finishes.
@@ -98,6 +135,7 @@ impl RunShared {
             spawn: super::profile::DEFAULT_SPAWN,
             quarantine: Arc::default(),
             authority: Arc::default(),
+            paused: Mutex::new(Paused::default()),
             inner: Arc::new(Mutex::new(RunInner {
                 state: AutomationRunState::Running,
                 ending: None,
@@ -167,9 +205,28 @@ impl RunShared {
         self.inner.lock().unwrap().completed_at
     }
 
-    /// Deadline left for JS evaluation, measured from the slot claim.
+    /// Deadline left for JS evaluation, measured from the slot claim, less
+    /// the time it stood paused.
     pub fn remaining(&self) -> Duration {
-        self.timeout.saturating_sub(self.started_at.elapsed())
+        let paused = self
+            .paused
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .total();
+        (self.timeout + paused).saturating_sub(self.started_at.elapsed())
+    }
+
+    /// Stop the deadline until the returned guard drops. Pauses may overlap.
+    #[cfg_attr(not(feature = "system-answer"), allow(dead_code))]
+    pub(crate) fn pause_deadline(self: &Arc<Self>) -> DeadlinePause {
+        let mut paused = self.paused.lock().unwrap_or_else(|err| err.into_inner());
+        if paused.depth == 0 {
+            paused.since = Some(Instant::now());
+        }
+        paused.depth += 1;
+        DeadlinePause {
+            run: Arc::downgrade(self),
+        }
     }
 
     pub fn cancel_requested(&self) -> bool {
@@ -335,6 +392,8 @@ impl RunShared {
         crate::dialogs::clear_run(&self.run_id);
         crate::view_env::clear_run(&self.run_id);
         crate::language::clear_run(&self.run_id);
+        #[cfg(feature = "system-answer")]
+        crate::system::shown::clear_run(&self.run_id);
         if !self.companion_owner_touched.load(Ordering::SeqCst) {
             self.profile_finish().run(Ok(()));
             return true;
@@ -757,6 +816,28 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(base);
         }
+    }
+
+    #[test]
+    fn the_deadline_stands_still_while_paused_and_runs_on_after() {
+        let run = Arc::new(RunShared::new(
+            "run-paused".into(),
+            Duration::from_millis(80),
+        ));
+        let pause = run.pause_deadline();
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(
+            !run.remaining().is_zero(),
+            "a wait longer than the deadline does not end the run"
+        );
+        drop(pause);
+        let left = run.remaining();
+        assert!(left > Duration::ZERO && left <= Duration::from_millis(80));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            run.remaining().is_zero(),
+            "the deadline runs on once the pause ends"
+        );
     }
 
     #[test]

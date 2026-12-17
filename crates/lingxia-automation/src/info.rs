@@ -178,7 +178,7 @@ impl JSLxAppDriver {
     #[js_method(getter, enumerable)]
     fn system(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<crate::system::JSSystemDriver>(&ctx)?
-            .instance(crate::system::JSSystemDriver::new()))
+            .instance(crate::system::JSSystemDriver::new(self.appid.clone())))
     }
 
     #[js_method(getter, enumerable)]

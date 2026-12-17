@@ -210,6 +210,205 @@ fn split_top_level(inner: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// The workspace crates' feature graph, resolved the way Cargo unifies a
+    /// build: optional dependencies, `dep/feature`, weak `dep?/feature` and the
+    /// features dependency lines name. Every target's dependencies count, so
+    /// the answer covers all platforms at once.
+    struct Graph {
+        manifests: std::collections::HashMap<String, toml::Table>,
+    }
+
+    impl Graph {
+        fn load() -> Self {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let workspace: toml::Table =
+                toml::from_str(&fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
+            let mut manifests = std::collections::HashMap::new();
+            for (name, dep) in workspace["workspace"]["dependencies"].as_table().unwrap() {
+                let Some(path) = dep.get("path").and_then(|p| p.as_str()) else {
+                    continue;
+                };
+                let text = fs::read_to_string(root.join(path).join("Cargo.toml")).unwrap();
+                manifests.insert(name.clone(), toml::from_str(&text).unwrap());
+            }
+            Self { manifests }
+        }
+
+        /// Every dependency line of `krate`: (name, optional, features, default).
+        fn deps(&self, krate: &str) -> Vec<(String, bool, Vec<String>, bool)> {
+            let manifest = &self.manifests[krate];
+            let mut tables = vec![manifest.get("dependencies")];
+            if let Some(targets) = manifest.get("target").and_then(|t| t.as_table()) {
+                tables.extend(targets.values().map(|target| target.get("dependencies")));
+            }
+            let mut out = Vec::new();
+            for table in tables.into_iter().flatten().filter_map(|t| t.as_table()) {
+                for (name, dep) in table {
+                    let get = |key: &str| dep.as_table().and_then(|t| t.get(key));
+                    let features = get("features")
+                        .and_then(|f| f.as_array())
+                        .map(|f| {
+                            f.iter()
+                                .filter_map(|f| f.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    out.push((
+                        name.clone(),
+                        get("optional").and_then(|o| o.as_bool()).unwrap_or(false),
+                        features,
+                        get("default-features")
+                            .and_then(|d| d.as_bool())
+                            .unwrap_or(true),
+                    ));
+                }
+            }
+            out
+        }
+
+        /// Every `crate/feature` a build that asks for `roots` turns on.
+        fn resolve(&self, roots: &[String]) -> std::collections::BTreeSet<String> {
+            use std::collections::BTreeSet;
+            let mut on: BTreeSet<String> = BTreeSet::new();
+            let mut crates: BTreeSet<String> = BTreeSet::new();
+            let mut weak: Vec<(String, String, String)> = Vec::new();
+            let mut queue: Vec<String> = roots.to_vec();
+            loop {
+                while let Some(item) = queue.pop() {
+                    let (krate, feature) = item.split_once('/').unwrap_or((&item, ""));
+                    if !self.manifests.contains_key(krate) {
+                        continue;
+                    }
+                    if crates.insert(krate.to_string()) {
+                        for (dep, optional, features, default) in self.deps(krate) {
+                            if !optional {
+                                queue.push(dep.clone());
+                                queue.extend(features.iter().map(|f| format!("{dep}/{f}")));
+                                if default {
+                                    queue.push(format!("{dep}/default"));
+                                }
+                            }
+                        }
+                    }
+                    if feature.is_empty() || !on.insert(item.clone()) {
+                        continue;
+                    }
+                    let table = self.manifests[krate]
+                        .get("features")
+                        .and_then(|f| f.as_table());
+                    let Some(list) = table
+                        .and_then(|t| t.get(feature))
+                        .and_then(|l| l.as_array())
+                    else {
+                        continue;
+                    };
+                    for entry in list.iter().filter_map(|e| e.as_str()) {
+                        let activate = |dep: &str, queue: &mut Vec<String>| {
+                            for (name, _, features, default) in self.deps(krate) {
+                                if name == dep {
+                                    queue.push(name.clone());
+                                    queue.extend(features.iter().map(|f| format!("{name}/{f}")));
+                                    if default {
+                                        queue.push(format!("{name}/default"));
+                                    }
+                                }
+                            }
+                        };
+                        if let Some(dep) = entry.strip_prefix("dep:") {
+                            activate(dep, &mut queue);
+                        } else if let Some((dep, sub)) = entry.split_once("?/") {
+                            weak.push((krate.to_string(), dep.to_string(), sub.to_string()));
+                        } else if let Some((dep, sub)) = entry.split_once('/') {
+                            activate(dep, &mut queue);
+                            queue.push(format!("{dep}/{sub}"));
+                        } else {
+                            queue.push(format!("{krate}/{entry}"));
+                            // A feature named like an optional dependency turns it on.
+                            activate(entry, &mut queue);
+                        }
+                    }
+                }
+                let before = on.len();
+                for (_, dep, sub) in &weak {
+                    if crates.contains(dep) && !on.contains(&format!("{dep}/{sub}")) {
+                        queue.push(format!("{dep}/{sub}"));
+                    }
+                }
+                if queue.is_empty() && on.len() == before {
+                    return on;
+                }
+            }
+        }
+    }
+
+    /// No capability a release build can ask for reaches the dev session's
+    /// code: the dialog operator, shown answers or `lxdev`'s command table.
+    #[test]
+    fn a_product_feature_set_never_reaches_development_code() {
+        const DEVELOPMENT: &[&str] = &[
+            "lingxia-control-commands/dev",
+            "lingxia-control-runtime/dev-bridge",
+            "lingxia-control-runtime/test-runtime",
+            "lingxia/devtool",
+            "lingxia-automation/system-answer",
+            "lingxia-platform/dev",
+            "lingxia-logic/dev",
+        ];
+        const PRODUCT: &[&str] = &[
+            "standard",
+            "webview",
+            "terminal-runtime",
+            "webview-input",
+            "proxy",
+            "android-gpu",
+            "jscore-interrupt",
+            "windows-jscore",
+            "browser-shell",
+            "control",
+            "computer-use",
+            "browser-use",
+            "realtime-capture",
+            "desktop-realtime-capture",
+            "android-capture",
+            "apple-capture",
+            "harmony-capture",
+        ];
+        let graph = Graph::load();
+        let base = [
+            "lingxia/default".to_string(),
+            "lingxia-control-runtime".to_string(),
+        ];
+        for platform in PLATFORMS {
+            let mut roots = base.to_vec();
+            for feature in PRODUCT {
+                roots.extend(expand(feature, platform));
+            }
+            let on = graph.resolve(&roots);
+            assert!(
+                on.contains("lingxia/product-cli"),
+                "{platform}: the check reaches the product CLI"
+            );
+            let leaked: Vec<_> = DEVELOPMENT.iter().filter(|f| on.contains(**f)).collect();
+            assert!(
+                leaked.is_empty(),
+                "{platform}: a product build turns on {leaked:?}"
+            );
+
+            // The resolver is not vacuous: `devtools` reaches all of it.
+            roots.extend(expand("devtools", platform));
+            let dev = graph.resolve(&roots);
+            for feature in [
+                "lingxia-control-runtime/test-runtime",
+                "lingxia-automation/system-answer",
+            ] {
+                assert!(
+                    dev.contains(feature),
+                    "{platform}: devtools reaches {feature}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn capability_names_become_framework_features_and_app_features_pass_through() {
         let features = cargo_features(

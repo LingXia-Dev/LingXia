@@ -1054,6 +1054,21 @@ impl FileHandles for FakePlatform {
         async move { result }
     }
 
+    #[cfg(feature = "dev")]
+    fn delete_file_handle_document(
+        &self,
+        grant: &FileHandleGrant,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("delete_file_handle_document").and_then(|()| {
+            self.state()
+                .file_handles
+                .remove(&grant.0)
+                .map(drop)
+                .ok_or_else(|| Error::not_found("file not found"))
+        });
+        async move { result }
+    }
+
     fn release_file_handle(
         &self,
         grant: &FileHandleGrant,

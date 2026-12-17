@@ -1,5 +1,7 @@
+use crate::dialog_scope_kinds as kinds;
 use crate::dismissal::{canceled, completed};
 use crate::i18n::js_invalid_parameter_error;
+use lingxia_platform::dialog_scope::presented;
 use lingxia_service::media::{ScanCodeRequest, ScanType, UserChoice};
 use lxapp::LxApp;
 use rong::{FromJSObject, JSContext, JSObject, JSResult, function::Optional};
@@ -54,7 +56,14 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
         let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
-        Ok(lingxia_service::media::scan_code(&*app.platform, request).await)
+        Ok(presented(
+            &app.appid,
+            kinds::PICK_CODE,
+            serde_json::Value::default,
+            kinds::settled,
+            || lingxia_service::media::scan_code(&*app.platform, request),
+        )
+        .await)
     };
     let owner = crate::ui::owner_end(&lxapp);
     let scanned = crate::pick::abortable(

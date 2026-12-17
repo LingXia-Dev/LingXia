@@ -313,6 +313,79 @@ impl crate::traits::file_handle::FileHandles for Platform {
         let payload = android_file_handle_call("retained", serde_json::json!({})).await?;
         crate::file_handle_bridge::parse_retained_response(&payload)
     }
+
+    #[cfg(feature = "dev")]
+    async fn delete_file_handle_document(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> Result<(), Error> {
+        if grant.0.starts_with('/') {
+            return crate::traits::file_handle::delete_path_document(grant).await;
+        }
+        let uri = grant.0.clone();
+        crate::rt::blocking(move || delete_document_sync(&uri)).await
+    }
+}
+
+/// Dev builds only, so the SDK carries no delete operation: removes a test's saved document
+/// through the app's own grant.
+#[cfg(feature = "dev")]
+fn delete_document_sync(uri: &str) -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let jni = |e: jni::errors::Error| Error::io(format!("delete document failed: {e}"));
+        let context = super::application_context(env)
+            .ok_or_else(|| Error::invalid_state("the application context is not registered"))?;
+        let resolver = env
+            .call_method(
+                &context,
+                jni_str!("getContentResolver"),
+                jni_sig!("()Landroid/content/ContentResolver;"),
+                &[],
+            )
+            .and_then(|value| value.l())
+            .map_err(jni)?;
+        let text = env.new_string(uri).map_err(jni)?;
+        let uri_class = env.find_class(jni_str!("android/net/Uri")).map_err(jni)?;
+        let parsed = env
+            .call_static_method(
+                &uri_class,
+                jni_str!("parse"),
+                jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                &[JValue::Object(&text)],
+            )
+            .and_then(|value| value.l())
+            .map_err(jni)?;
+        let contract = env
+            .find_class(jni_str!("android/provider/DocumentsContract"))
+            .map_err(jni)?;
+        let deleted = env.call_static_method(
+            &contract,
+            jni_str!("deleteDocument"),
+            jni_sig!("(Landroid/content/ContentResolver;Landroid/net/Uri;)Z"),
+            &[JValue::Object(&resolver), JValue::Object(&parsed)],
+        );
+        if let Some(thrown) = env.exception_occurred() {
+            env.exception_clear();
+            let is = |env: &mut jni::Env, name: &'static jni::strings::JNIStr| {
+                env.find_class(name)
+                    .and_then(|class| env.is_instance_of(&thrown, &class))
+                    .unwrap_or(false)
+            };
+            if is(env, jni_str!("java/io/FileNotFoundException")) {
+                return Err(Error::not_found("document not found"));
+            }
+            if is(env, jni_str!("java/lang/SecurityException")) {
+                return Err(Error::permission_denied(
+                    "access to the document was revoked",
+                ));
+            }
+            return Err(Error::io("delete document failed"));
+        }
+        match deleted.and_then(|value| value.z()).map_err(jni)? {
+            true => Ok(()),
+            false => Err(Error::io("the provider did not delete the document")),
+        }
+    })
 }
 
 #[derive(Deserialize)]

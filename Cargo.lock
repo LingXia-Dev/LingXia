@@ -4243,6 +4243,7 @@ dependencies = [
  "base64 0.23.1",
  "futures",
  "lingxia-browser",
+ "lingxia-control-protocol",
  "lingxia-device-io",
  "lingxia-error",
  "lingxia-log",
@@ -4609,6 +4610,7 @@ version = "0.32.0"
 dependencies = [
  "base64 0.23.1",
  "futures",
+ "lingxia-control-protocol",
  "lingxia-error",
  "lingxia-host-config",
  "lingxia-lxapp",

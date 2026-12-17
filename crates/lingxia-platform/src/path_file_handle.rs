@@ -385,6 +385,263 @@ pub fn save_new_path(
     Ok((opened_from_path(path), stamp))
 }
 
+/// A file one exclusive save created, as it was right after: what its cleanup checks before it
+/// removes anything.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatedFile {
+    pub path: PathBuf,
+    identity: Option<(String, u64)>,
+}
+
+impl CreatedFile {
+    /// The path still names the file this save created, not a link or a replacement. Without a
+    /// file identity on this platform, never.
+    pub fn is_intact(&self) -> bool {
+        let Some(identity) = &self.identity else {
+            return false;
+        };
+        fs::symlink_metadata(&self.path).is_ok_and(|meta| {
+            meta.is_file()
+                && open_no_follow(&self.path)
+                    .and_then(|file| file_identity(&file))
+                    .is_some_and(|found| (found, meta.len()) == *identity)
+        })
+    }
+
+    /// Removes the file this save created. `Err` says what was left, and where.
+    pub fn remove(&self) -> Result<(), String> {
+        let Some((identity, len)) = &self.identity else {
+            return Err(format!(
+                "{} was left in place: no file identity proves it is the save's",
+                self.path.display()
+            ));
+        };
+        remove_verified(&self.path, |meta, found| {
+            found == identity && meta.len() == *len
+        })
+    }
+}
+
+/// Removes `path` only if it is the file `ours` accepts. The file is first renamed into a private
+/// directory beside it, atomically, and checked there, so a file swapped in meanwhile is never the
+/// one unlinked; a stranger goes back without replacing anything. Only a same-user process can
+/// still race the private directory, and it could delete the file directly anyway: no boundary.
+fn remove_verified(path: &Path, ours: impl Fn(&Metadata, &str) -> bool) -> Result<(), String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let dir = parent.join(format!(
+        ".lingxia-reclaim-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let left = |why: String| Err(format!("{} was left in place: {why}", path.display()));
+    if let Err(err) = builder.create(&dir) {
+        return left(format!("no private directory beside it: {err}"));
+    }
+    let held = dir.join("file");
+    // Beside the file, so on its volume: the rename is atomic or fails.
+    if let Err(err) = fs::rename(path, &held) {
+        let _ = fs::remove_dir(&dir);
+        return match err.kind() {
+            io::ErrorKind::NotFound => Ok(()),
+            _ => left(format!("it could not be moved aside: {err}")),
+        };
+    }
+    let verified = fs::symlink_metadata(&held).is_ok_and(|meta| {
+        meta.is_file()
+            && open_no_follow(&held)
+                .and_then(|file| file_identity(&file))
+                .is_some_and(|found| ours(&meta, &found))
+    });
+    if verified {
+        let removed = fs::remove_file(&held);
+        let _ = fs::remove_dir(&dir);
+        return removed.map_err(|err| format!("{} could not be removed: {err}", path.display()));
+    }
+    // Not ours: back under its name, never over a file that took the name since.
+    match restore_no_replace(&held, path) {
+        Ok(()) => {
+            let _ = fs::remove_dir(&dir);
+            left("it is not provably the save's".into())
+        }
+        Err(err) => Err(restore_failure(path, &held, &err)),
+    }
+}
+
+/// Moves `held` back to `path` unless something has taken that name.
+fn restore_no_replace(held: &Path, path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW};
+        use windows::core::PCWSTR;
+        let wide = |p: &Path| -> Vec<u16> {
+            p.as_os_str()
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+        let (from, to) = (wide(held), wide(path));
+        // No MOVEFILE_REPLACE_EXISTING: a taken name fails the move. Works where hard links don't.
+        // SAFETY: both strings are NUL-terminated and live for the call.
+        unsafe {
+            MoveFileExW(
+                PCWSTR(from.as_ptr()),
+                PCWSTR(to.as_ptr()),
+                MOVE_FILE_FLAGS(0),
+            )
+        }
+        .map_err(|err| io::Error::from_raw_os_error(err.code().0 & 0xFFFF))
+    }
+    #[cfg(not(windows))]
+    {
+        fs::hard_link(held, path)?;
+        let _ = fs::remove_file(held);
+        Ok(())
+    }
+}
+
+/// Why a file that is not the save's could not go back under its name.
+fn restore_failure(path: &Path, held: &Path, err: &io::Error) -> String {
+    if err.kind() == io::ErrorKind::AlreadyExists {
+        format!(
+            "{} is not provably the save's and its name was taken meanwhile; it is at {}",
+            path.display(),
+            held.display()
+        )
+    } else {
+        format!(
+            "{} is not provably the save's and was left at {}: {err}",
+            path.display(),
+            held.display()
+        )
+    }
+}
+
+/// Removes a failed save's partial file when `path` still names it; otherwise leaves whatever is
+/// there and says so in the error.
+fn remove_partial(path: &Path, identity: Option<&str>, error: Error) -> Error {
+    let removed = match identity {
+        Some(identity) => remove_verified(path, |_, found| found == identity),
+        None => Err(format!(
+            "{} was left in place: no file identity proves it is the save's",
+            path.display()
+        )),
+    };
+    match removed {
+        Ok(()) => error,
+        Err(left) => Error::new(
+            error.code().to_string(),
+            format!("{}; the partial save {left}", error.message()),
+        ),
+    }
+}
+
+/// Opens `path` for reading without following a final link.
+fn open_no_follow(path: &Path) -> Option<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
+    }
+    options.open(path).ok()
+}
+
+/// Names one file however it is reached: device and inode, or volume and file index.
+fn file_identity(file: &File) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta = file.metadata().ok()?;
+        Some(format!("{}:{}", meta.dev(), meta.ino()))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+        };
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: the handle is the open file's for the whole call.
+        unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.ok()?;
+        Some(format!(
+            "{}:{}:{}",
+            info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
+        ))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = file;
+        None
+    }
+}
+
+/// Writes `payload` into a new file at `path`. The parent must exist; an existing file or link at
+/// `path` is refused, never followed or replaced.
+pub fn save_exclusive_path(
+    path: &Path,
+    payload: SavePayload,
+) -> Result<(OpenedFileHandle, FileHandleStamp, CreatedFile), Error> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|err| map_write_error(err, "create save file"))?;
+    // Created here: on failure it goes, but only while the path still names this file.
+    let identity = file_identity(&file);
+    let written = (|| {
+        match payload {
+            SavePayload::Bytes(bytes) => file
+                .write_all(&bytes)
+                .map_err(|err| map_write_error(err, "write save payload"))?,
+            SavePayload::StreamFrom(src) => {
+                let mut reader =
+                    File::open(&src).map_err(|err| map_io_error(err, "open save source"))?;
+                io::copy(&mut reader, &mut file)
+                    .map_err(|err| map_write_error(err, "stream save payload"))?;
+            }
+        }
+        file.sync_all()
+            .map_err(|err| map_write_error(err, "sync save file"))?;
+        file.metadata()
+            .map_err(|err| map_io_error(err, "stat save file"))
+    })();
+    drop(file);
+    let meta = match written {
+        Ok(meta) => meta,
+        Err(error) => return Err(remove_partial(path, identity.as_deref(), error)),
+    };
+    let created = CreatedFile {
+        path: path.to_path_buf(),
+        identity: identity.map(|id| (id, meta.len())),
+    };
+    Ok((
+        opened_from_path(path),
+        stamp_from_metadata(path, &meta),
+        created,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -576,5 +833,137 @@ mod tests {
         assert_eq!(fs::read(&dst).unwrap(), payload);
         assert_eq!(count_tmp_files(&dir), 0);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_exclusive_save_creates_only_and_never_follows_or_replaces() {
+        let dir = temp_dir("exclusive");
+        let target = dir.join("a.md");
+        let (_, stamp, created) =
+            save_exclusive_path(&target, SavePayload::Bytes(b"one".to_vec())).unwrap();
+        assert_eq!(stamp.size, 3);
+        assert!(created.is_intact());
+        assert!(save_exclusive_path(&target, SavePayload::Bytes(b"two".to_vec())).is_err());
+        assert_eq!(
+            fs::read(&target).unwrap(),
+            b"one",
+            "an existing file is never replaced"
+        );
+        assert!(
+            save_exclusive_path(&dir.join("missing/b.md"), SavePayload::Bytes(Vec::new())).is_err(),
+            "no parent is created"
+        );
+        assert!(!dir.join("missing").exists());
+        #[cfg(unix)]
+        {
+            let elsewhere = dir.join("elsewhere.md");
+            fs::write(&elsewhere, b"keep").unwrap();
+            let link = dir.join("link.md");
+            std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+            assert!(save_exclusive_path(&link, SavePayload::Bytes(b"x".to_vec())).is_err());
+            assert_eq!(fs::read(&elsewhere).unwrap(), b"keep");
+        }
+        // Replaced behind the save's back: no longer the file it created.
+        fs::remove_file(&target).unwrap();
+        fs::write(&target, b"other").unwrap();
+        assert!(!created.is_intact());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_created_file_without_an_identity_is_never_intact() {
+        let dir = temp_dir("no-identity");
+        let path = dir.join("a.md");
+        let (_, _, created) =
+            save_exclusive_path(&path, SavePayload::Bytes(b"x".to_vec())).unwrap();
+        assert!(created.is_intact());
+        let unknown = CreatedFile {
+            path: path.clone(),
+            identity: None,
+        };
+        assert!(
+            !unknown.is_intact(),
+            "no identity: nothing proves the file is the save's"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_save_removes_only_its_own_partial_file() {
+        let dir = temp_dir("partial");
+        let path = dir.join("a.md");
+        let missing = SavePayload::StreamFrom(dir.join("no-such-source"));
+        assert!(save_exclusive_path(&path, missing).is_err());
+        assert!(!path.exists(), "its own partial file goes");
+
+        // Replaced before the cleanup ran: the stranger stays and the error says so.
+        fs::write(&path, b"ours").unwrap();
+        let ours = file_identity(&File::open(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, b"stranger").unwrap();
+        let error = remove_partial(&path, ours.as_deref(), Error::io("write failed"));
+        assert_eq!(fs::read(&path).unwrap(), b"stranger");
+        assert!(
+            error.message().contains("left in place"),
+            "{}",
+            error.message()
+        );
+        assert_eq!(error.code(), lingxia_error::code::IO);
+
+        // No identity: nothing proves the file is the save's.
+        let error = remove_partial(&path, None, Error::io("write failed"));
+        assert!(path.exists() && error.message().contains("left in place"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_swapped_in_during_cleanup_is_never_the_one_removed() {
+        let dir = temp_dir("swap");
+        let path = dir.join("a.md");
+        let (_, _, created) =
+            save_exclusive_path(&path, SavePayload::Bytes(b"ours".to_vec())).unwrap();
+        let identity = created.identity.clone().unwrap().0;
+
+        // Ours, with a stranger taking the name while it is checked: ours goes, the stranger stays.
+        let swapped = remove_verified(&path, |_, found| {
+            fs::write(&path, b"stranger").unwrap();
+            found == identity
+        });
+        assert_eq!(swapped, Ok(()));
+        assert_eq!(fs::read(&path).unwrap(), b"stranger");
+
+        // Not ours: it goes back under its name.
+        assert!(
+            remove_verified(&path, |_, _| false)
+                .unwrap_err()
+                .contains("left in place")
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"stranger");
+
+        // Not ours, and its name taken meanwhile: neither is replaced, and the error says where.
+        let taken = remove_verified(&path, |_, _| {
+            fs::write(&path, b"third").unwrap();
+            false
+        })
+        .unwrap_err();
+        assert!(taken.contains("name was taken"), "{taken}");
+        assert_eq!(fs::read(&path).unwrap(), b"third");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_restore_that_fails_names_its_real_cause() {
+        let (path, held) = (
+            Path::new("/d/a.md"),
+            Path::new("/d/.lingxia-reclaim-1-0/file"),
+        );
+        let taken = restore_failure(path, held, &io::Error::from(io::ErrorKind::AlreadyExists));
+        assert!(taken.contains("name was taken") && taken.contains(".lingxia-reclaim-1-0/file"));
+        let other = restore_failure(path, held, &io::Error::other("no hard links here"));
+        assert!(!other.contains("name was taken"), "{other}");
+        assert!(
+            other.contains("left at /d/.lingxia-reclaim-1-0/file: no hard links here"),
+            "{other}"
+        );
     }
 }

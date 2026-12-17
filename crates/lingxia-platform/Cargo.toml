@@ -40,7 +40,7 @@ serde_json = { workspace = true }
 lingxia-surface = { workspace = true }
 lingxia-shell = { workspace = true }
 lingxia-messaging = { workspace = true }
-tokio = { workspace = true, features = ["rt", "time"] }
+tokio = { workspace = true, features = ["rt", "time", "sync"] }
 rong_rt = { workspace = true, default-features = false }
 async-trait = "0.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
@@ -127,6 +127,7 @@ oslog = "0.2.0"
 serde_json = { workspace = true }
 percent-encoding = "2.3"
 security-framework = "3.7.0"
+base64 = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSGraphicsContext", "NSView", "NSWindow", "objc2-core-graphics"] }

@@ -2102,17 +2102,23 @@ async fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
     })?;
     let lxapp = LxApp::from_ctx(&ctx)?;
     let url = validate_external_url(&lxapp, &url)?;
-    lxapp
-        .platform
-        .open_url(OpenUrlRequest {
-            owner_appid: lxapp.appid.clone(),
-            owner_session_id: lxapp.session_id(),
-            url,
-            target: OpenUrlTarget::External,
-        })
-        .await
-        .map(drop)
-        .map_err(crate::i18n::js_error)
+    lingxia_platform::dialog_scope::presented(
+        &lxapp.appid,
+        crate::dialog_scope_kinds::OPEN_EXTERNAL,
+        serde_json::Value::default,
+        crate::dialog_scope_kinds::settled,
+        || {
+            lxapp.platform.open_url(OpenUrlRequest {
+                owner_appid: lxapp.appid.clone(),
+                owner_session_id: lxapp.session_id(),
+                url,
+                target: OpenUrlTarget::External,
+            })
+        },
+    )
+    .await
+    .map(drop)
+    .map_err(crate::i18n::js_error)
 }
 
 /// Handle for a live lxapp presentation. It names the app's session, not a

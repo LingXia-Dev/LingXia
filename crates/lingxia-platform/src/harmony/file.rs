@@ -282,6 +282,57 @@ impl crate::traits::file_handle::FileHandles for Platform {
         let payload = harmony_file_handle_call("retained", serde_json::json!({})).await?;
         crate::file_handle_bridge::parse_retained_response(&payload)
     }
+
+    #[cfg(feature = "dev")]
+    async fn delete_file_handle_document(
+        &self,
+        grant: &crate::traits::file_handle::FileHandleGrant,
+    ) -> Result<(), Error> {
+        if grant.0.starts_with('/') {
+            return crate::traits::file_handle::delete_path_document(grant).await;
+        }
+        let uri = grant.0.clone();
+        crate::rt::blocking(move || {
+            let path = path_of_uri(&uri)?;
+            std::fs::remove_file(&path).map_err(|err| match err.kind() {
+                std::io::ErrorKind::NotFound => Error::not_found("document not found"),
+                std::io::ErrorKind::PermissionDenied => {
+                    Error::permission_denied("access to the document was revoked")
+                }
+                _ => Error::io(format!("delete document failed: {err}")),
+            })
+        })
+        .await
+    }
+}
+
+/// Dev builds only, so the SDK carries no delete operation: the document's path behind its
+/// picker grant.
+#[cfg(feature = "dev")]
+fn path_of_uri(uri: &str) -> Result<std::path::PathBuf, Error> {
+    #[link(name = "ohfileuri")]
+    unsafe extern "C" {
+        fn OH_FileUri_GetPathFromUri(
+            uri: *const std::ffi::c_char,
+            length: std::ffi::c_uint,
+            result: *mut *mut std::ffi::c_char,
+        ) -> std::ffi::c_int;
+    }
+    let length = std::ffi::c_uint::try_from(uri.len())
+        .map_err(|_| Error::invalid_arg("the document's grant is too long"))?;
+    let mut result: *mut std::ffi::c_char = std::ptr::null_mut();
+    // SAFETY: `uri` is valid for `length` bytes; a returned path is ours to free.
+    let code = unsafe { OH_FileUri_GetPathFromUri(uri.as_ptr().cast(), length, &mut result) };
+    if code != 0 || result.is_null() {
+        return Err(Error::io(format!(
+            "the document's grant names no path (error {code})"
+        )));
+    }
+    let path = unsafe { std::ffi::CStr::from_ptr(result) }
+        .to_string_lossy()
+        .into_owned();
+    unsafe { libc::free(result.cast()) };
+    Ok(path.into())
 }
 
 #[derive(Deserialize)]

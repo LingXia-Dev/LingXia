@@ -113,4 +113,26 @@ pub trait FileHandles: Send + Sync + 'static {
     fn retained_file_handles(
         &self,
     ) -> impl Future<Output = Result<Vec<FileHandleGrant>, Error>> + Send;
+
+    /// Dev-only: delete the document `grant` names, through the app's own grant. A test's
+    /// shown save is cleaned up this way; the handle is forgotten after.
+    #[cfg(feature = "dev")]
+    fn delete_file_handle_document(
+        &self,
+        grant: &FileHandleGrant,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let _ = grant;
+        async { Err(Error::not_supported("deleting a file handle's document")) }
+    }
+}
+
+/// Dev-only: delete the file a path grant names.
+#[cfg(feature = "dev")]
+pub(crate) async fn delete_path_document(grant: &FileHandleGrant) -> Result<(), Error> {
+    let path = PathBuf::from(&grant.0);
+    crate::rt::blocking(move || {
+        std::fs::remove_file(&path)
+            .map_err(|err| Error::io(format!("delete document failed: {err}")))
+    })
+    .await
 }

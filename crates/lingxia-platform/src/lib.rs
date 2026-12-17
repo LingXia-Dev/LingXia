@@ -46,6 +46,7 @@ mod banner_background;
 pub mod control_session;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod declared_panel;
+pub mod dialog_scope;
 pub mod extension_channel;
 #[cfg(any(target_os = "windows", test))]
 mod extension_modules;

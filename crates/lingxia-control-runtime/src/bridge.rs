@@ -101,6 +101,19 @@ pub fn start_dev_session_bridge_from_env() {
     log::info!("Devtool bridge disabled because no dev websocket URL or pairing config is present");
 }
 
+/// What this runtime declares in its hello.
+fn runtime_capabilities() -> Vec<String> {
+    let mut declared = vec![
+        capabilities::REQUESTS.to_string(),
+        capabilities::LOG_EVENTS.to_string(),
+    ];
+    // Shown answers need the presenter only `test-runtime` registers.
+    if cfg!(feature = "test-runtime") {
+        declared.push(capabilities::SYSTEM_DIALOGS_SHOWN.to_string());
+    }
+    declared
+}
+
 fn dev_ws_url() -> Option<String> {
     std::env::var(DEV_WS_URL_ENV)
         .ok()
@@ -191,10 +204,7 @@ fn run_dev_bridge(ws_url: String) {
                     &DevSessionMessage::Hello {
                         version: DEV_SESSION_PROTOCOL_VERSION,
                         role: DevSessionRole::Runtime,
-                        capabilities: vec![
-                            capabilities::REQUESTS.to_string(),
-                            capabilities::LOG_EVENTS.to_string(),
-                        ],
+                        capabilities: runtime_capabilities(),
                         build: Some(PeerBuild::current(lingxia::dev::view_wire().map(
                             |(view_abi, contract)| ViewWire {
                                 view_abi,
@@ -686,10 +696,7 @@ fn run_pairing_bridge(cfg: DevPairingConfig) {
                 &DevSessionMessage::Hello {
                     version: DEV_SESSION_PROTOCOL_VERSION,
                     role: DevSessionRole::Runtime,
-                    capabilities: vec![
-                        capabilities::REQUESTS.to_string(),
-                        capabilities::LOG_EVENTS.to_string(),
-                    ],
+                    capabilities: runtime_capabilities(),
                     build: Some(PeerBuild::current(lingxia::dev::view_wire().map(
                         |(view_abi, contract)| ViewWire {
                             view_abi,

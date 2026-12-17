@@ -45,6 +45,42 @@ export interface AutomationHost {
    * what the open attempt installed: the run stops running spec code.
    */
   revoke?: (reason: string) => Promise<AttemptReclaim>;
+  /**
+   * The dialog operator for shown system dialog answers. `doctor` only
+   * reports; `ensure` starts it and holds it for the run, off the run's
+   * deadline. Resolves to the operator's state as JSON text.
+   */
+  systemDialogs?: (verb: "doctor" | "ensure") => Promise<string>;
+  /**
+   * End an attempt's system dialog answers: cancel and settle what is open,
+   * report what went wrong, then remove what the attempt created. Runs once.
+   */
+  systemAnswersEnd?: (attempt: number) => Promise<SystemAnswersEnd>;
+}
+
+/** What `systemAnswersEnd` found. */
+export interface SystemAnswersEnd {
+  /** Answers no dialog used. */
+  unused: string[];
+  /** Shown answers that did not finish: not armed, revoked, or never settled. */
+  incomplete: string[];
+  /** Shown answers whose outcome differed from what they asked for. */
+  mismatched: string[];
+  /** A booked answer the platform never read, or a dialog presented outside a scope. */
+  errors: string[];
+  /** What the attempt made and could not be removed: the run stops. */
+  cleanup: string[];
+  /** A dialog of the app was still up at the end; the operator dismissed it. */
+  dismissed: boolean;
+}
+
+/** The dialog operator's state (`systemDialogs`). */
+export interface SystemDialogsDoctor {
+  platform: string;
+  backend: string | null;
+  state: "unavailable" | "stopped" | "building" | "starting" | "ready" | "busy" | "failed";
+  holder: string | null;
+  detail?: string;
 }
 
 /** What the host removed when an attempt closed. */
@@ -56,6 +92,8 @@ export interface AttemptReclaim {
   droppedTimers: number;
   /** Dialog watches the attempt left open. */
   dialogs?: number;
+  /** System dialog answer problems `systemAnswersEnd` had not collected. */
+  systemAnswers?: number;
 }
 
 declare global {

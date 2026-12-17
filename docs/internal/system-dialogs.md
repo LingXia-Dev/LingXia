@@ -118,3 +118,61 @@ See `dev-session.md`, "Dialog operator". A stop during a start wins: what the
 start produced is stopped. `doctor` never starts anything. The operator needs
 the phone on USB, read from `adb devices -l` (a `usb:` field); doctor and the
 backend use the same reading.
+
+## Shown answers (runtime)
+
+`t.app.system.answer(kind, answer, { shown: true })` lets the real dialog
+appear and has the operator answer it. Behind `lingxia-automation/system-answer`
+and `lingxia-platform/dev`; `presented()` is plain `call().await` without them.
+Nothing of it reaches a product: `lingxia build --release` refuses `devtools`, the only
+capability that turns these features on (`a_product_feature_set_never_reaches_development_code`).
+
+- Every OS-dialog call site in `lingxia-logic` runs inside
+  `lingxia_platform::dialog_scope::presented(appid, kind, …)`. The test
+  `every_answerable_kind_is_presented_in_a_dialog_scope` fails a new kind or
+  call site left outside it.
+- One FIFO queue per `(appid, kind)`, booked and shown mixed. A hook reads
+  only its own scope's answer: an unscoped call (no app) takes nothing. The
+  platform call is made inside the scope (`presented` takes a factory), so a
+  platform that reads its answer when called still reads its own app's. A
+  booked answer the platform never read is reported to its owner. A booked
+  save is created exclusively, as one normal path component on every platform
+  (no drive prefix, UNC root, `\`, `:` stream or reserved name) in a private
+  directory, and removed only while its file identity (inode, or Windows file
+  index) still matches: the file is first renamed into a private directory
+  beside it and checked there, so a file swapped in is never unlinked; one
+  that is not the save's goes back by a non-replacing link, or is reported
+  where it was left. A save that fails midway removes its partial file the
+  same way.
+- A shown head holds the host-wide presentation gate from arm to completion.
+  Arm is bounded at 10 s, completion at 5 s. After arming, the final
+  authority check (attempt still open, token current, connection epoch
+  unchanged) runs under the registry lock; a failed check cancels the drive
+  and the platform never presents. The runtime names each drive (`requestId`)
+  before `present`. Every presentation that does not complete (a failed or
+  timed-out arm, a revoke, a lost completion, a dropped call even while
+  arming) cancels that drive with the gate held and lets the gate go only on
+  a terminal reply (`canceled`, `performed`, `failed`); a failed cancel or a
+  `canceling` reply releases the attempt's token instead.
+- A shown open fails closed (`presented_refusable`): its handle reaches the
+  app only when the outcome is verified as the arranged one and the drive did
+  not fail (`DriveReport.status == failed`, its `error` quoted). Anything else
+  (mismatch, an outcome the dev session never took, a completion timeout, an
+  attempt ended mid-completion, a cancel that returned a document) gives the
+  app an error and releases the grant, unless a live handle still names it.
+- Finalization closes the attempt's admission in the same step as the reclaim:
+  a booking that arrives later is refused, and no queue hands out an answer of
+  a closed attempt or an ended run.
+- The attempt's first operator use claims a token (`claim {runId, attempt,
+  runtimeEpoch}`); concurrent first uses share it, a reconnect claims anew,
+  and every await is followed by an admission recheck.
+- A shown pick takes only a document the same attempt created, and is
+  verified on the exact grant (percent-decoded) the dev session minted. A
+  shown save is verified on the saved name (the request's `suggestedName`
+  when the answer names none); HarmonyOS refuses a name other than the
+  suggested one at arm time.
+- Only a verified save of this answer's own drive, which created a document
+  no handle named before, is deleted, through the app's own grant
+  (`delete_file_handle_document`, Rust and dev only; the SDKs carry no delete),
+  and only its handle forgotten. Anything less certain is left in place and
+  fails cleanup.

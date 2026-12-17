@@ -59,6 +59,7 @@ export type TestErrorCode =
   | "E_OPENAPI_CONTRACT"
   | "E_PAGE_HEALTH"
   | "E_UNEXPECTED_ERROR"
+  | "E_SYSTEM_DIALOG"
   | "E_TIMEOUT"
   | "E_SKIPPED";
 
@@ -195,6 +196,11 @@ export interface TestRequirements {
   hostInput?: boolean;
   /** The page's primary pointer, as its `pointer` environment reads: `coarse` gets touch sheets, `fine` popovers. */
   pointer?: "fine" | "coarse";
+  /**
+   * Shown system dialog answers: the run prepares the dev session's dialog operator before the
+   * test, off its deadline. Skipped where the platform has no operator.
+   */
+  systemDialogs?: boolean;
 }
 
 /** `restoreProfile: { keep }`. */
@@ -1219,18 +1225,22 @@ export interface TestFeedback {
 
 /** `t.app.system`: dev-only system dialog answer booking and normalized native request assertions. */
 export interface TestSystem {
-  /** Queue an answer for the next OS dialog of `kind`; automatically cleared when the spec ends. */
-  answer(
-    kind: import("@lingxia/logic/automation").SystemDialogKind,
-    answer: import("@lingxia/logic/automation").SystemDialogAnswer,
-  ): Promise<void>;
+  /**
+   * Answer the app's next OS dialog of `kind`. Booked (no `options`): taken at the platform edge,
+   * no dialog appears. Shown (`{ shown: true }`, in a test with `requires: { systemDialogs: true }`):
+   * the real dialog appears and the dev session's operator answers it on screen. An answer no dialog
+   * used, or a shown answer whose outcome differs, fails the test.
+   */
+  answer: import("@lingxia/logic/automation").SystemDialogDriver["answer"];
   /** Read normalized native requests recorded right before OS dialog presentation. */
   requests(
     kind?: import("@lingxia/logic/automation").SystemDialogKind,
     options?: { clear?: boolean },
   ): Promise<import("@lingxia/logic/automation").RecordedSystemRequest[]>;
-  /** Clear all booked answers and recorded requests immediately. */
+  /** Drop this test's booked answers and recorded requests now. */
   clear(): Promise<void>;
+  /** Fixture documents the pickers list, removed when the test ends; a retry creates its own. */
+  readonly documents: import("@lingxia/logic/automation").SystemDocuments;
 }
 
 /**

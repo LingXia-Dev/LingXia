@@ -1,6 +1,6 @@
 import { bytesToBase64, utf8ToBase64 } from "./format.js";
 import { PACKAGE_NAME, VERSION } from "./version.js";
-import type { AttemptReclaim, AutomationHost } from "./host-types.js";
+import type { AttemptReclaim, AutomationHost, SystemAnswersEnd, SystemDialogsDoctor } from "./host-types.js";
 
 export interface ResolvedHost {
   /** User `--arg`/`--secret-arg` values: what the spec reads with `t.arg()`. */
@@ -27,6 +27,10 @@ export interface ResolvedHost {
   endAttempt?(token: number): Promise<AttemptReclaim>;
   /** Refuse spec code's driver calls for the rest of the run; `undefined` on a host without it. */
   revoke?(reason: string): Promise<AttemptReclaim>;
+  /** The dialog operator; `undefined` on a host that cannot show system dialog answers. */
+  systemDialogs?(verb: "doctor" | "ensure"): Promise<SystemDialogsDoctor>;
+  /** End an attempt's system dialog answers; `undefined` with `systemDialogs`. */
+  systemAnswersEnd?(attempt: number): Promise<SystemAnswersEnd>;
 }
 
 function asArgs(value: unknown): Record<string, string> {
@@ -77,6 +81,12 @@ export function resolveHost(): ResolvedHost {
       : {}),
     ...(typeof raw?.revoke === "function"
       ? { revoke: async (reason: string) => await raw.revoke!(reason) }
+      : {}),
+    ...(typeof raw?.systemDialogs === "function" && typeof raw.systemAnswersEnd === "function"
+      ? {
+        systemDialogs: async (verb: "doctor" | "ensure") => JSON.parse(await raw.systemDialogs!(verb)) as SystemDialogsDoctor,
+        systemAnswersEnd: async (attempt: number) => await raw.systemAnswersEnd!(attempt),
+      }
       : {}),
     screenLocked() {
       try {

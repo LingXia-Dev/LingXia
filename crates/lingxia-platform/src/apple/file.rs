@@ -225,6 +225,11 @@ impl FileHandles for Platform {
     async fn retained_file_handles(&self) -> Result<Vec<FileHandleGrant>, Error> {
         Ok(Vec::new())
     }
+
+    #[cfg(feature = "dev")]
+    async fn delete_file_handle_document(&self, grant: &FileHandleGrant) -> Result<(), Error> {
+        crate::traits::file_handle::delete_path_document(grant).await
+    }
 }
 
 #[cfg(target_os = "ios")]
@@ -354,4 +359,64 @@ impl FileHandles for Platform {
     async fn retained_file_handles(&self) -> Result<Vec<FileHandleGrant>, Error> {
         Ok(Vec::new())
     }
+
+    #[cfg(feature = "dev")]
+    async fn delete_file_handle_document(&self, grant: &FileHandleGrant) -> Result<(), Error> {
+        if grant.0.starts_with('/') {
+            return crate::traits::file_handle::delete_path_document(grant).await;
+        }
+        let grant = grant.0.clone();
+        crate::rt::blocking(move || delete_bookmarked_document(&grant)).await
+    }
+}
+
+/// Dev builds only, so the SDK carries no delete operation: removes a test's saved document
+/// under its bookmark's access.
+#[cfg(all(target_os = "ios", feature = "dev"))]
+fn delete_bookmarked_document(grant: &str) -> Result<(), Error> {
+    use base64::Engine as _;
+    use objc2_foundation::{NSData, NSFileManager, NSURL, NSURLBookmarkResolutionOptions};
+    let revoked = || Error::permission_denied("access to the file was revoked");
+    let missing = || Error::not_found("file not found");
+    let Some(encoded) = grant.strip_prefix("bookmark:") else {
+        return std::fs::remove_file(grant).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => missing(),
+            _ => Error::io(format!("delete document failed: {err}")),
+        });
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|_| revoked())?;
+    let data = NSData::with_bytes(&bytes);
+    let mut stale = objc2::runtime::Bool::NO;
+    // SAFETY: `stale` outlives the call.
+    let url = unsafe {
+        NSURL::URLByResolvingBookmarkData_options_relativeToURL_bookmarkDataIsStale_error(
+            &data,
+            NSURLBookmarkResolutionOptions::empty(),
+            None,
+            &mut stale,
+        )
+    }
+    .map_err(|error| match error.code() {
+        4 | 260 => missing(),
+        _ => revoked(),
+    })?;
+    // A deleted document sits in Recently Deleted, where its bookmark still resolves.
+    if url
+        .path()
+        .is_some_and(|path| path.to_string().split('/').any(|part| part == ".Trash"))
+    {
+        return Err(missing());
+    }
+    // SAFETY: balanced below.
+    let accessed = unsafe { url.startAccessingSecurityScopedResource() };
+    let removed = NSFileManager::defaultManager().removeItemAtURL_error(&url);
+    if accessed {
+        unsafe { url.stopAccessingSecurityScopedResource() };
+    }
+    removed.map_err(|error| match error.code() {
+        4 | 260 => missing(),
+        _ => Error::io("delete document failed"),
+    })
 }

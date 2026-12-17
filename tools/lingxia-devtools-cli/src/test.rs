@@ -2177,6 +2177,54 @@ fn poll_deadline_stop(
     None
 }
 
+/// The longest the runtime may spend preparing for the next case (its upstream call bound).
+const PREPARATION_BOUND: Duration = Duration::from_secs(900);
+
+/// The run's client-side deadlines. Between the runtime's `preparing` and `prepared` no case
+/// runs and its deadline is paused, so the watchdog holds to the preparation bound and the
+/// run's poll bound moves by the time it took.
+struct RunClock {
+    poll_deadline: Instant,
+    preparing: Option<Instant>,
+}
+
+impl RunClock {
+    fn new(poll_deadline: Instant) -> Self {
+        Self {
+            poll_deadline,
+            preparing: None,
+        }
+    }
+
+    fn note(&mut self, phase: &str, now: Instant) {
+        match phase {
+            "preparing" => {
+                self.preparing.get_or_insert(now);
+            }
+            "prepared" => {
+                if let Some(since) = self.preparing.take() {
+                    self.poll_deadline += now.saturating_duration_since(since);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn poll_deadline(&self, now: Instant) -> Instant {
+        match self.preparing {
+            Some(since) => self.poll_deadline + now.saturating_duration_since(since),
+            None => self.poll_deadline,
+        }
+    }
+
+    fn watchdog_at(&self, last_event_at: Instant, case_budget: Duration) -> Instant {
+        match self.preparing {
+            Some(since) => since + PREPARATION_BOUND + WATCHDOG_GRACE,
+            None => last_event_at + case_budget + WATCHDOG_GRACE,
+        }
+    }
+}
+
 fn soonest_poll_deadline(
     cancel_deadline: Option<Instant>,
     poll_deadline: Instant,
@@ -2325,7 +2373,8 @@ fn poll_until_terminal(
     let mut runtime_away: Option<Instant> = None;
     // The runtime enforces the deadline; this client-side bound only guards
     // against a vanished session.
-    let poll_deadline = std::time::Instant::now() + run_timeout + Duration::from_secs(30);
+    let mut clock =
+        RunClock::new(std::time::Instant::now() + run_timeout + Duration::from_secs(30));
 
     loop {
         if interrupts.load(Ordering::SeqCst) > 0 && !cancel_sent {
@@ -2337,9 +2386,11 @@ fn poll_until_terminal(
             run.cancel("client_interrupt");
         }
 
-        let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
+        let watchdog_at = clock.watchdog_at(last_event_at, case_budget);
         let now = Instant::now();
-        if let Some(stop) = poll_deadline_stop(now, cancel_deadline, poll_deadline, watchdog_at) {
+        if let Some(stop) =
+            poll_deadline_stop(now, cancel_deadline, clock.poll_deadline(now), watchdog_at)
+        {
             return Ok(finish_poll_deadline(
                 stop,
                 matches!(stop, PollDeadlineStop::Watchdog)
@@ -2360,7 +2411,7 @@ fn poll_until_terminal(
             },
             poll_wait(
                 now,
-                soonest_poll_deadline(cancel_deadline, poll_deadline, watchdog_at),
+                soonest_poll_deadline(cancel_deadline, clock.poll_deadline(now), watchdog_at),
             ),
             &|| interrupts.load(Ordering::SeqCst) > 0 && !cancel_sent,
         );
@@ -2451,9 +2502,9 @@ fn poll_until_terminal(
                     quiet_polls.failed += 1;
                 }
                 let now = Instant::now();
-                let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
+                let watchdog_at = clock.watchdog_at(last_event_at, case_budget);
                 if let Some(stop) =
-                    poll_deadline_stop(now, cancel_deadline, poll_deadline, watchdog_at)
+                    poll_deadline_stop(now, cancel_deadline, clock.poll_deadline(now), watchdog_at)
                 {
                     return Ok(finish_poll_deadline(
                         stop,
@@ -2550,6 +2601,7 @@ fn poll_until_terminal(
                     message,
                     level,
                 } => {
+                    clock.note(phase, Instant::now());
                     if phase == "recovery_failed" {
                         app_not_live = true;
                     }
@@ -2769,10 +2821,13 @@ fn poll_until_terminal(
                 run_errors: std::mem::take(&mut stop_reasons),
             });
         }
-        let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
-        if let Some(stop) =
-            poll_deadline_stop(Instant::now(), cancel_deadline, poll_deadline, watchdog_at)
-        {
+        let watchdog_at = clock.watchdog_at(last_event_at, case_budget);
+        if let Some(stop) = poll_deadline_stop(
+            Instant::now(),
+            cancel_deadline,
+            clock.poll_deadline(Instant::now()),
+            watchdog_at,
+        ) {
             return Ok(finish_poll_deadline(
                 stop,
                 matches!(stop, PollDeadlineStop::Watchdog)
@@ -3804,6 +3859,40 @@ mod tests {
             Some(PollDeadlineStop::Watchdog)
         );
         assert!(poll_deadline_stop(now, None, later, later).is_none());
+    }
+
+    #[test]
+    fn preparation_holds_the_watchdog_to_its_bound_and_moves_the_run_deadline() {
+        let start = Instant::now();
+        let mut clock = RunClock::new(start + Duration::from_secs(60));
+        let case_budget = Duration::from_secs(30);
+        clock.note("preparing", start);
+        let later = start + Duration::from_secs(200);
+        assert!(
+            clock.watchdog_at(start, case_budget) > later,
+            "no case runs: the case budget does not apply"
+        );
+        assert_eq!(clock.poll_deadline(later), start + Duration::from_secs(260));
+        assert!(
+            clock.watchdog_at(start, case_budget)
+                < start + PREPARATION_BOUND + Duration::from_secs(10),
+            "a preparation that never ends still stops"
+        );
+        clock.note("prepared", later);
+        assert_eq!(
+            clock.poll_deadline(later + Duration::from_secs(5)),
+            start + Duration::from_secs(260)
+        );
+        assert_eq!(
+            clock.watchdog_at(later, case_budget),
+            later + case_budget + WATCHDOG_GRACE
+        );
+        clock.note("prepared", later + Duration::from_secs(9));
+        assert_eq!(
+            clock.poll_deadline(later),
+            start + Duration::from_secs(260),
+            "an unpaired end moves nothing"
+        );
     }
 
     #[test]

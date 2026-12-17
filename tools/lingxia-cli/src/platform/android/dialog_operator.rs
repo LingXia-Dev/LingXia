@@ -506,11 +506,29 @@ pub(crate) fn output_within(
     command: &mut Command,
     within: Duration,
 ) -> std::io::Result<std::process::Output> {
+    output_within_input(command, None, within)
+}
+
+/// [`output_within`], with `input` on the command's stdin.
+pub(crate) fn output_within_input(
+    command: &mut Command,
+    input: Option<Vec<u8>>,
+    within: Duration,
+) -> std::io::Result<std::process::Output> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        std::thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut stdin, &input);
+        });
+    }
     let pipe = |mut from: Box<dyn Read + Send>| {
         std::thread::spawn(move || {
             let mut bytes = Vec::new();

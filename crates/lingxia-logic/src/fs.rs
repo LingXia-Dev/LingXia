@@ -1,9 +1,11 @@
+use crate::dialog_scope_kinds as kinds;
 use crate::dismissal::{canceled, completed};
 use crate::i18n::{
     js_error, js_error_from_business_code_with_detail, js_internal_error,
     js_invalid_parameter_error, js_resource_not_found_error, js_state_error,
 };
 use base64::{Engine as _, engine::general_purpose};
+use lingxia_platform::dialog_scope::presented;
 use lingxia_service::file::{
     FileDialogFilter, OpenFile, PickDirectory, PickFiles, PickedFiles, UserChoice,
 };
@@ -14,6 +16,7 @@ use rong::{
     JSFunc, JSObject, JSResult, JSTypedArray, JSValue, JsonToJSValue, function::Optional, js_class,
     js_method,
 };
+use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
@@ -112,24 +115,34 @@ async fn open_file_with_viewer(
     viewer: OpenFileViewer,
 ) -> JSResult<()> {
     let runtime = &*lxapp.platform;
+    let appid = lxapp.appid.as_str();
+    let preview = |request| {
+        presented(
+            appid,
+            kinds::OPEN_FILE,
+            Value::default,
+            kinds::settled,
+            || lingxia_service::file::preview_file(runtime, request),
+        )
+    };
+    let other_app = |request| {
+        presented(
+            appid,
+            kinds::OPEN_FILE,
+            Value::default,
+            kinds::settled,
+            || lingxia_service::file::open_in_other_app(runtime, request),
+        )
+    };
     match viewer {
         OpenFileViewer::Auto => {
-            if lingxia_service::file::preview_file(runtime, request.clone())
-                .await
-                .is_ok()
-            {
+            if preview(request.clone()).await.is_ok() {
                 return Ok(());
             }
-            lingxia_service::file::open_in_other_app(runtime, request)
-                .await
-                .map_err(js_error)
+            other_app(request).await.map_err(js_error)
         }
-        OpenFileViewer::App => lingxia_service::file::preview_file(runtime, request)
-            .await
-            .map_err(js_error),
-        OpenFileViewer::System => lingxia_service::file::open_in_other_app(runtime, request)
-            .await
-            .map_err(js_error),
+        OpenFileViewer::App => preview(request).await.map_err(js_error),
+        OpenFileViewer::System => other_app(request).await.map_err(js_error),
     }
 }
 
@@ -618,9 +631,20 @@ async fn run_file_picker(
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
         let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
-        lingxia_service::file::pick_files(&*app.platform, request)
-            .await
-            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
+        let call = || lingxia_service::file::pick_files(&*app.platform, request);
+        presented(
+            &app.appid,
+            kinds::PICK_FILE,
+            Value::default,
+            |result| {
+                kinds::choice(result, |files| {
+                    (kinds::first_file_name(files), String::new())
+                })
+            },
+            call,
+        )
+        .await
+        .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
     };
     let temp_dir = lxapp.temp_dir.clone();
     let owner = crate::ui::owner_end(&lxapp);
@@ -713,9 +737,16 @@ async fn pick_directory_scoped(
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
         let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
-        lingxia_service::file::pick_directory(&*app.platform, request)
-            .await
-            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
+        let call = || lingxia_service::file::pick_directory(&*app.platform, request);
+        presented(
+            &app.appid,
+            kinds::PICK_DIRECTORY,
+            Value::default,
+            kinds::settled,
+            call,
+        )
+        .await
+        .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
     };
     let owner = crate::ui::owner_end(&lxapp);
     let result = crate::pick::abortable(

@@ -25,6 +25,17 @@ pub type UpstreamFuture = Pin<Box<dyn Future<Output = Result<Value, UpstreamErro
 pub type Upstream = Arc<dyn Fn(&str, Value) -> UpstreamFuture + Send + Sync>;
 
 static UPSTREAM: Mutex<Option<Upstream>> = Mutex::new(None);
+static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A dev session connection came up: what was claimed on an earlier one is stale.
+pub fn connected() {
+    EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Which dev session connection this is; bumps on every reconnect.
+pub fn epoch() -> u64 {
+    EPOCH.load(std::sync::atomic::Ordering::SeqCst)
+}
 
 /// Register (or, with `None`, remove) the dev session connection.
 pub fn set_upstream(upstream: Option<Upstream>) {

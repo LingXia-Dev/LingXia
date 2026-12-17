@@ -116,10 +116,22 @@ impl LxAppWatch {
         }))
     }
 
-    pub(super) fn join(mut self) {
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+    /// Wait for the watcher to see the stop, at most `within`. A rebuild in
+    /// flight does not look at the stop flag, and `lingxia dev stop` gives the
+    /// whole session 5 s before it kills it; the exit takes the rebuild with it.
+    pub(super) fn join_within(mut self, within: Duration) -> bool {
+        let Some(thread) = self.thread.take() else {
+            return true;
+        };
+        let until = std::time::Instant::now() + within;
+        while !thread.is_finished() {
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(20));
         }
+        let _ = thread.join();
+        true
     }
 }
 
@@ -1428,6 +1440,20 @@ fn strip_verbatim_prefix(path: &Path) -> &Path {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stop_does_not_wait_out_a_rebuild_in_flight() {
+        let busy = LxAppWatch {
+            thread: Some(thread::spawn(|| thread::sleep(Duration::from_secs(30)))),
+        };
+        let started = std::time::Instant::now();
+        assert!(!busy.join_within(Duration::from_millis(200)));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let idle = LxAppWatch {
+            thread: Some(thread::spawn(|| {})),
+        };
+        assert!(idle.join_within(Duration::from_secs(2)));
+    }
 
     /// These tests keep each app's record in the app itself.
     fn record_in_root(root: &WatchRoot) -> PathBuf {

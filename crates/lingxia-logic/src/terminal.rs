@@ -349,9 +349,22 @@ async fn schemes_import_file(
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
         let _picker = picker.begin_modal_picker().map_err(crate::i18n::js_error)?;
-        lingxia_service::file::pick_files(&*picker.platform, request)
-            .await
-            .map_err(|error| crate::i18n::js_error(error))
+        lingxia_platform::dialog_scope::presented(
+            &picker.appid,
+            crate::dialog_scope_kinds::PICK_FILE,
+            serde_json::Value::default,
+            |result| {
+                crate::dialog_scope_kinds::choice(result, |files: &Vec<lingxia_platform::traits::file::PickedPath>| {
+                    (
+                        crate::dialog_scope_kinds::first_file_name(files),
+                        String::new(),
+                    )
+                })
+            },
+            || lingxia_service::file::pick_files(&*picker.platform, request),
+        )
+        .await
+        .map_err(|error| crate::i18n::js_error(error))
     };
     let picked = crate::pick::abortable(
         &ctx,

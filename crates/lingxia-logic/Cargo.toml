@@ -11,6 +11,8 @@ categories = ["web-programming", "api-bindings"]
 [features]
 default = []
 terminal = ["dep:lingxia-terminal-config", "dep:lingxia-terminal"]
+# Dev and test hosts: shown system dialog answers, and removing the documents their saves create.
+dev = ["lingxia-platform/dev"]
 
 [dependencies]
 lingxia-error = { workspace = true }
@@ -70,6 +72,7 @@ rong_modules = { workspace = true, default-features = false, features = ["tls-aw
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.
 lingxia-platform = { workspace = true, features = ["fake"] }
+lingxia-control-protocol = { workspace = true }
 tempfile = "3"
 lxapp = { workspace = true, default-features = false, features = ["standard", "test-utils"] }
 

@@ -43,6 +43,8 @@ export const TEST_ERROR_CODES = [
   "E_PAGE_HEALTH",
   /** The host logged an error during the test, undeclared by `expectErrors`. */
   "E_UNEXPECTED_ERROR",
+  /** A system dialog answer went unused, unfinished or not as the test said. */
+  "E_SYSTEM_DIALOG",
   /** A fixture call ran out of time (a wait, an action budget, an eval, a nav), or the test did. */
   "E_TIMEOUT",
   /** `t.skip()` stopped the test. */

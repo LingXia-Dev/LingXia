@@ -4,18 +4,40 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+/// The host's own dialog calls: a test's booked answer for the app applies to them too.
+async fn presented<U, F: std::future::Future<Output = crate::Result<U>>>(
+    appid: &str,
+    kind: &'static str,
+    call: impl FnOnce() -> F,
+) -> crate::Result<U> {
+    lingxia_platform::dialog_scope::presented(
+        appid,
+        kind,
+        serde_json::Value::default,
+        |_| lingxia_platform::dialog_scope::DialogOutcome::Dismissed,
+        call,
+    )
+    .await
+}
+
 pub use lingxia_service::file::{
     FileDialogFilter, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath, UserChoice,
 };
 
 /// Opens a file for in-app review using the platform's preview UI.
 pub async fn review(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
-    lingxia_service::file::preview_file(&*app.platform, request).await
+    presented(&app.appid, "openFile", || {
+        lingxia_service::file::preview_file(&*app.platform, request)
+    })
+    .await
 }
 
 /// Opens a file or URL in an external app chosen by the host platform.
 pub async fn open_external(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
-    lingxia_service::file::open_in_other_app(&*app.platform, request).await
+    presented(&app.appid, "openFile", || {
+        lingxia_service::file::open_in_other_app(&*app.platform, request)
+    })
+    .await
 }
 
 /// Reveals a file or directory in the host platform's file manager.
@@ -30,7 +52,10 @@ pub async fn reveal_in_file_manager(app: &crate::LxApp, path: &Path) -> crate::R
 /// Desktop returns the original file, iOS a copy, Android and Harmony a
 /// reference to the original.
 pub async fn pick_file(app: &crate::LxApp, request: PickFiles) -> crate::Result<PickedFiles> {
-    lingxia_service::file::pick_files(&*app.platform, request).await
+    presented(&app.appid, "pick.file", || {
+        lingxia_service::file::pick_files(&*app.platform, request)
+    })
+    .await
 }
 
 /// Presents a directory picker; `Dismissed` when the person closes it.
@@ -40,7 +65,10 @@ pub async fn pick_directory(
     app: &crate::LxApp,
     request: PickDirectory,
 ) -> crate::Result<UserChoice<PickedPath>> {
-    lingxia_service::file::pick_directory(&*app.platform, request).await
+    presented(&app.appid, "pick.directory", || {
+        lingxia_service::file::pick_directory(&*app.platform, request)
+    })
+    .await
 }
 
 /// Request builder for [`download`].

@@ -14,6 +14,7 @@
 pub(crate) mod android;
 pub(crate) mod drive;
 pub(crate) mod frame;
+pub(crate) mod present;
 
 use lingxia_control_protocol::methods::session::operator::code;
 use lingxia_control_protocol::system_dialog::{OperatorDoctor, OperatorState};
@@ -93,6 +94,43 @@ pub(crate) enum Preparation {
     Failed(String),
 }
 
+/// A row of the phone's shared documents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DocumentRow {
+    pub id: u64,
+    pub name: String,
+    pub owner: Option<String>,
+}
+
+/// The phone's shared documents (Android: MediaStore Downloads), driven as
+/// the shell user. Every call is bounded.
+pub(crate) trait Documents: Send + Sync {
+    /// The newest row's id, the baseline a later save is found above.
+    fn latest(&self) -> Result<u64, OperatorError>;
+    fn named(&self, name: &str) -> Result<Vec<DocumentRow>, OperatorError>;
+    fn row(&self, id: u64) -> Result<Option<DocumentRow>, OperatorError>;
+    /// Pending, written, then published: no reader sees it half written.
+    fn create(&self, name: &str, text: &str) -> Result<DocumentRow, OperatorError>;
+    fn write(&self, id: u64, text: &str) -> Result<(), OperatorError>;
+    fn remove(&self, id: u64) -> Result<(), OperatorError>;
+    /// What a pick of row `id` returns.
+    fn grant(&self, id: u64) -> String;
+    /// What a grant names among these documents.
+    fn place(&self, grant: &str) -> Placed;
+}
+
+/// Where a grant the app reports points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Placed {
+    /// A row this operator can read and remove.
+    Row(u64),
+    /// A document of the store's own provider the operator cannot map to a
+    /// row (Android: a save, which DocumentsUI hands out by download id).
+    Opaque,
+    /// Not one of these documents.
+    Elsewhere,
+}
+
 /// One platform's operator.
 pub(crate) trait Backend: Send + Sync {
     /// `uiautomation`, `uitest`.
@@ -112,6 +150,10 @@ pub(crate) trait Backend: Send + Sync {
     /// The artifact's state; its build runs on its own, never inside a wait.
     fn preparation(&self) -> Preparation;
     /// `Err` with [`code::BUSY`] when another client holds what the backend needs.
+    /// The phone's shared documents, where fixtures and shown saves live.
+    fn documents(&self) -> Option<&dyn Documents> {
+        None
+    }
     /// Returns by `deadline`, started or not.
     fn start(&self, secret: &[u8; 32], deadline: Instant) -> Result<Started, OperatorError>;
 }
@@ -765,6 +807,89 @@ impl DialogOperator {
                 error
             }
         })
+    }
+
+    /// Whether `run_id` of `runtime` holds the operator (its `ensure` succeeded).
+    pub(crate) fn run_holds_for(&self, run_id: &str, runtime: u64) -> bool {
+        matches!(&self.lock().holder, Holder::Run { run_id: held, runtime: held_runtime, held: true, .. }
+            if held == run_id && *held_runtime == runtime)
+    }
+
+    /// Run `act` for the run that holds the operator, restarting a backend
+    /// that died; serialized with every other act. lxdev's refs are retired:
+    /// the device's latest snapshot is no longer theirs.
+    pub(crate) fn run_act<T>(
+        self: &Arc<Self>,
+        run_id: &str,
+        runtime: u64,
+        within: Duration,
+        act: impl FnOnce(&mut dyn Connection) -> Result<T, OperatorError>,
+    ) -> Result<T, OperatorError> {
+        if let Some(error) = self.unavailable() {
+            return Err(error);
+        }
+        let holds = |inner: &Inner| {
+            matches!(&inner.holder, Holder::Run { run_id: held, runtime: held_runtime, held: true, .. }
+                if held == run_id && *held_runtime == runtime)
+        };
+        if !holds(&self.lock()) {
+            return Err(OperatorError::new(
+                code::TOKEN_STALE,
+                format!("run {run_id} no longer holds the dialog operator"),
+            ));
+        }
+        let mut book = self
+            .verbs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        book.retire();
+        let (mut inner, live) = self.start_locked(self.lock(), Instant::now() + within, &holds)?;
+        inner.in_flight += 1;
+        drop(inner);
+        let result = {
+            let mut connection = live
+                .connection
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            act(connection.as_mut())
+        };
+        let handle = {
+            let mut inner = self.lock();
+            inner.in_flight -= 1;
+            let current = matches!(&inner.phase, Phase::Ready(now) if now.start == live.start);
+            match &result {
+                Err(error) if error.code == frame::LOST && current => self.fail(
+                    &mut inner,
+                    OperatorError::new(
+                        code::START_FAILED,
+                        format!("the operator connection was lost: {}", error.message),
+                    ),
+                ),
+                _ => None,
+            }
+        };
+        stop_outside(handle);
+        drop(book);
+        result.map_err(|error| {
+            if error.code == frame::LOST {
+                OperatorError::new(code::START_FAILED, error.message)
+            } else {
+                error
+            }
+        })
+    }
+
+    /// The backend's fixture documents, if it has them.
+    pub(crate) fn documents(&self) -> Option<&dyn Documents> {
+        self.backend
+            .as_ref()
+            .and_then(|backend| backend.documents())
+    }
+
+    pub(crate) fn platform_id(&self) -> &str {
+        self.backend
+            .as_ref()
+            .map_or(self.platform.as_str(), |backend| backend.platform())
     }
 
     fn spawn_idle_watch(self: &Arc<Self>) {

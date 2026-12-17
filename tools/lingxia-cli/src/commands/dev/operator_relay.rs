@@ -2,10 +2,14 @@
 //! to the runtime. Each method is accepted only from the peer the allowlist
 //! names; a wrong peer is refused before its params are read.
 
+use super::super::operator::present::Presentations;
 use super::super::operator::{DialogOperator, ENSURE_MAX, OperatorError};
 use super::DevServerState;
 use lingxia_control_protocol::dev_session::{DevSessionMessage, capabilities};
 use lingxia_control_protocol::methods::session::operator::{self as method, Peer, code};
+use lingxia_control_protocol::presentation::{OperatorPresentation, WireError};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
@@ -44,6 +48,13 @@ impl DevServerState {
         Arc::clone(
             self.operator
                 .get_or_init(|| Arc::new(DialogOperator::new("this platform", None))),
+        )
+    }
+
+    fn presentations(&self) -> Arc<Presentations> {
+        Arc::clone(
+            self.presentations
+                .get_or_init(|| Presentations::new(self.operator())),
         )
     }
 
@@ -128,14 +139,79 @@ impl DevServerState {
                 }
                 Ok(serde_json::to_value(doctor).unwrap_or_default())
             }),
-            _ => Err(OperatorError::new(
-                "unsupported",
-                format!("this dev session does not answer {method_name}"),
-            )),
+            _ => {
+                let Caller::Runtime {
+                    id: runtime,
+                    over_usb,
+                } = caller
+                else {
+                    unreachable!("the allowlist admits only the runtime");
+                };
+                if !over_usb {
+                    Err(OperatorError::new(
+                        code::UNAVAILABLE,
+                        "the app is not connected through the USB phone the dialog operator drives",
+                    ))
+                } else if !self.runtime_is(runtime) {
+                    Err(OperatorError::new(
+                        code::TOKEN_STALE,
+                        "this connection of the app was replaced; its tokens hold nothing",
+                    ))
+                } else {
+                    self.presentation_reply(runtime, method_name, params)
+                }
+            }
         };
         match result {
             Ok(result) => DevSessionMessage::success(id, Some(result)),
             Err(err) => error(id, err),
+        }
+    }
+
+    fn presentation_reply(
+        &self,
+        runtime: u64,
+        method_name: &str,
+        params: Option<Value>,
+    ) -> Result<Value, OperatorError> {
+        fn call<P: DeserializeOwned, R: Serialize>(
+            params: Option<Value>,
+            run: impl FnOnce(P) -> Result<R, WireError>,
+        ) -> Result<Value, OperatorError> {
+            let params = serde_json::from_value(params.unwrap_or(Value::Null))
+                .map_err(|err| OperatorError::new("usage", format!("bad params: {err}")))?;
+            let result = run(params).map_err(|err| OperatorError::new(err.code, err.message))?;
+            Ok(serde_json::to_value(result).unwrap_or_default())
+        }
+        let presentations = self.presentations();
+        match method_name {
+            method::CLAIM => call(
+                params,
+                |claim: lingxia_control_protocol::presentation::ClaimParams| {
+                    if !self.is_active_run(&claim.run_id) {
+                        return Err(WireError {
+                            code: code::RUN_UNKNOWN.into(),
+                            message: format!(
+                                "{} is not a test run this session admitted",
+                                claim.run_id
+                            ),
+                        });
+                    }
+                    presentations.claim(runtime, claim)
+                },
+            ),
+            method::PRESENT => call(params, |p| presentations.present(runtime, p)),
+            method::CANCEL => call(params, |p| presentations.cancel(runtime, p)),
+            method::COMPLETE => call(params, |p| presentations.complete(runtime, p)),
+            method::SETTLE => call(params, |p| presentations.settle(runtime, p)),
+            method::RELEASE => call(params, |p| presentations.release(runtime, p)),
+            method::DOCUMENT_CREATE => call(params, |p| presentations.document_create(runtime, p)),
+            method::DOCUMENT_WRITE => call(params, |p| presentations.document_write(runtime, p)),
+            method::DOCUMENT_REMOVE => call(params, |p| presentations.document_remove(runtime, p)),
+            _ => Err(OperatorError::new(
+                "unsupported",
+                format!("this dev session does not answer {method_name}"),
+            )),
         }
     }
 

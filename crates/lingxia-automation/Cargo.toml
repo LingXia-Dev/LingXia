@@ -36,7 +36,7 @@ runtime = [
 webview = ["dep:lingxia-webview", "dep:lingxia-browser", "lxapp/webview"]
 # `system.answer`: answers OS dialogs without the user. Dev and test hosts only, never with
 # `runtime` alone: a product host runs automation programs and must not ship this.
-system-answer = ["runtime", "lingxia-platform/dev"]
+system-answer = ["runtime", "lingxia-platform/dev", "dep:lingxia-control-protocol"]
 
 [dependencies]
 lingxia-error = { workspace = true }
@@ -59,6 +59,7 @@ rong_modules = { workspace = true, optional = true, default-features = false, fe
 rong_console = { workspace = true, optional = true }
 rong_timer = { workspace = true, optional = true }
 lingxia-network-dev = { workspace = true, optional = true }
+lingxia-control-protocol = { workspace = true, optional = true }
 
 # Target-specific JavaScript engine selection (mirrors lingxia-logic).
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]

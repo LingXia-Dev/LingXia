@@ -97,20 +97,35 @@ fn publish_browser_file_chooser_failed_event(request: &FileChooserRequest, error
     );
 }
 
+/// The chooser's dialog, scoped to the app that owns the browser: only its bookings answer it.
+async fn presented<U, F: std::future::Future<Output = Result<U, lingxia_error::Error>>>(
+    owner: &LxApp,
+    kind: &'static str,
+    call: impl FnOnce() -> F,
+) -> Result<U, lingxia_error::Error> {
+    lingxia_platform::dialog_scope::presented(
+        &owner.appid,
+        kind,
+        serde_json::Value::default,
+        |_| lingxia_platform::dialog_scope::DialogOutcome::Dismissed,
+        call,
+    )
+    .await
+}
+
 pub(crate) async fn browser_choose_files(
     owner: Arc<LxApp>,
     request: FileChooserRequest,
 ) -> FileChooserResponse {
     if request.allow_directories {
-        return match owner
-            .platform
-            .pick_directory(PickDirectory {
+        let picked = || {
+            owner.platform.pick_directory(PickDirectory {
                 title: Some("Choose folder".to_string()),
                 start_in: None,
                 owner: owner.dialog_owner(),
             })
-            .await
-        {
+        };
+        return match presented(&owner, "pick.directory", picked).await {
             Ok(UserChoice::Chosen(entry)) => chosen_files(vec![entry]),
             Ok(UserChoice::Dismissed) => FileChooserResponse::Cancel,
             Err(err) => {
@@ -124,17 +139,16 @@ pub(crate) async fn browser_choose_files(
         };
     }
 
-    match owner
-        .platform
-        .pick_files(PickFiles {
+    let picked = || {
+        owner.platform.pick_files(PickFiles {
             multiple: request.allow_multiple,
             filters: file_filters_from_accept_types(&request.accept_types),
             title: Some("Choose file".to_string()),
             start_in: None,
             owner: owner.dialog_owner(),
         })
-        .await
-    {
+    };
+    match presented(&owner, "pick.file", picked).await {
         Ok(UserChoice::Chosen(entries)) => chosen_files(entries),
         Ok(UserChoice::Dismissed) => FileChooserResponse::Cancel,
         Err(err) => {

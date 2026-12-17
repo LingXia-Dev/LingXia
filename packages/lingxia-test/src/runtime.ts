@@ -1,4 +1,4 @@
-import { matchesErrorCode } from "./deadline.js";
+import { errorCode, matchesErrorCode } from "./deadline.js";
 import { expect, setExpectScope, setStrayAssertionSink, type LoggedAssertion } from "./expect.js";
 import { LiveFixture, SkipSignal, TimeoutError, XfailSignal, shootVisualPairs, toReportError } from "./fixture.js";
 import { formatValue } from "./format.js";
@@ -50,6 +50,7 @@ import {
   PACKAGE_NAME,
   VERSION,
   WEDGED_DEFER_BUDGET_MS,
+  SYSTEM_DIALOG_CLEANUP_BUDGET_MS,
 } from "./version.js";
 import type { HostRunAutomation, LxAppDriver, ScenarioCall } from "@lingxia/logic/automation";
 import { cancelTimersOf, describePending, installPendingTracker, pendingOf, restoreRawAuthority, revokeGrant, revokeRawAuthority, runnerClearTimeout, runnerSetTimeout, setPendingOwner, settleCallsOf, trackAutomationRoot, uninstallPendingTracker, type PendingWork } from "./pending.js";
@@ -218,9 +219,9 @@ const CAPABILITY_NEEDS: Record<HostCapabilityKey, string> = {
 const POINTERS = ["fine", "coarse"];
 
 function validateRequires(requires: unknown, where: string): Requirements {
-  if (requires === undefined) return { args: [], openapi: false, input: [], capabilities: [], pointer: undefined };
+  if (requires === undefined) return { args: [], openapi: false, input: [], capabilities: [], pointer: undefined, systemDialogs: false };
   if (!requires || typeof requires !== "object") throw new TypeError(`${where} requires must be an object`);
-  const { args, openapi, input, pointer } = requires as TestRequirements;
+  const { args, openapi, input, pointer, systemDialogs } = requires as TestRequirements;
   for (const key of HOST_CAPABILITIES) {
     const value = (requires as TestRequirements)[key];
     if (value !== undefined && typeof value !== "boolean") throw new TypeError(`${where} requires.${key} must be a boolean`);
@@ -234,7 +235,8 @@ function validateRequires(requires: unknown, where: string): Requirements {
     throw new TypeError(`${where} requires.input must be an array of ${GESTURE_INPUTS.join(" | ")}`);
   }
   if (pointer !== undefined && !POINTERS.includes(pointer)) throw new TypeError(`${where} requires.pointer must be ${POINTERS.join(" | ")}`);
-  return { args: [...new Set(args ?? [])], openapi: openapi === true, input: [...new Set(input ?? [])], capabilities, pointer };
+  if (systemDialogs !== undefined && typeof systemDialogs !== "boolean") throw new TypeError(`${where} requires.systemDialogs must be a boolean`);
+  return { args: [...new Set(args ?? [])], openapi: openapi === true, input: [...new Set(input ?? [])], capabilities, pointer, systemDialogs: systemDialogs === true };
 }
 
 /** Checks what `test()` and `test.configure()` accept alike; throws on the first problem. */
@@ -296,6 +298,7 @@ function settle(item: RegisteredSpec, file: FileOptions | undefined): void {
     input: [...new Set([...fileRequires.input, ...ownRequires.input])],
     capabilities: [...new Set([...fileRequires.capabilities, ...ownRequires.capabilities])],
     pointer: ownRequires.pointer ?? fileRequires.pointer,
+    systemDialogs: fileRequires.systemDialogs || ownRequires.systemDialogs,
   };
 }
 
@@ -370,7 +373,7 @@ function register(annotation: Annotation, title: string, optionsOrBody: TestOpti
     timeout: DEFAULT_TEST_TIMEOUT_MS,
     restoreProfile: false,
     forensics: true,
-    requires: { args: [], openapi: false, input: [], capabilities: [], pointer: undefined },
+    requires: { args: [], openapi: false, input: [], capabilities: [], pointer: undefined, systemDialogs: false },
     holdFirstState: [],
     own: { ...options },
     expected,
@@ -432,9 +435,12 @@ function mergeFileOptions(previous: FileOptions | undefined, next: FileOptions):
   merged.tags = [...new Set([...(previous.tags ?? []), ...(next.tags ?? [])])];
   merged.covers = [...new Set([...(previous.covers ?? []), ...(next.covers ?? [])])];
   merged.requires = {
+    ...previous.requires,
+    ...next.requires,
     args: [...new Set([...(previous.requires?.args ?? []), ...(next.requires?.args ?? [])])],
     openapi: previous.requires?.openapi === true || next.requires?.openapi === true,
     input: [...new Set([...(previous.requires?.input ?? []), ...(next.requires?.input ?? [])])],
+    systemDialogs: previous.requires?.systemDialogs === true || next.requires?.systemDialogs === true,
   };
   return merged;
 }
@@ -531,7 +537,7 @@ function unfenceGlobalAutomation(): void {
   hostAutomation = undefined;
 }
 
-interface Requirements { args: string[]; openapi: boolean; input: string[]; capabilities: HostCapabilityKey[]; pointer: TestRequirements["pointer"] }
+interface Requirements { args: string[]; openapi: boolean; input: string[]; capabilities: HostCapabilityKey[]; pointer: TestRequirements["pointer"]; systemDialogs: boolean }
 
 /** What this host's gestures can imitate. */
 function gestureInputs(): readonly string[] {
@@ -947,6 +953,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   let inputs: readonly string[] | undefined;
   let capabilities: readonly string[] | undefined;
   let pointer: string | undefined;
+  let systemDialogs: SystemDialogsPrepared | undefined;
   const budget = runBudget(control, plan.length);
   const fullName = (item: RegisteredSpec, repeat: number) =>
     (item.id ? `${item.id} | ${item.title}` : item.title) + (repeatEach > 1 ? ` [repeat ${repeat}/${repeatEach}]` : "");
@@ -1009,6 +1016,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   const attempts = new Map<string, CaseRecord[]>();
   const executionKey = (id: string, repeat: number) => `${id}#${repeat}`;
   let budgetExhausted: { after: number } | undefined;
+  // Operator preparation is off the run's budget, as the runtime keeps it off its deadline.
+  let preparedMs = 0;
   // Set once, when a spec is about to start on a locked screen: every page is
   // hidden until someone unlocks it, which the run cannot do.
   let screenLocked: { after: number } | undefined;
@@ -1021,7 +1030,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     const timeout = item.timeout;
     const source = sourceOf(item);
     // Checked between specs: a spec already running keeps its own timeout.
-    if (!budgetExhausted && budget && Date.now() - started >= budget.ms) {
+    if (!budgetExhausted && budget && Date.now() - started - preparedMs >= budget.ms) {
       budgetExhausted = { after: executed() };
       await host.emit({ type: "diagnostic", phase: "budget",
         message: `Run budget of ${Math.round(budget.ms / 1000)}s exhausted after ${budgetExhausted.after}/${plan.length} tests; the rest are reported as not run. Raise --timeout-secs, or split the suite with --shard.` });
@@ -1051,21 +1060,35 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       attempt: attempts.get(key)?.length ?? 0,
       reason: item.reason,
     };
+    const unmetBeforeStart = notRun(item) ? undefined : unmetRequirements(item, args, openapi !== undefined, item.requires.input.length > 0 ? (inputs ??= gestureInputs()) : [],
+      item.requires.capabilities.length > 0 ? (capabilities ??= hostCapabilities()) : [],
+      item.requires.pointer !== undefined ? (pointer ??= await pagePointer()) : undefined);
+    // Prepared before the case starts, so preparing takes nothing from its timeout.
+    if (item.requires.systemDialogs && unmetBeforeStart === undefined && systemDialogs === undefined &&
+      !notRun(item) && !budgetExhausted && !contaminated && !screenLocked) {
+      const preparing = Date.now();
+      systemDialogs = await prepareSystemDialogs(host);
+      preparedMs += Date.now() - preparing;
+    }
     await host.emit({
       type: "case_started",
       id, file: source.file, line: source.line,
       name: record.name,
       full_name: record.full_name,
       timeout_ms: timeout,
-      watchdog_timeout_ms: timeout + (item.timeoutCleanup ?? MAX_DEFER_BUDGET_MS) + FORENSICS_BUDGET_MS + WEDGED_DEFER_BUDGET_MS,
+      watchdog_timeout_ms: timeout + (item.timeoutCleanup ?? MAX_DEFER_BUDGET_MS) + FORENSICS_BUDGET_MS + WEDGED_DEFER_BUDGET_MS +
+        (item.requires.systemDialogs ? SYSTEM_DIALOG_CLEANUP_BUDGET_MS : 0),
       covers: record.covers,
       tags: record.tags,
     });
 
     const caseStarted = Date.now();
-    const unmet = notRun(item) ? undefined : unmetRequirements(item, args, openapi !== undefined, item.requires.input.length > 0 ? (inputs ??= gestureInputs()) : [],
-      item.requires.capabilities.length > 0 ? (capabilities ??= hostCapabilities()) : [],
-      item.requires.pointer !== undefined ? (pointer ??= await pagePointer()) : undefined);
+    const unmet = unmetBeforeStart ?? (item.requires.systemDialogs ? systemDialogs?.skip : undefined);
+    if (systemDialogs?.error !== undefined && !contaminated) {
+      contaminated = true;
+      contaminationReason = `Not run: ${systemDialogs.error}`;
+      await host.emit({ type: "diagnostic", phase: "run_stopped", message: `${systemDialogs.error} The remaining tests are not run.` });
+    }
     if (budgetExhausted || contaminated || screenLocked || unmet !== undefined || notRun(item)) {
       if (contaminated) record.reason = contaminationReason ?? `Not run: an earlier test left the run unable to continue. Recover: ${RECOVER_COMMAND}`;
       else if (budgetExhausted && budget) record.reason = `Not run: the run budget of ${Math.round(budget.ms / 1000)}s was exhausted after ${budgetExhausted.after}/${plan.length} tests.`;
@@ -1410,6 +1433,22 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         dialogCleanupError = `dialog observation could not finish: ${String(error)}`;
       }
     }
+    // Native, so it runs for a stuck body too. What the answers did fails the
+    // spec like an unused answer; what could not be removed stops the run.
+    const systemCleanup: string[] = [];
+    // Kept apart from the body's verdict: a broad `test.fail` must not absorb it.
+    let systemFailure: (Error & { code: string }) | undefined;
+    if (attempt !== undefined && host.systemAnswersEnd) {
+      try {
+        const ended = await within(host.systemAnswersEnd(attempt), SYSTEM_DIALOG_CLEANUP_BUDGET_MS,
+          `ending the test's system dialog answers did not finish within ${SYSTEM_DIALOG_CLEANUP_BUDGET_MS}ms`);
+        const failed = [...ended.unused, ...ended.incomplete, ...ended.mismatched, ...ended.errors];
+        if (failed.length > 0) systemFailure = Object.assign(new Error(`${JSON.stringify(item.title)}: ${failed.join("; ")}.`), { code: "E_SYSTEM_DIALOG" });
+        systemCleanup.push(...ended.cleanup.map((failure) => `system dialog cleanup: ${failure}`));
+      } catch (endError) {
+        systemCleanup.push(errorMessage(endError));
+      }
+    }
     if (unusedAnswers !== undefined) {
       if (status === "passed") {
         status = "failed";
@@ -1423,7 +1462,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     // Framework cleanup is not the spec's: it runs whether or not the body
     // settled, and a resource it cannot remove fails the spec and stops the
     // run — a later spec would run against it.
-    const reclaimFailures: string[] = dialogCleanupError ? [dialogCleanupError] : [];
+    const reclaimFailures: string[] = [...(dialogCleanupError ? [dialogCleanupError] : []), ...systemCleanup];
     if (recordingNetwork) {
       const recordingError = await saveNetworkRecording(host, fixture, record.title);
       if (recordingError !== undefined) reclaimFailures.push(`the network recording could not be completed: ${recordingError}`);
@@ -1526,6 +1565,26 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         status = "xpass";
         error = new Error("test.fail passed (xpass)");
         fixture.failurePhase = "body";
+      }
+    }
+
+    // A system dialog answer that did not do what the test said is the declared
+    // failure only for a `test.fail` whose `expected` names it.
+    if (systemFailure !== undefined && status !== "skipped") {
+      const declared = item.annotation === "fail" && item.expected !== undefined &&
+        expectedMismatch(Object.assign(new Error(systemFailure.message), { code: systemFailure.code }), item.expected) === undefined;
+      if (declared && (status === "xpass" || status === "xfail")) {
+        status = "xfail";
+        error = systemFailure;
+      } else if (!declared) {
+        if (status === "failed" || status === "timeout") {
+          if (error instanceof Error) error.message += `\nAlso: ${systemFailure.message}`;
+          else error = systemFailure;
+        } else {
+          status = "failed";
+          error = systemFailure;
+          fixture.failurePhase = "body";
+        }
       }
     }
 
@@ -2012,6 +2071,38 @@ async function saveNetworkRecording(host: ResolvedHost, fixture: LiveFixture, ti
 
 /** How long removing one spec's routes, scenario and clocks may take. */
 const RECLAIM_BUDGET_MS = 10_000;
+
+/** The run's dialog operator: ready, a reason its tests are skipped, or a run error. */
+interface SystemDialogsPrepared { skip?: string; error?: string }
+
+/**
+ * Prepare the dialog operator once, before the first test that needs it. No
+ * operator for this platform skips those tests; one that will not start, or
+ * that another client holds, stops the run.
+ */
+async function prepareSystemDialogs(host: ResolvedHost): Promise<SystemDialogsPrepared> {
+  if (!host.systemDialogs) return { skip: "Not run: this host cannot show system dialog answers (a dev build run by `lingxia dev` can)." };
+  const started = Date.now();
+  // Between `preparing` and `prepared` no case runs: the CLI watchdog and the run's deadlines wait.
+  await host.emit({ type: "diagnostic", phase: "preparing", level: "info", message: "Preparing the dialog operator." });
+  let prepared = "The dialog operator is not used.";
+  try {
+    const doctor = await host.systemDialogs("doctor");
+    if (doctor.state === "unavailable") {
+      return { skip: `Not run: no dialog operator on ${doctor.platform}${doctor.detail ? `: ${doctor.detail}` : ""}.` };
+    }
+    const ready = await host.systemDialogs("ensure");
+    prepared = `The dialog operator is ready on ${doctor.platform} (${ready.backend ?? "no backend"}, ${Date.now() - started}ms).`;
+    return {};
+  } catch (error) {
+    if (errorCode(error) === "E_NOT_SUPPORTED") return { skip: `Not run: ${errorMessage(error)}.` };
+    const message = `The dialog operator could not be prepared: ${errorMessage(error)}.`;
+    await host.emit({ type: "diagnostic", phase: "system_dialogs", message });
+    return { error: message };
+  } finally {
+    await host.emit({ type: "diagnostic", phase: "prepared", level: "info", message: prepared });
+  }
+}
 
 function errorMessage(error: unknown): string {
   return String((error as Error)?.message ?? error);

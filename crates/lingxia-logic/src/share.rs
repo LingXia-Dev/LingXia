@@ -1,4 +1,6 @@
+use crate::dialog_scope_kinds as kinds;
 use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
+use lingxia_platform::dialog_scope::presented;
 use lingxia_platform::traits::share::{Share, ShareOutcome, ShareRequest};
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSArray, JSContext, JSObject, JSResult, JSValue};
@@ -61,18 +63,22 @@ async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
     }
 
     let _sheet = lxapp.begin_modal_picker().map_err(crate::i18n::js_error)?;
-    let result = lxapp
-        .platform
-        .share(ShareRequest {
-            title,
-            text,
-            url,
-            files,
-        })
-        .await
-        .map_err(|error| {
-            crate::i18n::js_refused_error(lingxia_error::code::INVALID_STATE, error)
-        })?;
+    let result = presented(
+        &lxapp.appid,
+        kinds::SHARE,
+        serde_json::Value::default,
+        kinds::settled,
+        || {
+            lxapp.platform.share(ShareRequest {
+                title,
+                text,
+                url,
+                files,
+            })
+        },
+    )
+    .await
+    .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::INVALID_STATE, error))?;
 
     Ok(result.into())
 }

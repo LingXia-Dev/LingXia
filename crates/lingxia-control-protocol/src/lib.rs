@@ -12,6 +12,7 @@ pub mod dev_pairing;
 pub mod mock;
 #[cfg(feature = "project")]
 pub mod pages;
+pub mod presentation;
 pub mod scenario;
 pub mod system_dialog;
 

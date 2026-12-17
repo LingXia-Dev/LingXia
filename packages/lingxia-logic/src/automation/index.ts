@@ -1337,6 +1337,35 @@ export interface SystemDialogAnswer {
   data?: 'empty';
 }
 
+/** A fixture file the system pickers list (`t.app.system.documents.create`). Plain and frozen; the dev session mints `id`. */
+export interface SystemDocument {
+  /** The dev session's id for it, valid only in the test that created it. */
+  readonly id: string;
+  /** Its file name, as the picker lists it. */
+  readonly name: string;
+}
+
+/** Fixture documents the system pickers list; each is removed when the test that created it ends. */
+export interface SystemDocuments {
+  /**
+   * Create a document holding `text`, named `name` (one path component).
+   * @throws {E_INVALID_ARG} `name` is not one safe path component, or `text` is over 1 MiB.
+   * @throws {E_INVALID_STATE} Outside a test that declares `requires: { systemDialogs: true }`.
+   * @throws {E_NOT_SUPPORTED} This platform has no fixture documents for its pickers.
+   */
+  create(name: string, text: string): Promise<SystemDocument>;
+  /**
+   * Replace the document's text.
+   * @throws {E_INVALID_STATE} The document was not created by this test.
+   */
+  write(doc: SystemDocument, text: string): Promise<void>;
+  /**
+   * Remove the document now rather than at the test's end.
+   * @throws {E_INVALID_STATE} The document was not created by this test.
+   */
+  remove(doc: SystemDocument): Promise<void>;
+}
+
 /** Normalized native request captured right before presenting a system UI dialog. */
 export interface RecordedSystemRequest {
   /** The dialog kind. */
@@ -1350,11 +1379,28 @@ export interface RecordedSystemRequest {
 /** Dev-only platform-edge system dialog booking & request inspection (`t.app.system`). */
 export interface SystemDialogDriver {
   /**
-   * Book the answer the next `kind` dialog gets.
+   * Show the app's next save dialog and have the dev session's operator answer it on screen:
+   * save under the app's suggested name (`{}`), under `files[0]`, or cancel. Inside a test that
+   * declares `requires: { systemDialogs: true }`.
+   * @throws {E_INVALID_ARG} A name that is not one safe path component, or more than one file.
+   * @throws {E_INVALID_STATE} The test does not declare `requires: { systemDialogs: true }`, or has ended.
+   * @throws {E_NOT_SUPPORTED} This platform cannot show this answer.
+   */
+  answer(kind: 'pick.saveFile', answer: { files?: readonly [string] } | { cancel: true }, options: { shown: true }): Promise<void>;
+  /**
+   * Show the app's next read-write pick and have the operator choose a fixture document, or cancel.
+   * @throws {E_INVALID_ARG} A path where a `SystemDocument` belongs.
+   * @throws {E_INVALID_STATE} The document is not this test's, or the test lacks `requires: { systemDialogs: true }`.
+   * @throws {E_NOT_SUPPORTED} This platform cannot show this answer.
+   */
+  answer(kind: 'pick.file.readwrite', answer: { files: readonly [SystemDocument] } | { cancel: true }, options: { shown: true }): Promise<void>;
+  /**
+   * Book the answer the next `kind` dialog gets, at the platform edge: no dialog appears.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_INVALID_ARG} A `SystemDocument` in a booked answer, or an unknown field.
    * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
    */
-  answer(kind: SystemDialogKind, answer: SystemDialogAnswer): Promise<void>;
+  answer(kind: SystemDialogKind, answer: SystemDialogAnswer, options?: { shown?: false }): Promise<void>;
   /**
    * Requests recorded so far, of `kind` or every kind; `clear` empties the record.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
@@ -1362,11 +1408,13 @@ export interface SystemDialogDriver {
    */
   requests(kind?: SystemDialogKind, options?: { clear?: boolean }): Promise<RecordedSystemRequest[]>;
   /**
-   * Drop every booked answer and recorded request.
+   * Drop this test's booked answers and recorded requests.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
    * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
    */
   clear(): Promise<void>;
+  /** Fixture documents for shown picks. */
+  readonly documents: SystemDocuments;
 }
 
 /** Options of `semanticAction`. */

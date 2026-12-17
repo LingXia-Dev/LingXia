@@ -56,7 +56,9 @@ mod resolve;
 #[cfg(feature = "runtime")]
 pub mod runtime;
 mod shell;
-mod system;
+pub(crate) mod system;
+#[cfg(feature = "system-answer")]
+pub use system::book_dev;
 mod terminal;
 #[cfg(feature = "runtime")]
 mod view_env;
@@ -363,6 +365,7 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<page::JSPageDriver>()?;
     ctx.register_hidden_class::<page::JSFeedbackDriver>()?;
     ctx.register_hidden_class::<system::JSSystemDriver>()?;
+    ctx.register_hidden_class::<system::JSSystemDocuments>()?;
     ctx.register_hidden_class::<input::JSPagePointer>()?;
     ctx.register_hidden_class::<input::JSPageKey>()?;
     ctx.register_hidden_class::<gesture::JSPageGesture>()?;
@@ -434,6 +437,8 @@ pub fn register_automation_runtime() {
     lx::register_logic_extension(Box::new(AutomationExtension));
     #[cfg(feature = "runtime")]
     dialogs::register_hook();
+    #[cfg(feature = "system-answer")]
+    system::shown::register_presenter();
     // Installed at bootstrap so host traffic before the first recording shows too.
     #[cfg(feature = "runtime")]
     network::observer::install();

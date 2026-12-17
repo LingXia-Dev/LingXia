@@ -578,6 +578,17 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
     if let Err(err) =
         context::init_automation_context(&ctx, &shared, &request.args, &request.control)
     {
+        // Interrupted by a cancel (a lost controller among them): the cancel is the outcome.
+        if shared.cancel_requested() {
+            shared.finalize(
+                AutomationRunState::Cancelled,
+                shared.take_cancel_error(),
+                None,
+            );
+            teardown(&ctx).await;
+            note_worker_recovered(&runtime);
+            return;
+        }
         shared.finalize(
             AutomationRunState::InternalError,
             Some(internal_error(format!(
@@ -596,10 +607,10 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
         _ = cancel_rx.wait_for(|cancelled| *cancelled) => {
             (AutomationRunState::Cancelled, shared.take_cancel_error(), None)
         },
-        result = tokio::time::timeout(shared.remaining(), ctx.eval_async::<JSValue>(source)) => {
+        () = deadline_passed(&shared) => (AutomationRunState::TimedOut, None, None),
+        result = ctx.eval_async::<JSValue>(source) => {
             match result {
-                Err(_) => (AutomationRunState::TimedOut, None, None),
-                Ok(Ok(value)) => match js_value_to_json(value) {
+                Ok(value) => match js_value_to_json(value) {
                     Ok(output) => (AutomationRunState::Succeeded, None, output),
                     Err(message) => (
                         AutomationRunState::Failed,
@@ -612,7 +623,7 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
                         None,
                     ),
                 },
-                Ok(Err(err)) => {
+                Err(err) => {
                     if shared.preemption_requested() {
                         if shared.cancel_requested() {
                             (AutomationRunState::Cancelled, shared.take_cancel_error(), None)
@@ -635,6 +646,14 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
     drop(ctx);
     shared.finalize(outcome.0, outcome.1, outcome.2);
     note_worker_recovered(&runtime);
+}
+
+/// Resolves once the run's deadline passed. The deadline is read again each
+/// time it falls due: a paused run moved it out meanwhile.
+async fn deadline_passed(shared: &RunShared) {
+    while !shared.remaining().is_zero() {
+        tokio::time::sleep(shared.remaining()).await;
+    }
 }
 
 fn js_value_to_json(value: JSValue) -> Result<Option<serde_json::Value>, String> {
@@ -1308,7 +1327,7 @@ mod tests {
         assert_eq!(output["first"], 1);
         assert_eq!(output["second"], 2);
         assert!(output["twice"].as_str().unwrap().contains("still open"));
-        let none = serde_json::json!({ "routes": 0, "scenarios": 0, "clocks": 0, "droppedTimers": 0, "dialogs": 0, "environments": 0 });
+        let none = serde_json::json!({ "routes": 0, "scenarios": 0, "clocks": 0, "droppedTimers": 0, "dialogs": 0, "environments": 0, "systemAnswers": 0 });
         assert_eq!(output["swept"], none);
         assert!(output["again"].as_str().unwrap().contains("is not open"));
         assert_eq!(output["revoked"], none);

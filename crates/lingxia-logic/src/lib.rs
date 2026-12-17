@@ -8,6 +8,7 @@ mod callback;
 mod capability;
 mod clipboard;
 mod device;
+mod dialog_scope_kinds;
 mod dismissal;
 mod display;
 mod errors;
@@ -138,6 +139,8 @@ pub fn register_logic_runtime() {
     // is intentionally absent from the downstream extension API.
     unsafe { register_framework_logic_extension(Box::new(LxLogicRuntime)) };
     register_platform_i18n();
+    #[cfg(feature = "dev")]
+    file_handle::register_document_reclaimer();
 }
 
 static NATIVE_CONTROL_AUTHORITY: OnceLock<::lxapp::NativeControlPlaneAuthority> = OnceLock::new();

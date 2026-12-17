@@ -159,6 +159,25 @@ await expect.poll(() => t.app.dialogs.toasts())
   answer the next one only; an unused answer fails the test.
   `setAnswerMode({ modals: 'strict' })` fails on any unanswered dialog.
 
+## OS dialogs on screen
+
+```ts
+test('saves', { requires: { systemDialogs: true } }, async (t) => {
+  await t.app.system.answer('pick.saveFile', {}, { shown: true });  // the app's suggested name
+  const doc = await t.app.system.documents.create('in.md', '# hi');
+  await t.app.system.answer('pick.file.readwrite', { files: [doc] }, { shown: true });
+});
+```
+
+- `{ shown: true }` shows the real picker and the dev session answers it; without it the
+  answer is booked and no picker appears. Android and HarmonyOS only (`pick.saveFile`,
+  `pick.file.readwrite`); elsewhere the test skips through `requires.systemDialogs`.
+- A shown pick takes a `documents.create` document, never a path; documents and saved files
+  are removed when the test ends, so a retry creates its own. Use a fresh save name: saving
+  over an existing file makes the picker rename it, which fails the test.
+- An unused answer, a dialog left up, or an outcome other than the answer fails the test
+  with `E_SYSTEM_DIALOG`; `test.fail` absorbs it only with `expected: { code: 'E_SYSTEM_DIALOG' }`.
+
 ## Visual baselines
 
 ```ts

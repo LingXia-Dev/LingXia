@@ -20,4 +20,9 @@ export const FORENSICS_BUDGET_MS = 10_000;
 export const WEDGED_DEFER_BUDGET_MS = 2_000;
 /** Cleanup budget on the normal path, capped so a leak cannot stall the run. */
 export const MAX_DEFER_BUDGET_MS = 15_000;
+/**
+ * Ending a test's shown system dialog answers: cancel acks, settling, a
+ * dismiss, operator recovery and deletes.
+ */
+export const SYSTEM_DIALOG_CLEANUP_BUDGET_MS = 12_000;
 export const DEFAULT_POLL_INTERVAL_MS = 50;

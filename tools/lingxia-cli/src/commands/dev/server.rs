@@ -279,8 +279,10 @@ impl DevServerHandle {
         if let Some(operator) = self.state.operator.get() {
             operator.stop();
         }
-        if let Some(watch) = self.watch.take() {
-            watch.join();
+        if let Some(watch) = self.watch.take()
+            && !watch.join_within(WATCH_STOP_WITHIN)
+        {
+            eprintln!("[lingxia dev] an lxapp rebuild was still running; it ends with the session");
         }
         let result = if let Some(thread) = self.server_thread.take() {
             thread
@@ -292,6 +294,9 @@ impl DevServerHandle {
         super::companion::finish(result, self.companion.as_ref())
     }
 }
+
+/// The watcher's share of the 5 s `lingxia dev stop` allows.
+const WATCH_STOP_WITHIN: Duration = Duration::from_secs(2);
 
 pub(super) struct SessionLogWriter {
     log: Mutex<super::log_store::RotatingLog>,
@@ -413,6 +418,7 @@ pub(crate) struct DevServerState {
     pairing: std::sync::OnceLock<Arc<PairingServerState>>,
     /// The dialog operator; set by a platform that has one.
     operator: std::sync::OnceLock<Arc<super::operator::DialogOperator>>,
+    presentations: std::sync::OnceLock<Arc<super::operator::present::Presentations>>,
     /// The capabilities the connected runtime declared in its hello.
     runtime_capabilities: Mutex<Vec<String>>,
 }
@@ -686,6 +692,7 @@ impl DevServerState {
             installed_refusal: Mutex::new(None),
             pairing: std::sync::OnceLock::new(),
             operator: std::sync::OnceLock::new(),
+            presentations: std::sync::OnceLock::new(),
             runtime_capabilities: Mutex::new(Vec::new()),
         }
     }
@@ -1406,6 +1413,9 @@ impl DevServerState {
         *guard = Some((runtime_id, sender));
         // The replaced connection's runs hold nothing any more.
         if let (Some(replaced_id), Some(operator)) = (replaced_id, self.operator.get()) {
+            if let Some(presentations) = self.presentations.get() {
+                presentations.end_runtime(replaced_id);
+            }
             operator.release_runtime(replaced_id);
         }
         // A new connection reports its own state; until then it is answering.
@@ -1654,6 +1664,9 @@ impl DevServerState {
         };
         let released = state.release_held_runs();
         state.set_runtime_capabilities(Vec::new());
+        if let Some(presentations) = state.presentations.get() {
+            presentations.end_runtime(runtime_id);
+        }
         if let Some(operator) = state.operator.get() {
             operator.release_runtime(runtime_id);
         }
@@ -1762,6 +1775,9 @@ impl DevServerState {
         } else {
             false
         };
+        if ended && let Some(presentations) = self.presentations.get() {
+            presentations.end_run(run_id);
+        }
         if ended && let Some(operator) = self.operator.get() {
             operator.release_run(run_id, None);
         }
@@ -4659,7 +4675,7 @@ mod tests {
         use lingxia_control_protocol::methods::session::operator as op;
         let state = Arc::new(authenticated_state());
         let (tx, rx) = mpsc::channel();
-        let (runtime, _) = state.claim_runtime_sender(tx);
+        let _ = state.claim_runtime_sender(tx);
 
         // The app may not drive the on-screen hand, and it gets the answer, not a relay.
         runtime_request(
@@ -4735,6 +4751,30 @@ mod tests {
         ));
         assert_eq!(code, op::code::UNAVAILABLE);
         let runtime = replacement;
+
+        // A claim names an admitted run, and its run must already hold the operator.
+        let claim = |run: &str, id: u64| {
+            error_of(state.operator_reply(
+                Caller::Runtime { id, over_usb: true },
+                "r6".into(),
+                op::CLAIM,
+                Some(serde_json::json!({ "runId": run, "attempt": 1, "runtimeEpoch": 1 })),
+            ))
+            .0
+        };
+        assert_eq!(claim("run-x", runtime), op::code::RUN_UNKNOWN);
+        assert_eq!(claim("run-1", runtime), op::code::UNAVAILABLE);
+        assert_eq!(claim("run-1", stale.id), op::code::TOKEN_STALE);
+        let (code, _) = error_of(state.operator_reply(
+            Caller::Runtime {
+                id: runtime,
+                over_usb: true,
+            },
+            "r7".into(),
+            op::SETTLE,
+            Some(serde_json::json!({ "token": "tok-x", "extra": 1 })),
+        ));
+        assert_eq!(code, "usage", "unknown fields are refused");
 
         // A client may not call a runtime-only method; doctor answers both without starting anything.
         let (code, _) =

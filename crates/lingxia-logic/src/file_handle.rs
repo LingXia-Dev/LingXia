@@ -24,8 +24,11 @@ use rong::{
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::dialog_scope_kinds as kinds;
 use crate::dismissal::canceled;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
+use lingxia_platform::dialog_scope::presented;
+use serde_json::json;
 
 pub(crate) const FILE_HANDLE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// An observation this close to the file's mtime cannot rule out a later edit inside the same
@@ -608,6 +611,17 @@ async fn release_if_unused<P: FileHandles + ?Sized>(
     }
 }
 
+/// Gives back the grant of a pick the app never saw, under the same check as any release.
+async fn release_refused<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    host_stores: &[PathBuf],
+    grant: &FileHandleGrant,
+) {
+    lock(registry).load_host(host_stores);
+    release_if_unused(platform, registry, grant, None).await;
+}
+
 /// Releases retained grants no store names, e.g. a crash between retain and the store write, or a
 /// handle demoted last launch. Only a grant listed before the registry is read can be released,
 /// and every handle enters the registry before its grant is retained, so one being registered is
@@ -802,6 +816,114 @@ async fn forget<P: FileHandles + ?Sized>(
             release_if_unused(platform, registry, &stored, None).await;
         }
     }
+}
+
+/// Dev builds: documents shown saves created, by `(appid, grant)`, with the handle each made. Only
+/// these may be deleted at a test's end.
+#[cfg(feature = "dev")]
+static FRESH_SAVES: std::sync::LazyLock<Mutex<HashMap<(String, String), String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Whether any handle this process knows names `grant`; an unreadable store counts as yes.
+#[cfg(feature = "dev")]
+fn knows_grant(
+    registry: &Mutex<Registry>,
+    grant: &FileHandleGrant,
+    host_stores: &[PathBuf],
+) -> bool {
+    let mut reg = lock(registry);
+    reg.load_host(host_stores);
+    reg.any_unreadable()
+        || reg
+            .stores
+            .values()
+            .any(|bucket| bucket.entries.iter().any(|entry| entry.names(grant)))
+}
+
+/// A save made a handle for a grant no handle named before: the document is the save's own.
+#[cfg(feature = "dev")]
+fn note_fresh_save(appid: &str, grant: &FileHandleGrant, handle: &RegisteredHandle) {
+    FRESH_SAVES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((appid.to_string(), grant.0.clone()), handle.id.clone());
+}
+
+/// Delete the document a shown save created and forget the one handle it made. Anything that
+/// cannot prove the document is the save's own leaves it in place and fails.
+#[cfg(feature = "dev")]
+async fn reclaim_saved<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    appid: &str,
+    grant: &FileHandleGrant,
+    host_stores: &[PathBuf],
+) -> Result<(), Error> {
+    let uncertain =
+        |why: &str| Error::invalid_state(format!("the saved document was left in place: {why}"));
+    let Some(id) = FRESH_SAVES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&(appid.to_string(), grant.0.clone()))
+    else {
+        return Err(uncertain(
+            "no handle of this save proves the test created it",
+        ));
+    };
+    let entry = {
+        let mut reg = lock(registry);
+        reg.load_host(host_stores);
+        if reg.any_unreadable() {
+            return Err(uncertain("a handle store is unreadable"));
+        }
+        let naming: Vec<Arc<RegisteredHandle>> = reg
+            .stores
+            .values()
+            .flat_map(|bucket| bucket.entries.iter())
+            .filter(|entry| entry.names(grant))
+            .cloned()
+            .collect();
+        match naming.as_slice() {
+            [only] if only.id == id => only.clone(),
+            [] => return Err(uncertain("its handle is gone")),
+            _ => return Err(uncertain("another handle names it")),
+        }
+    };
+    platform.delete_file_handle_document(grant).await?;
+    forget(platform, registry, &entry, host_stores).await;
+    Ok(())
+}
+
+/// Dev builds: the attempt finalizer removes a document a test's shown save
+/// created, through the app's grant, then forgets its handle.
+#[cfg(feature = "dev")]
+pub(crate) fn register_document_reclaimer() {
+    use lingxia_platform::system_answer::{BoxFuture, DocumentReclaimer, set_document_reclaimer};
+
+    struct Reclaimer;
+    impl DocumentReclaimer for Reclaimer {
+        fn delete_and_forget(
+            &self,
+            appid: &str,
+            grant: &str,
+        ) -> BoxFuture<'static, Result<(), Error>> {
+            let appid = appid.to_string();
+            let grant = FileHandleGrant(grant.to_string());
+            Box::pin(async move {
+                let lxapp = ::lxapp::try_get(&appid)
+                    .ok_or_else(|| Error::invalid_state(format!("{appid} is not running")))?;
+                reclaim_saved(
+                    &*lxapp.platform,
+                    registry(),
+                    &appid,
+                    &grant,
+                    &host_stores(&lxapp),
+                )
+                .await
+            })
+        }
+    }
+    set_document_reclaimer(Some(Arc::new(Reclaimer)));
 }
 
 /// Before the first I/O of a restored handle in this process: some platforms (HarmonyOS) reach a
@@ -1405,13 +1527,39 @@ pub(crate) async fn pick_editable_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
+    let described = kinds::filters_json(&request.filters);
     let work = async move {
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
         let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
-        lingxia_service::file::open_file_handle(&*app.platform, request)
-            .await
-            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
+        let call = || lingxia_service::file::open_file_handle(&*app.platform, request);
+        // A shown answer the dev session refuses gives its grant back, unseen by the app, unless
+        // a live handle still names it: grants are per document, not per pick.
+        let release = |choice: UserChoice<OpenedFileHandle>| async {
+            if let UserChoice::Chosen(opened) = choice {
+                release_refused(
+                    &*app.platform,
+                    registry(),
+                    &host_stores(&app),
+                    &opened.grant,
+                )
+                .await;
+            }
+        };
+        lingxia_platform::dialog_scope::presented_refusable(
+            &app.appid,
+            kinds::PICK_FILE_READWRITE,
+            || json!({ "filters": described }),
+            |result| {
+                kinds::choice(result, |opened| {
+                    (opened.name.clone(), opened.grant.0.clone())
+                })
+            },
+            call,
+            release,
+        )
+        .await
+        .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
     };
     let owner = crate::ui::owner_end(&lxapp);
     let result =
@@ -1544,29 +1692,50 @@ pub(crate) async fn pick_save_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
+    let described = json!({
+        "suggestedName": request.suggested_name,
+        "filters": kinds::filters_json(&request.filters),
+    });
     let work = async move {
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
-        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
-        lingxia_service::file::save_file_handle(&*app.platform, request)
+        let call = || lingxia_service::file::save_file_handle(&*app.platform, request);
+        let saved = match app.begin_modal_picker() {
+            Ok(_picker) => presented(
+                &app.appid,
+                kinds::PICK_SAVE_FILE,
+                || described,
+                |result| {
+                    kinds::choice(result, |(opened, _)| {
+                        (opened.name.clone(), opened.grant.0.clone())
+                    })
+                },
+                call,
+            )
             .await
-            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
+            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error)),
+            Err(error) => Err(crate::i18n::js_error(error)),
+        };
+        // The save streams from the staged `from` copy and the digest reads it, so both finish
+        // before the copy goes, even when an abort returned to the caller long before.
+        let chosen = saved.map(|choice| match choice {
+            UserChoice::Chosen((opened, stamp)) => Some((opened, stamp, payload_digest())),
+            UserChoice::Dismissed => None,
+        });
+        if let Some(temp_path) = staged_guard {
+            let _ = std::fs::remove_file(temp_path);
+        }
+        chosen
     };
     let owner = crate::ui::owner_end(&lxapp);
     let now_ns = wall_now_ns();
-    let result =
-        crate::pick::abortable(&ctx, signal, owner, work, || UserChoice::Dismissed, |_| {}).await;
-    // The digest may read the staged `from` copy, so take it before the copy is removed.
-    let chosen = result.map(|choice| match choice {
-        UserChoice::Chosen((opened, stamp)) => Some((opened, stamp, payload_digest())),
-        UserChoice::Dismissed => None,
-    });
-    if let Some(temp_path) = staged_guard {
-        let _ = std::fs::remove_file(temp_path);
-    }
+    let chosen = crate::pick::abortable(&ctx, signal, owner, work, || None, |_| {}).await;
     let Some((opened, stamp, digest)) = chosen? else {
         return canceled(&ctx);
     };
+    #[cfg(feature = "dev")]
+    let saved_grant = (!knows_grant(registry(), &opened.grant, &host_stores(&lxapp)))
+        .then(|| opened.grant.clone());
     let entry = register(
         &*lxapp.platform,
         registry(),
@@ -1576,6 +1745,10 @@ pub(crate) async fn pick_save_file_scoped(
         wall_now_ms(),
     )
     .await;
+    #[cfg(feature = "dev")]
+    if let Some(grant) = saved_grant {
+        note_fresh_save(&lxapp.appid, &grant, &entry);
+    }
     let version = entry.observe(&stamp, now_ns, || digest);
     commit(registry(), &entry, wall_now_ms());
     let handle = instantiate_handle(&ctx, &lxapp, entry)?;
@@ -1994,6 +2167,104 @@ mod tests {
             .map(|e| e.id.clone())
             .collect();
         assert_eq!(listed, [kept.id.clone()]);
+    }
+
+    #[test]
+    fn a_refused_pick_never_releases_a_grant_a_live_handle_still_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = app(dir.path(), None);
+        let host = vec![dir.path().join("app.file-handles.json")];
+        let grant = |g: &str| FileHandleGrant(g.into());
+        for g in ["content://docs/held", "content://docs/new"] {
+            put(&platform, g, "a.md", b"x", T);
+            block_on(platform.retain_file_handle(&grant(g))).unwrap();
+        }
+        // The app already holds this document; a refused pick of it must leave the grant.
+        let held = reg(&platform, &registry, &scope, "content://docs/held", 1);
+        block_on(release_refused(
+            &platform,
+            &registry,
+            &host,
+            &grant("content://docs/held"),
+        ));
+        block_on(release_refused(
+            &platform,
+            &registry,
+            &host,
+            &grant("content://docs/new"),
+        ));
+        assert_eq!(
+            platform.retained_file_handle_grants(),
+            ["content://docs/held"]
+        );
+        assert!(lookup_in(&registry, &scope, &held.id, 2).is_some());
+    }
+
+    #[cfg(feature = "dev")]
+    #[test]
+    fn only_a_document_a_save_proved_its_own_is_deleted_and_only_its_handle_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = app(dir.path(), None);
+        let plugin = app(dir.path(), Some("plugin"));
+        let host = vec![dir.path().join("app.file-handles.json")];
+        let grant = |g: &str| FileHandleGrant(g.into());
+        let gone =
+            |p: &FakePlatform, g: &str| block_on(p.read_file_handle(&grant(g), 1024)).is_err();
+
+        // A fresh save: no handle named its grant before.
+        put(&platform, "content://docs/new", "new.md", b"x", T);
+        assert!(!knows_grant(&registry, &grant("content://docs/new"), &host));
+        let fresh = reg(&platform, &registry, &scope, "content://docs/new", 1);
+        note_fresh_save("app.reclaim", &grant("content://docs/new"), &fresh);
+        block_on(reclaim_saved(
+            &platform,
+            &registry,
+            "app.reclaim",
+            &grant("content://docs/new"),
+            &host,
+        ))
+        .unwrap();
+        assert!(gone(&platform, "content://docs/new"));
+        assert!(lookup_in(&registry, &scope, &fresh.id, 2).is_none());
+
+        // A save onto a document a plugin already had a handle for proves nothing.
+        put(&platform, "content://docs/old", "old.md", b"x", T);
+        let kept = reg(&platform, &registry, &plugin, "content://docs/old", 3);
+        assert!(knows_grant(&registry, &grant("content://docs/old"), &host));
+        let error = block_on(reclaim_saved(
+            &platform,
+            &registry,
+            "app.reclaim",
+            &grant("content://docs/old"),
+            &host,
+        ))
+        .unwrap_err();
+        assert_eq!(error.code(), lingxia_error::code::INVALID_STATE);
+        assert!(!gone(&platform, "content://docs/old"));
+        assert!(lookup_in(&registry, &plugin, &kept.id, 4).is_some());
+
+        // A handle that appeared for the document after the save makes it uncertain too.
+        put(&platform, "content://docs/shared", "s.md", b"x", T);
+        let saved = reg(&platform, &registry, &scope, "content://docs/shared", 5);
+        note_fresh_save("app.reclaim", &grant("content://docs/shared"), &saved);
+        let later = reg(&platform, &registry, &plugin, "content://docs/shared", 6);
+        assert!(
+            block_on(reclaim_saved(
+                &platform,
+                &registry,
+                "app.reclaim",
+                &grant("content://docs/shared"),
+                &host
+            ))
+            .is_err()
+        );
+        assert!(!gone(&platform, "content://docs/shared"));
+        assert!(lookup_in(&registry, &plugin, &later.id, 7).is_some());
+        assert!(lookup_in(&registry, &scope, &saved.id, 7).is_some());
     }
 
     #[test]

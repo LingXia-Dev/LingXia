@@ -1,3 +1,5 @@
+use crate::dialog_scope_kinds as kinds;
+use lingxia_platform::dialog_scope::presented;
 mod cache;
 mod parser;
 mod types;
@@ -254,7 +256,19 @@ async fn run_pick(
         owner: lxapp.dialog_owner(),
     };
 
-    let answer = lingxia_service::media::pick_media(&*lxapp.platform, request).await;
+    let kind = if source == MediaSource::Camera {
+        kinds::PICK_CAPTURE
+    } else {
+        kinds::PICK_MEDIA
+    };
+    let answer = presented(
+        &lxapp.appid,
+        kind,
+        serde_json::Value::default,
+        kinds::settled,
+        || lingxia_service::media::pick_media(&*lxapp.platform, request),
+    )
+    .await;
     drop(picker);
     let arr: Vec<MediaKey> = match answer {
         Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),

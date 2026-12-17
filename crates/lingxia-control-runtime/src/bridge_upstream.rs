@@ -16,9 +16,22 @@ use tokio::sync::oneshot;
 
 /// A dev server that relays to a busy companion answers within this.
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// The longest `timeoutMs` a request may ask for (a first operator build).
+const MAX_TIMEOUT: Duration = Duration::from_secs(900);
+
+/// How long the dev session has to answer: `timeoutMs` in the params, when
+/// the method waits on work of its own.
+fn timeout_for(params: &Value) -> Duration {
+    params
+        .get("timeoutMs")
+        .and_then(Value::as_u64)
+        .map(|ms| Duration::from_millis(ms).clamp(TIMEOUT, MAX_TIMEOUT))
+        .unwrap_or(TIMEOUT)
+}
 
 struct Pending {
     reply: oneshot::Sender<Result<Value, UpstreamError>>,
+    timeout: Duration,
     deadline: Instant,
 }
 
@@ -56,6 +69,7 @@ pub(crate) fn install() {
 
 async fn request(method: String, params: Value) -> Result<Value, UpstreamError> {
     let id = format!("runtime-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+    let timeout = timeout_for(&params);
     let (reply, answer) = oneshot::channel();
     {
         let outbox = OUTBOX
@@ -71,7 +85,8 @@ async fn request(method: String, params: Value) -> Result<Value, UpstreamError> 
             id.clone(),
             Pending {
                 reply,
-                deadline: Instant::now() + TIMEOUT,
+                timeout,
+                deadline: Instant::now() + timeout,
             },
         );
         let sent = outbox.send(ControlRequest {
@@ -95,6 +110,7 @@ async fn request(method: String, params: Value) -> Result<Value, UpstreamError> 
 /// A connection is up: requests queue for it.
 pub(crate) fn attach() -> mpsc::Receiver<ControlRequest> {
     let (sender, receiver) = mpsc::channel();
+    lingxia_network_dev::companion::connected();
     *OUTBOX
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(sender);
@@ -103,6 +119,8 @@ pub(crate) fn attach() -> mpsc::Receiver<ControlRequest> {
 
 /// The connection dropped: nothing more is sent, and what waits fails.
 pub(crate) fn detach() {
+    // `lxdev host system answer` bookings belong to the session that made them.
+    lingxia_platform::system_answer::drop_dev();
     *OUTBOX
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
@@ -153,7 +171,7 @@ pub(crate) fn expire() {
                 "request_timeout",
                 format!(
                     "the dev session did not answer within {}s",
-                    TIMEOUT.as_secs()
+                    pending.timeout.as_secs()
                 ),
             )));
         }
@@ -163,6 +181,23 @@ pub(crate) fn expire() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_may_ask_for_more_time_up_to_a_bound() {
+        assert_eq!(timeout_for(&Value::Null), TIMEOUT);
+        assert_eq!(
+            timeout_for(&serde_json::json!({ "timeoutMs": 600_000 })),
+            Duration::from_secs(600)
+        );
+        assert_eq!(
+            timeout_for(&serde_json::json!({ "timeoutMs": 10 })),
+            TIMEOUT
+        );
+        assert_eq!(
+            timeout_for(&serde_json::json!({ "timeoutMs": u64::MAX })),
+            MAX_TIMEOUT
+        );
+    }
 
     #[test]
     fn a_request_resolves_with_its_response_and_fails_when_the_connection_drops() {
