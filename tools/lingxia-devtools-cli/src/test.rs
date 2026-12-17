@@ -2214,8 +2214,49 @@ fn execute_poll(
     serde_json::from_value(response).context("invalid session.test.poll response")
 }
 
+/// What the polls since the run's last event saw: told when the hang watchdog
+/// fires, so a stalled feed shows whether it was lost on the way or never made.
+#[derive(Default)]
+struct QuietPolls {
+    answered: u32,
+    timed_out: u32,
+    failed: u32,
+    next_seq: Option<u64>,
+}
+
+impl QuietPolls {
+    fn describe(&self, ws_url: &str, after_seq: u64) -> String {
+        let next = self
+            .next_seq
+            .map_or_else(|| "none".to_string(), |seq| seq.to_string());
+        let app = execute_command_until(
+            ws_url,
+            methods::session::test::ACTIVE,
+            Some(json!({})),
+            Some(Duration::from_secs(3)),
+            &|| false,
+        )
+        .ok()
+        .flatten()
+        .and_then(|value| serde_json::from_value::<TestActiveResponse>(value).ok())
+        .map_or_else(
+            || "the app did not say when it last answered a poll".to_string(),
+            |active| match active.run.and_then(|run| run.since_last_poll_ms) {
+                Some(ms) => format!("the app last answered a poll {ms} ms ago"),
+                None => "the app holds no polled run".to_string(),
+            },
+        );
+        format!(
+            "since the last event (seq {after_seq}), {} polls came back empty (last next_seq {next}), \
+             {} timed out, {} failed; {app}",
+            self.answered, self.timed_out, self.failed
+        )
+    }
+}
+
 fn finish_poll_deadline(
     stop: PollDeadlineStop,
+    quiet: Option<String>,
     run: &ActiveRun,
     elapsed: Duration,
     console: Vec<(String, String)>,
@@ -2225,17 +2266,20 @@ fn finish_poll_deadline(
     let (state, message, reason) = match stop {
         PollDeadlineStop::Cancelled => (
             TestRunState::Cancelled,
-            "Cancellation deadline exceeded",
+            "Cancellation deadline exceeded".to_string(),
             None,
         ),
         PollDeadlineStop::RunDeadline => (
             TestRunState::TimedOut,
-            "Run deadline exceeded",
+            "Run deadline exceeded".to_string(),
             Some("run_deadline"),
         ),
         PollDeadlineStop::Watchdog => (
             TestRunState::TimedOut,
-            "No test event before the lxdev hang watchdog fired",
+            format!(
+                "No test event before the lxdev hang watchdog fired: {}",
+                quiet.unwrap_or_default()
+            ),
             Some("hang_watchdog"),
         ),
     };
@@ -2244,14 +2288,7 @@ fn finish_poll_deadline(
     if let Some(reason) = reason {
         run.cancel(reason);
     }
-    interrupted_outcome(
-        state,
-        message.to_string(),
-        elapsed,
-        console,
-        artifacts,
-        streamed,
-    )
+    interrupted_outcome(state, message, elapsed, console, artifacts, streamed)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2281,6 +2318,7 @@ fn poll_until_terminal(
     let mut stop_reasons: Vec<String> = Vec::new();
     let mut cancel_deadline: Option<std::time::Instant> = None;
     let mut last_event_at = std::time::Instant::now();
+    let mut quiet_polls = QuietPolls::default();
     let mut case_budget = run_timeout;
     // The dev server answers a poll this way while the run's runtime is away
     // but may reconnect; the run is not lost yet.
@@ -2304,6 +2342,8 @@ fn poll_until_terminal(
         if let Some(stop) = poll_deadline_stop(now, cancel_deadline, poll_deadline, watchdog_at) {
             return Ok(finish_poll_deadline(
                 stop,
+                matches!(stop, PollDeadlineStop::Watchdog)
+                    .then(|| quiet_polls.describe(&info.ws_url, after_seq)),
                 run,
                 run_started.elapsed(),
                 console,
@@ -2327,6 +2367,8 @@ fn poll_until_terminal(
         let poll = match polled {
             Ok(poll) => {
                 poll_failures = 0;
+                quiet_polls.answered += 1;
+                quiet_polls.next_seq = Some(poll.next_seq);
                 if let Some(since) = runtime_away.take() {
                     let message = format!(
                         "runtime reconnected after {:.1}s; the run continues",
@@ -2402,8 +2444,11 @@ fn poll_until_terminal(
                  * deadline — timeout or cancellation — and cancels the run,
                  * so the next `lxdev test` is not stranded on the lock. */
                 let quiet = err.downcast_ref::<CommandTimeout>().is_some();
-                if !quiet {
+                if quiet {
+                    quiet_polls.timed_out += 1;
+                } else {
                     poll_failures += 1;
+                    quiet_polls.failed += 1;
                 }
                 let now = Instant::now();
                 let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
@@ -2412,6 +2457,8 @@ fn poll_until_terminal(
                 {
                     return Ok(finish_poll_deadline(
                         stop,
+                        matches!(stop, PollDeadlineStop::Watchdog)
+                            .then(|| quiet_polls.describe(&info.ws_url, after_seq)),
                         run,
                         run_started.elapsed(),
                         console,
@@ -2470,6 +2517,7 @@ fn poll_until_terminal(
             }
             after_seq = after_seq.max(event.seq);
             last_event_at = std::time::Instant::now();
+            quiet_polls = QuietPolls::default();
             match &event.payload {
                 TestEventPayload::RunStarted {
                     total: count,
@@ -2727,6 +2775,8 @@ fn poll_until_terminal(
         {
             return Ok(finish_poll_deadline(
                 stop,
+                matches!(stop, PollDeadlineStop::Watchdog)
+                    .then(|| quiet_polls.describe(&info.ws_url, after_seq)),
                 run,
                 run_started.elapsed(),
                 console,
