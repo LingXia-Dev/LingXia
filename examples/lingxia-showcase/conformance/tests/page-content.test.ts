@@ -26,7 +26,8 @@ async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ regio
   const page = await t.app.view.viewport();
   // Windows reports the window in physical pixels, the page in points: bring the window to the
   // page's points by the page's own pixels per point.
-  const pagePixels = (await t.app.view.screenshot()).width / page.width;
+  // Only its size is read: an embedded webview still drawing does not matter.
+  const pagePixels = (await t.app.view.screenshot({ allowNotReady: true })).width / page.width;
   const physical = Math.abs(shot.width / reported.width - 1) < 0.01 && pagePixels > 1.05;
   const window = physical
     ? { ...reported, width: reported.width / pagePixels, height: reported.height / pagePixels }

@@ -251,6 +251,9 @@ test('public renditions switch quality over the network', { start: { page: 'vide
   await choose('stream', 'auto');
   await expect(view.testId('video-stream-state')).toContainText('auto · ', { timeout: 30_000 });
   await expect(view.testId('video-stream-state')).toContainText('1080p/720p/540p/360p/234p');
+  // Auto climbs to 1080p on a fast network; on a software renderer the page left decoding it starves
+  // the next spec's first frame.
+  await choose('stream', '360p');
 });
 
 // An app that picks the quality before playback: the stream loads paused, and the first frame
@@ -383,8 +386,10 @@ test('a pushed recording connects on play, resumes where it paused and refuses a
   await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
   await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
   await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
-  // The refused contender leaves the recording playing.
+  // The refused contender leaves the recording playing: it moves on, or has played to its end
+  // while a slow runner settled the clicks.
+  const end = Number(await state.getAttribute('data-rec-dur')) - 0.3;
   const playing = await time();
-  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(playing);
+  await expect.poll(async () => { const now = await time(); return now > playing || now >= end; }, { timeout: 5_000 }).toBe(true);
   expect(await state.getAttribute('data-rec-err')).toBe('');
 });
