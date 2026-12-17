@@ -113,14 +113,12 @@ export const pressEvent = (timeStamp, click) => {
 
 const isSignal = value => typeof globalThis.AbortSignal === 'function' && value instanceof globalThis.AbortSignal;
 
-/**
- * A call's payload and signal. A second argument is `{ signal? }`; a lone one is that only when it is
- * `{ signal }` and nothing else, so a payload with a `signal` field of its own stays a payload.
- */
+// A business payload can itself be {} or { signal: undefined }.
 export function callArguments(args) {
   if (args.length > 2) throw Error('VIEW_ACTION: expected (payload?, { signal? })');
   let [params, options] = args;
-  if (args.length === 1 && isPlainObject(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options] = [undefined, params];
+  if (isSignal(params) || (isPlainObject(params) && isSignal(params.signal)))
+    throw Error('VIEW_ACTION: pass cancellation options second: (undefined, { signal })');
   if (pressEvents.has(params)) params = undefined;
   if (options !== undefined && !(isPlainObject(options) && Object.keys(options).every(key => key === 'signal') && (options.signal === undefined || isSignal(options.signal))))
     throw Error('VIEW_ACTION: call options are { signal?: AbortSignal }');

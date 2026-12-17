@@ -170,11 +170,11 @@ type FailureCodeError<C extends string> = { "LingXia type error": `'${C}' is not
  */
 export interface CallOptions { readonly signal?: AbortSignal }
 /**
- * A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload.
+ * A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh(undefined, { signal })` without a payload.
  * One whose payload is optional is a press handler too: the press is dropped, so it runs without a payload.
  */
 type Callable<P extends unknown[], T> = ([] extends P ? (press: ClickEvent) => T : unknown)
-  & ((...args: [...NotAPress<P>, options: CallOptions]) => T) & ((...args: NotAPress<P>) => T);
+  & ((...args: [payload: NotAPress<P>[0], options: CallOptions]) => T) & ((...args: NotAPress<P>) => T);
 type NotAPress<P extends unknown[]> = P extends [infer X]
   ? (0 extends 1 & X ? P : [X] extends [object] ? (ClickEvent extends X ? [payload: X & { readonly [pressed]?: never }] : P) : P)
   : P;

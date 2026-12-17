@@ -76,7 +76,9 @@ export function Actions() {
   loading.cancel();
   if (loading.status === "canceled") void (loading.error satisfies null);
   void loading.run({ id: "1" }, { signal: AbortSignal.timeout(1000) });
+  // @ts-expect-error no payload means an explicit undefined before options
   void useAction(list).run({ signal: new AbortController().signal });
+  void useAction(list).run(undefined, { signal: new AbortController().signal });
   // @ts-expect-error call options take only `signal`
   void loading.run({ id: "1" }, { timeout: 1 });
 

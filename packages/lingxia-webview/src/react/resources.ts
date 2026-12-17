@@ -1,3 +1,4 @@
+import { callSignal } from "../runtime/shared/call-signal.js";
 import * as React from "react";
 import type { PageChannel } from "@lingxia/logic/page";
 import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
@@ -23,7 +24,7 @@ const TIMED_OUT: LxError = Object.freeze({ name: "TimeoutError", code: "E_TIMEOU
 const aborted = (error: LxError) => error.code === "E_ABORT";
 
 /** A call with its payload, then its options, as a page action takes them. */
-type Callable<P extends unknown[], T> = ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
+type Callable<P extends unknown[], T> = ((...args: [payload: P[0], options: CallOptions]) => T) & ((...args: P) => T);
 
 /** Keeps a resource's state and whether its component is still mounted. */
 function useResourceState<S>(initial: S) {
@@ -63,20 +64,12 @@ function isStream(value: unknown): value is LxStream<unknown, unknown> {
 // A page action takes at most one JSON payload; an absent one is not sent as `undefined`.
 function call(action: (...args: any[]) => unknown, params: unknown, signal?: AbortSignal): unknown {
   if (!signal) return params === undefined ? action() : action(params);
-  return params === undefined ? action({ signal }) : action(params, { signal });
+  return action(params, { signal });
 }
 
-const isSignal = (value: unknown): value is AbortSignal =>
-  typeof AbortSignal !== "undefined" && value instanceof AbortSignal;
-const isPlain = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-/** `run`'s payload and signal, as a page action splits them. */
 function runArguments(args: unknown[]): { params: unknown; signal?: AbortSignal } {
-  const last = args[args.length - 1];
-  if (args.length === 2 || (args.length === 1 && isPlain(last) && Object.keys(last).length === 1 && isSignal(last.signal))) {
-    return { params: args.length === 2 ? args[0] : undefined, signal: (last as { signal?: AbortSignal }).signal };
-  }
-  return { params: args[0] };
+  if (args.length > 2) throw new TypeError("run takes a payload and optional cancellation options");
+  return { params: args[0], signal: callSignal(args[0], args[1]) };
 }
 
 type Params = [] | [unknown?];

@@ -440,7 +440,7 @@ test('hasMore turning true again at the end asks once: the end row comes back an
       return <page>
         <button data-testid="more" onClick={() => more.set(true)}>More</button>
         <Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-          hasMore={more.value} loadMoreAction={({ signal }) => new Promise(() => { actions.track({ signal }); })} data-testid="t" />
+          hasMore={more.value} loadMoreAction={({ signal }) => new Promise(() => { actions.track(undefined, { signal }); })} data-testid="t" />
       </page>;
     }`, { actions: { track: load => { loads.push(load); } } });
   await atEnd(screen);

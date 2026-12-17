@@ -22,17 +22,19 @@ test('a signal after the payload cancels the call: Logic is told, the call rejec
   assert.deepEqual(frames().map(({ kind, id }) => [kind, id]), [['cancel', frame.id]]);
   await assert.rejects(call, reason => reason === 'stop');
   reply(frame.id, 'late');
-  await assert.rejects(view.actions.save({ signal: controller.signal }), reason => reason === 'stop', 'an aborted signal cancels before anything is sent');
+  await assert.rejects(view.actions.save(undefined, { signal: controller.signal }), reason => reason === 'stop', 'an aborted signal cancels before anything is sent');
   assert.deepEqual(frames(), []);
 });
 
-test('a lone { signal } is options, a payload with other fields stays a payload, and bad options are refused', () => {
+test('only the second argument is options, and bad options are refused', () => {
   const view = setup();
   describe(() => h('text'), view);
   const { signal } = new AbortController();
-  void view.actions.save({ signal });
+  assert.throws(() => view.actions.save({ signal }), /options second/);
+  void view.actions.save(undefined, { signal });
+  void view.actions.save({ signal: undefined });
   void view.actions.save({ signal: 'mine', n: 2 });
-  assert.deepEqual(frames().map(frame => frame.params), [undefined, { signal: 'mine', n: 2 }]);
+  assert.deepEqual(frames().map(frame => frame.params), [undefined, {}, { signal: 'mine', n: 2 }]);
   assert.throws(() => view.actions.save({ n: 1 }, { signal: 'x' }), /VIEW_ACTION: call options are \{ signal\?: AbortSignal \}/);
   assert.throws(() => view.actions.save({ n: 1 }, { timeout: 5 }), /VIEW_ACTION: call options/);
   assert.throws(() => view.actions.save(1, {}, 2), /VIEW_ACTION: expected \(payload\?, \{ signal\? \}\)/);

@@ -49,6 +49,9 @@ Pass it through a component as `View['actions']['find']` or `CallAction<[id: str
 
 ## Canceled calls
 
+Pass cancellation options second in View calls and `run`: `actions.search(q, { signal })` or
+`actions.refresh(undefined, { signal })`. Without options, use `actions.refresh()`.
+
 Every action gets `{ signal }: ActionContext` after its payload; it aborts when the View cancels the
 call (`useRead` re-reading, `useAction().cancel()`, the call's own `signal`, an unmount). The View's
 call has already rejected, so the action's result goes nowhere: pass `signal` to `fetch` and `lx.*`,

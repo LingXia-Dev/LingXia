@@ -46,6 +46,11 @@ export function Users({ actions }: View<typeof page>) {
   };
   const read = useRead(actions.find, { params: 'a' });
   if (read.status === 'done') void (read.value satisfies { readonly name: string } | null);
+  const signal = new AbortController().signal;
+  void actions.ping(undefined, { signal });
+  void useAction(actions.ping).run(undefined, { signal });
+  // @ts-expect-error cancellation options always follow the payload
+  void actions.ping({ signal });
   const run = useAction(actions.find);
   if (run.status === 'done') void (run.value satisfies { readonly name: string } | null);
   const refresh = useAction(actions.refresh);

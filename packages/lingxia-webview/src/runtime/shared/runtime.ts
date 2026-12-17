@@ -1,3 +1,4 @@
+import { callSignal } from "./call-signal.js";
 import { type ActionFailure, type BridgeErrorCode, type LxError, type StateInfo, type LxStream } from "../../bridge/index.js";
 
 export type ActionMap = Record<string, (...args: never[]) => unknown>;
@@ -7,8 +8,8 @@ export type ActionMap = Record<string, (...args: never[]) => unknown>;
  * already aborted signal sends nothing.
  */
 export interface CallOptions { readonly signal?: AbortSignal }
-/** A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload. */
-type Callable<P extends unknown[], T> = ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
+/** A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh(undefined, { signal })` without a payload. */
+type Callable<P extends unknown[], T> = ((...args: [payload: P[0], options: CallOptions]) => T) & ((...args: P) => T);
 /**
  * The View's side of a page action: at most one JSON payload, then `{ signal }`; unary actions
  * acknowledge completion, generators arrive as a stream handle. Each carries
@@ -466,26 +467,11 @@ if (typeof window !== "undefined") {
   });
 }
 
-const isSignal = (value: unknown): value is AbortSignal =>
-  typeof AbortSignal !== "undefined" && value instanceof AbortSignal;
-const isPlain = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-
-/**
- * A call's payload and signal. A second argument is `{ signal? }`; a lone one is that only when it is
- * `{ signal }` and nothing else, so a payload with a `signal` field of its own stays a payload.
- */
 function callArguments(name: string, args: unknown[]): { payload: unknown; signal?: AbortSignal } {
-  let options: unknown;
-  const last = args[args.length - 1];
-  if ((args.length === 2 && !isEventLike(last)) || (args.length === 1 && isPlain(last) && Object.keys(last).length === 1 && isSignal(last.signal))) {
-    options = last;
-    args = args.slice(0, -1);
-  }
-  if (options !== undefined && !(isPlain(options) && Object.keys(options).every((key) => key === "signal") && (options.signal === undefined || isSignal(options.signal)))) {
-    throw new Error(`Page action '${name}' takes (payload?, { signal? })`);
-  }
-  return { payload: filterPayload(name, args), signal: (options as { signal?: AbortSignal } | undefined)?.signal };
+  const hasOptions = args.length === 2 && !isEventLike(args[1]);
+  const options = hasOptions ? args[1] : undefined;
+  const payload = filterPayload(name, hasOptions ? args.slice(0, 1) : args);
+  return { payload, signal: callSignal(payload, options) };
 }
 
 function filterPayload(name: string, args: unknown[]): unknown {

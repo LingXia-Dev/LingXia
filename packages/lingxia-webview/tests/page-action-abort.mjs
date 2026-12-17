@@ -57,8 +57,19 @@ await runtime.whenPageReady({ timeoutMs: 100 });
   const reason = new Error('never mind');
   const before = sent.length;
   await assert.rejects(actions.save({ id: 2 }, { signal: AbortSignal.abort(reason) }), (error) => error === reason);
-  await assert.rejects(actions.feed({ signal: AbortSignal.abort(reason) }).result, (error) => error === reason);
+  await assert.rejects(actions.feed(undefined, { signal: AbortSignal.abort(reason) }).result, (error) => error === reason);
   assert.equal(sent.length, before, 'nothing reaches the transport');
+}
+
+// The old untyped form fails before the signal can disappear during serialization.
+assert.throws(() => actions.save({ signal: new AbortController().signal }), /options second/);
+for (const signal of [undefined, 'mine']) {
+  const call = actions.save({ signal });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const request = requests('save').at(-1);
+  assert.deepEqual(request.params, signal === undefined ? {} : { signal });
+  receive({ kind: 'res', id: request.id, ok: true, result: null });
+  await call;
 }
 
 // A timeout signal rejects with its own TimeoutError.

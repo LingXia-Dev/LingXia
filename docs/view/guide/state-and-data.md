@@ -82,7 +82,7 @@ An action that takes no payload can be the handler itself, `onClick={actions.ref
 without the press event); one that takes a payload is wrapped, `onClick={() => actions.open({ id })}`,
 and passing it bare is a type error.
 
-A signal cancels a call: `actions.search({ q }, { signal })`, or `actions.refresh({ signal })` with no
+A signal cancels a call: `actions.search({ q }, { signal })`, or `actions.refresh(undefined, { signal })` with no
 payload. When it aborts, Logic is told as a stream's `cancel()` tells it, and the call rejects with the
 signal's `reason`; an already aborted signal sends nothing.
 
