@@ -143,12 +143,17 @@ class ActionPromise extends Promise {
 const kindOf = value => value === null ? 'null' : typeof value === 'number' ? String(value)
   : typeof value !== 'object' ? typeof value : Array.isArray(value) ? 'array' : value.constructor?.name ?? 'object';
 
+function charge(budget, bytes) {
+  if ((budget.left -= bytes) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large (65536 JSON bytes)`);
+}
+
 // JSON's rule: an `undefined` field is left out and an `undefined` element is `null`.
 function payload(value, refuse, path, depth, budget, ancestors) {
   if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
-  if ((budget.left -= typeof value === 'string' ? jsonStringBytes(value, budget.left) : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) {
+    charge(budget, typeof value === 'string' ? jsonStringBytes(value, budget.left) : String(value).length);
+    return value;
+  }
   const array = Array.isArray(value);
   const isObj = !array && isPlainObject(value);
   if (array || isObj) {
@@ -158,12 +163,23 @@ function payload(value, refuse, path, depth, budget, ancestors) {
     }
     ancestors.set(value, here);
     try {
-      if (array) return Object.freeze(Array.from(value, (v, i) =>
-        v === undefined ? null : payload(v, refuse, `${path}[${i}]`, depth + 1, budget, ancestors)));
+      charge(budget, 2); // braces or brackets
+      if (array) {
+        const out = [];
+        for (let i = 0; i < value.length; i++) {
+          if (i) charge(budget, 1);
+          out.push(payload(value[i] ?? null, refuse, `${path}[${i}]`, depth + 1, budget, ancestors));
+        }
+        return Object.freeze(out);
+      }
       const out = {};
-      for (const [k, v] of Object.entries(value)) {
+      let first = true;
+      for (const k of Object.keys(value)) {
+        if (budget.fields-- === 0) throw Error(`VIEW_LIMIT: ${budget.what} payload exceeds 65536 object fields`);
+        const v = value[k];
         if (v === undefined) continue;
-        if ((budget.left -= jsonStringBytes(k, budget.left) + 1) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
+        charge(budget, jsonStringBytes(k, budget.left) + (first ? 1 : 2));
+        first = false;
         const nextPath = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
         const item = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
         if (k === '__proto__') Object.defineProperty(out, k, { value: item, writable: true, enumerable: true, configurable: true });
@@ -177,7 +193,7 @@ function payload(value, refuse, path, depth, budget, ancestors) {
 const codeOf = what => what === 'read' ? 'VIEW_READ' : what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL';
 const bounded = (value, what, who) => payload(value, (path, kind) =>
   Error(`${codeOf(what)}: ${who} payload ${path ? `field ${path}` : 'value'} is not JSON (${kind})`),
-  '', 0, { left: 65536, what, who }, new Map());
+  '', 0, { left: 65536, fields: 65536, what, who }, new Map());
 /** What a call, a read or a channel sends for `params`, by one rule, so moving between them keeps it. */
 export const callParams = (value, what, who) => value === undefined ? undefined : bounded(value, what, who);
 

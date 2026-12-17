@@ -127,6 +127,10 @@ test('an action payload follows JSON for undefined and names what is not JSON',(
   actions.reserve(bare).catch(()=>{});
   assert.deepEqual(JSON.parse(takeActionRequests()[0]).params,{seat:3});
   // Multi-byte UTF-8 and JSON-escaped characters count by serialized UTF-8 bytes, not UTF-16 length.
+  actions.reserve(Array(9000).fill(0)).catch(()=>{});
+  assert.equal(JSON.parse(takeActionRequests()[0]).params.length,9000);
+  assert.throws(()=>actions.reserve(Array(7000).fill(1.234567890123456)),/payload too large/);
+  assert.throws(()=>channels.open('ticker',Array(16000).fill(undefined)),/payload too large/);
   assert.throws(()=>actions.reserve('中'.repeat(25000)),/payload too large/);
   assert.throws(()=>actions.reserve('\x00'.repeat(12000)),/payload too large/);
   assert.deepEqual(takeActionRequests(),[]);reset();
