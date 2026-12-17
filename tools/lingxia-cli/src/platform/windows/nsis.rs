@@ -72,10 +72,12 @@ pub(super) fn package(
         dir.path().join("common.nsh"),
         include_str!("../../../templates/windows/common.nsh"),
     )?;
-    fs::write(
-        dir.path().join("webview2.ps1"),
-        include_str!("../../../templates/windows/webview2.ps1"),
-    )?;
+    if config.webview_enabled() {
+        fs::write(
+            dir.path().join("webview2.ps1"),
+            include_str!("../../../templates/windows/webview2.ps1"),
+        )?;
+    }
     let script_path = dir.path().join("package.nsi");
     fs::write(&script_path, format!("\u{feff}{script}"))?;
     let verbosity = if cfg!(windows) { "/V2" } else { "-V2" };
@@ -137,15 +139,18 @@ fn render(
             "COMMON",
             resources.join("common.nsh").to_string_lossy().into_owned(),
         ),
-        (
-            "WEBVIEW_SCRIPT",
-            resources
-                .join("webview2.ps1")
-                .to_string_lossy()
-                .into_owned(),
-        ),
     ] {
         script.push_str(&format!("!define {key} \"{}\"\n", literal(&value)?));
+    }
+    if config.webview_enabled() {
+        let webview_script = resources
+            .join("webview2.ps1")
+            .to_string_lossy()
+            .into_owned();
+        script.push_str(&format!(
+            "!define WEBVIEW_SCRIPT \"{}\"\n",
+            literal(&webview_script)?
+        ));
     }
     if let Some(publisher) = publisher {
         script.push_str(&format!("!define PUBLISHER \"{}\"\n", literal(&publisher)?));
@@ -258,6 +263,12 @@ mod tests {
         assert!(!render_with("").contains("!define PUBLISHER"));
         let script = render_with("windows:\n  publisher: CN=Contoso Ltd, O=Contoso\n");
         assert!(script.contains("!define PUBLISHER \"Contoso\"\n"));
+
+        assert!(!render_with("").contains("!define WEBVIEW_SCRIPT"));
+        assert!(
+            !render_with("capabilities:\n  webview: false\n").contains("!define WEBVIEW_SCRIPT")
+        );
+        assert!(render_with("capabilities:\n  webview: true\n").contains("!define WEBVIEW_SCRIPT"));
     }
     #[test]
     fn launcher_waits_while_pumping_messages() {

@@ -66,12 +66,12 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
     };
     if matches!(
         feature,
-        "standard" | "browser-shell" | "terminal-runtime" | "webview-input"
+        "standard" | "webview" | "browser-shell" | "terminal-runtime" | "webview-input"
     ) {
         out.extend(windows_sdk(feature));
         if feature == "browser-shell" {
             out.extend(
-                ["webview-input", "standard"]
+                ["webview", "webview-input", "standard"]
                     .iter()
                     .filter_map(|f| windows_sdk(f)),
             );
@@ -475,6 +475,16 @@ mod tests {
         let windows = cargo_features(&["browser-shell".into()], "windows");
         assert!(windows.contains(&"lingxia-windows-sdk/browser-shell".to_string()));
         assert!(windows.contains(&"lingxia-windows-sdk/standard".to_string()));
+        assert!(windows.contains(&"lingxia-windows-sdk/webview".to_string()));
+
+        let windows_no_webview = cargo_features(&["standard".into()], "windows");
+        assert!(!windows_no_webview.contains(&"lingxia/webview".to_string()));
+        assert!(!windows_no_webview.contains(&"lingxia-windows-sdk/webview".to_string()));
+
+        let windows_with_webview =
+            cargo_features(&["standard".into(), "webview".into()], "windows");
+        assert!(windows_with_webview.contains(&"lingxia/webview".to_string()));
+        assert!(windows_with_webview.contains(&"lingxia-windows-sdk/webview".to_string()));
     }
 
     /// One declared capability turns on both halves; forgetting the second builds a host

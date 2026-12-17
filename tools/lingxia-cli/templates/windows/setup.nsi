@@ -22,7 +22,9 @@ Function .onInit
 FunctionEnd
 
 Section "Install"
+!ifdef WEBVIEW_SCRIPT
   Call EnsureWebView2
+!endif
   SetRegView 32
   ; Never overwrite an unrelated directory supplied with /D.
   IfFileExists "$INSTDIR\app\*.*" owner_check

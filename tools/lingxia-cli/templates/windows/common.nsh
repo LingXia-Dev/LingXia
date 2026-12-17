@@ -13,6 +13,7 @@ VIAddVersionKey /LANG=1033 "FileDescription" "${PRODUCT} distribution"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 
+!ifdef WEBVIEW_SCRIPT
 Function EnsureWebView2
   SetRegView 32
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -42,6 +43,7 @@ install_webview:
     Quit
   ${EndIf}
 FunctionEnd
+!endif
 
 Function CheckArchitecture
 !if "${ARCH}" == "x64"
