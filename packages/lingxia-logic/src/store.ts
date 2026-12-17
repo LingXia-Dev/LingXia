@@ -366,6 +366,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
  * the first included, reports a throw or a rejection as `{ kind: 'callback', api }`.
  */
 class Watchers<V> {
+  private version = 0;
   private readonly callbacks = new Set<(value: V) => unknown>();
 
   constructor(
@@ -397,7 +398,12 @@ class Watchers<V> {
   }
 
   notify(value: V): void {
-    for (const callback of [...this.callbacks]) this.call(callback, value);
+    const version = ++this.version;
+    for (const callback of [...this.callbacks]) {
+      // A nested write has already delivered a fresher value to the remaining watchers.
+      if (version !== this.version) break;
+      if (this.callbacks.has(callback)) this.call(callback, value);
+    }
   }
 
   private call(callback: (value: V) => unknown, value: V): void {

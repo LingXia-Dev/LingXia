@@ -994,3 +994,23 @@ test("store.update commits moved children and validates inserted objects even af
   bag.update(d => { d.a = { n: 1 }; d.a.n++; d.b = d.a; });
   assert.deepEqual(bag.get(), { a: { n: 2 }, b: { n: 2 } });
 });
+
+test("nested writes supersede stale notifications and respect unsubscription", () => {
+  const count = defineStore(0);
+  let stop = () => {};
+  count.watch(n => {
+    if (n === 1) count.set(2);
+    if (n === 2) stop();
+  });
+  const calls: number[] = [];
+  stop = count.watch(n => calls.push(n));
+  const total = count.pick(n => n * 10);
+  const doubled = derive([total], n => n * 2);
+  const values: number[] = [];
+  doubled.watch(n => values.push(n));
+  count.set(1);
+  assert.deepEqual(calls, [0]);
+  assert.deepEqual(values, [0, 40]);
+  assert.equal(total.get(), 20);
+  assert.equal(doubled.get(), 40);
+});
