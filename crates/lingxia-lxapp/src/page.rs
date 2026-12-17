@@ -71,7 +71,6 @@ static HOME_FIRST_READY: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 
 static RELAUNCH_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 
-
 /// Runs as a reLaunch begins, while the pages it ends are still on screen.
 pub fn set_relaunch_observer(observer: fn()) {
     let _ = RELAUNCH_OBSERVER.set(observer);
