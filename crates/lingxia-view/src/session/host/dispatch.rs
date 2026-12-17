@@ -132,7 +132,9 @@ impl<A: PlatformAdapter> Inner<A> {
                         )
                     };
                     focus = Some((styled, visible));
-                    interest = Some(trigger);
+                    // Only focus a key moved shows a hint: a dialog that takes focus
+                    // for a tap that opened it is no request for one.
+                    interest = Some(trigger.filter(|_| visible));
                     platform.push(if own || !visible {
                         Effect::ClearFocusRing
                     } else {

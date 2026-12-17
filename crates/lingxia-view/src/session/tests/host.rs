@@ -7698,6 +7698,36 @@ fn an_interest_trigger_shows_its_hint_after_a_rest_and_hides_it_after_the_grace(
 }
 
 #[test]
+fn a_dialog_tapped_open_focuses_its_first_control_without_showing_its_hint() {
+    let worker = ViewWorker::spawn("test-interest-dialog").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "function render(){const open=useLocal(false);return h('page',{},h('button',{'data-testid':'open',onClick:()=>open.set(true),style:{width:100,height:40}},'Open'),h('dialog',{open:open.value,onOpenChange(){open.set(false)},'aria-label':'Sheet'},h('button',{interestFor:'tip','aria-label':'Refresh','data-testid':'refresh',onClick(){},style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',style:{width:60,height:30,backgroundColor:'#ff0000'}})))}",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let shown = |host: &ViewHost<Fake>| {
+        let rects = host.adapter().log.lock().unwrap().rects.clone();
+        rects.iter().any(|(color, _)| color[..3] == [255, 0, 0])
+    };
+    tap(&host, 20.0, 20.0);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    let refresh = host
+        .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"refresh\"]"}))
+        .unwrap();
+    assert_eq!(refresh["count"], 1, "the dialog opened: {refresh}");
+    platform.advance(Duration::from_millis(800));
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert!(
+        !shown(&host),
+        "focus a tap moved into the dialog is not keyboard focus, so no hint"
+    );
+}
+
+#[test]
 fn a_hints_open_and_close_delays_reach_the_core_while_it_is_closed() {
     let worker = ViewWorker::spawn("test-interest-delay").unwrap();
     let platform = Platform::new(&[&worker]);
