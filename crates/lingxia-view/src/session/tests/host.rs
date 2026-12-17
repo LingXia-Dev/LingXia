@@ -9399,6 +9399,7 @@ fn a_hidden_page_hearing_the_keyboard_first_presents_after_the_shown_page() {
     }
     // The hidden page hears it first, and the idle worker has time to take its frame before
     // the shown page hears it.
+    let held = std::time::Instant::now();
     hidden.redraw_behind();
     for _ in 0..20 {
         while let Ok(task) = platform.tasks.try_recv() {
@@ -9413,8 +9414,10 @@ fn a_hidden_page_hearing_the_keyboard_first_presents_after_the_shown_page() {
     platform.settle(&[&shown, &hidden]);
     let (shown_at, hidden_at) = (presents(&shown), presents(&hidden));
     assert!(shown_at.len() > before.0 && hidden_at.len() > before.1);
+    // A loaded machine can outlast the hold, and then the hidden page rightly goes first.
     assert!(
-        shown_at[before.0] <= hidden_at[before.1],
+        shown_at[before.0] <= hidden_at[before.1]
+            || hidden_at[before.1] >= held + crate::session::host::NAVIGATION_HOLD,
         "the hidden page's catch-up presented before the shown page's frame"
     );
 }

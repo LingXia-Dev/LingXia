@@ -64,6 +64,8 @@ pub use pump::REFUSED_PRESENTS;
 pub use reveal::{BLANK_TOLERANCE, BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
 pub use telemetry::TransitionEvent;
 pub use text_menu::{MenuAction, MenuTarget, TextMenu};
+#[cfg(test)]
+pub(crate) use worker::NAVIGATION_HOLD;
 pub use worker::ViewWorker;
 
 const BOOTSTRAP: Duration = Duration::from_secs(5);
