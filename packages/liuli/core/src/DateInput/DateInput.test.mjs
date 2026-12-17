@@ -146,7 +146,7 @@ test('With a time, a reset from outside empties both parts; a part the reader se
     import { useLocal } from '@lingxia/view';
     import { DateInput } from '@liulidesign/core/DateInput';
     export function render() {
-      const when = useLocal('2026-11-20T09:00');
+      const when = useLocal<string | null>('2026-11-20T09:00');
       return <page>
         <DateInput hasTime label="Remind me" bind={when} data-testid="remind" />
         <button data-testid="reset" onClick={() => when.set(null)}><text>Reset</text></button>
@@ -176,7 +176,7 @@ test('With a time, focus and blur run as focus enters and leaves the pair, not a
     import { useLocal } from '@lingxia/view';
     import { DateInput } from '@liulidesign/core/DateInput';
     export function render() {
-      const when = useLocal(null);
+      const when = useLocal<string | null>(null);
       const said = useLocal('');
       const say = word => said.set(said.value + word);
       return <page>
@@ -205,7 +205,7 @@ test('With a time, the ruled-out days reach the day part', async () => {
     import { useLocal } from '@lingxia/view';
     import { DateInput } from '@liulidesign/core/DateInput';
     export function render() {
-      const when = useLocal(null);
+      const when = useLocal<string | null>(null);
       return <page><DateInput hasTime label="Pick up" bind={when} disabledDays={{ weekdays: [7] }} data-testid="pick" /></page>;
     }
   `);

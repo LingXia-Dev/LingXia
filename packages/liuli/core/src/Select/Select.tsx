@@ -35,7 +35,7 @@ export type SelectBinding<V extends string = string> =
       bind: Local<V>;
       hasClear?: false;
       value?: never;
-      onChange?: (value: V | null) => void;
+      onChange?: (value: V) => void;
     }
   | {
       bind?: never;
@@ -80,8 +80,13 @@ export function Select<const V extends string = string>(props: SelectProps<V>) {
   const current = props.bind ? props.bind.value : props.value;
   // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
   const set = (next: V | null) => {
-    if (next === null && !props.hasClear) return;
-    if (props.bind) (props.bind.set as (value: V | null) => void)(next);
+    if (next === null) {
+      if (!props.hasClear) return;
+      props.bind?.set(null);
+      props.onChange?.(null);
+      return;
+    }
+    if (props.bind) (props.bind.set as (value: V) => void)(next);
     props.onChange?.(next);
   };
   const showClear = hasClear && current !== null && !disabled;

@@ -170,7 +170,7 @@ test('without today, the day in the page\'s time zone is today, and a new day mo
     import { useLocal } from '@lingxia/view';
     import { Calendar } from '@liulidesign/core/Calendar';
     export function render() {
-      const day = useLocal(null);
+      const day = useLocal<string | null>(null);
       return <page><Calendar label="Day" bind={day} data-testid="day" /></page>;
     }
   `, { now: Date.UTC(2026, 10, 20, 15, 30), env: { timeZone: 'Asia/Shanghai' } });
