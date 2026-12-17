@@ -768,7 +768,7 @@
     "description": "Text on the device page."
   },
   "device.chooseAnOrientationAnd": {
-    "defaultMessage": "Choose an orientation and listen for changes",
+    "defaultMessage": "Choose a lock and observe the viewport dimensions",
     "description": "Text on the device page."
   },
   "device.clearLogs": {
@@ -828,7 +828,7 @@
     "description": "Text on the device page."
   },
   "device.lockAndFollowOrientation": {
-    "defaultMessage": "Lock and follow orientation",
+    "defaultMessage": "Page orientation",
     "description": "Text on the device page."
   },
   "device.lockLandscape": {
@@ -865,10 +865,6 @@
   },
   "device.openTheNativePhone": {
     "defaultMessage": "Open the native phone dialer",
-    "description": "Text on the device page."
-  },
-  "device.orientationEvents": {
-    "defaultMessage": "Orientation events",
     "description": "Text on the device page."
   },
   "device.osName": {

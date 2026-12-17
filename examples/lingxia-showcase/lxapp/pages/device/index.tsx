@@ -1,4 +1,4 @@
-import { t, useAction, useLocal } from '@lingxia/view';
+import { t, useAction, useEnv, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { MetadataList } from '@liulidesign/core/MetadataList';
@@ -21,13 +21,12 @@ export function render({ data, actions }: View) {
   const vibrate = useAction(actions.vibrate);
   const call = useAction(actions.dial);
   const lock = useAction(actions.lockOrientation);
-  const listenOrientation = useAction(actions.watchOrientation);
+  const { width, height } = useEnv().viewport;
   const type: DeviceTitle = titles.find(title => title === data.currentType) ?? 'device';
   const info = data.deviceInfo;
   const screen = data.screenInfo;
   const network = data.networkInfo;
   const changed = data.networkChange;
-  const events = data.orientationEvents;
   return (
     <page title={t('title.device')} data-testid="device-page" data-mode={type} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -140,24 +139,12 @@ export function render({ data, actions }: View) {
               <view className="grid gap-3 grid-cols-2">
                 <Button variant="primary" data-testid="device-orientation-portrait" onClick={() => lock.run('portrait')} label={t('device.lockPortrait')} />
                 <Button variant="primary" data-testid="device-orientation-landscape" onClick={() => lock.run('landscape')} label={t('device.lockLandscape')} />
-                <Button data-testid="device-orientation-listen-start" onClick={listenOrientation.run} label={t('device.startListening')} />
-                <Button data-testid="device-orientation-listen-stop" clickAction={actions.unwatchOrientation} label={t('device.stopListening')} />
               </view>
-              <Banner error={lock.error ?? listenOrientation.error} fallback={t('common.requestFailed')} />
+              <Banner error={lock.error} fallback={t('common.requestFailed')} />
               <MetadataList label={t('device.lockAndFollowOrientation')} data-testid="device-orientation" items={[
-                { id: 'listening', label: t('device.listening'), value: yesNo(data.orientationListening) },
                 { id: 'lock', label: t('device.lockTarget'), value: shown(data.orientationLock) },
-                { id: 'value', label: t('device.currentValue'), value: shown(data.deviceOrientationValue) },
+                { id: 'value', label: t('device.currentValue'), value: `${width} × ${height}` },
               ]} />
-              <view className="flex-row items-center justify-between gap-3">
-                <text className="text-sm font-semibold">{t('device.orientationEvents')}</text>
-                <Button variant="ghost" size="sm" data-testid="device-orientation-clear" clickAction={actions.clearOrientationEvents} label={t('device.clearLogs')} />
-              </view>
-              <scroll data-testid="device-orientation-event-scroll" className="max-h-56 p-3 rounded-lg border border-line bg-surface-sunken">
-                <text data-testid="device-orientation-events" className="text-xs break-all whitespace-pre-line">
-                  {events.join('\n') || '--'}
-                </text>
-              </scroll>
             </Section>
           )}
         </view>

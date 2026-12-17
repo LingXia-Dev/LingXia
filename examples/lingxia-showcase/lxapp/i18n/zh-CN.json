@@ -576,7 +576,7 @@
     "defaultMessage": "拨打"
   },
   "device.chooseAnOrientationAnd": {
-    "defaultMessage": "选择方向并监听变化"
+    "defaultMessage": "锁定方向后观察页面宽高变化"
   },
   "device.clearLogs": {
     "defaultMessage": "清除日志"
@@ -621,7 +621,7 @@
     "defaultMessage": "监听中"
   },
   "device.lockAndFollowOrientation": {
-    "defaultMessage": "锁定并跟随方向"
+    "defaultMessage": "页面方向"
   },
   "device.lockLandscape": {
     "defaultMessage": "锁定横屏"
@@ -649,9 +649,6 @@
   },
   "device.openTheNativePhone": {
     "defaultMessage": "打开系统拨号界面"
-  },
-  "device.orientationEvents": {
-    "defaultMessage": "方向事件"
   },
   "device.osName": {
     "defaultMessage": "系统名称"

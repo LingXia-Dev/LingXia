@@ -71,14 +71,6 @@ export default [
     reason: "no injected network-change fixture; DEVICE-002 only toggles the listen flag",
   },
   {
-    id: "PEND-ORIENT-EVT-001",
-    implementedOn: ["android"],
-    title: "onDeviceOrientationChange fires after a host rotate",
-    mode: "external-fixture",
-    covers: ["lx.device.orientation.watch"],
-    reason: "ANDROID-ORIENTATION-001 verifies rotation events and unsubscribe on Android; other hosts still need event delivery coverage",
-  },
-  {
     id: "PEND-WIFI-001",
     title: "connectWifi joins a network",
     mode: "external-fixture",

@@ -534,13 +534,10 @@ export interface TrayApi {
   readonly menu: TrayMenuApi;
 }
 
-/** `lx.device`: the device: identity, screen, orientation, location, keys and haptics. */
+/** `lx.device`: the device: identity, screen, location, keys and haptics. */
 export interface DeviceApi {
   /** The device's maker, model and OS. */
   readonly info: Readonly<DeviceInfo>;
-
-  /** Screen orientation: read it and follow it; a page locks it with `page.orientation`. */
-  readonly orientation: OrientationApi;
 
   /** Device permissions: read one without prompting, or ask for it. */
   readonly permission: PermissionApi;
@@ -560,9 +557,6 @@ export interface ClipboardApi {}
 
 /** `lx.media`: inspect, compress and preview images and videos. */
 export interface MediaApi {}
-
-/** `lx.device.orientation`: the orientation in effect, read or followed. */
-export interface OrientationApi extends Live<DeviceOrientation> {}
 
 /** `lx.pick`: let the person choose files, a folder, photos and videos, or scan a code. */
 export interface PickApi {}
@@ -795,7 +789,7 @@ export interface Lx {
   readonly audio: AudioApi;
   /** Read and write the system clipboard. */
   readonly clipboard: ClipboardApi;
-  /** The device: identity, screen, orientation, location, keys and haptics. */
+  /** The device: identity, screen, location, keys and haptics. */
   readonly device: DeviceApi;
   /** Network status, downloads, uploads and Wi-Fi. */
   readonly network: NetworkApi;
@@ -4477,7 +4471,6 @@ export interface DeviceApi {
    */
   haptics(kind?: HapticKind): void;
   readonly info: Readonly<DeviceInfo>;
-  readonly orientation: OrientationApi;
   readonly timeZone: Live<string>;
   readonly hourCycle: Live<'h12' | 'h23'>;
   readonly screen: Live<ScreenInfo>;
@@ -4847,19 +4840,6 @@ export interface NetworkApi {
    * @throws {E_ABORT} `signal` was aborted (on read).
    */
   sse(url: string | URL, options?: SseOptions): SseStream;
-}
-
-export interface OrientationApi {
-  /**
-   * The orientation in effect: the lock (not how the device is held), or the
-   * screen's shape when unlocked.
-   */
-  get(): DeviceOrientation;
-  /**
-   * Delivers the orientation in effect before returning, then each change: the
-   * lock (not how the device is held), or the screen's shape when unlocked.
-   */
-  watch(callback: (value: DeviceOrientation) => unknown, options?: SignalOptions): () => void;
 }
 
 export interface PermissionApi {

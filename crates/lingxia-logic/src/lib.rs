@@ -76,7 +76,6 @@ impl LxLogicExtension for LxLogicRuntime {
         lxapp::init(ctx)?;
         device::init(ctx)?;
         clipboard::init(ctx)?;
-        display::init(ctx)?;
         location::init(ctx)?;
         update::init(ctx)?;
         message_port::init(ctx)?;

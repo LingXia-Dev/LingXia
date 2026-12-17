@@ -19,10 +19,10 @@ function live() {
 }
 
 async function fixture() {
-  const status = live(), orientation = live();
-  const lx = createLxMock({ network: { status }, device: { orientation } });
+  const status = live();
+  const lx = createLxMock({ network: { status } });
   const mounted = await mount(devicePage, { lx });
-  return { mounted, status, orientation };
+  return { mounted, status };
 }
 
 test('a network listener subscribes once and stops on Stop, hide and unload', async () => {
@@ -47,17 +47,12 @@ test('a network listener subscribes once and stops on Stop, hide and unload', as
   assert.equal(f.status.size, 0);
 });
 
-test('orientation events are logged newest first, at most twenty', async () => {
+test('the orientation target belongs to the page lock', async () => {
   const f = await fixture();
   try {
-    f.mounted.actions.watchOrientation();
-    for (let i = 0; i < 25; i++) f.orientation.emit(i % 2 ? 'landscape' : 'portrait');
-    assert.equal(f.mounted.data.orientationEvents.length, 20);
-    assert.match(f.mounted.data.orientationEvents[0], /portrait$/);
-    assert.equal(f.mounted.data.deviceOrientationValue, 'portrait');
-    await f.mounted.hide();
-    assert.equal(f.orientation.size, 0);
-    assert.equal(f.mounted.data.orientationListening, false);
+    f.mounted.actions.lockOrientation('landscape');
+    assert.equal(f.mounted.orientation, 'landscape');
+    assert.equal(f.mounted.data.orientationLock, 'landscape');
   } finally {
     await f.mounted.unmount();
   }

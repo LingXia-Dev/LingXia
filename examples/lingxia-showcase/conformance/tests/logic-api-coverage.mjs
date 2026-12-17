@@ -38,8 +38,6 @@ export default {
     { "api": "lx.device.haptics", "mode": "automated", "owner": "DEVICE-ABSENT-001", "targets": ["windows", "macos"] },
     { "api": "lx.network.status.get", "mode": "automated", "owner": "DEVICE-002" },
     { "api": "lx.network.status.watch", "mode": "external-fixture", "owner": "PEND-NET-FIRE-001" },
-    { "api": "lx.device.orientation.get", "mode": "automated", "owner": "DEVICE-ORIENTATION-001" },
-    { "api": "lx.device.orientation.watch", "mode": "external-fixture", "owner": "PEND-ORIENT-EVT-001" },
     { "api": "lx.fs.userData", "mode": "automated", "owner": "LOGIC-004" },
     { "api": "lx.fs.userCache", "mode": "automated", "owner": "LOGIC-004" },
     { "api": "lx.network.download", "mode": "automated", "owner": "TRANSFER-DOWNLOAD-001" },

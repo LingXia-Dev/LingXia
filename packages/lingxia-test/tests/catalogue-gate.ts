@@ -64,7 +64,6 @@ import type {
   MediaApi,
   NetworkApi,
   DeviceApi,
-  OrientationApi,
   WifiApi,
   NotificationApi,
   PageHandle,
@@ -138,7 +137,6 @@ import type {
   NETWORK_DRIVER_API,
   NETWORK_ROUTE_API,
   NOTIFICATION_API,
-  ORIENTATION_API,
   PAGE_DRIVER_API,
   PAGE_GESTURE_API,
   PAGE_HANDLE_API,
@@ -201,7 +199,6 @@ export type ManifestGate = [
   AssertTrue<Exact<MediaApi, typeof MEDIA_API>>,
   AssertTrue<Exact<NetworkApi, typeof NETWORK_API>>,
   AssertTrue<Exact<DeviceApi, typeof DEVICE_API>>,
-  AssertTrue<Exact<OrientationApi, typeof ORIENTATION_API>>,
   AssertTrue<Exact<WifiApi, typeof WIFI_API>>,
   AssertTrue<Exact<NavApi, typeof NAV_API>>,
   AssertTrue<Exact<ControlApi['terminal'], typeof TERMINAL_API>>,
@@ -296,7 +293,6 @@ type RuntimeSurfaceTypes = {
   'lx.ui': UiApi;
   'lx.pick': PickApi;
   'lx.device': DeviceApi;
-  'lx.device.orientation': OrientationApi;
   'lx.device.timeZone': DeviceApi['timeZone'];
   'lx.device.hourCycle': DeviceApi['hourCycle'];
   'lx.device.screen': DeviceApi['screen'];

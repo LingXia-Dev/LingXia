@@ -74,13 +74,11 @@ export const DEVICE_API = [
   'location',
   'onKeyDown',
   'onKeyUp',
-  'orientation',
   'permission',
   'screen',
   'systemSettings',
   'timeZone',
 ] as const;
-export const ORIENTATION_API = LIVE_API;
 export const NETWORK_API = ['download', 'sse', 'status', 'upload', 'wifi'] as const;
 export const WIFI_API = ['connect', 'current', 'list', 'onChange'] as const;
 export const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
@@ -471,19 +469,13 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.device',
     members: DEVICE_API,
-    properties: ['hourCycle', 'info', 'orientation', 'permission', 'screen', 'timeZone'],
+    properties: ['hourCycle', 'info', 'permission', 'screen', 'timeZone'],
   },
   {
     name: 'lx.device.permission',
     layer: 'logic',
     expression: 'lx.device.permission',
     members: PERMISSION_API,
-  },
-  {
-    name: 'lx.device.orientation',
-    layer: 'logic',
-    expression: 'lx.device.orientation',
-    members: ORIENTATION_API,
   },
   {
     name: 'lx.device.timeZone',

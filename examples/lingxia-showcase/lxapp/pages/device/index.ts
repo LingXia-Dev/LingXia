@@ -9,36 +9,22 @@ export default definePage({
     networkInfo: null as NetworkInfo | null,
     networkChange: null as NetworkInfo | null,
     networkListening: false,
-    orientationListening: false,
-    deviceOrientationValue: '',
-    orientationEvents: [] as string[],
     orientationLock: '',
   },
   setup(page) {
     // Each running listener ends when its controller aborts: a stop button, hiding, or unload.
     let network: AbortController | undefined;
-    let orientation: AbortController | undefined;
     const stopNetwork = () => {
       network?.abort();
       network = undefined;
       page.set({ networkListening: false });
     };
-    const stopOrientation = () => {
-      orientation?.abort();
-      orientation = undefined;
-      page.set({ orientationListening: false });
-    };
-    const stopAll = () => {
-      stopNetwork();
-      stopOrientation();
-    };
-
     return {
       onLoad({ type }) {
         page.set({ currentType: typeof type === 'string' && type ? type : 'device' });
       },
-      onHide: stopAll,
-      onUnload: stopAll,
+      onHide: stopNetwork,
+      onUnload: stopNetwork,
       actions: {
         readDeviceInfo() {
           page.set({ deviceInfo: lx.device.info });
@@ -64,23 +50,7 @@ export default definePage({
         unwatchNetworkStatus: stopNetwork,
         lockOrientation(value: DeviceOrientation) {
           page.orientation.lock(value);
-          page.set({ orientationLock: lx.device.orientation.get() });
-        },
-        watchOrientation() {
-          if (orientation) return;
-          const controller = new AbortController();
-          lx.device.orientation.watch(value => {
-            page.update(d => {
-              d.deviceOrientationValue = value;
-              d.orientationEvents = [`${new Date().toISOString()}  ${value}`, ...d.orientationEvents].slice(0, 20);
-            });
-          }, { signal: controller.signal });
-          orientation = controller;
-          page.set({ orientationListening: true });
-        },
-        unwatchOrientation: stopOrientation,
-        clearOrientationEvents() {
-          page.set({ orientationEvents: [] });
+          page.set({ orientationLock: value });
         },
       },
     };

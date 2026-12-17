@@ -397,7 +397,7 @@ All fields are optional; `appearance` (`light`, `dark`) pins the page, `maxTextS
 `orientation` (`portrait`, `landscape`, `auto`) applies unless the page
 calls `page.orientation.lock()`; the lock ends with `unlock()` or when that page
 unloads. Unset (or `auto`), the page follows the host app's orientation: leave it
-unset unless the page only works one way. `lx.device.orientation.get()` / `watch(cb)` report the orientation in effect.
+unset unless the page only works one way. Adapt layout to the viewport with `useEnv().viewport` in GPU Views or CSS `@media (orientation: landscape)` in WebViews.
 
 ### Text in several languages
 

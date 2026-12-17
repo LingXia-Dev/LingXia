@@ -38,14 +38,13 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
   expect(['dev', 'prod']).toContain(result.env);
 });
 
-test("register and remove portable runtime listeners", { id: "LOGIC-002", covers: ['lx.network.status.watch', 'lx.device.orientation.watch', 'lx.device.onKeyDown', 'lx.device.onKeyUp', 'lx.network.wifi.onChange'], app: SHOWCASE_APP_ID }, async (t) => {
+test("register and remove portable runtime listeners", { id: "LOGIC-002", covers: ['lx.network.status.watch', 'lx.device.onKeyDown', 'lx.device.onKeyUp', 'lx.network.wifi.onChange'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-002");
 
   const result = await app.logic.eval(async ({ lx }) => {
     const callback = () => {};
     const unsubscribes = [
       lx.network.status.watch(callback),
-      lx.device.orientation.watch(callback),
       lx.device.onKeyDown(callback),
       lx.device.onKeyUp(callback),
       lx.network.wifi.onChange(callback),
@@ -54,7 +53,7 @@ test("register and remove portable runtime listeners", { id: "LOGIC-002", covers
     unsubscribes.forEach((off) => off());
     // A spent handle is inert: calling it again must not disturb a later
     // subscription on the same function.
-    const offAgain = lx.device.orientation.watch(callback);
+    const offAgain = lx.network.status.watch(callback);
     unsubscribes.forEach((off) => off());
     offAgain();
     return true;

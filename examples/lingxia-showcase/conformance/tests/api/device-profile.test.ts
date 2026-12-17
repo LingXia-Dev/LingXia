@@ -57,7 +57,7 @@ const ORIENTATION_SUPPORT: Record<string, boolean> = {
 
 test('accept both device orientations and reject an unknown one', {
   id: 'DEVICE-ORIENTATION-001',
-  covers: ['page.orientation.lock', 'page.orientation.unlock', 'lx.device.orientation.get'],
+  covers: ['page.orientation.lock', 'page.orientation.unlock'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app, defer } = bindFixture(t, 'DEVICE-ORIENTATION-001');
@@ -71,7 +71,7 @@ test('accept both device orientations and reject an unknown one', {
     await app.logic.eval(({ currentPage }) => { currentPage()?.orientation.unlock(); return true; }).catch(() => undefined);
   });
 
-  const result = await app.logic.eval(({ lx, currentPage }) => {
+  const result = await app.logic.eval(({ currentPage }) => {
     const page = currentPage();
     if (!page) throw new Error('no current page');
     // 'sideways' is not an orientation: the probe passes it on purpose.
@@ -81,11 +81,8 @@ test('accept both device orientations and reject an unknown one', {
       catch (error) { return { ok: false, code: (error as { code?: string } | null)?.code }; }
     };
     const landscape = attempt('landscape');
-    // `get` reports the lock itself, so it answers before the window turns.
-    const lockedTo = lx.device.orientation.get();
     return {
       landscape,
-      lockedTo,
       portrait: attempt('portrait'),
       unlock: (() => {
         try { page.orientation.unlock(); return { ok: true }; }
@@ -104,7 +101,6 @@ test('accept both device orientations and reject an unknown one', {
     return;
   }
   expect(result.landscape.ok).toBe(true);
-  expect(result.lockedTo).toBe('landscape');
   expect(result.portrait.ok).toBe(true);
   expect(result.unlock.ok).toBe(true);
   expect(result.invalid.ok).toBe(false);

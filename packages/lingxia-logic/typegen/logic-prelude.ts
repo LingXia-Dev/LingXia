@@ -531,13 +531,10 @@ export interface TrayApi {
   readonly menu: TrayMenuApi;
 }
 
-/** `lx.device`: the device: identity, screen, orientation, location, keys and haptics. */
+/** `lx.device`: the device: identity, screen, location, keys and haptics. */
 export interface DeviceApi {
   /** The device's maker, model and OS. */
   readonly info: Readonly<DeviceInfo>;
-
-  /** Screen orientation: read it and follow it; a page locks it with `page.orientation`. */
-  readonly orientation: OrientationApi;
 
   /** Device permissions: read one without prompting, or ask for it. */
   readonly permission: PermissionApi;
@@ -557,9 +554,6 @@ export interface ClipboardApi {}
 
 /** `lx.media`: inspect, compress and preview images and videos. */
 export interface MediaApi {}
-
-/** `lx.device.orientation`: the orientation in effect, read or followed. */
-export interface OrientationApi extends Live<DeviceOrientation> {}
 
 /** `lx.pick`: let the person choose files, a folder, photos and videos, or scan a code. */
 export interface PickApi {}
@@ -792,7 +786,7 @@ export interface Lx {
   readonly audio: AudioApi;
   /** Read and write the system clipboard. */
   readonly clipboard: ClipboardApi;
-  /** The device: identity, screen, orientation, location, keys and haptics. */
+  /** The device: identity, screen, location, keys and haptics. */
   readonly device: DeviceApi;
   /** Network status, downloads, uploads and Wi-Fi. */
   readonly network: NetworkApi;
