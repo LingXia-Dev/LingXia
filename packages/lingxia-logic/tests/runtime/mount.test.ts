@@ -1028,3 +1028,16 @@ test("follow keeps the latest value after a synchronous nested write", async () 
     await mounted.unmount();
   }
 });
+
+test("array mutators keep returning draft rows through moves and chained edits", () => {
+  const rows = defineStore([{ info: { n: 2 } }, { info: { n: 1 } }]);
+  rows.update(d => {
+    d.reverse()[0].info.n = 5;
+    d.sort((a, b) => a.info.n - b.info.n);
+    const [removed] = d.splice(1, 1);
+    removed.info.n++;
+    d.unshift(removed);
+  });
+  assert.deepEqual(rows.get().map(row => row.info.n), [6, 2]);
+  assert.ok(Object.isFrozen(rows.get()[0].info));
+});

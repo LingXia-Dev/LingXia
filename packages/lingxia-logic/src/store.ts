@@ -225,7 +225,9 @@ function createStoreDraft<T extends object>(base: T, label: string) {
     const proxy = new Proxy(isArr ? [] : {}, {
       get(_, key) {
         const cur = current();
-        if (isArr && state.children.size === 0 && (key === 'push' || key === 'pop' || key === 'shift' || key === 'unshift' || key === 'splice' || key === 'reverse' || key === 'sort')) {
+        // Only these methods return a length. Mutators that expose rows or the array
+        // must run on the proxy so a chained edit never sees a frozen base or a raw copy.
+        if (isArr && state.children.size === 0 && (key === 'push' || key === 'unshift')) {
           const fn = Array.prototype[key as keyof unknown[]] as (...args: unknown[]) => unknown;
           return (...args: unknown[]) => fn.apply(write(), args);
         }
