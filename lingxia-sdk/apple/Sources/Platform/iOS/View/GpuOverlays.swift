@@ -221,6 +221,8 @@ final class GpuOverlayHost: NSObject {
         if view.blocking { block(false) }
         if page.holdsKeyboard { focus(false) }
         view.isHidden = true
+        page.clearCpuContents()
+        gpuPageTrim(token)
     }
 
     func show() {

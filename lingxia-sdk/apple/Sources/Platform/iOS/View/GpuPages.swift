@@ -287,12 +287,25 @@ final class GpuPageView: UIView {
         onRevealed = nil
     }
 
-    /// Off screen and not kept: drop the layer's drawables; the next attach sizes the layer
-    /// again. Setting `contents` on a CAMetalLayer stops it showing presented drawables.
+    /// Clears any CPU-rendered `CGImage` from `metalView.layer.contents` without touching
+    /// `CAMetalLayer` when presenting Metal drawables (`contents == nil`).
+    func clearCpuContents() {
+        let layer = metalView.layer
+        guard layer.contents != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.contents = nil
+        CATransaction.commit()
+    }
+
+    /// Off screen and not kept: drop the layer's drawables (or CPU `CGImage`); the next attach
+    /// sizes the layer again. Setting `contents` on a CAMetalLayer stops it showing presented
+    /// drawables, so `clearCpuContents()` leaves `contents` untouched when already `nil`.
     func releaseSurface() {
         guard window == nil, let layer = metalView.layer as? CAMetalLayer else { return }
         suspend()
         uncover()
+        clearCpuContents()
         layer.drawableSize = CGSize(width: 1, height: 1)
     }
 
@@ -1350,7 +1363,9 @@ final class GpuPageView: UIView {
               let image = CGImage(
                   width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                   bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  bitmapInfo: CGBitmapInfo(
+                      rawValue: CGBitmapInfo.byteOrder32Little.rawValue
+                          | CGImageAlphaInfo.premultipliedFirst.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
         metalView.layer.contentsScale = window?.screen.scale ?? UIScreen.main.scale

@@ -23,6 +23,8 @@ pub struct AppleAdapter {
     /// device drawn for the screen it is on. See [`DisplayList::raster_at`].
     pub(crate) raster_scale: Mutex<Option<f32>>,
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
+    /// Incremental CPU rasterizer buffers and last frame, shared with readback/screenshots.
+    pub(crate) scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
     /// The attached GPU presenter, or 0.
     #[cfg(feature = "gpu")]
     pub(crate) gpu: std::sync::atomic::AtomicU64,
@@ -30,6 +32,8 @@ pub struct AppleAdapter {
     pub(crate) landing: lingxia_view::renderer::surfaces::Landing,
     #[cfg(feature = "gpu")]
     pub(crate) target: Mutex<lingxia_view::renderer::surfaces::Target>,
+    #[cfg(feature = "gpu")]
+    pub(crate) cpu_fallback: AtomicBool,
     /// The display link runs for video frames, see [`FrameScheduler::tick`].
     #[cfg(feature = "gpu")]
     ticking: Arc<AtomicBool>,
@@ -68,6 +72,7 @@ impl AppleAdapter {
             facts: Mutex::new(None),
             raster_scale: Mutex::new(None),
             raster: OnceLock::new(),
+            scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             #[cfg(feature = "gpu")]
             gpu: std::sync::atomic::AtomicU64::new(0),
             #[cfg(feature = "gpu")]
@@ -75,6 +80,8 @@ impl AppleAdapter {
             #[cfg(feature = "gpu")]
             // CPU frames until the view attaches a Metal presenter.
             target: Mutex::new(lingxia_view::renderer::surfaces::Target::Unavailable),
+            #[cfg(feature = "gpu")]
+            cpu_fallback: AtomicBool::new(false),
             #[cfg(feature = "gpu")]
             ticking: Default::default(),
             images: Mutex::new(HashMap::new()),
@@ -174,6 +181,7 @@ impl Presenter for AppleAdapter {
             #[cfg(not(feature = "gpu"))]
             display.set_see_through();
         } else {
+            #[cfg(feature = "gpu")]
             lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         #[cfg(feature = "gpu")]
@@ -320,6 +328,10 @@ impl Presenter for AppleAdapter {
     fn deferred(&self, _: &Frame) -> bool {
         true
     }
+
+    fn release_transient(&self) {
+        self.scratch.release();
+    }
 }
 
 /// Raster thread; the pixels go to the view on the main thread. Every frame is
@@ -328,13 +340,25 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
     let Some(strong) = host.upgrade() else {
         return;
     };
-    let frame = match display.rasterize() {
+    let (epoch, mut scratch) = strong.adapter().scratch.take();
+    let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
+            strong.adapter().scratch.put(epoch, scratch);
             strong.deferred_presented(generation, false);
             return strong.fail(error);
         }
     };
+    let (width, height) = (
+        u32::from(frame.pixels.width()),
+        u32::from(frame.pixels.height()),
+    );
+    let mut bgra = frame.pixels.data_as_u8_slice().to_vec();
+    for pixel in bgra.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    scratch.recycle(frame.pixels);
+    strong.adapter().scratch.put(epoch, scratch);
     drop(strong);
     let host = host.clone();
     crate::dispatch::post_after(
@@ -344,13 +368,9 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
                 return;
             };
             let adapter = host.adapter();
-            let (width, height) = (frame.pixels.width(), frame.pixels.height());
-            let shown = adapter.shell.present_pixels(
-                adapter.token,
-                frame.pixels.data_as_u8_slice(),
-                u32::from(width),
-                u32::from(height),
-            );
+            let shown = adapter
+                .shell
+                .present_pixels(adapter.token, &bgra, width, height);
             host.deferred_presented(generation, shown);
         }),
     );
@@ -393,11 +413,20 @@ impl MainThread for AppleAdapter {
 
 impl EnvironmentSource for AppleAdapter {
     fn environment(&self) -> Option<FrameEnvironment> {
-        self.facts
+        let environment = self
+            .facts
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()?
-            .environment()
+            .environment()?;
+        #[cfg(feature = "gpu")]
+        let cpu = self.cpu_fallback.load(Ordering::Acquire);
+        #[cfg(not(feature = "gpu"))]
+        let cpu = true;
+        if cpu {
+            self.scratch.prepare(environment.width, environment.height);
+        }
+        Some(environment)
     }
 }
 
