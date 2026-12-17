@@ -71,6 +71,10 @@ that changes something goes through `useAction`. Name read actions as nouns (`ac
 read-only, and every update re-renders the page. `import type { View } from './$types'` types it, and
 `view.actions`, from the page's Logic.
 
+Use `page.set` to replace whole keys. Omit a key to keep its value, assign `null` if the data
+type allows an empty value, or remove an optional key with `page.update(d => { delete d.item })`.
+Assigning `undefined` directly to a draft field or a top-level patch key throws before the update commits.
+
 ## Actions
 
 `view.actions` holds the Logic page's `actions`. Call one from an event handler (calling during render is refused with `VIEW_RENDER`) with at most one
@@ -82,9 +86,17 @@ An action that takes no payload can be the handler itself, `onClick={actions.ref
 without the press event); one that takes a payload is wrapped, `onClick={() => actions.open({ id })}`,
 and passing it bare is a type error.
 
-A signal cancels a call: `actions.search({ q }, { signal })`, or `actions.refresh(undefined, { signal })` with no
-payload. When it aborts, Logic is told as a stream's `cancel()` tells it, and the call rejects with the
-signal's `reason`; an already aborted signal sends nothing.
+The first argument is the payload. Pass cancellation options second, including on `run`.
+Use `actions.refresh()` for an ordinary call and `actions.refresh(undefined, { signal })` to cancel
+one with no payload. With a payload, use `actions.search({ q }, { signal })`. A business object
+such as `{ signal: undefined }` reaches Logic as `{}`, distinct from an omitted argument.
+Aborting tells Logic to stop and rejects the call with the original reason. A signal already
+aborted sends nothing.
+
+A GPU View accepts up to 65,536 UTF-8 bytes of normalized JSON per action, read or channel payload.
+Object fields holding `undefined` are omitted. Array holes and `undefined` elements count as `null`.
+The traversal also visits at most 65,536 object fields, including omitted ones, at up to 64 levels
+below the root. WebView limits the complete transport frame, including its headers.
 
 Logic for the first example:
 
@@ -165,6 +177,11 @@ while what else it captures holds, and a child given it as a prop does not re-ru
 ## `useLocal(initial)`
 
 A cell of JSON state that belongs to the component instance ([Pages and components](pages-and-components.md)).
+
+Match the cell to everything its control can write. A clearable amount needs
+`useLocal<number | null>(1)`. A Select with `hasClear` needs a nullable choice, such as
+`useLocal<Plan | null>(null)`. To display a value, pass `cell.value`. To observe a bound
+control, pass `onChange` alongside `bind`. It runs once after the cell has changed.
 
 - `.value` is deeply read-only. `.set(next)` replaces it and re-renders; it is refused during render
   (`VIEW_RENDER`); on a cell whose component has unmounted it does nothing, so a result that lands
@@ -407,7 +424,11 @@ For frequent items (tokens, progress ticks), `useAction(action, { onData })` han
 
 ## `useRead(action, { params?, enabled? })`
 
-Reads a Logic action: calls it after the frame that declares it commits, and again whenever `params`
+Pass the page action directly. A wrapper such as `() => actions.find(id)` loses the action's
+identity. For a component prop, use `View['actions']['find']` or `CallAction<[id: string], User>`.
+A disabled read can omit required params, e.g. `useRead(actions.find, id ? { params: id } : { enabled: false })`.
+
+The framework calls the action after the frame that declares it commits, and again whenever `params`
 (compared as JSON) changes; `enabled: false` holds it off. Give it an action that is safe to call again;
 one that changes something goes through `useAction`.
 
