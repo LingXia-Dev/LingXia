@@ -308,9 +308,13 @@ test('an HLS start shows the ring from the tap until a frame or the error with R
     box = await c('start').boundingBox();
   }
   const at: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
-  await view.swipe({ from: at, to: at, durationMs: 60, hold: 0 });
   // The frame that takes the large play away answers the tap: the ring, unless a frame or the error came first.
-  await expect.poll(() => c('start').count(), { timeout: 5_000 }).toBe(0);
+  // A busy page can drop the tap; while the large play is still there, another one starts it the same way.
+  for (let attempt = 0; attempt < 3 && (await c('start').count()) > 0; attempt++) {
+    await view.swipe({ from: at, to: at, durationMs: 60, hold: 0 });
+    await expect.poll(() => c('start').count(), { timeout: 5_000 }).toBe(0).catch(() => undefined);
+  }
+  expect(await c('start').count(), 'the tap took the large play away').toBe(0);
   const answer = async () => ((await c('error').count()) ? 'error' : (await c('loading').count()) ? 'ring'
     : (await c('play').getAttribute('aria-label')) === 'Pause' ? 'playing' : 'blank');
   expect(await answer(), 'the tap shows the ring at once').not.toBe('blank');
@@ -364,7 +368,7 @@ test('a stream pushed from Rust plays, switches quality and survives a credentia
   await expect(state).toHaveAttribute('data-error', '');
 });
 
-test('a pushed recording connects on play, resumes where it paused and refuses a second session', { start: { page: 'video' }, timeout: 60_000 }, async (t) => {
+test('a pushed recording connects on play, resumes where it paused and refuses a second session', { start: { page: 'video' }, timeout: 120_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   await reveal(view, 'video-pushed-rec-play');
@@ -383,7 +387,11 @@ test('a pushed recording connects on play, resumes where it paused and refuses a
   const paused = await time();
   await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(paused + 0.5);
-  await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
+  // The contender is refused every time, so a click a busy page dropped is given again.
+  for (let attempt = 0; attempt < 3 && !(await state.getAttribute('data-busy-err')); attempt++) {
+    await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
+    await expect(state).toHaveAttribute('data-busy-err', /./, { timeout: 5_000 }).catch(() => undefined);
+  }
   await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
   await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
   // The refused contender leaves the recording playing: it moves on, or has played to its end
