@@ -460,7 +460,11 @@ fn prepare_dev_bundle_for_open(app_id: &str) {
         log::warn!("Failed to start the dev bundle sync for {app_id}: {err}");
         return;
     }
-    if wait.recv_timeout(OPEN_WAIT).is_err() {
+    // An app never installed here has nothing to fall back on: the open waits out the sync.
+    let installed = lxapp::installed_lxapp_path(app_id, lxapp::default_channel())
+        .is_some_and(|path| std::path::Path::new(&path).join("lxapp.json").is_file());
+    let patience = if installed { OPEN_WAIT } else { SYNC_DEADLINE };
+    if wait.recv_timeout(patience).is_err() {
         log::warn!("Dev bundle for {app_id} is still syncing; this open uses the installed bundle");
     }
 }
