@@ -176,6 +176,16 @@ test('each block reads in its own direction: English stays left-to-right on a He
   assert.equal(screen.getByText('שלום עולם.').props.direction, 'rtl');
 });
 
+test('a list reads in its own direction too, its markers on the side its text starts', async () => {
+  const screen = await renderPage(`
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() { return <page dir="rtl"><Markdown source={'- Account details\\n- Devices\\n\\nשלום\\n\\n- פריט\\n- עוד'} /></page>; }
+  `);
+  const [english, hebrew] = screen.queryAll(node => node.props.role === 'list');
+  assert.equal(english.props.direction, 'ltr');
+  assert.equal(hebrew.props.direction, 'rtl');
+});
+
 test('Article: footnotes are numbered as first cited, raised in the text and listed at the end; an unknown one stays text', async () => {
   const { parseMarkdown } = await parser;
   const { blocks, notes } = parseMarkdown('B[^b] and A[^a], B again[^b], and [^none].\n\n[^a]: First.\n[^b]: Second,\n  on two lines.');

@@ -92,7 +92,9 @@ export function Markdown({
     }
     if (each.type === 'list') {
       return (
-        <view key={key} role="list" className={r.list.base}>
+        // A list reads in its text's direction like any block, so its markers sit on
+        // the side that text starts from.
+        <view key={key} role="list" dir="auto" className={r.list.base}>
           {each.items.map((item, index) => (
             <view key={String(index)} role="listitem" className={r.item.base}>
               {item.isDone === undefined
