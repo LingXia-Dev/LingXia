@@ -10,16 +10,20 @@ mod accessibility;
 mod adapter;
 mod audio;
 mod autofill;
+#[cfg(feature = "gpu")]
 mod blit;
 mod dispatch;
 mod fonts;
 mod ime;
+#[cfg(feature = "gpu")]
 pub mod imported;
 mod mouse;
+#[cfg(feature = "gpu")]
 use lingxia_view::renderer::render_thread as render;
 mod surface;
 mod sys;
 mod typing;
+#[cfg(feature = "gpu")]
 mod video;
 mod xcomponent;
 
@@ -507,9 +511,10 @@ pub fn page_viewport(token: i64) -> Option<[f64; 4]> {
 }
 
 /// The newest frame page `token` showed, for a window screenshot: the window snapshot leaves
-/// XComponent surfaces out. Read on the render thread; the caller encodes.
+/// XComponent surfaces out. Read on the render thread when GPU-backed, or from CPU scratch.
 pub fn frame(token: i64) -> Option<(u32, u32, Vec<u8>)> {
-    let id = dispatch::run_on_main(move || {
+    #[cfg(feature = "gpu")]
+    if let Some(id) = dispatch::run_on_main(move || {
         pages::with(token, |host| {
             host.adapter()
                 .gpu
@@ -517,10 +522,16 @@ pub fn frame(token: i64) -> Option<(u32, u32, Vec<u8>)> {
         })
     })
     .flatten()
-    .filter(|id| *id != 0)?;
-    crate::render::run_now(move || lingxia_view::renderer::surfaces::readback(id))?
-        .ok()
-        .flatten()
+    .filter(|id| *id != 0)
+    {
+        return crate::render::run_now(move || lingxia_view::renderer::surfaces::readback(id))?
+            .ok()
+            .flatten();
+    }
+    let scratch_id =
+        dispatch::run_on_main(move || pages::with(token, |host| host.adapter().scratch.id()))
+            .flatten()?;
+    lingxia_view::renderer::cpu::PageScratch::frame(scratch_id)
 }
 
 /// One GPU page: its host, and once mounted, its XComponent node.
@@ -537,6 +548,7 @@ impl Page {
         logic: bool,
     ) -> Result<Self, String> {
         lingxia_view::text::fonts::set_system_fonts(fonts::system_fonts);
+        #[cfg(feature = "gpu")]
         video::install();
         lingxia_view::audio::install_output(audio::open);
         let worker = ViewWorker::shared(worker)?;
@@ -705,33 +717,45 @@ impl Page {
 
     /// Hidden but kept: the presenter drops its render targets; the surface keeps its frame.
     pub fn trim_surface(&self) {
-        let id = pages::with(self.token, |host| {
-            host.adapter()
-                .gpu
-                .load(std::sync::atomic::Ordering::Acquire)
-        })
-        .unwrap_or(0);
-        if id != 0 {
-            lingxia_view::renderer::beneath::trim(id, move || {
-                crate::render::run(move || lingxia_view::renderer::surfaces::trim(id));
-            });
+        #[cfg(feature = "gpu")]
+        {
+            let id = pages::with(self.token, |host| {
+                host.adapter()
+                    .gpu
+                    .load(std::sync::atomic::Ordering::Acquire)
+            })
+            .unwrap_or(0);
+            if id != 0 {
+                lingxia_view::renderer::beneath::trim(id, move || {
+                    crate::render::run(move || lingxia_view::renderer::surfaces::trim(id));
+                });
+            }
         }
+        pages::with(self.token, |host| host.adapter().scratch.release());
     }
 
-    /// The newest GPU frame as a PNG, for automation screenshots.
+    /// The newest frame as a PNG, for automation screenshots.
     pub fn screenshot_png(&self) -> Result<Option<Vec<u8>>, String> {
-        let id = pages::with(self.token, |host| {
-            host.adapter()
-                .gpu
-                .load(std::sync::atomic::Ordering::Acquire)
-        })
-        .unwrap_or(0);
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = pages::with(self.token, |host| {
+                host.adapter()
+                    .gpu
+                    .load(std::sync::atomic::Ordering::Acquire)
+            })
+            .unwrap_or(0);
+            if id != 0 {
+                // GL work stays on the render thread.
+                return crate::render::run_now(move || {
+                    lingxia_view::renderer::surfaces::screenshot_png(id)
+                })
+                .unwrap_or(Ok(None));
+            }
         }
-        // GL work stays on the render thread.
-        crate::render::run_now(move || lingxia_view::renderer::surfaces::screenshot_png(id))
-            .unwrap_or(Ok(None))
+        let Some(scratch_id) = pages::with(self.token, |host| host.adapter().scratch.id()) else {
+            return Ok(None);
+        };
+        lingxia_view::renderer::cpu::PageScratch::screenshot_png(scratch_id)
     }
 }
 
@@ -745,16 +769,19 @@ impl Drop for Page {
         // A late frame of a leaving page can reconnect its editor; the keyboard must not outlive it.
         ime::reset(self.token);
         host.dispose();
-        let surfaces = host.adapter().release_gpu();
-        if node.is_some() || !surfaces.is_empty() {
-            // Even with no presenter yet, a bind can be configuring this node's swapchain.
-            // Wait for it to see the released landing before destroying the window.
-            crate::render::run_now(move || {
-                for surface in surfaces {
-                    lingxia_view::renderer::surfaces::suspend(surface);
-                    lingxia_view::renderer::surfaces::detach(surface);
-                }
-            });
+        #[cfg(feature = "gpu")]
+        {
+            let surfaces = host.adapter().release_gpu();
+            if node.is_some() || !surfaces.is_empty() {
+                // Even with no presenter yet, a bind can be configuring this node's swapchain.
+                // Wait for it to see the released landing before destroying the window.
+                crate::render::run_now(move || {
+                    for surface in surfaces {
+                        lingxia_view::renderer::surfaces::suspend(surface);
+                        lingxia_view::renderer::surfaces::detach(surface);
+                    }
+                });
+            }
         }
         // Dropping the node destroys its window, so it goes after the swapchain.
         drop(node);

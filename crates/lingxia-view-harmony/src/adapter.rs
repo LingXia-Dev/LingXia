@@ -6,8 +6,10 @@ use crate::{Shell, accessibility, autofill, dispatch, ime, pages, surface::Nativ
 use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
 use lingxia_view::platform::*;
+#[cfg(feature = "gpu")]
 use lingxia_view::renderer::gpu::{SURFACE_REFUSED, SurfaceSource};
 use lingxia_view::renderer::pool::Mailbox;
+#[cfg(feature = "gpu")]
 use lingxia_view::renderer::surfaces::{self, Route, Target};
 use lingxia_view::renderer::window_buffers::Kept;
 use lingxia_view::session::host::{
@@ -43,6 +45,7 @@ struct Fling {
 }
 
 /// Display frames that have not ticked for this long have stopped.
+#[cfg(feature = "gpu")]
 const STALLED_MS: u64 = 250;
 
 pub struct HarmonyAdapter {
@@ -51,8 +54,10 @@ pub struct HarmonyAdapter {
     started: Instant,
     pub(crate) host: OnceLock<WeakViewHost<HarmonyAdapter>>,
     /// Display frames run for the videos of the kept frame.
+    #[cfg(feature = "gpu")]
     ticking: Arc<AtomicBool>,
     /// When the last display tick ran, ms after `started`.
+    #[cfg(feature = "gpu")]
     ticked: Arc<AtomicU64>,
     /// The page's latest measurement from ArkTS; the surface size overrides its extent.
     pub(crate) facts: Mutex<Option<DeviceFacts>>,
@@ -63,9 +68,10 @@ pub struct HarmonyAdapter {
     /// The node's top-left on screen, device pixels, for accessibility bounds.
     pub(crate) origin: Mutex<[f32; 2]>,
     /// What the next CPU frame reuses.
-    scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
+    pub(crate) scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
     window: Mutex<Option<Arc<NativeWindow>>>,
     /// Bumped when the window goes: an attach queued before then must not bind it.
+    #[cfg(feature = "gpu")]
     windows: Arc<AtomicU64>,
     /// Bumped when the window's buffers may no longer hold the CPU frames written into them: a
     /// new window or size, a surface back on screen, a GPU presenter.
@@ -73,8 +79,11 @@ pub struct HarmonyAdapter {
     held: Mutex<Held>,
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
     /// The attached GPU presenter, or 0.
+    #[cfg(feature = "gpu")]
     pub(crate) gpu: AtomicU64,
+    #[cfg(feature = "gpu")]
     landing: Mutex<surfaces::Landing>,
+    #[cfg(feature = "gpu")]
     target: Mutex<Target>,
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     highlights: Mutex<[Option<usize>; 2]>,
@@ -175,7 +184,9 @@ impl HarmonyAdapter {
             shell,
             started: Instant::now(),
             host: OnceLock::new(),
+            #[cfg(feature = "gpu")]
             ticking: Default::default(),
+            #[cfg(feature = "gpu")]
             ticked: Default::default(),
             facts: Mutex::new(None),
             size: Mutex::new(None),
@@ -183,13 +194,17 @@ impl HarmonyAdapter {
             origin: Mutex::new([0.0; 2]),
             scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             window: Mutex::new(None),
+            #[cfg(feature = "gpu")]
             windows: Default::default(),
             buffers: Default::default(),
             held: Default::default(),
             raster: OnceLock::new(),
+            #[cfg(feature = "gpu")]
             gpu: AtomicU64::new(0),
+            #[cfg(feature = "gpu")]
             landing: Default::default(),
             // Frames wait for the first attach; a failed one falls back to the CPU.
+            #[cfg(feature = "gpu")]
             target: Mutex::new(Target::Waiting),
             images: Mutex::new(HashMap::new()),
             highlights: Mutex::new([None; 2]),
@@ -278,7 +293,13 @@ impl HarmonyAdapter {
             return;
         }
         if let Some((width, height)) = *lock(&self.size) {
+            #[cfg(feature = "gpu")]
             attach(host, window, width, height);
+            #[cfg(not(feature = "gpu"))]
+            {
+                window.set_geometry(width, height);
+                host.surface_attached();
+            }
         }
     }
 
@@ -287,24 +308,35 @@ impl HarmonyAdapter {
         *lock(&self.size) = Some((width, height));
         // A replaced node's window left its bind for this size: the presenter it suspended
         // has no surface until the new window is attached.
+        #[cfg(not(feature = "gpu"))]
+        self.awaiting_size.store(false, Ordering::Release);
+        #[cfg(feature = "gpu")]
         let deferred = self.awaiting_size.swap(false, Ordering::AcqRel);
         if let Some(window) = lock(&self.window).clone() {
             window.set_geometry(width, height);
             self.buffers_changed();
-            // A Vulkan swapchain follows the size at the next frame.
-            if deferred || self.gpu.load(Ordering::Acquire) == 0 {
-                attach(host, window, width, height);
+            #[cfg(feature = "gpu")]
+            {
+                // A Vulkan swapchain follows the size at the next frame.
+                if deferred || self.gpu.load(Ordering::Acquire) == 0 {
+                    attach(host, window, width, height);
+                }
+                return host.surface_changed();
             }
+            #[cfg(not(feature = "gpu"))]
+            return host.surface_attached();
         }
         host.surface_changed();
     }
 
+    #[cfg(feature = "gpu")]
     fn elapsed_ms(&self) -> u64 {
         self.started.elapsed().as_millis() as u64
     }
 
     /// The page is gone: no queued attach binds its window again; returns its presenters,
     /// including any bound but not yet handed over.
+    #[cfg(feature = "gpu")]
     pub(crate) fn release_gpu(&self) -> Vec<u64> {
         self.windows.fetch_add(1, Ordering::AcqRel);
         let mut surfaces = lock(&self.landing).release();
@@ -319,20 +351,23 @@ impl HarmonyAdapter {
         if lock(&self.window).take().is_none() {
             return;
         }
-        let gpu = self.gpu.load(Ordering::Acquire);
-        self.windows.fetch_add(1, Ordering::AcqRel);
-        // Retire this window's handovers on the render thread, after any bind
-        // already configuring it. A new window can reuse the parked presenter.
-        let landing = std::mem::take(&mut *lock(&self.landing));
-        crate::render::run_now(move || {
-            surfaces::suspend(gpu);
-            for id in landing.release() {
-                if id != gpu {
-                    surfaces::suspend(id);
-                    surfaces::detach(id);
+        #[cfg(feature = "gpu")]
+        {
+            let gpu = self.gpu.load(Ordering::Acquire);
+            self.windows.fetch_add(1, Ordering::AcqRel);
+            // Retire this window's handovers on the render thread, after any bind
+            // already configuring it. A new window can reuse the parked presenter.
+            let landing = std::mem::take(&mut *lock(&self.landing));
+            crate::render::run_now(move || {
+                surfaces::suspend(gpu);
+                for id in landing.release() {
+                    if id != gpu {
+                        surfaces::suspend(id);
+                        surfaces::detach(id);
+                    }
                 }
-            }
-        });
+            });
+        }
         *self.mouse() = Default::default();
         host.surface_lost();
     }
@@ -426,6 +461,7 @@ impl HarmonyAdapter {
             .feedback(self.token, which == 1, &flat, color, width);
     }
 
+    #[cfg(feature = "gpu")]
     fn route(&self) -> Route {
         surfaces::route(self.gpu.load(Ordering::Acquire), *lock(&self.target))
     }
@@ -437,14 +473,17 @@ impl HarmonyAdapter {
 
 /// Bind `window` to a GPU presenter on the render thread; frames wait for it, then use
 /// the CPU when it fails.
+#[cfg(feature = "gpu")]
 fn attach(host: &pages::Host, window: Arc<NativeWindow>, width: u32, height: u32) {
     attach_after(host, window, width, height, 0);
 }
 
 /// Binds a window refused (still rotating, or its previous surface not yet let go) again this
 /// many times, waiting longer each time, on a timer thread rather than the main or render one.
+#[cfg(feature = "gpu")]
 const SURFACE_RETRIES: u32 = 6;
 
+#[cfg(feature = "gpu")]
 fn attach_after(
     host: &pages::Host,
     window: Arc<NativeWindow>,
@@ -524,17 +563,20 @@ fn attach_after(
 }
 
 /// The pause before bind attempt `refused` (1-based): 32 ms doubling to about a second.
+#[cfg(feature = "gpu")]
 fn pause_ms(refused: u32) -> u64 {
     16 << refused
 }
 
 /// The time paused across the first `refused` retries.
+#[cfg(feature = "gpu")]
 fn refusal_ms(refused: u32) -> u64 {
     (1..=refused).map(pause_ms).sum()
 }
 
 /// Binds `window` again after a pause, at the page's size then, unless the page or its window
 /// went meanwhile. The last presented frame stays up until then.
+#[cfg(feature = "gpu")]
 fn retry(host: WeakViewHost<HarmonyAdapter>, window: Arc<NativeWindow>, refused: u32) {
     let pause = Duration::from_millis(pause_ms(refused));
     std::thread::spawn(move || {
@@ -553,8 +595,10 @@ fn retry(host: WeakViewHost<HarmonyAdapter>, window: Arc<NativeWindow>, refused:
 }
 
 /// The retained window, shared between the CPU blit and the GPU surface.
+#[cfg(feature = "gpu")]
 struct SharedWindow(Arc<NativeWindow>);
 
+#[cfg(feature = "gpu")]
 impl raw_window_handle::HasWindowHandle for SharedWindow {
     fn window_handle(
         &self,
@@ -563,6 +607,7 @@ impl raw_window_handle::HasWindowHandle for SharedWindow {
     }
 }
 
+#[cfg(feature = "gpu")]
 impl raw_window_handle::HasDisplayHandle for SharedWindow {
     fn display_handle(
         &self,
@@ -573,6 +618,7 @@ impl raw_window_handle::HasDisplayHandle for SharedWindow {
 
 pub enum Frame {
     /// Drawn on the render thread while the worker goes on; presented there too.
+    #[cfg(feature = "gpu")]
     Gpu {
         surface: u64,
         revision: u64,
@@ -601,19 +647,26 @@ impl Presenter for HarmonyAdapter {
         } else {
             lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
-        match self.route() {
-            Route::Wait => Ok(None),
-            Route::Gpu(surface) => Ok(Some(Frame::Gpu {
-                surface,
-                revision: generation.get(),
-                drawn: crate::render::draw(
-                    crate::render::SURFACES,
+        #[cfg(feature = "gpu")]
+        {
+            match self.route() {
+                Route::Wait => Ok(None),
+                Route::Gpu(surface) => Ok(Some(Frame::Gpu {
                     surface,
-                    generation.get(),
-                    display,
-                ),
-            })),
-            Route::Cpu => Ok(Some(Frame::Cpu(Box::new(display), generation))),
+                    revision: generation.get(),
+                    drawn: crate::render::draw(
+                        crate::render::SURFACES,
+                        surface,
+                        generation.get(),
+                        display,
+                    ),
+                })),
+                Route::Cpu => Ok(Some(Frame::Cpu(Box::new(display), generation))),
+            }
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            Ok(Some(Frame::Cpu(Box::new(display), generation)))
         }
     }
 
@@ -629,6 +682,7 @@ impl Presenter for HarmonyAdapter {
 
     fn metrics(&self, frame: &Frame) -> Option<serde_json::Value> {
         Some(match frame {
+            #[cfg(feature = "gpu")]
             Frame::Gpu { .. } => {
                 serde_json::json!({"renderer": "sparse-strips", "renderThread": true})
             }
@@ -638,6 +692,7 @@ impl Presenter for HarmonyAdapter {
 
     fn present(&self, frame: Frame) -> Result<bool, String> {
         match frame {
+            #[cfg(feature = "gpu")]
             Frame::Gpu {
                 surface,
                 revision,
@@ -701,15 +756,18 @@ impl Presenter for HarmonyAdapter {
 
     fn release_transient(&self) {
         self.scratch.release();
-        let surface = self.gpu.load(Ordering::Acquire);
-        if surface != 0 {
-            // A late draw can refill caches after the page hides. Look up the presenter
-            // after queued draws: teardown can overtake this job and detach it first.
-            crate::render::run(move || {
-                if let Ok(Some(presenter)) = surfaces::presenter(surface) {
-                    lock(&presenter).release_transient();
-                }
-            });
+        #[cfg(feature = "gpu")]
+        {
+            let surface = self.gpu.load(Ordering::Acquire);
+            if surface != 0 {
+                // A late draw can refill caches after the page hides. Look up the presenter
+                // after queued draws: teardown can overtake this job and detach it first.
+                crate::render::run(move || {
+                    if let Ok(Some(presenter)) = surfaces::presenter(surface) {
+                        lock(&presenter).release_transient();
+                    }
+                });
+            }
         }
     }
 }
@@ -736,6 +794,7 @@ fn rasterize(host: &WeakViewHost<HarmonyAdapter>, display: DisplayList, generati
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
+            host.adapter().scratch.put(epoch, scratch);
             host.deferred_presented(generation, false);
             return host.fail(error);
         }
@@ -784,10 +843,17 @@ impl FrameScheduler for HarmonyAdapter {
     }
 
     fn tick(&self) -> bool {
-        self.ticked.store(self.elapsed_ms(), Ordering::Release);
-        let ticking = surfaces::tick(self.gpu.load(Ordering::Acquire));
-        self.ticking.store(ticking, Ordering::Release);
-        ticking
+        #[cfg(feature = "gpu")]
+        {
+            self.ticked.store(self.elapsed_ms(), Ordering::Release);
+            let ticking = surfaces::tick(self.gpu.load(Ordering::Acquire));
+            self.ticking.store(ticking, Ordering::Release);
+            ticking
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            false
+        }
     }
 }
 
@@ -806,7 +872,15 @@ impl EnvironmentSource for HarmonyAdapter {
         if let Some((width, height)) = *lock(&self.size) {
             (facts.width, facts.height) = (width, height);
         }
-        facts.environment()
+        let environment = facts.environment()?;
+        #[cfg(feature = "gpu")]
+        let cpu = *lock(&self.target) == Target::Unavailable;
+        #[cfg(not(feature = "gpu"))]
+        let cpu = true;
+        if cpu {
+            self.scratch.prepare(environment.width, environment.height);
+        }
+        Some(environment)
     }
 }
 
@@ -846,6 +920,7 @@ impl ImageProvider for HarmonyAdapter {
         let (shell, token) = (self.shell.clone(), self.token);
         Some(Arc::new(move |source: &str| {
             let url = shell.video_url(token, source)?;
+            #[cfg(feature = "gpu")]
             if lingxia_view::hls::is_playlist(&url) && !crate::video::has_manifest(&url) {
                 read_manifest(&*shell, token, &url);
             }
@@ -855,11 +930,13 @@ impl ImageProvider for HarmonyAdapter {
 }
 
 /// Playlist reads in flight by URL; dropping a handle cancels its read.
+#[cfg(feature = "gpu")]
 static MANIFEST_READS: std::sync::LazyLock<Mutex<HashMap<String, Box<dyn Send>>>> =
     std::sync::LazyLock::new(Default::default);
 
 /// Reads `url`'s master playlist under the page's authority, so its player can list and pin
 /// renditions. A failed read is retried at the next resolve.
+#[cfg(feature = "gpu")]
 fn read_manifest(shell: &dyn Shell, token: i64, url: &str) {
     if lock(&MANIFEST_READS).contains_key(url) {
         return;
@@ -1121,9 +1198,11 @@ impl HostEvents for HarmonyAdapter {
         log::debug!(target: "lingxia_view", "{message}");
     }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        if *lock(&self.target) == Target::Unavailable
-            && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade)
-        {
+        #[cfg(feature = "gpu")]
+        let gpu_unavailable = *lock(&self.target) == Target::Unavailable;
+        #[cfg(not(feature = "gpu"))]
+        let gpu_unavailable = true;
+        if gpu_unavailable && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
             host.refuse_webviews(
                 mounts,
                 lingxia_view::WebViewFailure::Unsupported,

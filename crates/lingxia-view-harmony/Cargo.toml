@@ -8,18 +8,19 @@ description = "HarmonyOS adapter for the LingXia GPU View host: XComponent prese
 
 [features]
 default = []
+gpu = ["lingxia-view/gpu", "dep:raw-window-handle"]
 hot-swap = ["lingxia-view/hot-swap"]
 
 # Off OHOS the crate is empty, so the workspace builds it on every host.
 [target.'cfg(target_env = "ohos")'.dependencies]
-# Vulkan presentation through wgpu; a page whose attach fails, or whose driver the crash
-# sentinel blocks, rasterizes on the CPU.
-lingxia-view = { workspace = true, features = ["gpu", "audio"] }
+# Vulkan presentation through wgpu when `gpu` is enabled; without `gpu`, or when a page's
+# attach fails or its driver is blocked by the crash sentinel, frames rasterize on the CPU.
+lingxia-view = { workspace = true, features = ["audio"] }
 log = { workspace = true }
 serde_json = { workspace = true }
 libc = { workspace = true }
 napi-sys-ohos = { workspace = true, features = ["napi4"] }
-raw-window-handle = { workspace = true }
+raw-window-handle = { workspace = true, optional = true }
 
 # `tests/typing.rs` runs the platform-neutral half on any host.
 [dev-dependencies]
