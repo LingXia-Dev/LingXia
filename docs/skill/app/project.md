@@ -37,7 +37,7 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
 |---|---:|---|
 | [`app`](#app) | Yes | Host identity written into `app.json` |
 | [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity; `gpu: false` builds CPU-only without `wgpu` |
-| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only — much smaller library, slower heavy animation |
+| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only; `ios.gpu: false` and `harmony.gpu: false` (default `true`) build CPU-only without `wgpu` — much smaller library, slower heavy animation |
 | [`surfaces`](#surfaces) | For product hosts | Adaptive UI (generates `ui.json`) |
 | [`features`](#features) | Recommended | Native Rust compile-time switches |
 | [`capabilities`](#capabilities) | Recommended | Predeclared platform/runtime integrations |
@@ -302,8 +302,9 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   Optional `gpu: false` (default `true`) compiles out the GPU renderer for a
   smaller CPU-only build.
 
-With `macos.gpu: false` or `windows.gpu: false`, WebGPU and pushed-stream
-`<video>` playback are unavailable. For lightweight tray apps, leaving
+With `gpu: false` on any platform (`macos`, `windows`, `ios`, `harmony`, or
+CPU-only `android` ABIs), WebGPU and pushed-stream `<video>` playback are
+unavailable. For lightweight apps (such as tray apps), leaving
 `capabilities.webview` off is also recommended (the CLI does not auto-couple
 `gpu` with `webview`).
 
