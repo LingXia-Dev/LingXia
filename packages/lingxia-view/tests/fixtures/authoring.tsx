@@ -1,4 +1,4 @@
-import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps, type ViewActions } from '../../src/index.js';
+import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps, type CallAction, type StreamAction, type ViewActions } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -162,8 +162,8 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
 }
 
 declare const actions: {
-  load(params: { id: number }): Promise<{ title: string }>;
-  watch(params: { count: number }): Stream<{ token: string }, number>;
+  load: CallAction<[{ id: number }], { title: string }>;
+  watch: StreamAction<[{ count: number }], { token: string }, number>;
   invalid(first: number, second: number): Promise<void>;
 };
 export function resources() {
@@ -174,6 +174,15 @@ export function resources() {
   // @ts-expect-error value may be null before the load is done
   request.value.title;
   useRead(actions.load, { params: {id:1}, enabled: false });
+  useRead(actions.load, { enabled: false });
+  // @ts-expect-error an enabled read needs the action payload
+  useRead(actions.load, { enabled: true });
+  // @ts-expect-error only a page action can be read
+  useRead(async () => 1);
+  // @ts-expect-error a wrapper has no action identity
+  useRead(() => actions.load({ id: 1 }));
+  // @ts-expect-error only a page action can be run
+  useAction(async () => 1);
   // @ts-expect-error unary payload is inferred from the action
   useRead(actions.load, { params: {id:'one'} });
   // @ts-expect-error a required payload cannot be omitted
@@ -218,8 +227,8 @@ export function localDomain() {
   useLocal(undefined);
 }
 interface Payload { items: { title: string }[] }
-declare const load: () => Promise<Payload>;
-declare const watch: () => Stream<Payload, Payload>;
+declare const load: CallAction<[], Payload>;
+declare const watch: StreamAction<[], Payload, Payload>;
 declare const channel: Channel<Payload>;
 declare const updates: ViewActions<{ updates: (params: { room: string }, channel: PageChannel<Payload, string>) => void }>['updates'];
 export async function readonlyResources() {

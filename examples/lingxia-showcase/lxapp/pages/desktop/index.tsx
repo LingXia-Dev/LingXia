@@ -1,4 +1,4 @@
-import { t, useAction, useEnv } from '@lingxia/view';
+import { t, useAction, useEnv, type CallAction } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
@@ -10,7 +10,7 @@ function Demo({ id, title, line, button, onClick, said }: {
   title: string;
   line: string;
   button: string;
-  onClick: () => Promise<unknown>;
+  onClick: CallAction<[], unknown>;
   said?: string;
 }) {
   const open = useAction(onClick);

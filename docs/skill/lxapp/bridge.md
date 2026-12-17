@@ -44,6 +44,9 @@ export default definePage({
 - The call is synchronous; replication is asynchronous. `await page.flush()`
   waits until the View has everything written so far.
 
+GPU View resource hooks take the action itself, e.g. `useRead(actions.find, id ? { params: id } : { enabled: false })`.
+Pass it through a component as `View['actions']['find']` or `CallAction<[id: string], User>`. A wrapper loses the action identity.
+
 ## Canceled calls
 
 Every action gets `{ signal }: ActionContext` after its payload; it aborts when the View cancels the

@@ -179,6 +179,14 @@ type NotAPress<P extends unknown[]> = P extends [infer X]
   ? (0 extends 1 & X ? P : [X] extends [object] ? (ClickEvent extends X ? [payload: X & { readonly [pressed]?: never }] : P) : P)
   : P;
 declare const pressed: unique symbol;
+declare const pageActionKind: unique symbol;
+type ActionMark<K extends "call" | "stream"> = { readonly [pageActionKind]: K };
+/** A unary page action passed to a component, e.g. `CallAction<[id: string], User>`. */
+export type CallAction<P extends [] | [unknown?], R, E = LxError> =
+  Callable<P, Promise<R>> & ActionFailure<E> & ActionMark<"call">;
+/** A streaming page action passed to a component. */
+export type StreamAction<P extends [] | [unknown?], T, R, E = LxError> =
+  Callable<P, Stream<T, R>> & ActionFailure<E> & ActionMark<"stream">;
 /**
  * A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *`
  * action. Each carries `E`, what it fails with, for the resource hooks. One without a payload, or with
@@ -187,15 +195,15 @@ declare const pressed: unique symbol;
 export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   JsonPayload<A[K]> extends false ? PayloadNotJson<K>
   : A[K] extends (...args: infer P) => AsyncIterable<infer T>
-    ? (P extends [] | [unknown?] ? Callable<P, Stream<T, StreamReturn<ReturnType<A[K]>>>> & ActionFailure<E> : OnePayload)
+    ? (P extends [] | [unknown?] ? StreamAction<P, T, StreamReturn<ReturnType<A[K]>>, E> : OnePayload)
   : A[K] extends (...args: infer P) => Promise<infer R>
     ? (ChannelOnly<P> extends true ? ChannelParamsFirst
-      : P extends [] | [unknown?] ? Callable<P, Promise<Settled<R>>> & ActionFailure<E>
+      : P extends [] | [unknown?] ? CallAction<P, Settled<R>, E>
       : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> & ChannelMark : OnePayload)
   : A[K] extends (...args: infer P) => unknown
     ? (ChannelOnly<P> extends true ? ChannelParamsFirst
       : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> & ChannelMark
-      : P extends [] | [unknown?] ? A[K] & ActionFailure<E> : OnePayload)
+      : P extends [] | [unknown?] ? A[K] & ActionFailure<E> & ActionMark<"call"> : OnePayload)
   : A[K] };
 type JsonPayload<F> = F extends (...args: infer P) => unknown
   ? (P extends [] ? true : [Exclude<P[0], undefined | void>] extends [LocalData<Exclude<P[0], undefined | void>>] ? true : false)
@@ -449,10 +457,10 @@ export type StreamReadResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }>
 ) & { reload(): Promise<void> };
 /** Options of `useRead`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
-export type ReadOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] });
+export type ReadOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] } | { enabled: false; params?: never });
 /** Reads a Logic action: calls it after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`. */
-export declare function useRead<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): StreamReadResource<T, R, E>;
-export declare function useRead<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): ReadResource<R, E>;
+export declare function useRead<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E> & ActionMark<"stream">, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): StreamReadResource<T, R, E>;
+export declare function useRead<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E> & ActionMark<"call">, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): ReadResource<R, E>;
 
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
 export type ActionOutcome<R, E = LxError> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: E };
@@ -492,9 +500,9 @@ export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
  * One action run from handlers, with its state. On a stream, `onData` takes each item instead of
  * `value`, so the page does not render per item.
  */
-export declare function useAction<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, options: { onData: (item: ReadonlyData<T>) => void }): WithoutValue<StreamActionResource<P, T, R, E>>;
-export declare function useAction<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>): StreamActionResource<P, T, R, E>;
-export declare function useAction<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>): ActionResource<P, R, E>;
+export declare function useAction<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E> & ActionMark<"stream">, options: { onData: (item: ReadonlyData<T>) => void }): WithoutValue<StreamActionResource<P, T, R, E>>;
+export declare function useAction<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E> & ActionMark<"stream">): StreamActionResource<P, T, R, E>;
+export declare function useAction<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E> & ActionMark<"call">): ActionResource<P, R, E>;
 
 /** A channel opened by `useChannel`; narrow on `status`. `value` is the latest message, absent with `onData`. */
 export type ChannelResource<T = unknown, S = unknown, E = LxError> = (
