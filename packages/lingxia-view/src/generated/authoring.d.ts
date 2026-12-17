@@ -320,9 +320,10 @@ export interface ListHandle extends ElementMembers {
 /** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
 export declare function useList(): ListHandle;
 
-/** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
+/** A writable cell. Include every possible write in T, e.g. `useLocal<number | null>(1)` for a clearable number. */
 export interface Local<T> {
-  readonly [localCell]: true; readonly value: ReadonlyData<T>;
+  readonly [localCell]: (value: ReadonlyData<T>) => void;
+  readonly value: ReadonlyData<T>;
   /** Sets the value. */
   set(value: ReadonlyData<LocalData<T>>): void;
   /** Derives the value from the latest one: `count.set(n => n + 1)`. */

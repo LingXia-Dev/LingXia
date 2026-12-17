@@ -18,7 +18,7 @@ export interface OutlineItem {
 export type OutlineCurrent =
   | {
       /** A View-local cell holding the heading being read; a press writes it, and the scroll's `onVisibleChange` can too. */
-      bind: Local<string | null>;
+      bind: Local<string> | Local<string | null>;
       value?: never;
       onChange?: never;
     }

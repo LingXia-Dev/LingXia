@@ -26,13 +26,23 @@ export type SelectBinding<V extends string = string> =
   | {
       /** A View-local cell the select reads and writes; use it or `value` with `onChange`. */
       bind: Local<V | null>;
+      /** Show a clear button when a choice is selected. Clearing writes `null`. @default false */
+      hasClear?: boolean;
+      value?: never;
+      onChange?: never;
+    }
+  | {
+      bind: Local<V>;
+      hasClear?: false;
       value?: never;
       onChange?: never;
     }
   | {
       bind?: never;
+      /** Show a clear button when a choice is selected. Clearing writes `null`. @default false */
+      hasClear?: boolean;
       /** The chosen option's value; `null` shows the placeholder. */
-      value: NoInfer<V> | null;
+      value: V | null;
       /** Runs with the chosen option's value, or `null` when cleared. */
       onChange: (value: V | null) => void;
     };
@@ -40,12 +50,10 @@ export type SelectBinding<V extends string = string> =
 export type SelectProps<V extends string = string> = FieldOwnProps & SelectBinding<V> & {
   /** A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
-  /** The choices, in order; the platform shows them as a list or a menu. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. */
-  items: readonly SelectOption<NoInfer<V>>[];
+  /** The choices in order. Their values infer the union passed to `onChange`. */
+  items: readonly SelectOption<V>[];
   /** Shown in the box while nothing is chosen. */
   placeholder?: string;
-  /** Show a clear button before the chevron when a choice is selected. @default false */
-  hasClear?: boolean;
   /** Accessible name for the clear button; defaults to "Clear <label>". */
   clearLabel?: string;
   /** Runs when a key or assistive tech moves focus to the select; a press does not focus it. */
@@ -58,7 +66,7 @@ export type SelectProps<V extends string = string> = FieldOwnProps & SelectBindi
 };
 
 /** One choice from a list that opens on demand, with Field's label, help text and status. */
-export function Select<V extends string = string>(props: SelectProps<V>) {
+export function Select<const V extends string = string>(props: SelectProps<V>) {
   const {
     label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled: ownDisabled = false, disabledMessage, size: ownSize,
     items, placeholder, hasClear = false, clearLabel, onFocus, onBlur, className, 'data-testid': testId,
@@ -71,7 +79,11 @@ export function Select<V extends string = string>(props: SelectProps<V>) {
   const choices = items.map(option => ({ value: option.value, label: option.label, disabled: option.disabled, group: option.group }));
   const current = props.bind ? props.bind.value : props.value;
   // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
-  const set = (next: V | null) => (props.bind ? (props.bind as Local<string | null>).set(next) : props.onChange(next));
+  const set = (next: V | null) => {
+    if (next === null && !props.hasClear) return;
+    if (props.bind) (props.bind.set as (value: V | null) => void)(next);
+    else props.onChange(next);
+  };
   const showClear = hasClear && current !== null && !disabled;
   const dock = useClearDock(chevronLane);
   // The chevron's lane and the gap before the label grow with the text, as the chevron does.
@@ -112,7 +124,11 @@ export function Select<V extends string = string>(props: SelectProps<V>) {
           // The element's own value is text, `''` while nothing is chosen.
           <select
             value={current ?? ''}
-            onChange={next => set(next === '' ? null : next as V)}
+            onChange={next => {
+              const choice = items.find(option => option.value === next);
+              if (choice) set(choice.value);
+              else if (next === '') set(null);
+            }}
             options={choices}
             placeholder={placeholder}
             style={room}

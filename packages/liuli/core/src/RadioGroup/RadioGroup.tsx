@@ -25,7 +25,7 @@ export interface RadioOption<V extends string = string> {
 export type RadioGroupBinding<V extends string = string> =
   | {
       /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
-      bind: Local<V | null>;
+      bind: Local<V> | Local<V | null>;
       value?: never;
       onChange?: never;
     }
@@ -71,7 +71,7 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
   const choose = (value: V) => {
     if (value === chosen) return;
     // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
-    if (props.bind) (props.bind as Local<string | null>).set(value);
+    if (props.bind) (props.bind.set as (next: V) => void)(value);
     else props.onChange(value);
   };
   return (

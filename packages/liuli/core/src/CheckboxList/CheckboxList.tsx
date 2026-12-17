@@ -72,13 +72,13 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
   const size = useControlSize(ownSize);
   const form = useContext(FormFields);
   // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
-  const bound = props.bind as Local<readonly string[]> | undefined;
+  const bound = props.bind;
   const chosen: readonly string[] = bound ? bound.value : props.value!;
   // Values no option names (still loading, archived) are kept after the options rather than dropped.
   const elsewhere = [...new Set(chosen.filter(value => !items.some(option => option.value === value)))] as V[];
   const emit = (next: V[]) => {
     const all = [...next, ...elsewhere];
-    if (bound) bound.set(all);
+    if (bound) (bound.set as (next: readonly V[]) => void)(all);
     else props.onChange!(all);
   };
   const toggle = (value: V, isOn: boolean) => {

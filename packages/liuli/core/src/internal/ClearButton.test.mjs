@@ -6,13 +6,13 @@ import { renderPage } from '../testing/harness.mjs';
 const cases = [
   ['TextInput', `useLocal('Ada')`, `<TextInput label="Name" bind={value} hasClear data-testid="f" />`, {}],
   ['SearchField', `useLocal('tea')`, `<SearchField label="Search" bind={value} data-testid="f" />`, {}],
-  ['Select', `useLocal('us')`, `<Select label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, {}],
-  ['Combobox', `useLocal('us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'fine' } }],
-  ['Combobox', `useLocal('us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'coarse' } }],
-  ['DateInput', `useLocal('2026-03-14')`, `<DateInput label="Due" bind={value} hasClear data-testid="f" />`, {}],
-  ['TimeInput', `useLocal('09:30')`, `<TimeInput label="Starts" bind={value} hasClear data-testid="f" />`, {}],
-  ['DateInput', `useLocal('2026-03-14T09:30')`, `<DateInput hasTime label="Starts" bind={value} hasClear data-testid="f" />`, {}, 'DateInput with a time'],
-  ['DateRangeInput', `useLocal({ start: '2026-03-14', end: '2026-03-20' })`, `<DateRangeInput label="Stay" bind={value} hasClear format={day => day} today="2026-03-14" data-testid="f" />`, { env: { pointer: 'coarse' } }],
+  ['Select', `useLocal<string | null>('us')`, `<Select label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, {}],
+  ['Combobox', `useLocal<string | null>('us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'fine' } }],
+  ['Combobox', `useLocal<string | null>('us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'coarse' } }],
+  ['DateInput', `useLocal<string | null>('2026-03-14')`, `<DateInput label="Due" bind={value} hasClear data-testid="f" />`, {}],
+  ['TimeInput', `useLocal<string | null>('09:30')`, `<TimeInput label="Starts" bind={value} hasClear data-testid="f" />`, {}],
+  ['DateInput', `useLocal<string | null>('2026-03-14T09:30')`, `<DateInput hasTime label="Starts" bind={value} hasClear data-testid="f" />`, {}, 'DateInput with a time'],
+  ['DateRangeInput', `useLocal<{ start: string | null; end: string | null }>({ start: '2026-03-14', end: '2026-03-20' })`, `<DateRangeInput label="Stay" bind={value} hasClear format={day => day} today="2026-03-14" data-testid="f" />`, { env: { pointer: 'coarse' } }],
 ];
 
 for (const [part, cell, element, options, title = part] of cases) {

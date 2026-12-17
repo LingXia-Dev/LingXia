@@ -33,7 +33,7 @@ test('typing: the field keeps the text while it is on its way to a number, and c
     import { useLocal } from '@lingxia/view';
     import { NumberInput } from '@liulidesign/core/NumberInput';
     export function render() {
-      const n = useLocal(null);
+      const n = useLocal<number | null>(null);
       return <page><NumberInput label="Amount" bind={n} decrementLabel="Less" incrementLabel="More" data-testid="n" /><text data-testid="out">{JSON.stringify(n.value)}</text></page>;
     }
   `);
@@ -126,7 +126,7 @@ test('a step written in scientific notation moves by that step, not by a rounded
     import { useLocal } from '@lingxia/view';
     import { NumberInput } from '@liulidesign/core/NumberInput';
     export function render() {
-      const n = useLocal(0);
+      const n = useLocal<number | null>(0);
       return <page><NumberInput label="Gain" bind={n} step={1e-7} decrementLabel="Less" incrementLabel="More" data-testid="n" /><text data-testid="out">{JSON.stringify(n.value)}</text></page>;
     }
   `);
@@ -167,7 +167,7 @@ test('a typed number keeps its decimals, unless decimals rounds it as the field 
     import { useLocal } from '@lingxia/view';
     import { NumberInput } from '@liulidesign/core/NumberInput';
     export function render() {
-      const any = useLocal(1), whole = useLocal(1);
+      const any = useLocal<number | null>(1), whole = useLocal<number | null>(1);
       return <page>
         <NumberInput label="Any" bind={any} decrementLabel="Less" incrementLabel="More" data-testid="any" />
         <NumberInput label="Whole" bind={whole} decimals={0} decrementLabel="Less" incrementLabel="More" data-testid="whole" />

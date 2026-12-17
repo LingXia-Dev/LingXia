@@ -28,7 +28,7 @@ export interface NavListSection {
 export type NavListBinding =
   | {
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
-      bind: Local<string | null>;
+      bind: Local<string> | Local<string | null>;
       value?: never;
       onChange?: never;
     }

@@ -276,9 +276,15 @@ export async function readonlyResources() {
   <view onPointer={event => event.phase === 'increment'}/>;
   const typedView = useView<{ save(name: string): Promise<boolean>; bad(a: string, b: number): Promise<void>; watch(): AsyncGenerator<number, string, void>; feed: typeof updates }, { count: number }>();
   typedView.data.count satisfies number;
-  // A branded string stays a string, and a narrower cell still binds where a wider one is taken.
+  // A branded string stays a string. Only read-only projections widen.
   const preference: string = useView<{}, { language: 'auto' | (string & {}) }>().data.language;
-  const wide: Local<string> = useLocal<'a' | 'b'>('a');
+  const narrow = useLocal<'a' | 'b'>('a');
+  const readable: Pick<Local<string>, 'value'> = narrow;
+  // @ts-expect-error a wider cell could write an arbitrary string
+  const wide: Local<string> = narrow;
+  // @ts-expect-error a nullable alias could write null
+  const nullable: Local<number | null> = useLocal(1);
+  void [readable, wide, nullable];
   // @ts-expect-error typed data refuses unknown fields
   typedView.data.missing;
   typedView.actions.save('ok') satisfies Promise<boolean>;

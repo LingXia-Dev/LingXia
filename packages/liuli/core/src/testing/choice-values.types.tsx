@@ -3,14 +3,21 @@
 import type { Local } from '@lingxia/view';
 import { CheckboxList } from '../CheckboxList/CheckboxList';
 import { RadioGroup } from '../RadioGroup/RadioGroup';
+import { NumberInput } from '../NumberInput/NumberInput';
 import { Select } from '../Select/Select';
 
 type Plan = 'free' | 'pro';
 declare const plan: Local<Plan | null>;
+declare const required: Local<Plan>;
+declare const amount: Local<number>;
+declare const empty: Local<null>;
 declare const plans: Local<readonly Plan[]>;
 const items = [{ value: 'free', label: 'Free' }, { value: 'pro', label: 'Pro' }] as const;
 
 export const inferred = [
+  <Select label="Required" bind={required} items={items} />,
+  <Select label="Optional" bind={plan} items={items} hasClear />,
+  <Select label="Inferred" value={null} items={items} onChange={next => { const picked: Plan | null = next; void picked; }} />,
   <Select label="Plan" bind={plan} items={items} />,
   <RadioGroup label="Plan" bind={plan} items={items} />,
   <CheckboxList label="Plans" bind={plans} items={items} />,
@@ -23,6 +30,12 @@ export const inferred = [
 ];
 
 export const refused = [
+  // @ts-expect-error clearing writes null
+  <Select label="Plan" bind={required} items={items} hasClear />,
+  // @ts-expect-error a number field can be cleared
+  <NumberInput label="Amount" bind={amount} />,
+  // @ts-expect-error a cell inferred from null cannot accept numbers
+  <NumberInput label="Amount" bind={empty} />,
   // @ts-expect-error an option the bound union does not have
   <Select label="Plan" bind={plan} items={[{ value: 'team', label: 'Team' }]} />,
   // @ts-expect-error

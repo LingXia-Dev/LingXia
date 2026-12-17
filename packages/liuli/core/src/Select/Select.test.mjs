@@ -32,7 +32,7 @@ test('hasClear: shows a clear button when a value is chosen, keeps room for it b
     import { useLocal } from '@lingxia/view';
     import { Select } from '@liulidesign/core/Select';
     export function render() {
-      const value = useLocal('us');
+      const value = useLocal<string | null>('us');
       return <page>
         <Select label="Country" bind={value} hasClear data-testid="c" items={[{ value: 'us', label: 'United States' }, { value: 'fr', label: 'France' }]} />
       </page>;

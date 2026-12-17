@@ -98,7 +98,7 @@ export type LeafProps = Omit<Props, "children"> & { children?: never };
 /** `T` as the View receives it: deeply read-only, so a render never changes what Logic sent. */
 export type ReadonlyData<T> = T extends object ? ReadonlyObject<T> : T;
 // A branded primitive (`string & {}`) extends `object` and stays itself. A separate alias keeps
-// `ReadonlyData` covariant, so a `Local<'a' | 'b'>` still binds where a `Local<string>` is taken.
+// read-only values covariant, even though writable cells must accept the entire write domain.
 type ReadonlyObject<T> = T extends string | number | boolean | bigint | symbol ? T : { readonly [K in keyof T]: ReadonlyData<T[K]> };
 /**
  * What every call a page makes fails with: an action, a stream, a channel. Branch on `code` (and
@@ -331,9 +331,10 @@ export interface ListHandle extends ElementMembers {
 /** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
 export declare function useList(): ListHandle;
 
-/** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
+/** A writable cell. Include every possible write in T, e.g. `useLocal<number | null>(1)` for a clearable number. */
 export interface Local<T> {
-  readonly [localCell]: true; readonly value: ReadonlyData<T>;
+  readonly [localCell]: (value: ReadonlyData<T>) => void;
+  readonly value: ReadonlyData<T>;
   /** Sets the value. */
   set(value: ReadonlyData<LocalData<T>>): void;
   /** Derives the value from the latest one: `count.set(n => n + 1)`. */

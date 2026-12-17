@@ -78,7 +78,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
   const choose = (value: V) => {
     if (value === chosen) return;
     haptics();
-    if (props.bind) (props.bind as Local<string>).set(value);
+    if (props.bind) (props.bind.set as (next: V) => void)(value);
     else props.onChange(value);
   };
   const share = 100 / Math.max(1, items.length);
