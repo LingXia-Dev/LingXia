@@ -26,6 +26,12 @@ standard = ["lxapp/standard", "lxapp/rejection-tracking", "dep:lingxia-logic"]
 # library carries no GPU code. Host native crates forward it as `android-gpu`, which the CLI
 # enables per ABI from `android.gpu` in lingxia.yaml.
 android-gpu = ["lingxia-view-android/gpu"]
+# iOS: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
+# library carries no GPU code. Enabled by default from `ios.gpu` in lingxia.yaml.
+ios-gpu = ["lingxia-view-apple/gpu"]
+# HarmonyOS: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
+# library carries no GPU code. Enabled by default from `harmony.gpu` in lingxia.yaml.
+harmony-gpu = ["lingxia-view-harmony/gpu"]
 # macOS: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
 # library carries no GPU code. Enabled by default from `macos.gpu` in lingxia.yaml.
 macos-gpu = ["lingxia-view-apple/gpu"]
@@ -135,15 +141,10 @@ lingxia-view-android = { workspace = true }
 rong_jscore = { workspace = true, optional = true, features = ["rejection-spi"] }
 # JavaScriptCore stays rong's primary engine (Logic) when QuickJS is linked for View isolates.
 rong = { workspace = true, features = ["jscore", "primary-jscore"] }
+lingxia-view-apple = { workspace = true }
 base64 = { workspace = true }
 swift-bridge = "0.1.59"
 oslog = "0.2.0"
-
-[target.'cfg(target_os = "ios")'.dependencies]
-lingxia-view-apple = { workspace = true, features = ["gpu"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-lingxia-view-apple = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 lingxia-view-windows = { workspace = true }

@@ -192,7 +192,10 @@ impl OverlaySurface for HarmonySurface {
 
     fn keep_hidden(&self) -> bool {
         let token = self.token;
-        lingxia_view_harmony::post_main(Box::new(move || arkts(token, "overlayHide", "")));
+        lingxia_view_harmony::post_main(Box::new(move || {
+            with_page(token, |page| page.trim_surface());
+            arkts(token, "overlayHide", "");
+        }));
         true
     }
 

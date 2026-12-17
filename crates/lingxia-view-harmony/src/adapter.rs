@@ -638,13 +638,17 @@ impl Presenter for HarmonyAdapter {
         generation: CommitTicket,
     ) -> Result<Option<Frame>, String> {
         if self.see_through.load(Ordering::Relaxed) {
+            #[cfg(feature = "gpu")]
             lingxia_view::renderer::beneath::see_through(
                 &mut display,
                 self.token,
                 self.gpu.load(Ordering::Acquire),
                 |id| surfaces::presenter(id).ok().flatten(),
             );
+            #[cfg(not(feature = "gpu"))]
+            display.set_see_through();
         } else {
+            #[cfg(feature = "gpu")]
             lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
         #[cfg(feature = "gpu")]
@@ -670,6 +674,7 @@ impl Presenter for HarmonyAdapter {
         }
     }
 
+    #[cfg(feature = "gpu")]
     fn on_cpu(&self) -> bool {
         self.route() == Route::Cpu
     }
@@ -1227,7 +1232,14 @@ impl HostEvents for HarmonyAdapter {
         self.shell.command_webview(self.token, web_id, command);
     }
     fn shows_video(&self) -> bool {
-        *lock(&self.target) != Target::Unavailable
+        #[cfg(not(feature = "gpu"))]
+        {
+            false
+        }
+        #[cfg(feature = "gpu")]
+        {
+            *lock(&self.target) != Target::Unavailable
+        }
     }
     fn clear_webviews(&self) {
         if self.texture.swap(false, Ordering::AcqRel) {

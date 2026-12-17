@@ -427,6 +427,7 @@ pub fn inject_wheel(
 /// Process background or memory pressure: drop caches held for future frames.
 pub fn release_transient() {
     lingxia_view::renderer::cpu::PageScratch::release_all();
+    #[cfg(feature = "gpu")]
     render::run(lingxia_view::renderer::surfaces::release_transient);
 }
 

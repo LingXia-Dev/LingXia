@@ -21,7 +21,10 @@ use std::sync::Arc;
 use view::renderer::video::{Player, install_stream_opener, install_stream_position_transfer};
 use view::scene::video::{Settings, Status, VideoError, VideoOp};
 
-#[cfg(any(target_os = "ios", all(target_os = "macos", feature = "macos-gpu")))]
+#[cfg(any(
+    all(target_os = "ios", feature = "ios-gpu"),
+    all(target_os = "macos", feature = "macos-gpu")
+))]
 #[path = "stream_apple.rs"]
 mod platform;
 
@@ -29,7 +32,7 @@ mod platform;
 #[path = "stream_android.rs"]
 mod platform;
 
-#[cfg(target_env = "ohos")]
+#[cfg(all(target_env = "ohos", feature = "harmony-gpu"))]
 #[path = "stream_harmony.rs"]
 mod platform;
 
@@ -38,7 +41,9 @@ mod platform;
 mod platform;
 
 #[cfg(any(
+    all(target_os = "ios", not(feature = "ios-gpu")),
     all(target_os = "macos", not(feature = "macos-gpu")),
+    all(target_env = "ohos", not(feature = "harmony-gpu")),
     all(windows, not(feature = "windows-gpu"))
 ))]
 mod platform {
@@ -53,9 +58,17 @@ mod platform {
     pub(crate) struct UnsupportedStreamDecoder;
 
     pub(crate) fn create_decoder() -> Result<Arc<UnsupportedStreamDecoder>, String> {
+        #[cfg(target_os = "ios")]
+        {
+            Err("VIDEO_UNSUPPORTED: pushed stream playback requires ios-gpu feature".into())
+        }
         #[cfg(target_os = "macos")]
         {
             Err("VIDEO_UNSUPPORTED: pushed stream playback requires macos-gpu feature".into())
+        }
+        #[cfg(target_env = "ohos")]
+        {
+            Err("VIDEO_UNSUPPORTED: pushed stream playback requires harmony-gpu feature".into())
         }
         #[cfg(windows)]
         {
@@ -108,9 +121,9 @@ pub(crate) trait StreamFrameSource:
     fn has_new_frame(&self) -> bool;
 
     #[cfg(any(
-        target_os = "ios",
+        all(target_os = "ios", feature = "ios-gpu"),
         all(target_os = "macos", feature = "macos-gpu"),
-        target_env = "ohos",
+        all(target_env = "ohos", feature = "harmony-gpu"),
         all(windows, feature = "windows-gpu"),
         all(target_os = "android", feature = "android-gpu")
     ))]
@@ -181,9 +194,9 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
     }
 
     #[cfg(any(
-        target_os = "ios",
+        all(target_os = "ios", feature = "ios-gpu"),
         all(target_os = "macos", feature = "macos-gpu"),
-        target_env = "ohos",
+        all(target_env = "ohos", feature = "harmony-gpu"),
         all(windows, feature = "windows-gpu"),
         all(target_os = "android", feature = "android-gpu")
     ))]
