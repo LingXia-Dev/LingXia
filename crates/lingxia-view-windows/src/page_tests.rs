@@ -174,6 +174,7 @@ fn a_closed_page_leaves_nothing_under_its_window_handle() {
     .unwrap();
     let hwnd = page.hwnd();
     // None where Windows composes nothing.
+    #[cfg(feature = "gpu")]
     crate::composition::tree(hwnd);
     // SAFETY: a message to this thread's window, as UI Automation sends it.
     unsafe {
@@ -187,6 +188,7 @@ fn a_closed_page_leaves_nothing_under_its_window_handle() {
     assert!(crate::uia::keeps(hwnd));
     drop(page);
     assert!(!crate::uia::keeps(hwnd), "its accessibility root");
+    #[cfg(feature = "gpu")]
     assert!(crate::composition::existing(hwnd).is_none(), "its frames");
     // SAFETY: this thread's window, destroyed once.
     let _ = unsafe { DestroyWindow(parent) };

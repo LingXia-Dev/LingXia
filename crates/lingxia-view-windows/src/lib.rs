@@ -2,6 +2,7 @@
 //! the thread that made it, which must pump messages; every [`Page`] method runs there.
 #![cfg(windows)]
 use lingxia_view::platform::DeviceFacts;
+#[cfg(feature = "gpu")]
 use lingxia_view::renderer::render_thread as render;
 use lingxia_view::session::host::{Failure, ViewHost, ViewWorker};
 use std::cell::{Cell, RefCell};
@@ -36,12 +37,14 @@ mod page_tests;
 mod pull;
 mod recovery;
 mod scheme_fade;
+#[cfg(feature = "gpu")]
 mod surface;
 mod text_menu;
 mod touch;
 mod touchpad;
 mod transfer;
 mod uia;
+#[cfg(feature = "gpu")]
 mod video;
 mod view;
 mod vsync;
@@ -575,10 +578,12 @@ pub struct Page {
     parked: Cell<Option<isize>>,
     /// The window is gone (its host destroyed it).
     destroyed: Cell<bool>,
+    #[cfg(feature = "gpu")]
     presenter: Arc<Presenter>,
 }
 
 /// A presenter attach running on the render thread, which must never touch a destroyed window.
+#[cfg(feature = "gpu")]
 #[derive(Default)]
 struct Presenter {
     /// Cleared before the window goes: an attach not yet started skips, one that finishes
@@ -622,6 +627,7 @@ impl Page {
         let dispatcher = Dispatcher::current()?;
         let worker = ViewWorker::shared(worker)?;
         let hwnd = create()?;
+        #[cfg(feature = "gpu")]
         video::install();
         lingxia_view::audio::install_output(audio::open);
         let host = ViewHost::new(WindowsAdapter::new(token, shell, dispatcher), worker, logic);
@@ -648,6 +654,7 @@ impl Page {
             left_with_window: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
+            #[cfg(feature = "gpu")]
             presenter: Arc::new(Presenter {
                 alive: true.into(),
                 ..Default::default()
@@ -672,8 +679,11 @@ impl Page {
         let adapter = self.host.adapter();
         adapter.see_through.store(true, Ordering::Relaxed);
         // Frames wait for the GPU presenter: a see-through window cannot show CPU frames.
-        *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
-            lingxia_view::renderer::surfaces::Target::Waiting;
+        #[cfg(feature = "gpu")]
+        {
+            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
+                lingxia_view::renderer::surfaces::Target::Waiting;
+        }
     }
 
     pub fn host(&self) -> &ViewHost<WindowsAdapter> {
@@ -1332,6 +1342,7 @@ impl Page {
 
     /// Bind the content window to a presenter on the render thread; frames wait for it, then
     /// use the CPU when it fails.
+    #[cfg(feature = "gpu")]
     fn attach(&self, width: u32, height: u32) {
         use lingxia_view::renderer::gpu::SurfaceSource;
         use lingxia_view::renderer::surfaces::{self, Target};
@@ -1406,44 +1417,70 @@ impl Page {
         });
     }
 
+    #[cfg(not(feature = "gpu"))]
+    fn attach(&self, _width: u32, _height: u32) {
+        if self.host.adapter().see_through.load(Ordering::Relaxed) {
+            overlay::gpu_unavailable(self.hwnd, "GPU renderer disabled at build time");
+            return;
+        }
+        adapter::log("GPU disabled at build time; using CPU renderer");
+        self.host.surface_changed();
+    }
+
+    #[cfg(feature = "gpu")]
     fn gpu(&self) -> u64 {
         self.host.adapter().gpu.load(Ordering::Acquire)
     }
 
     /// The newest GPU frame: width, height and straight RGBA rows; `None` on the CPU path.
     fn readback(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
-        let id = self.gpu();
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id == 0 {
+                return Ok(None);
+            }
+            run_pumping(CAPTURE_LIMIT, move || {
+                lingxia_view::renderer::surfaces::readback(id)
+            })
+            .ok_or("VIEW_SURFACE: the render thread did not answer")?
         }
-        run_pumping(CAPTURE_LIMIT, move || {
-            lingxia_view::renderer::surfaces::readback(id)
-        })
-        .ok_or("VIEW_SURFACE: the render thread did not answer")?
+        #[cfg(not(feature = "gpu"))]
+        Ok(None)
     }
 
     /// The newest GPU frame as straight RGBA rows; `None` on the CPU path.
     pub fn capture_rgba(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
-        let id = self.gpu();
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id == 0 {
+                return Ok(None);
+            }
+            run_pumping(CAPTURE_LIMIT, move || {
+                lingxia_view::renderer::surfaces::capture(id)
+            })
+            .ok_or("VIEW_SURFACE: the render thread did not answer")?
         }
-        run_pumping(CAPTURE_LIMIT, move || {
-            lingxia_view::renderer::surfaces::capture(id)
-        })
-        .ok_or("VIEW_SURFACE: the render thread did not answer")?
+        #[cfg(not(feature = "gpu"))]
+        Ok(None)
     }
 
     /// The newest GPU frame as a PNG; `None` on the CPU path.
     pub fn screenshot_png(&self) -> Result<Option<Vec<u8>>, String> {
-        let id = self.gpu();
-        if id == 0 {
-            return Ok(None);
+        #[cfg(feature = "gpu")]
+        {
+            let id = self.gpu();
+            if id == 0 {
+                return Ok(None);
+            }
+            run_pumping(CAPTURE_LIMIT, move || {
+                lingxia_view::renderer::surfaces::screenshot_png(id)
+            })
+            .ok_or("VIEW_SURFACE: the render thread did not answer")?
         }
-        run_pumping(CAPTURE_LIMIT, move || {
-            lingxia_view::renderer::surfaces::screenshot_png(id)
-        })
-        .ok_or("VIEW_SURFACE: the render thread did not answer")?
+        #[cfg(not(feature = "gpu"))]
+        Ok(None)
     }
 
     /// Hidden: the presenter drops its render targets; the surface keeps its last frame.
@@ -1457,6 +1494,7 @@ impl Page {
     }
 
     /// No attach runs against the window from now on.
+    #[cfg(feature = "gpu")]
     fn retire_presenter(&self) {
         self.presenter.alive.store(false, Ordering::Release);
         pump_until(
@@ -1466,6 +1504,7 @@ impl Page {
     }
 
     /// Release the presenter bound to the window; the window must still exist.
+    #[cfg(feature = "gpu")]
     fn release_surface(&self) {
         let current = self.host.adapter().gpu.swap(0, Ordering::AcqRel);
         let last = self.presenter.surface.swap(0, Ordering::AcqRel);
@@ -1492,20 +1531,25 @@ impl Page {
         self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
-        self.retire_presenter();
-        *self
-            .host
-            .adapter()
-            .target
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = lingxia_view::renderer::surfaces::Target::Waiting;
-        self.release_surface();
+        #[cfg(feature = "gpu")]
+        {
+            self.retire_presenter();
+            *self
+                .host
+                .adapter()
+                .target
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) =
+                lingxia_view::renderer::surfaces::Target::Waiting;
+            self.release_surface();
+        }
         self.host.surface_lost();
     }
 }
 
 /// Pumps this thread's messages until `done`, at most `limit`: GPU work on the render thread
 /// (creating a swap chain, presenting) can wait on the window's thread. Whether `done` held.
+#[cfg(any(feature = "gpu", test))]
 fn pump_until(mut done: impl FnMut() -> bool, limit: std::time::Duration) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, TranslateMessage, WM_QUIT,
@@ -1535,10 +1579,12 @@ fn pump_until(mut done: impl FnMut() -> bool, limit: std::time::Duration) -> boo
 }
 
 /// How long a page's thread waits for a frame capture on the render thread.
+#[cfg(feature = "gpu")]
 const CAPTURE_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Runs `task` on the render thread ahead of queued work, pumping this thread's messages while
 /// it waits: `None` past `limit`, the task still queued or running.
+#[cfg(feature = "gpu")]
 fn run_pumping<T: Send + 'static>(
     limit: std::time::Duration,
     task: impl FnOnce() -> T + Send + 'static,
@@ -1576,8 +1622,11 @@ impl Drop for Page {
         vsync::cancel(self.host.adapter().fling_key());
         self.host.dispose();
         // The presenter's swap chain is bound to the window: release it first.
-        self.retire_presenter();
-        self.release_surface();
+        #[cfg(feature = "gpu")]
+        {
+            self.retire_presenter();
+            self.release_surface();
+        }
         if !self.destroyed.get() {
             // Its own `WM_DESTROY` no longer finds this page.
             view::release_window(self.window());

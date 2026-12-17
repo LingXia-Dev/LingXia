@@ -1,24 +1,32 @@
 //! A page's DirectComposition tree. Its frames show above the page's child windows, so a
 //! `<webview>` surface window under a transparent cutout shows through, as under a Metal layer.
 
+#[cfg(feature = "gpu")]
 use std::collections::HashMap;
+#[cfg(feature = "gpu")]
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+#[cfg(feature = "gpu")]
 use windows::Win32::Foundation::HWND;
+#[cfg(feature = "gpu")]
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+#[cfg(feature = "gpu")]
 use windows::Win32::Graphics::DirectComposition::{
     DCOMPOSITION_BITMAP_INTERPOLATION_MODE_INHERIT, DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR,
     DCompositionCreateDevice2, IDCompositionClip, IDCompositionDesktopDevice,
     IDCompositionScaleTransform, IDCompositionTarget, IDCompositionTransform, IDCompositionVisual,
     IDCompositionVisual2,
 };
+#[cfg(feature = "gpu")]
 use windows::core::Interface;
 
+#[cfg(any(feature = "gpu", test))]
 struct ScaleState {
     window: (u32, u32),
     presented: Option<(u32, u32)>,
     scaled: bool,
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) struct Tree {
     device: IDCompositionDesktopDevice,
     _target: IDCompositionTarget,
@@ -30,19 +38,24 @@ pub(crate) struct Tree {
     busy: Mutex<ScaleState>,
 }
 
+#[cfg(feature = "gpu")]
 // SAFETY: DirectComposition objects are not bound to a thread; `busy` serializes their use.
 unsafe impl Send for Tree {}
+#[cfg(feature = "gpu")]
 unsafe impl Sync for Tree {}
 
 /// Each page window's tree.
+#[cfg(feature = "gpu")]
 static TREES: LazyLock<Mutex<HashMap<isize, Arc<Tree>>>> = LazyLock::new(Default::default);
 
+#[cfg(feature = "gpu")]
 fn trees() -> MutexGuard<'static, HashMap<isize, Arc<Tree>>> {
     TREES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// `page`'s tree, made on first use on the page's thread; `None` where DirectComposition is
 /// unavailable.
+#[cfg(feature = "gpu")]
 pub(crate) fn tree(page: isize) -> Option<Arc<Tree>> {
     if let Some(tree) = existing(page) {
         return Some(tree);
@@ -58,60 +71,80 @@ pub(crate) fn tree(page: isize) -> Option<Arc<Tree>> {
     Some(tree)
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn existing(page: isize) -> Option<Arc<Tree>> {
     trees().get(&page).cloned()
 }
 
 pub(crate) fn forget(page: isize) {
+    #[cfg(feature = "gpu")]
     trees().remove(&page);
+    #[cfg(not(feature = "gpu"))]
+    let _ = page;
 }
 
 pub(crate) fn commit(page: isize) {
-    let Some(tree) = existing(page) else {
-        return;
-    };
-    let _busy = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
-    tree.commit_now();
+    #[cfg(feature = "gpu")]
+    {
+        let Some(tree) = existing(page) else {
+            return;
+        };
+        let _busy = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
+        tree.commit_now();
+    }
+    #[cfg(not(feature = "gpu"))]
+    let _ = page;
 }
 
 /// Fits the currently presented swapchain buffer across `width`×`height` immediately during a
 /// live resize until the render thread presents a buffer drawn at the new geometry.
 pub(crate) fn set_window_size(page: isize, width: u32, height: u32) {
-    let Some(tree) = existing(page) else {
-        return;
-    };
-    let mut state = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
-    if state.window == (width, height) {
-        return;
+    #[cfg(feature = "gpu")]
+    {
+        let Some(tree) = existing(page) else {
+            return;
+        };
+        let mut state = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
+        if state.window == (width, height) {
+            return;
+        }
+        state.window = (width, height);
+        if tree.sync_transform(&mut state) {
+            tree.commit_now();
+        }
     }
-    state.window = (width, height);
-    if tree.sync_transform(&mut state) {
-        tree.commit_now();
-    }
+    #[cfg(not(feature = "gpu"))]
+    let _ = (page, width, height);
 }
 
 /// Frames stop above `top` (window pixels), where a child window's panel shows; `None` shows
 /// them whole. Applied on `root` so window-pixel clipping stays exact while `frames` scales.
 pub(crate) fn clip_above(page: isize, top: Option<f32>) {
-    let Some(tree) = existing(page) else {
-        return;
-    };
-    let _busy = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
-    // SAFETY: plain DirectComposition calls on live objects.
-    let _ = unsafe {
-        match top {
-            Some(top) => tree.root.SetClip2(&D2D_RECT_F {
-                left: 0.0,
-                top: 0.0,
-                right: f32::MAX,
-                bottom: top,
-            }),
-            None => tree.root.SetClip(None::<&IDCompositionClip>),
-        }
-    };
-    tree.commit_now();
+    #[cfg(feature = "gpu")]
+    {
+        let Some(tree) = existing(page) else {
+            return;
+        };
+        let _busy = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
+        // SAFETY: plain DirectComposition calls on live objects.
+        let _ = unsafe {
+            match top {
+                Some(top) => tree.root.SetClip2(&D2D_RECT_F {
+                    left: 0.0,
+                    top: 0.0,
+                    right: f32::MAX,
+                    bottom: top,
+                }),
+                None => tree.root.SetClip(None::<&IDCompositionClip>),
+            }
+        };
+        tree.commit_now();
+    }
+    #[cfg(not(feature = "gpu"))]
+    let _ = (page, top);
 }
 
+#[cfg(feature = "gpu")]
 impl Tree {
     fn new(page: isize) -> windows::core::Result<Self> {
         let window = crate::view::client_size(page);
@@ -182,6 +215,7 @@ impl Tree {
     }
 }
 
+#[cfg(any(feature = "gpu", test))]
 impl ScaleState {
     fn desired_scale(&self) -> Option<(f32, f32)> {
         let (ww, wh) = self.window;
@@ -193,6 +227,7 @@ impl ScaleState {
     }
 }
 
+#[cfg(feature = "gpu")]
 // SAFETY: the visual is owned by this value's composition tree.
 unsafe impl lingxia_view::renderer::gpu::CompositionVisual for Tree {
     fn visual(&self) -> std::ptr::NonNull<std::ffi::c_void> {

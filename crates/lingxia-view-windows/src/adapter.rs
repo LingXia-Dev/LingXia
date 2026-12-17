@@ -6,6 +6,7 @@ use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
 use lingxia_view::platform::*;
 use lingxia_view::renderer::pool::Mailbox;
+#[cfg(feature = "gpu")]
 use lingxia_view::renderer::surfaces::{self, Route, Target};
 use lingxia_view::session::host::{Failure, FrameSnapshot, FrameTiming, WeakViewHost};
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
@@ -55,11 +56,15 @@ pub struct WindowsAdapter {
     pub(crate) raster_scale: Mutex<Option<f32>>,
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
     /// The attached GPU presenter, or 0.
+    #[cfg(feature = "gpu")]
     pub(crate) gpu: AtomicU64,
     /// Display frames keep coming for a playing video's new frames.
+    #[cfg(feature = "gpu")]
     ticking: Arc<AtomicBool>,
+    #[cfg(feature = "gpu")]
     pub(crate) target: Mutex<Target>,
     /// The window asked for a presenter.
+    #[cfg(feature = "gpu")]
     pub(crate) asked_gpu: AtomicBool,
     pub(crate) cpu_frame: Mutex<Option<CpuFrame>>,
     /// The page waits for its first frame, and a host may keep its window hidden until then: a
@@ -104,10 +109,14 @@ impl WindowsAdapter {
             facts: Mutex::new(None),
             raster_scale: Mutex::new(None),
             raster: OnceLock::new(),
+            #[cfg(feature = "gpu")]
             gpu: AtomicU64::new(0),
+            #[cfg(feature = "gpu")]
             ticking: Default::default(),
             // CPU frames until the window attaches a presenter.
+            #[cfg(feature = "gpu")]
             target: Mutex::new(Target::Unavailable),
+            #[cfg(feature = "gpu")]
             asked_gpu: AtomicBool::new(false),
             cpu_frame: Mutex::new(None),
             first_due: AtomicBool::new(true),
@@ -127,6 +136,7 @@ impl WindowsAdapter {
         }
     }
 
+    #[cfg(feature = "gpu")]
     fn route(&self) -> Route {
         let target = *self.target.lock().unwrap_or_else(|p| p.into_inner());
         surfaces::route(self.gpu.load(Ordering::Acquire), target)
@@ -210,6 +220,7 @@ pub(crate) fn log(message: &str) {
 
 pub enum Frame {
     /// Drawn on the render thread while the worker goes on; presented there too.
+    #[cfg(feature = "gpu")]
     Gpu {
         surface: u64,
         revision: u64,
@@ -278,7 +289,6 @@ impl Presenter for WindowsAdapter {
         _: SurfaceTicket,
         generation: CommitTicket,
     ) -> Result<Option<Frame>, String> {
-        use lingxia_view::renderer::render_thread;
         self.decorate(&mut display);
         if let Some(scale) = *self.raster_scale.lock().unwrap_or_else(|p| p.into_inner()) {
             display.raster_at(scale);
@@ -293,20 +303,31 @@ impl Presenter for WindowsAdapter {
         } else {
             lingxia_view::renderer::beneath::presents(self.token, self.gpu.load(Ordering::Acquire));
         }
-        Ok(match self.route() {
-            Route::Wait => None,
-            Route::Gpu(surface) => Some(Frame::Gpu {
-                surface,
-                revision: generation.get(),
-                drawn: render_thread::draw(
-                    render_thread::SURFACES,
+        #[cfg(feature = "gpu")]
+        {
+            use lingxia_view::renderer::render_thread;
+            Ok(match self.route() {
+                Route::Wait => None,
+                Route::Gpu(surface) => Some(Frame::Gpu {
                     surface,
-                    generation.get(),
-                    display,
-                ),
-            }),
-            Route::Cpu => Some(Frame::Cpu(Box::new(display), generation)),
-        })
+                    revision: generation.get(),
+                    drawn: render_thread::draw(
+                        render_thread::SURFACES,
+                        surface,
+                        generation.get(),
+                        display,
+                    ),
+                }),
+                Route::Cpu => Some(Frame::Cpu(Box::new(display), generation)),
+            })
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            if self.see_through.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            Ok(Some(Frame::Cpu(Box::new(display), generation)))
+        }
     }
 
     fn on_cpu(&self) -> bool {
@@ -321,6 +342,7 @@ impl Presenter for WindowsAdapter {
 
     fn metrics(&self, frame: &Frame) -> Option<serde_json::Value> {
         Some(match frame {
+            #[cfg(feature = "gpu")]
             Frame::Gpu { .. } => {
                 serde_json::json!({"renderer": "sparse-strips", "renderThread": true})
             }
@@ -333,6 +355,7 @@ impl Presenter for WindowsAdapter {
             return Ok(false);
         };
         match frame {
+            #[cfg(feature = "gpu")]
             Frame::Gpu {
                 surface,
                 revision,
@@ -438,9 +461,14 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
 
 impl FrameScheduler for WindowsAdapter {
     fn tick(&self) -> bool {
-        let ticking = lingxia_view::renderer::surfaces::tick(self.gpu.load(Ordering::Acquire));
-        self.ticking.store(ticking, Ordering::Release);
-        ticking
+        #[cfg(feature = "gpu")]
+        {
+            let ticking = lingxia_view::renderer::surfaces::tick(self.gpu.load(Ordering::Acquire));
+            self.ticking.store(ticking, Ordering::Release);
+            ticking
+        }
+        #[cfg(not(feature = "gpu"))]
+        false
     }
 
     fn request_vsync(&self) {
@@ -548,6 +576,7 @@ impl ImageProvider for WindowsAdapter {
         let (shell, token) = (self.shell.clone(), self.token);
         Some(Arc::new(move |source: &str| {
             let url = shell.video_url(token, source)?;
+            #[cfg(feature = "gpu")]
             if lingxia_view::hls::is_playlist(&url) && !crate::video::has_manifest(&url) {
                 read_manifest(&*shell, token, &url);
             }
@@ -557,15 +586,18 @@ impl ImageProvider for WindowsAdapter {
 }
 
 /// Playlist reads in flight by URL; dropping a handle cancels its read.
+#[cfg(feature = "gpu")]
 static MANIFEST_READS: std::sync::LazyLock<Mutex<HashMap<String, Box<dyn Send>>>> =
     std::sync::LazyLock::new(Default::default);
 
+#[cfg(feature = "gpu")]
 fn manifest_reads() -> std::sync::MutexGuard<'static, HashMap<String, Box<dyn Send>>> {
     MANIFEST_READS.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Reads `url`'s master playlist under the page's authority, so its player can list and pin
 /// renditions. A failed read is retried at the next resolve.
+#[cfg(feature = "gpu")]
 fn read_manifest(shell: &dyn Shell, token: i64, url: &str) {
     if manifest_reads().contains_key(url) {
         return;
@@ -865,15 +897,25 @@ impl HostEvents for WindowsAdapter {
         log::debug!(target: "lingxia_view", "{message}");
     }
     fn shows_video(&self) -> bool {
+        #[cfg(not(feature = "gpu"))]
+        {
+            false
+        }
         // A frame before the window asked for the GPU says nothing about it.
-        *self.target.lock().unwrap_or_else(|p| p.into_inner()) != Target::Unavailable
-            || !self.asked_gpu.load(Ordering::Acquire)
+        #[cfg(feature = "gpu")]
+        {
+            *self.target.lock().unwrap_or_else(|p| p.into_inner()) != Target::Unavailable
+                || !self.asked_gpu.load(Ordering::Acquire)
+        }
     }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
         // A web view shows through the page's frames only where they compose over it.
+        #[cfg(feature = "gpu")]
         let unavailable = *self.target.lock().unwrap_or_else(|p| p.into_inner())
             == Target::Unavailable
             || crate::composition::existing(self.hwnd.load(Ordering::Acquire)).is_none();
+        #[cfg(not(feature = "gpu"))]
+        let unavailable = true;
         if unavailable {
             if let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
                 host.refuse_webviews(

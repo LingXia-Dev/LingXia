@@ -8,16 +8,17 @@ description = "Windows adapter for the LingXia GPU View host: a page's child win
 
 [features]
 default = []
+# DX12 (or Vulkan) presentation through wgpu; without it frames rasterize on the CPU.
+gpu = ["lingxia-view/gpu", "dep:raw-window-handle"]
 hot-swap = ["lingxia-view/hot-swap"]
 # See lingxia's `windows-jscore`.
 windows-jscore = ["lingxia-view/windows-jscore"]
 
 # Off Windows the crate is empty, so the workspace builds it on every host.
 [target.'cfg(windows)'.dependencies]
-# DX12 (or Vulkan) presentation through wgpu; a page whose attach fails rasterizes on the CPU.
-lingxia-view = { workspace = true, features = ["gpu", "audio"] }
+lingxia-view = { workspace = true, features = ["audio"] }
 log = { workspace = true }
-raw-window-handle = { workspace = true }
+raw-window-handle = { workspace = true, optional = true }
 serde_json = { workspace = true }
 windows-core = { workspace = true }
 windows = { workspace = true, features = [
