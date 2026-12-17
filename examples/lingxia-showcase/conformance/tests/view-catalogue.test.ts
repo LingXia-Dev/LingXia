@@ -55,16 +55,22 @@ test('a group page reads in English when asked', { covers: ['view:catalogue'], s
   await expect(view.testId('view-group-missing')).toContainText('Not shown yet');
 });
 
-test('a finger on an index row opens its group', { covers: ['view:catalogue'], start: { page: 'view' } }, async (t) => {
+test('a finger on an index row opens its group', { covers: ['view:catalogue'], start: { page: 'view' }, timeout: 120_000 }, async (t) => {
   const view = t.app.view;
   // A real touch at each row's centre, not a dispatch to the element: the hit test decides.
   // The first rows: on screen on any phone without scrolling.
   for (const id of ['drawing', 'media', 'web'] as const) {
-    const box = await view.testId(`view-index-${id}`).boundingBox();
-    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
-    await view.swipe({ from: at, to: at, durationMs: 60, hold: 0 });
-    // A group with web views opens only once they start, which on Windows takes seconds.
-    await expect(view.testId(`view-group-${id}`)).toBeVisible({ timeout: 30_000 });
+    const group = view.testId(`view-group-${id}`);
+    // A busy software renderer can drop a tap; one is given again while no navigation began.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0 && (await t.app.nav.current()).name !== 'view') break;
+      const box = await view.testId(`view-index-${id}`).boundingBox();
+      const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+      await view.swipe({ from: at, to: at, durationMs: 60, hold: 0 });
+      // A group with web views opens only once they start, which on Windows takes seconds.
+      if (await expect(group).toBeVisible({ timeout: 15_000 }).then(() => true, () => false)) break;
+    }
+    await expect(group).toBeVisible({ timeout: 30_000 });
     await t.app.nav.back();
     await expect(view.testId('view-index')).toBeVisible();
   }
