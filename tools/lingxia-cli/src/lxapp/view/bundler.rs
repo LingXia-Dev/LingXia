@@ -948,6 +948,10 @@ impl BundlerSession {
             return Ok(());
         }
         let Some(resolved) = self.resolve_native(specifier, resolve_dir, cache)? else {
+            // An `import()` the build cannot resolve stays in the code and rejects when it runs.
+            if self.modules[parent_idx].imports[import_idx].kind == DYNAMIC_IMPORT {
+                return Ok(());
+            }
             let importer = &self.modules[parent_idx].key.path;
             bail!("Could not resolve {specifier:?} from {importer}");
         };
@@ -1132,6 +1136,8 @@ impl BundlerSession {
             // Collect static `require("...")` calls for CJS modules.
             collect_cjs_requires(program, &mut imports, &mut cjs_require_spans);
         }
+        // After the static imports, which the rewrite walks in statement order.
+        collect_dynamic_imports(program, &mut imports);
 
         // If this is an inject module, record its exported bindings.
         if self.inject_indices.contains(&idx) {
@@ -1362,6 +1368,7 @@ impl BundlerSession {
         for &idx in &order {
             for imp in &self.modules[idx].imports {
                 if let Some(ResolvedDep::External(spec)) = &imp.resolved
+                    && imp.kind != DYNAMIC_IMPORT
                     && !external_vars.contains_key(spec)
                 {
                     let var = format!("__ext_{}", external_vars.len());
@@ -1408,8 +1415,14 @@ impl BundlerSession {
                         serde_json::to_string(&label)?
                     );
                     out.push_str(&header);
-                    let (js, maybe_map_json) =
-                        self.transpile_module(m, &rewritten, want_map, &HashMap::new(), cache)?;
+                    let (js, maybe_map_json) = self.transpile_module(
+                        m,
+                        &rewritten,
+                        want_map,
+                        &HashMap::new(),
+                        &self.dynamic_imports(idx),
+                        cache,
+                    )?;
                     if want_map && let Some(sm_json) = maybe_map_json {
                         let effective_json =
                             compose_sourcemap_json(&sm_json, m.input_sourcemap_json.as_deref());
@@ -1427,8 +1440,14 @@ impl BundlerSession {
                     let (rewritten, export_getters, star_reexports, bindings) =
                         self.rewrite_esm_module(idx, &external_vars)?;
 
-                    let (js, maybe_map_json) =
-                        self.transpile_module(m, &rewritten, want_map, &bindings, cache)?;
+                    let (js, maybe_map_json) = self.transpile_module(
+                        m,
+                        &rewritten,
+                        want_map,
+                        &bindings,
+                        &self.dynamic_imports(idx),
+                        cache,
+                    )?;
                     let header = format!(
                         "var __init_{idx} = __esm({{\n  {}() {{\n",
                         serde_json::to_string(&label)?
@@ -1769,6 +1788,38 @@ impl BundlerSession {
         Ok((output, export_getters, star_reexports, local_bindings))
     }
 
+    /// Each bundled `import("…")` of module `idx` and the expression it becomes: a promise of the
+    /// module's namespace, initialized when the call runs, as esbuild bundles one.
+    fn dynamic_imports(&self, idx: usize) -> HashMap<String, String> {
+        let mut out = HashMap::new();
+        for imp in &self.modules[idx].imports {
+            if imp.kind != DYNAMIC_IMPORT {
+                continue;
+            }
+            let namespace = match &imp.resolved {
+                Some(ResolvedDep::External(spec)) => format!(
+                    "__toESM(require({}), 1)",
+                    serde_json::to_string(spec).unwrap_or_default()
+                ),
+                Some(ResolvedDep::Module(key)) => {
+                    let dep_idx = self.module_index[key];
+                    match self.modules[dep_idx].format {
+                        ModuleFormat::Cjs => format!("__toESM(__req_{dep_idx}(), 1)"),
+                        ModuleFormat::Esm | ModuleFormat::Json | ModuleFormat::Empty => {
+                            format!("(__init_{dep_idx}(), __exp_{dep_idx})")
+                        }
+                    }
+                }
+                None => continue,
+            };
+            out.insert(
+                imp.specifier.clone(),
+                format!("Promise.resolve().then(() => {namespace})"),
+            );
+        }
+        out
+    }
+
     fn render_dep_access(
         &self,
         dep: Option<&ResolvedDep>,
@@ -1802,6 +1853,7 @@ impl BundlerSession {
         source: &str,
         want_map: bool,
         bindings: &HashMap<String, String>,
+        dynamic: &HashMap<String, String>,
         cache: &mut BuildCache,
     ) -> Result<(String, Option<String>)> {
         let transpile_key = {
@@ -1832,6 +1884,18 @@ impl BundlerSession {
                     h.update([1]);
                     h.update(v.as_bytes());
                 }
+            }
+            // The import() rewrite changes the output, so the map is part of the key.
+            let mut dynamic: Vec<(&str, &str)> = dynamic
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
+            dynamic.sort_unstable_by_key(|&(k, _)| k);
+            for (k, v) in dynamic {
+                h.update([2]);
+                h.update(k.as_bytes());
+                h.update([1]);
+                h.update(v.as_bytes());
             }
             let digest = h.finalize();
             let mut arr = [0u8; 32];
@@ -1886,6 +1950,22 @@ impl BundlerSession {
             .visit_program(&mut program);
         }
 
+        if !dynamic.is_empty() {
+            let mut loads = HashMap::new();
+            for (specifier, load) in dynamic {
+                let text = allocator.alloc_str(load);
+                let load = Parser::new(&allocator, text, SourceType::mjs())
+                    .parse_expression()
+                    .map_err(|_| anyhow!("invalid dynamic import of {specifier}"))?;
+                loads.insert(specifier.as_str(), load);
+            }
+            DynamicImports {
+                allocator: &allocator,
+                loads,
+            }
+            .visit_program(&mut program);
+        }
+
         let mut codegen_opts = CodegenOptions::default();
         if want_map {
             let map_name = meta_rel_path(&self.working_dir, &m.key.path);
@@ -1925,6 +2005,27 @@ impl<'a> VisitMut<'a> for LiveImports<'a, '_> {
         if prop.shorthand && !matches!(prop.value, Expression::Identifier(_)) {
             prop.shorthand = false;
         }
+    }
+}
+
+// The page runtime has no module loader: a bundled `import()` reads the bundle instead.
+struct DynamicImports<'a, 's> {
+    allocator: &'a Allocator,
+    loads: HashMap<&'s str, Expression<'a>>,
+}
+
+impl<'a> VisitMut<'a> for DynamicImports<'a, '_> {
+    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        if let Expression::ImportExpression(import) = expr
+            && import.phase.is_none()
+            && let Expression::StringLiteral(source) = &import.source
+            && let Some(specifier) = source.value.as_str()
+            && let Some(load) = self.loads.get(specifier)
+        {
+            *expr = load.clone_in(self.allocator);
+            return;
+        }
+        walk_mut::walk_expression(self, expr);
     }
 }
 
@@ -2288,6 +2389,39 @@ fn rewrite_default_export(
     }
 }
 
+const DYNAMIC_IMPORT: &str = "dynamic-import";
+
+/// `import("…")` calls with a literal specifier, anywhere in the module.
+fn collect_dynamic_imports(
+    program: &oxc_ast::ast::Program<'_>,
+    imports: &mut Vec<ModuleImportSpec>,
+) {
+    use oxc_ast_visit::{Visit, walk};
+    struct Finder<'a> {
+        imports: &'a mut Vec<ModuleImportSpec>,
+    }
+    impl<'a> Visit<'a> for Finder<'_> {
+        fn visit_import_expression(&mut self, import: &oxc_ast::ast::ImportExpression<'a>) {
+            if import.phase.is_none()
+                && let Expression::StringLiteral(lit) = &import.source
+                && let Some(specifier) = lit.value.as_str()
+                && !self
+                    .imports
+                    .iter()
+                    .any(|imp| imp.kind == DYNAMIC_IMPORT && imp.specifier == specifier)
+            {
+                self.imports.push(ModuleImportSpec {
+                    specifier: specifier.to_string(),
+                    kind: DYNAMIC_IMPORT.to_string(),
+                    resolved: None,
+                });
+            }
+            walk::walk_import_expression(self, import);
+        }
+    }
+    Finder { imports }.visit_program(program);
+}
+
 fn collect_cjs_requires(
     program: &oxc_ast::ast::Program<'_>,
     imports: &mut Vec<ModuleImportSpec>,
@@ -2542,5 +2676,67 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn dynamic_imports_load_from_the_bundle_when_called() {
+        // As Pixi's renderer loads its environment: the page runtime has no module loader.
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::write(
+            root.join("a.js"),
+            r#"
+            globalThis.log = ["a"];
+            export const loaded = Promise.all([import("./b.js"), import("./c.cjs")])
+                .then(([b, c]) => log.push(b.name, c.default.name));
+            import("./absent.js").then(() => { globalThis.missing = "loaded"; }, () => { globalThis.missing = "rejected"; });
+        "#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("b.js"),
+            r#"log.push("init b"); export const name = "b";"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("c.cjs"),
+            r#"log.push("init c"); module.exports = { name: "c" };"#,
+        )
+        .unwrap();
+        for minify in [false, true] {
+            let request = serde_json::from_value(serde_json::json!({
+                "entryPoints": [root.join("a.js")],
+                "absWorkingDir": root,
+                "format": "cjs",
+                "minify": minify
+            }))
+            .unwrap();
+            let mut cache = BuildCache::default();
+            let mut session = BundlerSession::new(request, &mut cache).unwrap();
+            let StepOutput::Done { result } = session.step("", &mut cache) else {
+                panic!("expected a self-contained bundle");
+            };
+            let bundle = &result.output_files[0].text;
+            assert!(
+                bundle.contains("./absent.js"),
+                "an unresolved import() stays"
+            );
+            let (runtime, context) = runtime();
+            let script = format!("var module = {{exports: {{}}}};\n{bundle}\nlog.join()");
+            // Neither module runs before its import() does.
+            assert_eq!(
+                context.eval::<String>(Source::from_bytes(script)).unwrap(),
+                "a"
+            );
+            for _ in 0..4 {
+                let _ = runtime.run_pending_jobs();
+            }
+            assert_eq!(
+                context
+                    .eval::<String>(Source::from_bytes("log.join() + ' ' + missing"))
+                    .unwrap(),
+                "a,init b,init c,b,c rejected"
+            );
+        }
     }
 }
