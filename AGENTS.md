@@ -56,8 +56,10 @@ SDK device probes for the showcase's GPU pages belong
 in `lingxia-sdk/android/tests/gpu`, outside app bundles. `lingxia-sdk/fixtures/hello-view`
 is the bare-renderer smoke fixture every platform's smoke harness loads. Read `docs/internal/view-authoring.md`,
 `view-renderer.md`, `view-styling.md` and `view-animation.md` before changing GPU contracts.
-The View contract lives in `contracts/view/`; after editing `schema.json` or `api.d.ts`, run
-`node contracts/view/generate.mjs` (CI runs it with `--check`).
+The View contract lives in `contracts/view/`. After editing it, the View runtime/compiler, or Liuli,
+run `node scripts/regen.mjs`: it rebuilds the contract artifacts and the bundled window pages
+(`crates/lingxia/src/{feedback,preview}/page.js`), which CI byte-compares (`--check`; `--all` adds
+the lxapp.json schema and i18n).
 
 - Rust gate: while working, check/test/clippy only the crates you touched (`-p <crate>`); `cargo check --workspace --all-targets` is CI's gate — run it locally only when asked or before pushing workspace-wide manifest/feature changes, and answer feature-unification questions with `cargo tree -e features`, not a build. Run clippy without `--all-targets` (`cargo clippy --workspace`, or `-p <crate>`). The workspace default feature set skips the Windows browser shell — cover it with `cargo clippy -p lingxia-windows-sdk --features browser-shell`.
 - JS deps live in the `packages/` npm workspace (repo root is not a workspace). `lingxia-cli`'s `build.rs` embeds the bridge runtime from `packages/lingxia-webview`, so `npm install` there before the first cargo build; each example project also needs its own `npm install`.

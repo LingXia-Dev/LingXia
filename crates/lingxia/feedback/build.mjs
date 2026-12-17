@@ -17,7 +17,7 @@ try {
   const current = await readFile(target, 'utf8').catch(() => null);
   if (process.argv.includes('--check')) {
     if (current?.replace(/\r\n/g, '\n') !== built) {
-      console.error('crates/lingxia/src/feedback/page.js is stale; run node crates/lingxia/feedback/build.mjs');
+      console.error('crates/lingxia/src/feedback/page.js is stale; run node scripts/regen.mjs');
       process.exitCode = 1;
     }
   } else if (current !== built) {
