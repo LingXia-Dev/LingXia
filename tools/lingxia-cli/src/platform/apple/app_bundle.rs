@@ -565,11 +565,21 @@ fn drop_stale_build_plan(
     let mut packages = vec![root_package.to_path_buf()];
     packages.extend(local_package_dirs(scratch_path));
     let listing = source_listing(&packages);
-    let plan = plan_dir.join("description.json");
     let stamp = fs::read_to_string(plan_dir.join(SOURCE_LISTING_STAMP)).ok();
-    if plan.exists() && stamp.as_deref() != Some(listing.as_str()) {
-        fs::remove_file(&plan)
-            .with_context(|| format!("Failed to remove stale build plan {}", plan.display()))?;
+    if stamp.as_deref() != Some(listing.as_str()) {
+        // The plan is cached twice: the description and the llbuild manifest
+        // `<scratch>/<config>.yaml`, which alone is enough for SwiftPM to reuse it.
+        let config = plan_dir
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+        let manifest = config.map(|config| scratch_path.join(format!("{config}.yaml")));
+        for plan in std::iter::once(plan_dir.join("description.json")).chain(manifest) {
+            if plan.exists() {
+                fs::remove_file(&plan).with_context(|| {
+                    format!("Failed to remove stale build plan {}", plan.display())
+                })?;
+            }
+        }
     }
     Ok(listing)
 }
@@ -795,6 +805,7 @@ mod tests {
         )
         .unwrap();
         let plan = plan_dir.join("description.json");
+        let manifest = scratch.join("debug.yaml");
         let build =
             |listing: String| fs::write(plan_dir.join(SOURCE_LISTING_STAMP), listing).unwrap();
 
@@ -812,9 +823,20 @@ mod tests {
         build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
         assert!(plan.exists());
 
+        fs::write(&manifest, "").unwrap();
         fs::write(sdk.join("Sources/Platform/iOS/HostChrome.swift"), "").unwrap();
         build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
         assert!(!plan.exists(), "a new SDK source file drops the plan");
+        assert!(!manifest.exists(), "and the manifest that caches it");
+
+        // A manifest left by a failed build, whose description is already gone.
+        fs::write(&manifest, "").unwrap();
+        fs::write(sdk.join("Sources/Platform/iOS/Gate.swift"), "").unwrap();
+        build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
+        assert!(
+            !manifest.exists(),
+            "a stale manifest goes without a description"
+        );
 
         fs::write(&plan, "{}").unwrap();
         fs::remove_file(root.join("Sources/Host/App.swift")).unwrap();
