@@ -1,24 +1,8 @@
 import { useLocal, useRef } from '@lingxia/view';
 
-// Whether this device can run the games at all: WebGPU needs Metal or Vulkan, so older devices
-// answer `requestAdapter()` with null, or cannot create a device from the adapter.
+import { hasAdapter } from './gpu-probe';
 
-/** Resolves false where `navigator.gpu` gives no adapter. */
-export async function hasAdapter(): Promise<boolean> {
-  try {
-    return (await navigator.gpu?.requestAdapter()) != null;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * After a game failed to open: true when the platform has no WebGPU adapter, so a "needs a newer
- * device" screen is right. Any other failure is the game's own and should surface.
- */
-export async function gpuMissing(): Promise<boolean> {
-  return !(await hasAdapter());
-}
+export { gpuMissing, hasAdapter } from './gpu-probe';
 
 /**
  * True once this device turns out to have no WebGPU: asked once when the page first renders, and set by

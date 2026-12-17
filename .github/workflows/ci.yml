@@ -162,6 +162,7 @@ jobs:
               - 'packages/**'
               - 'contracts/**'
               - 'examples/lingxia-showcase/**'
+              - 'examples/lingxia-game/**'
               - 'lingxia-sdk/android/tests/gpu/**'
               - 'crates/lingxia-lxapp/src/appservice/scripts/**'
             # Source of truth for the generated @lingxia/logic API.
@@ -2068,6 +2069,13 @@ jobs:
         run: |
           npm ci
           npm run check:themes
+          npm test
+
+      # Game logic and the no-WebGPU probe every game page relies on to show NeedsGpu.
+      - name: Test the game example's logic
+        working-directory: examples/lingxia-game
+        run: |
+          npm ci
           npm test
 
       # A page mounts once its first state arrives; the page hooks read it.
