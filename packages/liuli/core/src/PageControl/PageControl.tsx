@@ -11,7 +11,7 @@ export type PageControlBinding =
       /** A View-local cell holding the page, from 0: the same cell a paging `<scroll>` binds, so the two follow each other. */
       bind: Local<number>;
       value?: never;
-      onChange?: never;
+      onChange?: (page: number) => void;
     }
   | {
       bind?: never;
@@ -41,7 +41,7 @@ export function PageControl(props: PageControlProps) {
   const raw = props.bind ? props.bind.value : props.value;
   // A bound scroll reports fractions while it moves; the dot follows the nearest page.
   const at = Math.min(Math.max(0, Math.round(raw)), Math.max(0, count - 1));
-  const go = (page: number) => (props.bind ? props.bind.set(page) : props.onChange(page));
+  const go = (page: number) => { props.bind?.set(page); props.onChange?.(page); };
   return (
     <view role="tablist" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, className)}>
       {Array.from({ length: count }, (_, page) => (

@@ -119,7 +119,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
     const next = nextDate !== null && nextTime !== null ? `${nextDate}T${nextTime}` : null;
     draft.set({ date: nextDate, time: nextTime, sent: next, outside: seen.current.outside });
     if (props.bind) props.bind.set(next);
-    else props.onChange(next);
+    props.onChange?.(next);
   };
   // The parts take the status color; the message is said once, under the pair.
   const partStatus = status === undefined ? undefined : { type: status.type };

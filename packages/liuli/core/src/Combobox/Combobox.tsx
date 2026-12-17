@@ -29,7 +29,7 @@ export type ComboboxBinding =
       /** A View-local cell the combobox reads and writes; use it or `value` with `onChange`. */
       bind: Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string | null) => void;
     }
   | {
       bind?: never;
@@ -340,7 +340,7 @@ export function Combobox(props: ComboboxProps) {
   const chosen = items.find(option => option.value === current);
   const set = (value: string | null) => {
     if (props.bind) props.bind.set(value);
-    else props.onChange(value);
+    props.onChange?.(value);
   };
   const choose = (value: string | null) => { set(value); leave(); };
   // The sheet's search lives inside it and is forgotten when it closes; an app matching on its own hears that.

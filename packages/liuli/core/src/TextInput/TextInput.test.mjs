@@ -155,3 +155,21 @@ test('Rename: Escape abandons the edit and keeps the old name; Return keeps the 
   screen.submit(screen.getByTestId('rename-field'));
   assert.equal(textOf(screen.getByTestId('rename-name')), 'Autumn launch');
 });
+
+test('a bound field notifies once after typing and once after clearing', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { TextInput } from '@liulidesign/core/TextInput';
+    export function render() {
+      const text = useLocal('');
+      const log = useLocal('');
+      return <page>
+        <TextInput label="Search" data-testid="q" bind={text} hasClear
+          onChange={next => log.set(log.value + '[' + next + '/' + text.value + ']')} />
+        <text data-testid="log">{log.value}</text>
+      </page>;
+    }`);
+  screen.type(screen.getByTestId('q'), 'a');
+  screen.press(screen.getByTestId('q-clear'));
+  assert.equal(screen.getByTestId('log').text, '[a/a][/]');
+});

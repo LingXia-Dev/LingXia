@@ -20,7 +20,7 @@ export type OutlineCurrent =
       /** A View-local cell holding the heading being read; a press writes it, and the scroll's `onVisibleChange` can too. */
       bind: Local<string> | Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (id: string) => void;
     }
   | {
       bind?: never;
@@ -50,7 +50,7 @@ const marks: Record<OutlineSectionStatus, string> = { done: '✓', current: '●
 export function Outline({ items, bind, value: own = null, onChange: ownChange, status, title: ownTitle, titleHidden = false, className, 'data-testid': testId, ...attributes }: OutlineProps) {
   const title = ownTitle ?? liuliText('@liuli.outline.title');
   const value = bind ? bind.value : own;
-  const onChange = bind ? (id: string) => bind.set(id) : ownChange;
+  const onChange = bind ? (id: string) => { bind.set(id); ownChange?.(id); } : ownChange;
   if (items.length === 0) return null;
   return (
     <view role="group" aria-label={title} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>

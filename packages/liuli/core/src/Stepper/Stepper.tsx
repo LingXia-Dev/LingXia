@@ -28,7 +28,7 @@ export type StepperBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<number>;
       value?: never;
-      onChange?: never;
+      onChange?: (index: number) => void;
     }
   | {
       bind?: never;
@@ -62,7 +62,7 @@ const stepFrom = 96;
 export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLabel, errorLabel, onChange: ownChange, orientation = 'vertical', className, 'data-testid': testId, ...attributes }: StepperProps) {
   const current = bind ? bind.value : own;
   // Bound, a finished step is a button that goes back to it.
-  const onStepClick = bind ? (index: number) => bind.set(index) : ownChange;
+  const onStepClick = bind ? (index: number) => { bind.set(index); ownChange?.(index); } : ownChange;
   const isRow = orientation === 'horizontal';
   const box = useElement();
   const stateOf = (index: number): StepState => (steps[index]?.invalid ? 'error' : index < current ? 'done' : index === current ? 'current' : 'upcoming');

@@ -79,7 +79,7 @@ export function TextArea(props: TextAreaProps) {
           {props.bind ? (
             <textarea
               ref={props.ref}
-              bind={props.bind}
+              bind={props.bind} onChange={props.onChange}
               rows={rows}
               maxRows={maxRows}
               aria-label={control['aria-label']}

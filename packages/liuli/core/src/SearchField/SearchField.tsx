@@ -28,7 +28,7 @@ export type SearchFieldBinding =
       /** A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`. */
       bind: Local<string>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string) => void;
     }
   | {
       bind?: never;
@@ -79,7 +79,7 @@ export type SearchFilters = {
       /** A View-local cell holding the filters; use it or `value` with `onChange`. */
       bind: Local<readonly SearchFilter[]>;
       value?: never;
-      onChange?: never;
+      onChange?: (filters: readonly SearchFilter[]) => void;
     }
   | {
       bind?: never;
@@ -174,7 +174,7 @@ export function SearchField(props: SearchFieldProps) {
   return (
     <view aria-busy={loading || undefined} className={cx(r.root.base, className)}>
       {filters ? <Filtered {...props} filters={filters} size={size} spinner={spinner} clearLabel={clearLabel} />
-        : props.bind ? <TextInput {...shared} bind={props.bind} /> : <TextInput {...shared} value={props.value} onChange={props.onChange} />}
+        : props.bind ? <TextInput {...shared} bind={props.bind} onChange={props.onChange} /> : <TextInput {...shared} value={props.value} onChange={props.onChange} />}
       <text aria-hidden style={mark && { paddingInlineStart: 21 + mark.width }} className={cx(r.natural.base, r.natural.size[size])}>{natural}</text>
       {/* Always mounted: a status region announces a change, not its first appearance. */}
       <text role="status" data-testid={testId && `${testId}-results`} className={cx(r.results.base, (resultsLabelHidden || resultsLabel === undefined) && r.results.hidden)}>
@@ -228,9 +228,9 @@ function Filtered(props: FilteredProps) {
   const ownEditor = useElement();
   const editor = props.ref ?? ownEditor;
   const filters = own.bind ? own.bind.value : own.value;
-  const set = (next: readonly SearchFilter[]) => (own.bind ? own.bind.set(next) : own.onChange(next));
+  const set = (next: readonly SearchFilter[]) => { own.bind?.set(next); own.onChange?.(next); };
   const query = props.bind ? props.bind.value : props.value;
-  const setQuery = (next: string) => (props.bind ? props.bind.set(next) : props.onChange(next));
+  const setQuery = (next: string) => { props.bind?.set(next); props.onChange?.(next); };
   const id = (part: string) => (testId === undefined ? undefined : `${testId}-${part}`);
   const fieldOf = (key: string) => fields.find(each => each.id === key);
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });

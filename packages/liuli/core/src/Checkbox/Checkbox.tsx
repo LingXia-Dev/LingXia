@@ -17,7 +17,7 @@ export type CheckboxBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<boolean>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: boolean) => void;
     }
   | {
       bind?: never;
@@ -76,7 +76,7 @@ export function Checkbox(props: CheckboxProps) {
   const hasOptional = optionalLabel !== undefined && !required && !labelHidden;
   const hasInfo = info !== undefined && !labelHidden;
   const checked = props.bind ? props.bind.value : props.value;
-  const apply = (next: boolean) => (props.bind ? props.bind.set(next) : props.onChange(next));
+  const apply = (next: boolean) => { props.bind?.set(next); props.onChange?.(next); };
   const { isPending, failure, change } = useChangeAction('Checkbox', label, apply, changeAction, failedMessage);
   // A failed action is said where the field's own status goes, until the next change.
   const shownStatus = failure !== undefined ? { type: 'error' as const, message: failure } : status;
@@ -139,7 +139,7 @@ export function Checkbox(props: CheckboxProps) {
   const box = props.bind && !changeAction ? (
     <checkbox
       ref={props.ref}
-      bind={props.bind}
+      bind={props.bind} onChange={props.onChange}
       aria-label={semantics['aria-label']}
       aria-describedby={semantics['aria-describedby']}
       aria-invalid={semantics['aria-invalid']}

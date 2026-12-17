@@ -21,7 +21,7 @@ export type TransferListBinding =
       /** A View-local cell holding the chosen values; use it or `value` with `onChange`. */
       bind: Local<readonly string[]>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: readonly string[]) => void;
     }
   | {
       bind?: never;
@@ -132,7 +132,7 @@ export function TransferList(props: TransferListProps) {
   const commit = (next: readonly string[]) => {
     const ordered = items.map(item => item.value).filter(value => next.includes(value));
     if (props.bind) props.bind.set(ordered);
-    else props.onChange(ordered);
+    props.onChange?.(ordered);
   };
   const [sourceTitle, targetTitle] = [sourceLabel ?? liuliText('@liuli.transfer.source'), targetLabel ?? liuliText('@liuli.transfer.target')];
   const pane = { hasSearch, disabled, isWide, testId };

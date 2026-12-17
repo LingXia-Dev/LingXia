@@ -29,13 +29,13 @@ export type SelectBinding<V extends string = string> =
       /** Show a clear button when a choice is selected. Clearing writes `null`. @default false */
       hasClear?: boolean;
       value?: never;
-      onChange?: never;
+      onChange?: (value: V | null) => void;
     }
   | {
       bind: Local<V>;
       hasClear?: false;
       value?: never;
-      onChange?: never;
+      onChange?: (value: V | null) => void;
     }
   | {
       bind?: never;
@@ -82,7 +82,7 @@ export function Select<const V extends string = string>(props: SelectProps<V>) {
   const set = (next: V | null) => {
     if (next === null && !props.hasClear) return;
     if (props.bind) (props.bind.set as (value: V | null) => void)(next);
-    else props.onChange(next);
+    props.onChange?.(next);
   };
   const showClear = hasClear && current !== null && !disabled;
   const dock = useClearDock(chevronLane);

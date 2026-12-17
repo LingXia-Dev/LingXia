@@ -82,7 +82,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - Every `on*` handler gets one event object `<X>Event` (`onSubmit` → `SubmitEvent`) with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapIndexChange`.
 - `onClick`'s `ClickEvent` has `shiftKey`/`altKey`/`metaKey`/`ctrlKey`, `detail` (clicks in a row, as the web's: `detail === 2` is a double click) and `source` (`touch`, `mouse`, `pen`, `keyboard`, `assistive`).
 - Include every value a control can write in its cell type. Use `useLocal<number | null>(1)` for NumberInput and `useLocal<Plan | null>(null)` for Select with `hasClear`. Pass `cell.value` for display.
-- A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
+- Use `bind={cell}` with an optional `onChange` that runs once after the write, or `value` + `onChange` to control the value externally. An unbound native control keeps its own state. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - An `<input>`/`<textarea>`'s commands are on `useEditor()` given as `ref`: `setSelection`, `showPicker`, and `replaceRange` for a format command (one undo step, also with `value` + `onChange`); a cell's `set()` while focused starts a new undo history.
 - Keyed lists keep the row the reader sees in place when items are inserted above. `scrollEdgeAction` returns the load's Promise; the edge is asked again once it settles.
 

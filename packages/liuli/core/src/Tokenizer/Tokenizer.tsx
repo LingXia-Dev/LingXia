@@ -14,7 +14,7 @@ export type TokenizerBinding =
       /** A View-local cell holding the entries; use it or `value` with `onChange`. */
       bind: Local<readonly string[]>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: readonly string[]) => void;
     }
   | {
       bind?: never;
@@ -81,7 +81,7 @@ export function Tokenizer(props: TokenizerProps) {
   const draft = useLocal('');
   const refused = useLocal<string | null>(null);
   const tooMany = maxEntries === undefined ? '' : liuliText('@liuli.tokenizer.max', { count: maxEntries });
-  const set = (next: readonly string[]) => (props.bind ? props.bind.set(next) : props.onChange(next));
+  const set = (next: readonly string[]) => { props.bind?.set(next); props.onChange?.(next); };
 
   // Adds each finished piece; a refused or unfinished piece stays in the editor.
   const commit = (text: string, isFinished: boolean) => {

@@ -13,7 +13,7 @@ export type NumberInputBinding =
       /** A View-local cell the control reads and writes; `null` while the field is empty. Use it or `value` with `onChange`. */
       bind: Local<number | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: number | null) => void;
     }
   | {
       bind?: never;
@@ -86,7 +86,7 @@ export function NumberInput(props: NumberInputProps) {
   const hasLeft = useLocal(false);
   const size = useControlSize(ownSize);
   const current = props.bind ? props.bind.value : props.value;
-  const set = (value: number | null) => (props.bind ? props.bind.set(value) : props.onChange(value));
+  const set = (value: number | null) => { props.bind?.set(value); props.onChange?.(value); };
   // The text as typed, and the value it stood for. While they still match, the field shows the
   // text ("1." on the way to "1.5"); once the value changes from outside, it shows the value.
   const typed = useLocal('');

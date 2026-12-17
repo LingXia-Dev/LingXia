@@ -33,8 +33,11 @@ test('hasClear: shows a clear button when a value is chosen, keeps room for it b
     import { Select } from '@liulidesign/core/Select';
     export function render() {
       const value = useLocal<string | null>('us');
+      const log = useLocal('');
+      const changed = next => log.set(log.value + String(next) + '/' + String(value.value) + ';');
       return <page>
-        <Select label="Country" bind={value} hasClear data-testid="c" items={[{ value: 'us', label: 'United States' }, { value: 'fr', label: 'France' }]} />
+        <text data-testid="log">{log.value}</text>
+        <Select label="Country" bind={value} onChange={changed} hasClear data-testid="c" items={[{ value: 'us', label: 'United States' }, { value: 'fr', label: 'France' }]} />
       </page>;
     }
   `);
@@ -44,6 +47,8 @@ test('hasClear: shows a clear button when a value is chosen, keeps room for it b
   assert.equal(screen.getByTestId('c').props.inputValue, '');
   assert.equal(screen.getByTestId('c').props.paddingInlineEnd, 40);
   assert.deepEqual(screen.queryAll(node => node.testId === 'c-clear'), []);
+  screen.select(screen.getByTestId('c'), 'fr');
+  assert.equal(screen.getByTestId('log').text, 'null/null;fr/fr;');
 });
 
 test('Grouped: each option carries its group, in runs the list draws under headings', async () => {

@@ -17,7 +17,7 @@ export type TextInputBinding =
       /** A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. */
       bind: Local<string>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string) => void;
     }
   | {
       bind?: never;
@@ -110,7 +110,7 @@ export function TextInput(props: TextInputProps) {
   const field = props.ref ?? own;
   const clear = () => {
     if (props.bind) props.bind.set('');
-    else props.onChange('');
+    props.onChange?.('');
     onText?.('', true);
     field.focus();
   };
@@ -139,7 +139,7 @@ export function TextInput(props: TextInputProps) {
           {props.bind ? (
             <input
               bind={props.bind}
-              onChange={onText && (value => onText(value, false))}
+              onChange={onText ? value => { props.onChange?.(value); onText(value, false); } : props.onChange}
               aria-label={control['aria-label']}
               aria-describedby={describedBy(prefix !== undefined && prefixId, suffix !== undefined && suffixId, control['aria-describedby'])}
               aria-invalid={control['aria-invalid']}

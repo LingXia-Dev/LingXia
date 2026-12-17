@@ -20,7 +20,7 @@ export type SwitchBinding =
       /** A View-local cell the switch reads and writes; use it or `value` with `onChange`. */
       bind: Local<boolean>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: boolean) => void;
     }
   | {
       bind?: never;
@@ -74,7 +74,7 @@ export function Switch(props: SwitchProps) {
   const helpId = `${id}-help`;
   const failedId = `${id}-failed`;
   const value = props.bind ? props.bind.value : props.value;
-  const apply = (next: boolean) => (props.bind ? props.bind.set(next) : props.onChange(next));
+  const apply = (next: boolean) => { props.bind?.set(next); props.onChange?.(next); };
   // Label-hidden inside an Item, the row draws the failure under its own words.
   const toRow = useContext(ItemStatusContext);
   const inRow = labelHidden && toRow !== undefined;
@@ -106,7 +106,7 @@ export function Switch(props: SwitchProps) {
   );
   const content = labelHidden || hasInfo ? undefined : words;
   const control = props.bind && !changeAction ? (
-    <switch key="control" bind={props.bind} {...semantics}>{content}</switch>
+    <switch key="control" bind={props.bind} onChange={props.onChange} {...semantics}>{content}</switch>
   ) : (
     <switch key="control" value={value} onChange={next => void change(next)} {...semantics}>{content}</switch>
   );

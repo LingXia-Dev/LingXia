@@ -38,7 +38,7 @@ export type TabsBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<string>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string) => void;
     }
   | {
       bind?: never;
@@ -65,7 +65,7 @@ export type TabsProps = TabsBinding & {
 /** Tabs over one panel: one Tab stop for the row, arrows move between tabs and choose on arrival. */
 export function Tabs({ label, items, bind, value: own, onChange: ownChange, width = 'fill', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
   const value = bind ? bind.value : own;
-  const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
+  const onChange = (next: string) => { bind?.set(next); ownChange?.(next); };
   const id = useId();
   // -1 when the value names no tab (not loaded yet, or removed): nothing is drawn chosen.
   const index = items.findIndex(item => item.value === value);

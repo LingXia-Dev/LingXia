@@ -30,7 +30,7 @@ export type NavListBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<string> | Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string) => void;
     }
   | {
       bind?: never;
@@ -73,7 +73,7 @@ export type NavListProps = NavListBinding & {
  */
 export function NavList({ label, sections, bind, value: own, onChange: ownChange, openSections, onOpenSectionsChange, defaultOpenSections, rail = false, header, footer, className, 'data-testid': testId, ...attributes }: NavListProps) {
   const value = bind ? bind.value : own;
-  const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
+  const onChange = (next: string) => { bind?.set(next); ownChange?.(next); };
   const closed = useLocal<readonly string[]>(defaultOpenSections === undefined ? [] : sections.filter(section => !defaultOpenSections.includes(section.id)).map(section => section.id));
   const baseId = useId();
   const rowId = (row: string) => `${baseId}-${row}`;

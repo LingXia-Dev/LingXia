@@ -28,7 +28,7 @@ export type LightboxBinding =
       /** A View-local cell holding which picture is in view, from 0. Set it before opening to start there. */
       bind?: Local<number>;
       value?: never;
-      onChange?: never;
+      onChange?: (picture: number) => void;
     }
   | {
       bind?: never;
@@ -70,7 +70,7 @@ const maxZoom = 4;
 export function Lightbox({ open, onOpenChange, label, items, autoPlay = false, bind, value, onChange, closeLabel = liuliText('@liuli.close'), itemLabel = (index: number, count: number) => liuliText('@liuli.pictureOf', { page: index + 1, count }), hasZoom = false, zoomInLabel = liuliText('@liuli.zoomIn'), zoomOutLabel = liuliText('@liuli.zoomOut'), 'data-testid': testId, ...attributes }: LightboxProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
-  const current = onChange !== undefined ? value ?? 0 : cell.value;
+  const current = value ?? cell.value;
   const at = Math.min(Math.max(0, Math.round(current)), Math.max(0, items.length - 1));
   const item = items[at];
   const isVideo = item?.type === 'video';
@@ -80,8 +80,8 @@ export function Lightbox({ open, onOpenChange, label, items, autoPlay = false, b
   const quiet = (sent: Promise<void> | undefined) => void sent?.catch(() => {});
   const go = (next: number) => {
     if (next !== at && isVideo) quiet(player.pause());
-    if (onChange !== undefined) onChange(next);
-    else cell.set(next);
+    if (value === undefined) cell.set(next);
+    onChange?.(next);
   };
   const follow = { snapIndex: at, onSnapIndexChange: go };
   const dotsFollow = { value: at, onChange: go };

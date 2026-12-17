@@ -13,7 +13,7 @@ export type PaginationBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<number>;
       value?: never;
-      onChange?: never;
+      onChange?: (page: number) => void;
     }
   | {
       bind?: never;
@@ -82,7 +82,7 @@ export function Pagination({
   const page = bind ? bind.value : own;
   // Pages count from 1, where Carousel and PageControl count from 0: a 0 here is usually an index passed by mistake.
   if (page < 1) warnOnce(`Pagination "${label}": pages count from 1, and it was given ${page}`);
-  const onChange = (next: number) => bind ? bind.set(next) : ownChange?.(next);
+  const onChange = (next: number) => { bind?.set(next); ownChange?.(next); };
   // There is always a first page, even of nothing.
   const pageCount = counted !== undefined ? Math.max(1, Math.floor(counted) || 1) : itemCount === undefined ? undefined : Math.max(1, Math.ceil(itemCount / Math.max(1, pageSize)));
   const env = useEnv();

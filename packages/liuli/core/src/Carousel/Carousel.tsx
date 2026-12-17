@@ -13,7 +13,7 @@ export type CarouselBinding =
       /** A View-local cell holding the page, from 0: to start on another, or to read or set it from outside. */
       bind?: Local<number>;
       value?: never;
-      onChange?: never;
+      onChange?: (page: number) => void;
     }
   | {
       bind?: never;
@@ -56,9 +56,15 @@ export function Carousel({
 }: CarouselProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
-  const page = onChange !== undefined ? { value: value ?? 0, set: onChange } : cell;
-  const follow = onChange !== undefined ? { snapIndex: value ?? 0, onSnapIndexChange: onChange } : { snapBind: cell };
-  const dotsFollow = onChange !== undefined ? { value: value ?? 0, onChange } : { bind: cell };
+  const page = {
+    value: value ?? cell.value,
+    set(next: number) {
+      if (value === undefined) cell.set(next);
+      onChange?.(next);
+    },
+  };
+  const follow = onChange ? { snapIndex: page.value, onSnapIndexChange: page.set } : { snapBind: cell };
+  const dotsFollow = onChange ? { value: page.value, onChange: page.set } : { bind: cell };
   const pages = childrenToArray(children);
   const box = useElement();
   const rail = itemWidth !== undefined;

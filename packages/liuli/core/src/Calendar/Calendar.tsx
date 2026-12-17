@@ -24,7 +24,7 @@ export type CalendarSelection =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<CalendarDate> | Local<CalendarDate | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: CalendarDate) => void;
     }
   | {
       selection?: 'day';
@@ -38,7 +38,7 @@ export type CalendarSelection =
       selection: 'range';
       bind: Local<CalendarRange>;
       value?: never;
-      onChange?: never;
+      onChange?: (range: CalendarRange) => void;
     }
   | {
       selection: 'range';
@@ -103,13 +103,13 @@ export function Calendar(props: CalendarProps) {
     if (props.selection === 'range') return;
     seen.current.sent = next;
     if (props.bind) props.bind.set(next);
-    else props.onChange(next);
+    props.onChange?.(next);
   };
   const chooseSpan = (next: CalendarRange) => {
     if (props.selection !== 'range') return;
     seen.current.sent = next.start;
     if (props.bind) props.bind.set(next);
-    else props.onChange(next);
+    props.onChange?.(next);
   };
   const own = useLocal({ month: seen.current.month, outside: 0 });
   const shown = props.month ?? (own.value.outside === seen.current.outside ? own.value.month : seen.current.month);

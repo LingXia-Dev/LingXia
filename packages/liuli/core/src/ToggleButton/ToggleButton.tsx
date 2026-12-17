@@ -13,7 +13,7 @@ export type ToggleButtonBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<boolean>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: boolean) => void;
     }
   | {
       bind?: never;
@@ -61,7 +61,7 @@ export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
 /** A button that turns one option on or off and shows which: a filter, a view option, a toolbar's bold. */
 export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange, size: ownSize, variant: ownVariant, keepFocus, disabled: ownDisabled = false, icon, pressedIcon, labelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
   const isPressed = bind ? bind.value : own;
-  const onPressedChange = (next: boolean) => bind ? bind.set(next) : ownChange?.(next);
+  const onPressedChange = (next: boolean) => { bind?.set(next); ownChange?.(next); };
   const group = useContext(ButtonGroupContext);
   const disabled = ownDisabled || group?.disabled === true;
   // A toggle never moves between a group's row and its menu: each place mounts its own.

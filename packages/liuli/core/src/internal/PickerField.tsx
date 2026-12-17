@@ -12,7 +12,7 @@ export type PickerBinding =
       /** A View-local cell the field reads and writes; use it or `value` with `onChange`. */
       bind: Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string | null) => void;
     }
   | {
       bind?: never;
@@ -62,7 +62,7 @@ export function PickerField(props: PickerFieldProps) {
     type, icon, recipe: r, placeholder, min, max, step, disabledDays, onFocus, onBlur, id, hasClear = false, clearLabel, clearsGroup, className, controlClassName, 'data-testid': testId,
   } = props;
   const value = props.bind ? props.bind.value : props.value;
-  const set = (next: string | null) => (props.bind ? props.bind.set(next) : props.onChange(next));
+  const set = (next: string | null) => { props.bind?.set(next); props.onChange?.(next); };
   const size = useControlSize(ownSize);
   const own = useElement();
   const field = props.ref ?? own;

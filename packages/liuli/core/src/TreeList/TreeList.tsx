@@ -30,7 +30,7 @@ export type TreeListBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<string> | Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (id: string) => void;
     }
   | {
       bind?: never;
@@ -67,7 +67,7 @@ export function TreeList({
 }: TreeListProps) {
   const density = ownDensity ?? useDensity();
   const value = bind ? bind.value : own;
-  const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
+  const onChange = (next: string) => { bind?.set(next); ownChange?.(next); };
   const id = useId();
   const local = useLocal<readonly string[]>(defaultOpenBranches);
   const shown = openBranches ?? local.value;

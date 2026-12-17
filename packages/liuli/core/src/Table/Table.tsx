@@ -104,7 +104,7 @@ export type TableBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<string> | Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (key: string) => void;
     }
   | {
       bind?: never;
@@ -382,7 +382,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const hasSummary = columns.some(column => column.summary !== undefined);
   const checked = new Set(checkedRows);
   // Bound, each row is a button that selects it.
-  const onRowClick = bind ? (key: string) => bind.set(key) : ownChange;
+  const onRowClick = bind ? (key: string) => { bind.set(key); ownChange?.(key); } : ownChange;
   const screenDensity = useDensity();
   const density = ownDensity ?? screenDensity;
   const layer = useContext(LayerContext);

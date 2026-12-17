@@ -54,7 +54,7 @@ export type ListDetailSelection =
       /** A View-local cell holding the chosen row's id, `null` while none is. */
       bind: Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string | null) => void;
     }
   | {
       bind?: never;
@@ -209,7 +209,7 @@ export function ListDetail(props: ListDetailProps) {
   const clearSelection = () => {
     wentBack.set(true);
     if (props.bind) props.bind.set(null);
-    else if (isControlled) props.onChange(null);
+    props.onChange?.(null);
   };
   const isCompact = env.sizeClass !== 'regular';
   const canCollapse = collapsible && !isCompact;

@@ -32,7 +32,7 @@ export type CheckboxListBinding<V extends string = string> =
       /** A View-local cell holding the chosen values; use it or `value` with `onChange`. */
       bind: Local<readonly V[]>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: readonly V[]) => void;
     }
   | {
       bind?: never;
@@ -79,7 +79,7 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
   const emit = (next: V[]) => {
     const all = [...next, ...elsewhere];
     if (bound) (bound.set as (next: readonly V[]) => void)(all);
-    else props.onChange!(all);
+    props.onChange?.(all);
   };
   const toggle = (value: V, isOn: boolean) => {
     // Kept in the options' order, whatever order they were chosen in.

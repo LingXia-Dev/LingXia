@@ -17,7 +17,7 @@ export type DateRangeInputBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<CalendarRange>;
       value?: never;
-      onChange?: never;
+      onChange?: (range: CalendarRange) => void;
     }
   | {
       bind?: never;
@@ -81,7 +81,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
     format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
   } = props;
   const range = props.bind ? props.bind.value : props.value;
-  const onRangeChange = (next: CalendarRange) => props.bind ? props.bind.set(next) : props.onChange(next);
+  const onRangeChange = (next: CalendarRange) => { props.bind?.set(next); props.onChange?.(next); };
   const size = useControlSize(ownSize);
   const env = useEnv();
   const today = givenToday ?? useToday().date;

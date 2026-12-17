@@ -21,7 +21,7 @@ export type SliderBinding =
       /** A View-local cell the slider reads and writes; use it or `value` with `onChange`. */
       bind: Local<number>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: number) => void;
       /** Runs once when a drag ends, with the value it ended on: for work too heavy to do at every step, such as saving. */
       onChangeEnd?: (value: number) => void;
       thumbLabels?: never;
@@ -41,7 +41,7 @@ export type SliderBinding =
       /** Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`. */
       bind: Local<SliderRange>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: SliderRange) => void;
       onChangeEnd?: (value: SliderRange) => void;
       /** Each thumb's name, read after the slider's label: `['Minimum', 'Maximum']`. */
       thumbLabels: readonly [string, string];
@@ -160,7 +160,8 @@ export function Slider(props: SliderProps) {
         const before = props.bind ? props.bind.value : props.value;
         const kept = apart(next, before);
         if (crossed(before[0], kept[0]) || crossed(before[1], kept[1])) haptics();
-        if (props.bind) props.bind.set(kept); else props.onChange(kept);
+        props.bind?.set(kept);
+        props.onChange?.(kept);
       }}
       onChangeEnd={props.onChangeEnd}
       thumbLabels={props.thumbLabels}
@@ -172,11 +173,12 @@ export function Slider(props: SliderProps) {
       const current = props.bind ? props.bind.value : props.value;
       const change = (next: number) => {
         if (crossed(current, next)) haptics();
-        if (props.bind) props.bind.set(next); else props.onChange(next);
+        props.bind?.set(next);
+        props.onChange?.(next);
       };
       return <slider value={current} onChange={change} {...single} />;
     }
-    return props.bind ? <slider bind={props.bind} {...single} /> : <slider value={props.value} onChange={props.onChange} {...single} />;
+    return props.bind ? <slider bind={props.bind} onChange={props.onChange} {...single} /> : <slider value={props.value} onChange={props.onChange} {...single} />;
   })();
   return (
     <view className={cx(r.root.base, r.root.variant[variant], className)}>

@@ -23,7 +23,7 @@ export type TourBinding =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<number | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (step: number | null) => void;
     }
   | {
       bind?: never;
@@ -64,7 +64,7 @@ const spotlightPadding = 6;
 /** A few callouts, one at a time, each pointing at something on the page. */
 export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, nextLabel = liuliText('@liuli.next'), backLabel = liuliText('@liuli.back'), skipLabel = liuliText('@liuli.skip'), doneLabel = liuliText('@liuli.done'), stepLabel = (index: number, count: number) => liuliText('@liuli.stepOf', { step: index + 1, count }), hasSpotlight = false, 'data-testid': testId, ...attributes }: TourProps) {
   const step = bind ? bind.value : own;
-  const onStepChange = (next: number | null) => bind ? bind.set(next) : ownChange?.(next);
+  const onStepChange = (next: number | null) => { bind?.set(next); ownChange?.(next); };
   const id = useId();
   const at = step === null ? null : Math.min(Math.max(0, step), steps.length - 1);
   const current = at === null ? undefined : steps[at];

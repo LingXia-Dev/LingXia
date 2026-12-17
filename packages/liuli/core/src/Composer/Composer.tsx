@@ -16,7 +16,7 @@ export type ComposerBinding =
       /** A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`. */
       bind: Local<string>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string) => void;
     }
   | {
       bind?: never;
@@ -265,7 +265,7 @@ export function Composer(props: ComposerProps) {
         )}
         {startContent !== undefined && <view ref={start} className={cx(r.start.base, isStacked && r.start.stacked)}>{startContent}</view>}
         <view className={cx(r.field.base, isStacked ? r.field.stacked : startContent !== undefined ? r.field.row : r.field.rowAlone)}>
-          {props.bind ? <textarea {...editor} bind={props.bind} /> : <textarea {...editor} value={props.value} onChange={props.onChange} />}
+          {props.bind ? <textarea {...editor} bind={props.bind} onChange={props.onChange} /> : <textarea {...editor} value={props.value} onChange={props.onChange} />}
         </view>
         {!hasEnd ? sendButton(cx(r.send.base, r.send.alone, isStacked && r.send.stacked)) : (
           <view ref={end} className={cx(r.end.base, isStacked && r.end.stacked)}>

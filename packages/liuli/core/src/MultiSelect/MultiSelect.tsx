@@ -28,7 +28,7 @@ export type MultiSelectBinding =
       /** A View-local cell holding the chosen values; use it or `value` with `onChange`. */
       bind: Local<readonly string[]>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: readonly string[]) => void;
     }
   | {
       bind?: never;
@@ -81,7 +81,7 @@ export function MultiSelect(props: MultiSelectProps) {
       ...new Set(next.filter(value => !known.has(value))),
     ];
     if (props.bind) props.bind.set(ordered);
-    else props.onChange(ordered);
+    props.onChange?.(ordered);
   };
   const toggle = (value: string, isOn: boolean) => set(isOn ? [...chosen, value] : chosen.filter(each => each !== value));
   const picked = items.filter(option => chosen.includes(option.value));

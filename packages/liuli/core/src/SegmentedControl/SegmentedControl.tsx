@@ -35,7 +35,7 @@ export type SegmentedControlBinding<V extends string = string> =
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<V>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: V) => void;
     }
   | {
       bind?: never;
@@ -79,7 +79,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
     if (value === chosen) return;
     haptics();
     if (props.bind) (props.bind.set as (next: V) => void)(value);
-    else props.onChange(value);
+    props.onChange?.(value);
   };
   const share = 100 / Math.max(1, items.length);
   // Labels keep their width at either width, so they decide; segments place the thumb in a row.

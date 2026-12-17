@@ -116,7 +116,7 @@ export type ClickableCardGroupBinding =
       /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
       bind: Local<string> | Local<string | null>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: string) => void;
     }
   | {
       selection?: 'single';
@@ -131,7 +131,7 @@ export type ClickableCardGroupBinding =
       selection: 'multiple';
       bind: Local<readonly string[]>;
       value?: never;
-      onChange?: never;
+      onChange?: (value: readonly string[]) => void;
     }
   | {
       selection: 'multiple';
@@ -164,12 +164,12 @@ export function ClickableCardGroup(props: ClickableCardGroupProps) {
   const state: GroupState = props.selection === 'multiple'
     ? (() => {
         const on = props.bind ? props.bind.value : props.value;
-        const set = (next: readonly string[]) => (props.bind ? props.bind.set(next) : props.onChange(next));
+        const set = (next: readonly string[]) => { props.bind?.set(next); props.onChange?.(next); };
         return { isMultiple: true, disabled, isOn: value => on.includes(value), choose: value => set(on.includes(value) ? on.filter(each => each !== value) : [...on, value]) };
       })()
     : (() => {
         const chosen = props.bind ? props.bind.value : props.value;
-        const set = (next: string) => (props.bind ? props.bind.set(next) : props.onChange(next));
+        const set = (next: string) => { props.bind?.set(next); props.onChange?.(next); };
         return { isMultiple: false, disabled, isOn: value => chosen === value, choose: value => { if (value !== chosen) set(value); } };
       })();
   return (
