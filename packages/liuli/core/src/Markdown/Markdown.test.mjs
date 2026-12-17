@@ -186,6 +186,17 @@ test('a list reads in its own direction too, its markers on the side its text st
   assert.equal(hebrew.props.direction, 'rtl');
 });
 
+test('a quote and a note read in their own direction, as a list does', async () => {
+  const screen = await renderPage(`
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() { return <page dir="rtl"><Markdown data-testid="doc" source={'> Terms apply.\\n\\nשלום[^a]\\n\\n[^a]: See the terms.'} /></page>; }
+  `);
+  const quote = screen.queryAll(node => node.tag === 'view' && node.children.some(child => textOf(child) === 'Terms apply.')).at(-1);
+  assert.equal(quote.props.direction, 'ltr');
+  const [note] = screen.getByTestId('doc-notes').children;
+  assert.equal(note.props.direction, 'ltr');
+});
+
 test('Article: footnotes are numbered as first cited, raised in the text and listed at the end; an unknown one stays text', async () => {
   const { parseMarkdown } = await parser;
   const { blocks, notes } = parseMarkdown('B[^b] and A[^a], B again[^b], and [^none].\n\n[^a]: First.\n[^b]: Second,\n  on two lines.');

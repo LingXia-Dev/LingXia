@@ -74,7 +74,8 @@ export function Markdown({
     if (each.type === 'paragraph') return <text key={key} dir="auto" className={cx(r.paragraph.base, r.paragraph.size[size])}>{inline(each.runs)}</text>;
     if (each.type === 'image') return <MarkdownImage key={key} src={each.src} alt={each.alt} className={cx(r.paragraph.base, r.paragraph.size[size])} />;
     if (each.type === 'rule') return <view key={key} aria-hidden className={r.rule.base} />;
-    if (each.type === 'quote') return <view key={key} className={r.quote.base}>{each.blocks.map((inner, index) => block(inner, String(index)))}</view>;
+    // A quote's bar stands on the side its own text starts, like a list's markers.
+    if (each.type === 'quote') return <view key={key} dir="auto" className={r.quote.base}>{each.blocks.map((inner, index) => block(inner, String(index)))}</view>;
     if (each.type === 'code') {
       const language = each.language || undefined;
       return (
@@ -131,7 +132,7 @@ export function Markdown({
         // The notes close the text, after a short hairline, numbered as their references are.
         <view role="list" aria-label={liuliText('@liuli.markdown.notes')} data-testid={testId && `${testId}-notes`} className={r.notes.base}>
           {notes.map(note => (
-            <view key={note.id} role="listitem" className={r.item.base}>
+            <view key={note.id} role="listitem" dir="auto" className={r.item.base}>
               <text aria-hidden className={cx(r.marker.base, r.note.base)}>{`${note.number}.`}</text>
               <text dir="auto" className={cx(r.paragraph.base, r.note.base, r.note.body)}>{inline(note.runs)}</text>
             </view>
