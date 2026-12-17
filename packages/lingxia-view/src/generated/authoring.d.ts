@@ -256,7 +256,7 @@ export type LocalData<T> = unknown extends T ? T : T extends string | number | b
   : T extends (...args: any[]) => any ? never
   : T extends Date | RegExp | Map<unknown, unknown> | Set<unknown> | PromiseLike<unknown> | symbol | bigint ? never
   : T extends readonly unknown[] ? { [K in keyof T]: LocalData<T[K]> }
-  : T extends object ? { [K in keyof T]: T[K] extends undefined ? undefined : LocalData<T[K]> } : never;
+  : T extends object ? { [K in keyof T]: LocalData<T[K]> | Extract<T[K], undefined> } : never;
 declare const handleKind: unique symbol;
 /**
  * What every element handle reaches, from handlers: a call after the element left the page does

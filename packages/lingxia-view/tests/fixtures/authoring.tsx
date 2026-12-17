@@ -212,6 +212,11 @@ export function localDomain() {
   const draft = useLocal<Draft>({title:'', note:undefined});
   draft.set({title:'two', nested:undefined});
   useLocal({note:undefined, nested:{note:undefined}});
+  useLocal<{ q: string | undefined }>({ q: undefined });
+  const query = useView<{ search(payload: { q: string | undefined }): Promise<void> }>();
+  void query.actions.search({ q: undefined });
+  // @ts-expect-error required in the input even when its value can be omitted on the wire
+  void query.actions.search({});
   interface Doc { blocks: { id: string; attrs?: Record<string, unknown> }[]; meta: Record<string, unknown> }
   const doc = useLocal<Doc>({blocks:[{id:'a', attrs:{level:2}}], meta:{}});
   doc.set(latest => ({...latest, meta:{...latest.meta, title:'x'}}));
