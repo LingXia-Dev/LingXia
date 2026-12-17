@@ -21,7 +21,7 @@ const list = items => items.map(code).join(', ');
 
 async function apiMembers(name) {
   const path = join(contractsRoot, 'api.d.ts');
-  const file = ts.createSourceFile(path, await readFile(path, 'utf8'), ts.ScriptTarget.ES2020, true);
+  const file = ts.createSourceFile(path, (await readFile(path, 'utf8')).replace(/\r\n/g, '\n'), ts.ScriptTarget.ES2020, true);
   const members = [];
   const visit = node => {
     if (ts.isInterfaceDeclaration(node) && node.name.text === name) {
@@ -195,7 +195,7 @@ async function lowering(generated) {
 
 async function designSystem() {
   const { __unstable__loadDesignSystem: load } = await loadDependency('tailwindcss');
-  const theme = await readFile(new URL(resolveDependency('tailwindcss/theme.css')), 'utf8');
+  const theme = (await readFile(new URL(resolveDependency('tailwindcss/theme.css')), 'utf8')).replace(/\r\n/g, '\n');
   const { roleTheme, viewExtensions } = await import(pathToFileURL(join(packageRoot, 'compiler/tailwind.mjs')).href);
   return load(`${theme}\n${roleTheme}\n${viewExtensions}\n@tailwind utilities;`);
 }
@@ -539,7 +539,7 @@ async function testText() {
     .map(entry => join(entry.parentPath, entry.name));
   let text = '';
   for (const path of await all(join(repositoryRoot, 'crates/lingxia-view'), name => name.endsWith('.rs'))) {
-    const source = await readFile(path, 'utf8');
+    const source = (await readFile(path, 'utf8')).replace(/\r\n/g, '\n');
     if (/[/\\]tests?[/\\]|tests?\.rs$|_tests\.rs$/.test(path)) text += source;
     else if (source.includes('#[cfg(test)]')) text += source.slice(source.indexOf('#[cfg(test)]'));
   }
@@ -575,7 +575,7 @@ export async function errors(schema) {
   ];
   const found = new Map();
   const scanFile = async (where, path) => {
-    const raw = await readFile(path, 'utf8');
+    const raw = (await readFile(path, 'utf8')).replace(/\r\n/g, '\n');
     const text = shipped(path, raw);
     const codes = where === 'native'
       // Comments quote names in backticks (`VIEW_DATA` is a global's name, not a code), so only code is read.

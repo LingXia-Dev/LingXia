@@ -1135,6 +1135,8 @@ let analysisHits = 0, analysisMisses = 0;
 // `label` names the file in source positions, `id` in component and closure ids.
 // `dev` builds map the transformed text back to the author's for esbuild's source map.
 function analyze(path, contents, label, id, loader, dev, appColors, logic = true) {
+  // Closure ids carry source offsets: a CRLF checkout would build other ids than an LF one.
+  if (contents.includes('\r')) contents = contents.replace(/\r\n/g, '\n');
   const key = `${dev}\0${logic}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
   const cached = analyses.get(key);
   if (cached?.contents === contents) {

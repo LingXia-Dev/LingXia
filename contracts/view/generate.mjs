@@ -861,7 +861,7 @@ function styleGroupKeys(schema) {
 /** Logic's `HapticKind` union, the one definition View's type, runtime and Rust enum are generated or checked from. */
 function hapticKinds() {
   const path = join(repositoryRoot, 'crates/lingxia-logic/src/public_types.rs');
-  const union = /type HapticKind = r#*"([^"]*)"#*;/.exec(readFileSync(path, 'utf8'))?.[1];
+  const union = /type HapticKind = r#*"([^"]*)"#*;/.exec(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'))?.[1];
   const kinds = union?.split('|').map(part => /^\s*'([a-z]+)'\s*$/.exec(part)?.[1]);
   if (!kinds?.length || kinds.some(kind => !kind)) throw Error(`${path}: type HapticKind not found`);
   return kinds;
@@ -869,7 +869,7 @@ function hapticKinds() {
 
 function bridgeErrorCodes() {
   const path = join(repositoryRoot, 'packages/lingxia-webview/src/bridge/types.ts');
-  const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.ES2020, true);
+  const file = ts.createSourceFile(path, readFileSync(path, 'utf8').replace(/\r\n/g, '\n'), ts.ScriptTarget.ES2020, true);
   let codes;
   const visit = node => {
     if (ts.isVariableDeclaration(node) && node.name.getText() === 'BRIDGE_ERROR') {
@@ -1727,7 +1727,7 @@ ${roles.map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});
 export async function generate(schema) {
   validate(schema);
   validateAuthor(schema);
-  const api = await readFile(join(contractsRoot, 'api.d.ts'), 'utf8');
+  const api = (await readFile(join(contractsRoot, 'api.d.ts'), 'utf8')).replace(/\r\n/g, '\n');
   const generated = {
     'crates/lingxia-view/src/protocol/generated.rs': rust(schema),
     'crates/lingxia-theme/src/generated.rs': themeRust(schema),
@@ -1779,7 +1779,7 @@ const main = async () => {
     // Unchanged outputs keep their bytes and mtime: platform builds watch some of them.
     for (const [path, content] of Object.entries(await generate(schema))) {
       const target = join(repositoryRoot, path);
-      if (await readFile(target, 'utf8').catch(() => undefined) === content) continue;
+      if ((await readFile(target, 'utf8').catch(() => undefined))?.replace(/\r\n/g, '\n') === content) continue;
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, content);
       console.log(`wrote ${path}`);

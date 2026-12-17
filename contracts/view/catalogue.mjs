@@ -118,9 +118,9 @@ function bindingProps(binding) {
 
 export function viewCatalogue(schema, generated, families) {
   const authoring = declarations(AUTHORING, generated[`packages/lingxia-view/${AUTHORING}`]);
-  const index = declarations(INDEX, readFileSync(join(packageRoot, INDEX), 'utf8'));
+  const index = declarations(INDEX, readFileSync(join(packageRoot, INDEX), 'utf8').replace(/\r\n/g, '\n'));
   const version = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')).version;
-  const contract = readFileSync(join(packageRoot, '../../contracts/view/api.d.ts'), 'utf8');
+  const contract = readFileSync(join(packageRoot, '../../contracts/view/api.d.ts'), 'utf8').replace(/\r\n/g, '\n');
 
   // Element props and style types have their own sections; types the contract declares stay.
   const declared = new Set([...contract.matchAll(/^export (?:declare )?(?:interface|type|class) (\w+)/gm)].map(m => m[1]));
