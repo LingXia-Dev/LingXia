@@ -20,7 +20,8 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
         |name: &str| (platform == "windows").then(|| format!("lingxia-windows-sdk/{name}"));
     let mut out: Vec<String> = match feature {
         "standard" | "webview" | "terminal-runtime" | "webview-input" | "proxy" | "android-gpu"
-        | "macos-gpu" | "windows-gpu" | "jscore-interrupt" | "windows-jscore" => {
+        | "ios-gpu" | "harmony-gpu" | "macos-gpu" | "windows-gpu" | "jscore-interrupt"
+        | "windows-jscore" => {
             vec![format!("lingxia/{feature}")]
         }
         "browser-shell" => vec![
@@ -486,7 +487,15 @@ mod tests {
     }
 
     #[test]
-    fn desktop_gpu_features_expand_to_lingxia_crate() {
+    fn platform_gpu_features_expand_to_lingxia_crate() {
+        assert_eq!(
+            cargo_features(&["ios-gpu".into()], "ios"),
+            ["lingxia/ios-gpu"]
+        );
+        assert_eq!(
+            cargo_features(&["harmony-gpu".into()], "harmony"),
+            ["lingxia/harmony-gpu"]
+        );
         assert_eq!(
             cargo_features(&["macos-gpu".into()], "macos"),
             ["lingxia/macos-gpu"]

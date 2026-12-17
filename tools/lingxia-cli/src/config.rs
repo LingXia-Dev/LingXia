@@ -1762,6 +1762,10 @@ pub struct IosConfig {
     /// App Store Connect identity for `lingxia store`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store: Option<AppStoreConfig>,
+    /// Whether the GPU renderer is built in: `true` (the default) or `false`.
+    /// Without it pages draw on the CPU and the library carries no GPU code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<bool>,
 }
 
 /// App Store Connect record settings. Lives in `lingxia.yaml` under
@@ -1859,6 +1863,10 @@ pub struct HarmonyConfig {
     /// Huawei AppGallery Connect identity for `lingxia store`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store: Option<AppGalleryConfig>,
+    /// Whether the GPU renderer is built in: `true` (the default) or `false`.
+    /// Without it pages draw on the CPU and the library carries no GPU code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<bool>,
 }
 
 /// Huawei AppGallery Connect record settings. Lives in `lingxia.yaml` under
@@ -2254,6 +2262,24 @@ impl LingXiaConfig {
                 .is_some_and(|macos| macos.script_interrupt)
         {
             features.push("jscore-interrupt".to_string());
+        }
+        if platform == "ios"
+            && self
+                .ios
+                .as_ref()
+                .and_then(|ios| ios.gpu)
+                .unwrap_or(true)
+        {
+            features.push("ios-gpu".to_string());
+        }
+        if platform == "harmony"
+            && self
+                .harmony
+                .as_ref()
+                .and_then(|harmony| harmony.gpu)
+                .unwrap_or(true)
+        {
+            features.push("harmony-gpu".to_string());
         }
         if platform == "macos"
             && self

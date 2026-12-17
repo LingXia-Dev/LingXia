@@ -1363,7 +1363,7 @@ mod tests {
         let manifest = root.join("lingxia/Cargo.toml");
         let mut text = fs::read_to_string(&manifest).unwrap();
         text.push_str(
-            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nbrowser-shell = []\nandroid-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n",
+            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nbrowser-shell = []\nandroid-gpu = []\nios-gpu = []\nharmony-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n",
         );
         fs::write(manifest, text).unwrap();
         package(
@@ -1487,7 +1487,7 @@ mod tests {
         let manifest = root.join("lingxia/Cargo.toml");
         let mut text = fs::read_to_string(&manifest).unwrap();
         text.push_str(
-            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nandroid-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n",
+            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nandroid-gpu = []\nios-gpu = []\nharmony-gpu = []\nmacos-gpu = []\nwindows-gpu = []\n",
         );
         fs::write(manifest, text).unwrap();
         extension("scanner", "com.foo.scanner", "1.4.2");

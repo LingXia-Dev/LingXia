@@ -661,7 +661,13 @@ mod tests {
         assert!(overrides(BuildProfile::Release, false, false).is_empty());
 
         let raster = overrides(BuildProfile::Release, false, true);
-        for name in ["vello_cpu", "vello_common", "peniko", "fearless_simd", "kurbo"] {
+        for name in [
+            "vello_cpu",
+            "vello_common",
+            "peniko",
+            "fearless_simd",
+            "kurbo",
+        ] {
             let config = format!("profile.release.package.{name}.opt-level=3");
             assert!(raster.contains(&config), "{raster:?}");
         }
@@ -768,19 +774,41 @@ mod tests {
             native_only: false,
         };
 
-        for platform in ["macos", "windows"] {
+        for platform in ["macos", "windows", "ios", "harmony"] {
             let gpu_cfg = make_config(vec!["standard".into(), format!("{platform}-gpu")]);
-            let gpu_build =
-                HostBuild::new(&gpu_cfg, platform, Path::new("native/Cargo.toml"), None, Artifact::Bin);
-            assert!(!gpu_build.tuning.cpu_raster, "{platform} GPU build should not force cpu_raster");
+            let gpu_build = HostBuild::new(
+                &gpu_cfg,
+                platform,
+                Path::new("native/Cargo.toml"),
+                None,
+                Artifact::Bin,
+            );
+            assert!(
+                !gpu_build.tuning.cpu_raster,
+                "{platform} GPU build should not force cpu_raster"
+            );
 
             let cpu_cfg = make_config(vec!["standard".into()]);
-            let cpu_build =
-                HostBuild::new(&cpu_cfg, platform, Path::new("native/Cargo.toml"), None, Artifact::Bin);
-            assert!(cpu_build.tuning.cpu_raster, "{platform} pure-CPU build must enable cpu_raster");
+            let cpu_build = HostBuild::new(
+                &cpu_cfg,
+                platform,
+                Path::new("native/Cargo.toml"),
+                None,
+                Artifact::Bin,
+            );
+            assert!(
+                cpu_build.tuning.cpu_raster,
+                "{platform} pure-CPU build must enable cpu_raster"
+            );
             let args = command_args(&cpu_build.command());
-            assert!(args.iter().any(|a| a == "profile.release.package.vello_cpu.opt-level=3"));
-            assert!(args.iter().any(|a| a == "profile.release.package.fearless_simd.opt-level=3"));
+            assert!(
+                args.iter()
+                    .any(|a| a == "profile.release.package.vello_cpu.opt-level=3")
+            );
+            assert!(
+                args.iter()
+                    .any(|a| a == "profile.release.package.fearless_simd.opt-level=3")
+            );
         }
 
         // Android selects cpu_raster per-ABI via `.cpu_raster()`, never globally from native_features.

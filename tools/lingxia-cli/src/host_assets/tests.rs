@@ -224,6 +224,7 @@ fn generated_app_json_embeds_store_listing_ids() {
         store: Some(AppStoreConfig {
             app_id: Some("1234567890".into()),
         }),
+        gpu: None,
     });
     config.macos = Some(MacosConfig {
         bundle_id: None,

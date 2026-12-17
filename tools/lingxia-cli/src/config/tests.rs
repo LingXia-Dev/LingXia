@@ -720,7 +720,20 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
     assert!(!config.desktop_runtime_enabled("harmony"));
 
     // Without the webview capability no platform links WebView code;
-    // macOS and Windows enable their GPU feature by default.
+    // iOS, Harmony, macOS, and Windows enable their GPU feature by default
+    // (Android passes `android-gpu` per ABI in the Android builder).
+    assert_eq!(
+        config.native_features_for_platform("android"),
+        vec!["standard".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("ios"),
+        vec!["standard".to_string(), "ios-gpu".to_string()]
+    );
+    assert_eq!(
+        config.native_features_for_platform("harmony"),
+        vec!["standard".to_string(), "harmony-gpu".to_string()]
+    );
     assert_eq!(
         config.native_features_for_platform("macos"),
         vec!["standard".to_string(), "macos-gpu".to_string()]
@@ -729,13 +742,6 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
         config.native_features_for_platform("windows"),
         vec!["standard".to_string(), "windows-gpu".to_string()]
     );
-    for platform in ["android", "ios", "harmony"] {
-        assert_eq!(
-            config.native_features_for_platform(platform),
-            vec!["standard".to_string()],
-            "{platform}"
-        );
-    }
     // With it, desktop also takes WebView input.
     config.capabilities.as_mut().unwrap().webview = true;
     assert_eq!(
@@ -749,34 +755,65 @@ fn desktop_runtime_is_baseline_on_desktop_only() {
     );
     assert_eq!(
         config.native_features_for_platform("harmony"),
-        vec!["standard".to_string(), "webview".to_string()]
+        vec![
+            "standard".to_string(),
+            "webview".to_string(),
+            "harmony-gpu".to_string()
+        ]
     );
 }
 
 #[test]
-fn desktop_gpu_defaults_on_and_can_be_disabled_per_platform() {
+fn platform_gpu_defaults_on_and_can_be_disabled_per_platform() {
+    let ios_gpu = "ios-gpu".to_string();
+    let harmony_gpu = "harmony-gpu".to_string();
     let macos_gpu = "macos-gpu".to_string();
     let windows_gpu = "windows-gpu".to_string();
     let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
 
-    // Default: enabled on macOS and Windows, never on mobile.
-    assert!(config.native_features_for_platform("macos").contains(&macos_gpu));
-    assert!(config.native_features_for_platform("windows").contains(&windows_gpu));
-    for platform in ["android", "ios", "harmony"] {
+    // Default: each platform enables only its own GPU feature (Android is per-ABI).
+    for (platform, expected) in [
+        ("ios", &ios_gpu),
+        ("harmony", &harmony_gpu),
+        ("macos", &macos_gpu),
+        ("windows", &windows_gpu),
+    ] {
         let features = config.native_features_for_platform(platform);
-        assert!(!features.contains(&macos_gpu), "{platform}");
-        assert!(!features.contains(&windows_gpu), "{platform}");
+        assert!(features.contains(expected), "{platform}");
+        for other in [&ios_gpu, &harmony_gpu, &macos_gpu, &windows_gpu] {
+            if other != expected {
+                assert!(!features.contains(other), "{platform} leaked {other}");
+            }
+        }
+    }
+    let android_features = config.native_features_for_platform("android");
+    for feature in [&ios_gpu, &harmony_gpu, &macos_gpu, &windows_gpu] {
+        assert!(!android_features.contains(feature));
     }
 
-    // Disabling macos.gpu drops macos-gpu without touching windows-gpu or webview.
+    // Disabling per-platform gpu drops only that platform's GPU feature, keeping webview.
     config.capabilities.as_mut().unwrap().webview = true;
+    config.ios = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let ios_features = config.native_features_for_platform("ios");
+    assert!(!ios_features.contains(&ios_gpu));
+    assert!(ios_features.contains(&"webview".to_string()));
+    assert!(config.native_features_for_platform("harmony").contains(&harmony_gpu));
+    assert!(config.native_features_for_platform("macos").contains(&macos_gpu));
+
+    config.ios = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
+    config.harmony = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    let harmony_features = config.native_features_for_platform("harmony");
+    assert!(!harmony_features.contains(&harmony_gpu));
+    assert!(harmony_features.contains(&"webview".to_string()));
+    assert!(config.native_features_for_platform("ios").contains(&ios_gpu));
+
+    config.harmony = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
     config.macos = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
     let macos_features = config.native_features_for_platform("macos");
     assert!(!macos_features.contains(&macos_gpu));
     assert!(macos_features.contains(&"webview".to_string()));
     assert!(config.native_features_for_platform("windows").contains(&windows_gpu));
 
-    // Disabling windows.gpu drops windows-gpu without touching macos.gpu or webview.
     config.macos = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
     config.windows = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
     let windows_features = config.native_features_for_platform("windows");
