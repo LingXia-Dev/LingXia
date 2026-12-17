@@ -733,6 +733,9 @@ declare module 'liblingxia.so' {
   /** Returns true when the current runtime config should enable WebView debugging. */
   export function shouldEnableWebViewDebugging(): boolean;
 
+  /** Returns true when the native library was built with WebView support enabled. */
+  export function isWebViewSupported(): boolean;
+
   // GPU pages. Tokens name one page from creation to disposal.
   /** Mount the page's XComponent node into its `ContentSlot` content; false when the page is gone. */
   export function gpuPageMount(token: number, content: Object): boolean;

@@ -57,7 +57,9 @@ public final class LxAppRuntime {
         }
 
         // 1. Register WKWebView runtime classes (idempotent internally).
-        WebViewManager.registerRuntimeClasses()
+        if isWebViewSupported() {
+            WebViewManager.registerRuntimeClasses()
+        }
 
         // 2. Native host addon (Rust FFI symbol discovery).
         LxAppCore.registerNativeHostAddonOnce()

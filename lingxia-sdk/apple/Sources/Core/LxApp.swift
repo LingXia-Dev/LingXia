@@ -242,7 +242,9 @@ final class LxAppCore {
             return
         }
 
-        WebViewManager.registerRuntimeClasses()
+        if isWebViewSupported() {
+            WebViewManager.registerRuntimeClasses()
+        }
 
         // Discover and invoke native host registration once before initialization.
         if !nativeRegistrationPerformed {
@@ -294,7 +296,7 @@ final class LxAppCore {
             let homeAppId = rawHomeAppId.isEmpty ? nil : rawHomeAppId
             homeLxAppId = homeAppId
             capabilities = getAppCapabilities()
-            if shouldEnableWebViewDebugging() {
+            if isWebViewSupported() && shouldEnableWebViewDebugging() {
                 enableWebViewDebugging()
             }
             os_log("LxApp initialized successfully with home app: %{public}@", log: log, type: .info, homeAppId ?? "none")
