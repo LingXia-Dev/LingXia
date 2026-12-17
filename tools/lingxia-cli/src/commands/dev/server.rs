@@ -1485,7 +1485,7 @@ impl DevServerState {
     }
 
     /// The locks relaying `method` holds until its response: every request
-    /// but the immediate ones (`network::IMMEDIATE`) takes the command lock;
+    /// but the immediate ones (`network::IMMEDIATE`, `test::IMMEDIATE`) takes the command lock;
     /// a test start first waits out a rebuild in progress (see
     /// `build_lock`). Always build lock, then command lock.
     fn lock_for_relay(
@@ -1495,7 +1495,8 @@ impl DevServerState {
         Option<std::sync::MutexGuard<'_, ()>>,
         Option<std::sync::MutexGuard<'_, ()>>,
     ) {
-        if lingxia_control_protocol::methods::session::network::IMMEDIATE.contains(&method) {
+        use lingxia_control_protocol::methods::session::{network, test};
+        if network::IMMEDIATE.contains(&method) || test::IMMEDIATE.contains(&method) {
             return (None, None);
         }
         let build = (method == lingxia_control_protocol::methods::session::test::START)
@@ -4914,8 +4915,11 @@ mod tests {
     }
 
     #[test]
-    fn the_live_network_feed_never_waits_behind_a_command() {
-        use lingxia_control_protocol::methods::{lxapp, session::network};
+    fn the_live_network_feed_and_test_polls_never_wait_behind_a_command() {
+        use lingxia_control_protocol::methods::{
+            lxapp,
+            session::{network, test},
+        };
         let state = Arc::new(authenticated_state());
         let busy = state.lock_command_forwarding();
         let relay = |method: &'static str| {
@@ -4927,7 +4931,7 @@ mod tests {
             });
             rx
         };
-        for method in network::IMMEDIATE {
+        for method in network::IMMEDIATE.iter().chain(test::IMMEDIATE) {
             relay(method)
                 .recv_timeout(Duration::from_secs(5))
                 .expect("an immediate request is relayed while a command runs");

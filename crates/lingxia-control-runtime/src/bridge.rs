@@ -900,7 +900,7 @@ fn is_retryable_read_error(err: &std::io::Error) -> bool {
 /// Runs requests off the bridge thread, one at a time in arrival order, so
 /// a long one (an `eval` that awaits) does not hold logs, the live network
 /// feed, companion replies and heartbeats behind it. The immediate ones
-/// (`network::IMMEDIATE`) are answered on the bridge thread, ahead of it.
+/// (`network::IMMEDIATE`, `test::IMMEDIATE`) are answered on the bridge thread, ahead of it.
 struct Dispatcher {
     dispatch: fn(ControlRequest) -> ControlResponse,
     requests: Option<std::sync::mpsc::Sender<ControlRequest>>,
@@ -939,8 +939,9 @@ impl Dispatcher {
     }
 
     fn submit(&self, request: ControlRequest) {
-        let immediate = lingxia_control_protocol::methods::session::network::IMMEDIATE
-            .contains(&request.method.as_str());
+        use lingxia_control_protocol::methods::session::{network, test};
+        let method = request.method.as_str();
+        let immediate = network::IMMEDIATE.contains(&method) || test::IMMEDIATE.contains(&method);
         let request = match &self.requests {
             Some(_) if immediate => request,
             Some(requests) => match requests.send(request) {

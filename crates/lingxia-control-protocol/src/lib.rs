@@ -136,6 +136,10 @@ pub mod methods {
             pub const ACTIVE: &str = "session.test.active";
             /// The limits of this host's isolated-profile runs.
             pub const CAPABILITIES: &str = "session.test.capabilities";
+            /// Answered from the run's memory, never queued behind another command: a
+            /// slow one would starve the run's events until the client's hang watchdog
+            /// ends a run that is still going.
+            pub const IMMEDIATE: &[&str] = &[POLL, CANCEL];
         }
 
         /// The dev session's source watcher (`lingxia dev` rebuild-and-reload
