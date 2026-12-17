@@ -68,7 +68,7 @@ test("restoreProfile rolls a spec's writes back before the next spec", async () 
   assert.equal(profile.checkpoints.size, 0);
   // The checkpoint is taken before the implied relaunch.
   assert.equal(profile.calls[0][1], 0);
-  assert.deepEqual(world.navCalls.filter(([name]) => name === "reset"), [["reset", { page: "home", waitUntil: "ready" }]],
+  assert.deepEqual(world.navCalls.filter(([name]) => name === "reset"), [["reset", { page: "home", waitUntil: "ready", timeoutMs: 45000 }]],
     "restoreProfile relaunches on the home page");
   const traced = report.cases[0].steps.map((step) => step.name);
   assert.ok(traced.includes("profile.checkpoint") && traced.includes("profile.restore"));
@@ -85,7 +85,7 @@ test("restoreProfile relaunches on the spec's start page, after the checkpoint",
   const report = await run();
   assert.equal(report.failed, 0, JSON.stringify(report.cases));
   assert.equal(landed, "detail");
-  assert.deepEqual(world.navCalls, [["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready" }]]);
+  assert.deepEqual(world.navCalls, [["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: 45000 }]]);
   assert.equal(profile.calls[0][0], "checkpoint");
   assert.equal(profile.calls[0][1], 0, "the checkpoint is taken before the relaunch");
 });

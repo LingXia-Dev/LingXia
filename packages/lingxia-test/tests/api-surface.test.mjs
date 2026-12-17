@@ -204,8 +204,8 @@ test("test.configure sets file defaults; a spec's own options override them", as
   assert.deepEqual(overrides.covers, ["DEV-1", "DEV-2"]);
   // `start`: the file's page for the first spec, the spec's own (with its query) for the second.
   assert.deepEqual(world.navCalls.filter(([name]) => name === "reset").map(([, options]) => options), [
-    { page: "dashboard", waitUntil: "ready" },
-    { page: "detail", params: { id: "d1" }, waitUntil: "ready" },
+    { page: "dashboard", waitUntil: "ready", timeoutMs: 45000 },
+    { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: 45000 },
   ]);
 });
 

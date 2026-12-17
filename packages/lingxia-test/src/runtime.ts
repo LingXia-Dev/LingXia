@@ -705,11 +705,15 @@ async function closeVisitors(visiting: Set<string> | undefined, keep: string | u
   return closed;
 }
 
+/** A spec's start page waits inside the spec's own budget, past the driver's 15 s: a software
+ * renderer draws a heavy page's first frame later than that. */
+const START_READY_TIMEOUT_MS = 45_000;
+
 /** Relaunch on the spec's `start` page, or the app's home page. */
-async function relaunchHome(app: LxAppDriver, start?: TestStart): Promise<void> {
+async function relaunchHome(app: LxAppDriver, start?: TestStart, timeoutMs?: number): Promise<void> {
   const page = start?.page ?? (await app.pages())[0]?.name ?? "home";
   try {
-    await app.nav.reset({ page, ...(start?.params ? { params: start.params } : {}) }, { waitUntil: "ready" });
+    await app.nav.reset({ page, ...(start?.params ? { params: start.params } : {}) }, { waitUntil: "ready", ...(timeoutMs ? { timeoutMs } : {}) });
   } catch (error) {
     // The home page may hand off to another page itself (a gate, a login
     // redirect); that is the app's own start, not a failed relaunch.
@@ -1217,7 +1221,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         const over = await bringForward(named);
         if (over) await fixture.diagnostic("app", `brought ${named} forward over ${over}`);
       }
-      if (shouldRelaunch) await relaunchHome(fixture.raw, item.start);
+      if (shouldRelaunch) await relaunchHome(fixture.raw, item.start, START_READY_TIMEOUT_MS);
       phase = "beforeEach";
       for (const hook of resetHooks) { if (hookFiles.get(hook) === source.file) await hook.fn(fixture); }
       for (const hook of hooks) {

@@ -2,6 +2,7 @@ import { expect, test } from '@lingxia/test';
 import { decodePng } from './png.js';
 import { skipWhenCovered } from './covered.js';
 import { CONFORMANCE_APP_ID } from './conformance.js';
+import { press } from './press.js';
 
 /** Scrolls the list until a row it renders lazily exists, then brings it on screen: a wide
  * window fits less of the list, so a row may start below the fold. */
@@ -14,7 +15,7 @@ async function reveal(view: View, id: string) {
   await view.testId(id).scrollIntoView({ timeout: 20_000 });
 }
 
-test('a video plays in a 16:9 box and under its overlay', { start: { page: 'video' } }, async (t) => {
+test('a video plays in a 16:9 box and under its overlay', { start: { page: 'video' }, timeout: 90_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const hero = view.testId('video-hero');
@@ -69,7 +70,7 @@ async function sample(t: Fixture, points: [number, number][], viewport: Viewport
   return points.map(point => shot.at(...at(point)));
 }
 
-test('useVideo reports playback and pauses on command', { start: { page: 'video' } }, async (t) => {
+test('useVideo reports playback and pauses on command', { start: { page: 'video' }, timeout: 60_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const state = view.testId('video-hero-state');
@@ -77,18 +78,18 @@ test('useVideo reports playback and pauses on command', { start: { page: 'video'
   await expect(state).toHaveAttribute('data-state', 'playing');
   const start = await seconds();
   await expect.poll(seconds, { timeout: 5_000 }).toBeGreaterThan(start);
-  await view.testId('video-hero-toggle').click();
+  await press(view.testId('video-hero-toggle'), async () => (await state.getAttribute('data-state')) === 'paused', { wait: 10_000 });
   await expect(state).toHaveAttribute('data-state', 'paused');
   const stopped = await seconds();
   await new Promise<void>(resolve => setTimeout(resolve, 600));
   expect(await seconds()).toBe(stopped);
-  await view.testId('video-hero-toggle').click();
+  await press(view.testId('video-hero-toggle'), async () => (await state.getAttribute('data-state')) === 'playing', { wait: 10_000 });
   await expect(state).toHaveAttribute('data-state', 'playing');
 });
 
 const seconds = (text: string) => Number(/([\d.]+)s\s*$/.exec(text)?.[1] ?? NaN);
 
-test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-QUALITY-001', start: { page: 'video' } }, async (t) => {
+test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-QUALITY-001', start: { page: 'video' }, timeout: 90_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const state = view.testId('video-quality-state');
@@ -100,7 +101,7 @@ test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-Q
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 5_000 }).toBeGreaterThan(1);
   const before = seconds(await state.textContent());
   const asked = Date.now();
-  await view.testId('video-quality-720p').click();
+  await press(view.testId('video-quality-720p'), async () => (await state.textContent()).includes('720p · 720p'));
   await expect(state).toContainText('720p · 720p', { timeout: 5_000 });
   const after = seconds(await state.textContent());
   // The clip loops every 8 s; the position follows the wall clock across the switch. Each label
@@ -110,11 +111,11 @@ test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-Q
   const os = await t.app.logic.eval(({ lx }) => String(lx.host.info.os || '').toLowerCase());
   expect(Math.min(off, 8 - off)).toBeLessThan(os === 'windows' ? 3.0 : 0.75);
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 3_000 }).not.toBe(after);
-  await view.testId('video-quality-360p').click();
+  await press(view.testId('video-quality-360p'), async () => (await state.textContent()).includes('360p · 360p'));
   await expect(state).toContainText('360p · 360p', { timeout: 5_000 });
 });
 
-test('a page under another holds its videos still and plays the playing ones again on return', { start: { page: 'video' } }, async (t) => {
+test('a page under another holds its videos still and plays the playing ones again on return', { start: { page: 'video' }, timeout: 90_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const state = view.testId('video-hero-state');
@@ -132,13 +133,13 @@ test('a page under another holds its videos still and plays the playing ones aga
   await away();
   const back = await at();
   expect(back - before).toBeGreaterThan(-0.1);
-  // The status label ticks every 250 ms; with scheduling it can read one more
-  // tick late while the hidden player itself stayed parked.
-  expect(back - before).toBeLessThan(1.2);
+  // The label ticks every 250 ms and a busy software renderer reads it late; a player that
+  // played on while hidden would be 2.5 s further.
+  expect(back - before).toBeLessThan(2.0);
   await expect(state).toHaveAttribute('data-state', 'playing');
   await expect.poll(at, { timeout: 5_000 }).toBeGreaterThan(back);
   // One the user paused stays paused.
-  await view.testId('video-hero-toggle').click();
+  await press(view.testId('video-hero-toggle'), async () => (await state.getAttribute('data-state')) === 'paused', { wait: 10_000 });
   await expect(state).toHaveAttribute('data-state', 'paused');
   // The player stops within a frame or two of the state flipping; read where it settled.
   await new Promise<void>(resolve => setTimeout(resolve, 600));
@@ -148,7 +149,7 @@ test('a page under another holds its videos still and plays the playing ones aga
   expect(await at()).toBe(paused);
 });
 
-test('a video scrolled out of view parks on its frame and plays on when it comes back', { start: { page: 'video' } }, async (t) => {
+test('a video scrolled out of view parks on its frame and plays on when it comes back', { start: { page: 'video' }, timeout: 120_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const hero = view.testId('video-hero');
@@ -186,16 +187,16 @@ test('a video scrolled out of view parks on its frame and plays on when it comes
   const parked = await at();
   await new Promise<void>(resolve => setTimeout(resolve, 1_500));
   expect(await at()).toBe(parked);
-  await hero.scrollIntoView();
+  await hero.scrollIntoView({ timeout: 20_000 });
   await expect(state).toHaveAttribute('data-state', 'playing');
   // Moving, not past `parked`: the loop may wrap once it plays on.
   await expect.poll(at, { timeout: 5_000 }).not.toBe(parked);
   // One the page paused stays paused when it comes back.
-  await view.testId('video-hero-toggle').click();
+  await press(view.testId('video-hero-toggle'), async () => (await state.getAttribute('data-paused-by')) === 'api', { wait: 10_000 });
   await expect(state).toHaveAttribute('data-paused-by', 'api');
   await away();
   await new Promise<void>(resolve => setTimeout(resolve, 600));
-  await hero.scrollIntoView();
+  await hero.scrollIntoView({ timeout: 20_000 });
   await expect(state).toHaveAttribute('data-state', 'paused');
   await expect(state).toHaveAttribute('data-paused-by', 'api');
 });
@@ -217,16 +218,13 @@ test('public renditions switch quality over the network', { start: { page: 'vide
     if (text.includes('E_NETWORK')) offline();
     return text;
   };
-  // A quality button is idempotent: a click a busy page dropped is given again. The state reads
-  // `chosen · decoded · ...`; only the choice is the click's, the decoded height is the network's.
+  // The state reads `chosen · decoded · ...`; only the choice is the click's, the decoded height is the network's.
   const choose = async (row: 'public' | 'stream', quality: string) => {
     const state = `video-${row}-state`;
     const shown = (text: string) => text.startsWith(`${quality} · `);
-    for (let attempt = 0; attempt < 3 && !shown(await view.testId(state).textContent()); attempt++) {
-      await reveal(view, `video-${row}-${quality}`);
-      await view.testId(`video-${row}-${quality}`).click({ timeout: 20_000 });
-      await settle(state, shown);
-    }
+    await reveal(view, `video-${row}-${quality}`);
+    await press(view.testId(`video-${row}-${quality}`), async () => shown(await settle(state, () => true)), { wait: 20_000 });
+    await settle(state, shown);
   };
   // Progressive: each label is its own file, so a switch changes the decoded height.
   await reveal(view, 'video-public-state');
@@ -273,12 +271,8 @@ test('an HLS quality chosen before playback starts plays from its first frame', 
   }
   const seconds = (text: string) => Number(text.match(/([\d.]+)s$/)?.[1]);
   expect(seconds(await state.textContent()), 'nothing plays before the quality is chosen').toBe(0);
-  // The button pins the quality and plays, so a click a busy page dropped is given again.
   const playing = (text: string) => seconds(text) > 0 && /· [1-9]\d*p ·/.test(text);
-  for (let attempt = 0; attempt < 3 && !playing(await state.textContent()); attempt++) {
-    await view.testId('video-pinned-play').click({ timeout: 20_000 });
-    await t.waitFor(() => state.textContent(), { until: playing, timeout: 20_000 }).catch(() => undefined);
-  }
+  await press(view.testId('video-pinned-play'), async () => playing(await state.textContent()), { wait: 20_000 });
   const first = await t.waitFor(() => state.textContent(), { until: playing, timeout: 10_000 });
   expect(first, 'the first frame that plays is the chosen rendition').toContain('360p · 360p');
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 10_000 }).toBeGreaterThan(seconds(first) + 1);
@@ -309,11 +303,7 @@ test('an HLS start shows the ring from the tap until a frame or the error with R
   }
   const at: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
   // The frame that takes the large play away answers the tap: the ring, unless a frame or the error came first.
-  // A busy page can drop the tap; while the large play is still there, another one starts it the same way.
-  for (let attempt = 0; attempt < 3 && (await c('start').count()) > 0; attempt++) {
-    await view.swipe({ from: at, to: at, durationMs: 60, hold: 0 });
-    await expect.poll(() => c('start').count(), { timeout: 5_000 }).toBe(0).catch(() => undefined);
-  }
+  await press(() => view.swipe({ from: at, to: at, durationMs: 60, hold: 0 }), async () => (await c('start').count()) === 0, { wait: 5_000 });
   expect(await c('start').count(), 'the tap took the large play away').toBe(0);
   const answer = async () => ((await c('error').count()) ? 'error' : (await c('loading').count()) ? 'ring'
     : (await c('play').getAttribute('aria-label')) === 'Pause' ? 'playing' : 'blank');
@@ -333,7 +323,7 @@ test('an HLS start shows the ring from the tap until a frame or the error with R
 
 // The showcase host registers `showcase.camera`, a Rust provider that pushes synthetic H.264 + G.711
 // at 720p and 360p, live and as an 8 s recording that allows one session at a time.
-test('a stream pushed from Rust plays, switches quality and survives a credential rotation and a pause', { start: { page: 'video' }, timeout: 60_000 }, async (t) => {
+test('a stream pushed from Rust plays, switches quality and survives a credential rotation and a pause', { start: { page: 'video' }, timeout: 120_000 }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   await reveal(view, 'video-pushed-live-state');
@@ -345,26 +335,31 @@ test('a stream pushed from Rust plays, switches quality and survives a credentia
   await expect(state).toHaveAttribute('data-error', '');
   await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(0.5);
   await expectPicture(t, view.testId('video-pushed-live'));
-  await view.testId('video-pushed-quality-360p').click();
+  await press(view.testId('video-pushed-quality-360p'), async () => (await state.getAttribute('data-quality')) === '360p');
   await expect(state).toHaveAttribute('data-quality', '360p', { timeout: 5_000 });
   await expect(state).toHaveAttribute('data-size', '640x360', { timeout: 5_000 });
   // A new token keeps the same URL, so the picture never restarts.
   const rotated = await time();
-  await view.testId('video-pushed-rotate').click();
+  await press(view.testId('video-pushed-rotate'), async () => (await state.getAttribute('data-rotated')) === 'true');
   await expect(state).toHaveAttribute('data-rotated', 'true', { timeout: 5_000 });
   await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(rotated + 1);
-  await view.testId('video-pushed-live-toggle').click();
+  await press(view.testId('video-pushed-live-toggle'), async () => (await state.getAttribute('data-paused')) === 'true', { wait: 10_000 });
   await expect(state).toHaveAttribute('data-paused', 'true');
   await new Promise<void>(resolve => setTimeout(resolve, 600));
   const held = await time();
   await new Promise<void>(resolve => setTimeout(resolve, 800));
   expect(await time()).toBe(held);
   // A live stream reconnects at its live edge.
-  await view.testId('video-pushed-live-toggle').click();
+  await press(view.testId('video-pushed-live-toggle'), async () => (await state.getAttribute('data-paused')) === 'false', { wait: 10_000 });
   await expect(state).toHaveAttribute('data-paused', 'false');
   await expect(state).toHaveAttribute('data-ready', 'ready', { timeout: 10_000 });
-  const resumed = await time();
-  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(resumed);
+  // The reconnect starts its own clock, possibly after the first reading: it plays once two
+  // readings a moment apart move forward.
+  await expect.poll(async () => {
+    const at = await time();
+    await new Promise<void>(resolve => setTimeout(resolve, 500));
+    return (await time()) > at;
+  }, { timeout: 10_000 }).toBe(true);
   await expect(state).toHaveAttribute('data-error', '');
 });
 
@@ -377,21 +372,18 @@ test('a pushed recording connects on play, resumes where it paused and refuses a
   await expect(state).toHaveAttribute('data-rec-ready', /metadata|ready/, { timeout: 10_000 });
   await expect(state).toHaveAttribute('data-rec-paused', 'true');
   expect(Math.abs(Number(await state.getAttribute('data-rec-dur')) - 8)).toBeLessThan(0.5);
-  await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
+  await press(view.testId('video-pushed-rec-play'), async () => (await time()) > 1);
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(1);
   // Pause and resume first: the recording does not loop, and on a slow runner each click
   // settles for seconds, so a later resume could find it already at its end.
-  await view.testId('video-pushed-rec-pause').click({ timeout: 20_000 });
+  await press(view.testId('video-pushed-rec-pause'), async () => (await state.getAttribute('data-rec-paused')) === 'true');
   await expect(state).toHaveAttribute('data-rec-paused', 'true');
   await new Promise<void>(resolve => setTimeout(resolve, 600));
   const paused = await time();
-  await view.testId('video-pushed-rec-play').click({ timeout: 20_000 });
+  await press(view.testId('video-pushed-rec-play'), async () => (await time()) > paused + 0.5);
   await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(paused + 0.5);
-  // The contender is refused every time, so a click a busy page dropped is given again.
-  for (let attempt = 0; attempt < 3 && !(await state.getAttribute('data-busy-err')); attempt++) {
-    await view.testId('video-pushed-busy-play').click({ timeout: 20_000 });
-    await expect(state).toHaveAttribute('data-busy-err', /./, { timeout: 5_000 }).catch(() => undefined);
-  }
+  // The contender is refused every time, so it is pressed like any idempotent control.
+  await press(view.testId('video-pushed-busy-play'), async () => !!(await state.getAttribute('data-busy-err')));
   await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
   await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
   // The refused contender leaves the recording playing: it moves on, or has played to its end

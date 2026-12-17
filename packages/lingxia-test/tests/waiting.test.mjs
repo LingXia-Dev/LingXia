@@ -396,8 +396,8 @@ test("a `start` spec relaunches on that page, with its query, before beforeEach,
 
   await globalThis.__LINGXIA_TEST__.run();
   assert.deepEqual(world.navCalls, [
-    ["reset", { page: "home", waitUntil: "ready" }],
-    ["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready" }],
+    ["reset", { page: "home", waitUntil: "ready", timeoutMs: 45000 }],
+    ["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: 45000 }],
   ]);
   assert.deepEqual(order, ["beforeEach on home", "beforeEach on detail", "body on detail"]);
   const report = JSON.parse(decodeAttachment(attachments, "report.json"));
