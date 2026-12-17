@@ -1014,3 +1014,17 @@ test("nested writes supersede stale notifications and respect unsubscription", (
   assert.equal(total.get(), 20);
   assert.equal(doubled.get(), 40);
 });
+
+test("follow keeps the latest value after a synchronous nested write", async () => {
+  const count = defineStore(0);
+  count.watch(n => { if (n === 1) count.set(2); });
+  const page = definePage({ follow: { count, total: count.pick(n => n * 10) }, actions: {} });
+  const mounted = await mount(page, { lx: createLxMock() });
+  try {
+    count.set(1);
+    assert.equal(mounted.data.count, 2);
+    assert.equal(mounted.data.total, 20);
+  } finally {
+    await mounted.unmount();
+  }
+});

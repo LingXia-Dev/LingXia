@@ -34,7 +34,7 @@ export type DeepReadonly<T, D extends number = 6> = [D] extends [never]
           ? { readonly [K in keyof T]: DeepReadonly<T[K], PageReadonlyDepth[D]> }
           : T;
 
-/** A value that changes. `watch` calls back with the current value at once, then on each change. */
+/** A value that changes. `watch` calls back with the current value at once, then on changes. A nested store write supersedes any remaining notifications for the previous value. */
 export interface Live<T> {
   /** The value now. */
   get(): T;

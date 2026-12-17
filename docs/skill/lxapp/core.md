@@ -47,7 +47,8 @@ generates ([GPU View](./gpu/authoring.md#types-and-build)).
 
 ## Subscriptions and cancellation
 
-- `watch(cb)` delivers the current value, then each change; `on<Event>(cb)`
+- `watch(cb)` delivers the current value, then changes. A nested store write
+  supersedes outstanding notifications of the previous value. `on<Event>(cb)`
   delivers events and never replays one. The first `watch` callback can run
   before `watch` returns its unsubscribe.
 - A value that changes (appearance, display language, orientation, network

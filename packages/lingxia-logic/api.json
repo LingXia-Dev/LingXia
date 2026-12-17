@@ -14028,7 +14028,7 @@
     {
       "name": "Live",
       "summary": "A value that changes.",
-      "description": "A value that changes. `watch` calls back with the current value at once, then on each change.",
+      "description": "A value that changes. `watch` calls back with the current value at once, then on changes. A nested store write supersedes any remaining notifications for the previous value.",
       "fields": [
         {
           "name": "get",
