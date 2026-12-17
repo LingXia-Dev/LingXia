@@ -172,6 +172,26 @@ test("a pull follows the finger, refreshes once past the threshold, and leaves t
   });
 });
 
+test("a pull begun near the top still lets go, though the page moved out from under the finger", { id: "PULL-005", covers: ['page:pullToRefresh'], app: SHOWCASE_APP_ID, requires: { input: ['touch', 'trackpad'], refreshIndicator: true, hostInput: true } }, async (t) => {
+  const { app } = bindFixture(t, "PULL-005");
+  await app.nav.reset({ page: 'pull-to-refresh' });
+  const view = (await app.page({ name: 'pull-to-refresh' }, { timeout: 30_000 })).view;
+  await view.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
+  const before = await refreshState(app);
+
+  // Begun less far below the top than the pull travels: where a page pull moves the page
+  // itself, the fingers end over the strip it opens, and the release must still reach it.
+  const start = await at(view, 0.5, 0.1);
+  const pulled = await view.pullToRefresh({ at: start, distance: 200 });
+  await t.attach('pull.json', JSON.stringify(pulled));
+  expect(pulled.refreshed).toBe(true);
+  await waitForRefreshState(app, (state) => state.refreshing && state.count === before.count + 1);
+
+  await view.testId('pull-refresh-stop').click();
+  await waitForRefreshState(app, (state) => !state.refreshing);
+  await expect.poll(async () => (await view.refreshIndicator()).phase, { timeout: 3_000 }).toBe('idle');
+});
+
 test("a swipe scrolls the page and a pull below the top scrolls back instead of refreshing", { id: "PULL-003", covers: ['view:scroll'], app: SHOWCASE_APP_ID, requires: { input: ['touch', 'trackpad'], refreshIndicator: true } }, async (t) => {
   const { app } = bindFixture(t, "PULL-003");
   await app.nav.reset({ page: 'pull-to-refresh' });

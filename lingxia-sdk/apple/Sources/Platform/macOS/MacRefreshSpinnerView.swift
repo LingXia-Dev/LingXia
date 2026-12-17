@@ -23,6 +23,16 @@ final class MacRefreshSpinnerView: NSView {
         didSet { glyphCenterY?.constant = topInset + Self.spinnerCenterY }
     }
 
+    /// The page this strip opens above. A mobile pull moves the page down under fingers that
+    /// stay put, so the rest of the gesture, its release too, can land on the strip: it
+    /// belongs to the page's pull, never to what is behind the strip.
+    weak var page: NSView?
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let page else { return super.scrollWheel(with: event) }
+        page.scrollWheel(with: event)
+    }
+
     init() {
         super.init(frame: .zero)
         wantsLayer = true

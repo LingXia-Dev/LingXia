@@ -137,6 +137,7 @@ final class MacPullToRefreshController {
         indicator.translatesAutoresizingMaskIntoConstraints = false
         indicator.isHidden = true
         indicator.alphaValue = 0
+        indicator.page = webView
         // Directly behind this page, so a leftover sibling cannot cover it.
         if let webView, webView.superview === container {
             container.addSubview(indicator, positioned: .below, relativeTo: webView)

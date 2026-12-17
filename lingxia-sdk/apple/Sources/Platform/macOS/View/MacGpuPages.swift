@@ -572,8 +572,12 @@ final class GpuPageView: NSView {
         UInt64(max(0, CACurrentMediaTime() - event.timestamp) * 1_000_000)
     }
 
-    private func pixels(_ event: NSEvent) -> (Float, Float) {
-        let point = convert(event.locationInWindow, from: nil)
+    private func pixels(_ event: NSEvent, clampedToBounds: Bool = false) -> (Float, Float) {
+        var point = convert(event.locationInWindow, from: nil)
+        if clampedToBounds {
+            point.x = min(max(point.x, bounds.minX), bounds.maxX)
+            point.y = min(max(point.y, bounds.minY), bounds.maxY)
+        }
         let scale = pixelScale
         return (Float(point.x * scale), Float(point.y * scale))
     }
@@ -626,7 +630,9 @@ final class GpuPageView: NSView {
     override func scrollWheel(with event: NSEvent) {
         if gpuPageInputBlocked(token) { return super.scrollWheel(with: event) }
         if let refresh = lxPullToRefreshController {
-            let (x, y) = pixels(event)
+            // Clamped into the page: one the pull strip above it passes on lies outside it,
+            // where no scroller would say the page is scrolled.
+            let (x, y) = pixels(event, clampedToBounds: true)
             refresh.setAtTop(!gpuPageCanScrollVertically(token, x, y, -1))
             refresh.refreshEnabledFlag()
             if refresh.handleScrollWheel(event) { return }
