@@ -148,7 +148,10 @@ function markFrozen<T extends object>(obj: T): T {
 }
 
 /** A deep, frozen copy of JSON data; throws naming the first part that is not JSON. */
-function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()): unknown {
+function frozenJson(
+  value: unknown, where: string, seen: Set<object> = new Set(),
+  resolve?: (value: object, path: string) => object | undefined,
+): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new TypeError(`${where} is ${value}; a store holds JSON data`);
@@ -156,6 +159,8 @@ function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()
   }
   if (typeof value !== 'object') throw new TypeError(`${where} is a ${typeof value}; a store holds JSON data`);
   if (validatedFrozen.has(value)) return value;
+  const draft = resolve?.(value, where);
+  if (draft) return draft;
   if (seen.has(value)) throw new TypeError(`${where} refers back to itself; a store holds JSON data`);
   seen.add(value);
   let copy: object;
@@ -166,7 +171,7 @@ function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()
       if (item === undefined && !Object.prototype.hasOwnProperty.call(value, i)) {
         throw new TypeError(`${where}[${i}] is undefined; a store holds JSON data`);
       }
-      arr[i] = frozenJson(item, `${where}[${i}]`, seen);
+      arr[i] = frozenJson(item, `${where}[${i}]`, seen, resolve);
     }
     copy = arr;
   } else {
@@ -180,7 +185,7 @@ function frozenJson(value: unknown, where: string, seen: Set<object> = new Set()
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
       if (item === undefined) continue;
-      const next = frozenJson(item, `${where}.${key}`, seen);
+      const next = frozenJson(item, `${where}.${key}`, seen, resolve);
       if (key === '__proto__') {
         Object.defineProperty(out, key, { value: next, writable: true, enumerable: true, configurable: true });
       } else {
@@ -262,51 +267,27 @@ function createStoreDraft<T extends object>(base: T, label: string) {
     return { state, proxy };
   }
 
-  function unwrapPlain(value: unknown, seen: Set<object>): unknown {
-    if (value === null || typeof value !== 'object') return value;
-    const draftState = states.get(value);
-    const source = draftState ? (draftState.copy ?? draftState.base) : value;
-    if (seen.has(source)) throw new TypeError(`${label}: store.update refers back to itself; a store holds JSON data`);
-    seen.add(source);
-    let out: unknown;
-    if (Array.isArray(source)) {
-      const arr = new Array<unknown>(source.length);
-      for (let i = 0; i < source.length; i++) {
-        if (!Object.prototype.hasOwnProperty.call(source, i)) {
-          throw new TypeError(`${label}: store.update[${i}] is undefined; a store holds JSON data`);
-        }
-        arr[i] = unwrapPlain(source[i], seen);
-      }
-      out = arr;
-    } else {
-      const prototype = Object.getPrototypeOf(source);
-      if (prototype !== Object.prototype && prototype !== null) return source;
-      const obj: Record<string, unknown> = {};
-      for (const key of Object.keys(source)) {
-        const item = (source as Record<string, unknown>)[key];
-        if (item === undefined) continue;
-        const next = unwrapPlain(item, seen);
-        if (key === '__proto__') {
-          Object.defineProperty(obj, key, { value: next, writable: true, enumerable: true, configurable: true });
-        } else {
-          obj[key] = next;
-        }
-      }
-      out = obj;
-    }
-    seen.delete(source);
-    return out;
-  }
-
   function finalize(state: DraftState, where: string, seen: Set<object>): object {
-    if (!state.modified) return state.base;
+    // Reading an inserted object creates a draft too. Only store-owned bases are safe to share.
+    const trusted = validatedFrozen.has(state.base);
+    const resolve = (value: object, path: string) => {
+      const nested = states.get(value);
+      return nested && finalize(nested, path, seen);
+    };
+    if (!state.modified) return frozenJson(state.base, where, seen, resolve) as object;
+    if (!trusted && !Array.isArray(state.base)) {
+      const proto = Object.getPrototypeOf(state.base);
+      if (proto !== null && proto !== Object.prototype) {
+        throw new TypeError(`${where} is a class instance; a store holds JSON data`);
+      }
+    }
     const source = state.copy ?? state.base;
     if (seen.has(source)) throw new TypeError(`${where} refers back to itself; a store holds JSON data`);
     seen.add(source);
     try {
       if (Array.isArray(source)) {
         const baseArr = state.base as unknown[];
-        let same = source.length === baseArr.length;
+        let same = trusted && source.length === baseArr.length;
         const out = new Array<unknown>(source.length);
         for (let i = 0; i < source.length; i++) {
           const raw = source[i];
@@ -314,17 +295,9 @@ function createStoreDraft<T extends object>(base: T, label: string) {
             throw new TypeError(`${where}[${i}] is undefined; a store holds JSON data`);
           }
           const child = state.children.get(String(i));
-          const rawState = raw !== null && typeof raw === 'object' ? states.get(raw) : undefined;
-          let next: unknown;
-          if (child && raw === child.state.base) {
-            next = finalize(child.state, `${where}[${i}]`, seen);
-          } else if (rawState) {
-            next = rawState.modified ? frozenJson(unwrapPlain(raw, new Set()), `${where}[${i}]`, seen) : rawState.base;
-          } else if (i < baseArr.length && raw === baseArr[i]) {
-            next = raw;
-          } else {
-            next = frozenJson(raw, `${where}[${i}]`, seen);
-          }
+          const next = child && raw === child.state.base
+            ? finalize(child.state, `${where}[${i}]`, seen)
+            : frozenJson(raw, `${where}[${i}]`, seen, resolve);
           out[i] = next;
           same &&= deepEqual(next, baseArr[i]);
         }
@@ -336,24 +309,16 @@ function createStoreDraft<T extends object>(base: T, label: string) {
       const baseObj = state.base as Record<string, unknown>;
       const out: Record<string, unknown> = {};
       let count = 0;
-      let same = true;
+      let same = trusted;
       for (const key of Object.keys(source)) {
         const raw = (source as Record<string, unknown>)[key];
         if (raw === undefined) continue;
         count += 1;
         const had = Object.prototype.hasOwnProperty.call(baseObj, key);
         const child = state.children.get(key);
-        const rawState = raw !== null && typeof raw === 'object' ? states.get(raw) : undefined;
-        let next: unknown;
-        if (child && had && raw === child.state.base) {
-          next = finalize(child.state, `${where}.${key}`, seen);
-        } else if (rawState) {
-          next = rawState.modified ? frozenJson(unwrapPlain(raw, new Set()), `${where}.${key}`, seen) : rawState.base;
-        } else if (had && raw === baseObj[key]) {
-          next = raw;
-        } else {
-          next = frozenJson(raw, `${where}.${key}`, seen);
-        }
+        const next = child && raw === child.state.base
+          ? finalize(child.state, `${where}.${key}`, seen)
+          : frozenJson(raw, `${where}.${key}`, seen, resolve);
         if (key === '__proto__') {
           Object.defineProperty(out, key, { value: next, writable: true, enumerable: true, configurable: true });
         } else {

@@ -979,3 +979,18 @@ test("visible: false mounts a preloaded tab, and its first show enters it", asyn
   assert.deepEqual(calls.slice(6), ["focused true", "show"]);
   await mounted.unmount();
 });
+
+test("store.update commits moved children and validates inserted objects even after a read", () => {
+  const rows = defineStore([{ info: { n: 1 } }, { info: { n: 2 } }]);
+  rows.update(d => { d[0].info.n = 9; d.reverse(); });
+  assert.deepEqual(rows.get().map(row => row.info.n), [2, 9]);
+  const external = { info: { n: 3 } };
+  rows.update(d => { d.push(external); void d[2].info.n; });
+  external.info.n++;
+  assert.equal(rows.get()[2].info.n, 3);
+  assert.ok(Object.isFrozen(rows.get()[2].info));
+  assert.throws(() => rows.update(d => { d.push(new Date() as never); void d[3]; }), /JSON data/);
+  const bag = defineStore({} as Record<string, { n: number }>);
+  bag.update(d => { d.a = { n: 1 }; d.a.n++; d.b = d.a; });
+  assert.deepEqual(bag.get(), { a: { n: 2 }, b: { n: 2 } });
+});
