@@ -36,8 +36,8 @@ enum RunnerSheetMetrics {
     static let maxSettleDuration: TimeInterval = 0.26
     static let minSettleDuration: TimeInterval = 0.12
     /// Material's emphasized decelerate and accelerate curves, as Android and Harmony use.
-    static let decelerate = CAMediaTimingFunction(controlPoints: 0.05, 0.7, 0.1, 1)
-    static let accelerate = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.8, 0.15)
+    static var decelerate: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.05, 0.7, 0.1, 1) }
+    static var accelerate: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.3, 0, 0.8, 0.15) }
 
     static func rubberBand(_ distance: CGFloat, scale: CGFloat) -> CGFloat {
         distance / (1 + distance / (120 * scale))
