@@ -36,7 +36,7 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
 | Section | Required | Purpose |
 |---|---:|---|
 | [`app`](#app) | Yes | Host identity written into `app.json` |
-| [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity |
+| [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity; `gpu: false` builds CPU-only without `wgpu` |
 | `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only — much smaller library, slower heavy animation |
 | [`surfaces`](#surfaces) | For product hosts | Adaptive UI (generates `ui.json`) |
 | [`features`](#features) | Recommended | Native Rust compile-time switches |
@@ -286,7 +286,9 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   `dmg.background`: a 660×400 PNG (`@2x` sibling for Retina) replacing the
   built-in drag arrow behind the `--dmg` window. Optional `scriptInterrupt:
   true` stops a runaway View script at once through JavaScriptCore private
-  SPI; leave it off for the Mac App Store.
+  SPI; leave it off for the Mac App Store. Optional `gpu: false` (default
+  `true`) compiles out the GPU renderer so pages draw on the CPU with a smaller
+  binary and memory footprint.
 - `windows` — optional `executableName`, `publisher` (MSIX Identity Publisher,
   a distinguished name; required for MSIX except `--self-signed`),
   `publisherDisplayName` (default the `O=`/`CN=` of `publisher`; it also feeds
@@ -297,6 +299,13 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   id (never `productName`, so renaming keeps data); `portableData: true` keeps
   it under `<launcher-dir>/data/<appId>`. `jsEngine: jscore` runs Logic and
   View on JavaScriptCore in place of the default `quickjs`.
+  Optional `gpu: false` (default `true`) compiles out the GPU renderer for a
+  smaller CPU-only build.
+
+With `macos.gpu: false` or `windows.gpu: false`, WebGPU and pushed-stream
+`<video>` playback are unavailable. For lightweight tray apps, leaving
+`capabilities.webview` off is also recommended (the CLI does not auto-couple
+`gpu` with `webview`).
 
 `executableName` selects a build target, never a display name. Omit it for a
 single executable; Windows also respects Cargo `default-run`. Ambiguous builds
