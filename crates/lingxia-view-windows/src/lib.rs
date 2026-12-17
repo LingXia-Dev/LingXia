@@ -1265,8 +1265,10 @@ impl Page {
         if id == 0 {
             return Ok(None);
         }
-        render::run_now(move || lingxia_view::renderer::surfaces::readback(id))
-            .ok_or("VIEW_SURFACE: render thread gone")?
+        run_pumping(CAPTURE_LIMIT, move || {
+            lingxia_view::renderer::surfaces::readback(id)
+        })
+        .ok_or("VIEW_SURFACE: the render thread did not answer")?
     }
 
     /// The newest GPU frame as straight RGBA rows; `None` on the CPU path.
@@ -1275,8 +1277,10 @@ impl Page {
         if id == 0 {
             return Ok(None);
         }
-        render::run_now(move || lingxia_view::renderer::surfaces::capture(id))
-            .ok_or("VIEW_SURFACE: render thread gone")?
+        run_pumping(CAPTURE_LIMIT, move || {
+            lingxia_view::renderer::surfaces::capture(id)
+        })
+        .ok_or("VIEW_SURFACE: the render thread did not answer")?
     }
 
     /// The newest GPU frame as a PNG; `None` on the CPU path.
@@ -1285,40 +1289,19 @@ impl Page {
         if id == 0 {
             return Ok(None);
         }
-        render::run_now(move || lingxia_view::renderer::surfaces::screenshot_png(id))
-            .ok_or("VIEW_SURFACE: render thread gone")?
+        run_pumping(CAPTURE_LIMIT, move || {
+            lingxia_view::renderer::surfaces::screenshot_png(id)
+        })
+        .ok_or("VIEW_SURFACE: the render thread did not answer")?
     }
 
-    /// No attach runs against the window from now on. Pumps this thread's messages while one
-    /// finishes, since creating a swap chain can wait on the window's thread.
+    /// No attach runs against the window from now on.
     fn retire_presenter(&self) {
-        use windows::Win32::UI::WindowsAndMessaging::{
-            DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, TranslateMessage,
-            WM_QUIT,
-        };
         self.presenter.alive.store(false, Ordering::Release);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        let mut quit = None;
-        while self.presenter.running.load(Ordering::Acquire) && std::time::Instant::now() < deadline
-        {
-            let mut msg = MSG::default();
-            // SAFETY: drains this thread's queue; a WM_QUIT seen here is posted again after.
-            unsafe {
-                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                    if msg.message == WM_QUIT {
-                        quit = Some(msg.wParam.0 as i32);
-                        continue;
-                    }
-                    let _ = TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-        if let Some(code) = quit {
-            // SAFETY: re-posts the quit this loop took.
-            unsafe { PostQuitMessage(code) };
-        }
+        pump_until(
+            || !self.presenter.running.load(Ordering::Acquire),
+            std::time::Duration::from_secs(5),
+        );
     }
 
     /// Release the presenter bound to the window; the window must still exist.
@@ -1328,7 +1311,12 @@ impl Page {
         let stale = (last != current).then_some(last);
         for surface in [Some(current), stale].into_iter().flatten() {
             if surface != 0 {
-                render::run_now(move || lingxia_view::renderer::surfaces::detach(surface));
+                let detached = run_pumping(std::time::Duration::from_secs(10), move || {
+                    lingxia_view::renderer::surfaces::detach(surface)
+                });
+                if detached.is_none() {
+                    log::warn!(target: "lingxia_view", "surface {surface} detach still pending after 10s");
+                }
             }
         }
     }
@@ -1353,6 +1341,63 @@ impl Page {
         self.release_surface();
         self.host.surface_lost();
     }
+}
+
+/// Pumps this thread's messages until `done`, at most `limit`: GPU work on the render thread
+/// (creating a swap chain, presenting) can wait on the window's thread. Whether `done` held.
+fn pump_until(mut done: impl FnMut() -> bool, limit: std::time::Duration) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, TranslateMessage, WM_QUIT,
+    };
+    let deadline = std::time::Instant::now() + limit;
+    let mut quit = None;
+    while !done() && std::time::Instant::now() < deadline {
+        let mut msg = MSG::default();
+        // SAFETY: drains this thread's queue; a WM_QUIT seen here is posted again after.
+        unsafe {
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                if msg.message == WM_QUIT {
+                    quit = Some(msg.wParam.0 as i32);
+                    continue;
+                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    if let Some(code) = quit {
+        // SAFETY: re-posts the quit this loop took.
+        unsafe { PostQuitMessage(code) };
+    }
+    done()
+}
+
+/// How long a page's thread waits for a frame capture on the render thread.
+const CAPTURE_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Runs `task` on the render thread ahead of queued work, pumping this thread's messages while
+/// it waits: `None` past `limit`, the task still queued or running.
+fn run_pumping<T: Send + 'static>(
+    limit: std::time::Duration,
+    task: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let slot = Arc::new(Mutex::new(None));
+    let filled = slot.clone();
+    render::run_ahead(move || {
+        let value = task();
+        *filled.lock().unwrap_or_else(|p| p.into_inner()) = Some(value);
+    });
+    let taken = || slot.lock().unwrap_or_else(|p| p.into_inner()).take();
+    let mut value = None;
+    pump_until(
+        || {
+            value = value.take().or_else(taken);
+            value.is_some()
+        },
+        limit,
+    );
+    value
 }
 
 impl Drop for Page {
