@@ -448,10 +448,10 @@ fn opens_scope(kind: &AstKind<'_>) -> bool {
 
 fn string_literal(expression: &Expression<'_>) -> Option<String> {
     match expression {
-        Expression::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        Expression::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
         Expression::TemplateLiteral(template) => template
             .single_quasi()
-            .map(|text| text.as_str().to_string()),
+            .and_then(|text| text.as_str().map(str::to_owned)),
         _ => None,
     }
 }
@@ -467,12 +467,12 @@ fn literal_options(
             // A spread may carry either.
             return (Literal::Computed, Literal::Computed);
         };
-        let key = if property.computed {
+        let key = if property.key.is_computed() {
             None
         } else {
             property.key.static_name()
         };
-        match key.as_deref() {
+        match key.as_ref().and_then(|key| key.as_str()) {
             Some("id") => {
                 id = string_literal(&property.value)
                     .map_or(Literal::Computed, |id| Literal::Known(Some(id)))
@@ -492,11 +492,16 @@ fn literal_tags(expression: &Expression<'_>) -> Literal<Vec<String>> {
     let mut tags = Vec::new();
     for element in &array.elements {
         let tag = match element {
-            ArrayExpressionElement::StringLiteral(literal) => literal.value.as_str().to_string(),
-            ArrayExpressionElement::TemplateLiteral(template) => match template.single_quasi() {
-                Some(text) => text.as_str().to_string(),
+            ArrayExpressionElement::StringLiteral(literal) => match literal.value.as_str() {
+                Some(text) => text.to_string(),
                 None => return Literal::Computed,
             },
+            ArrayExpressionElement::TemplateLiteral(template) => {
+                match template.single_quasi().and_then(|text| text.as_str()) {
+                    Some(text) => text.to_string(),
+                    None => return Literal::Computed,
+                }
+            }
             _ => return Literal::Computed,
         };
         tags.push(tag);
@@ -534,11 +539,11 @@ impl<'a> Visit<'a> for SpecFinder {
             Some((SpecCallee::Spec(modifier), call)) => {
                 let title = match call.arguments.first() {
                     Some(Argument::StringLiteral(literal)) => {
-                        Some(literal.value.as_str().to_string())
+                        literal.value.as_str().map(str::to_owned)
                     }
                     Some(Argument::TemplateLiteral(template)) => template
                         .single_quasi()
-                        .map(|text| text.as_str().to_string()),
+                        .and_then(|text| text.as_str().map(str::to_owned)),
                     _ => None,
                 };
                 let (id, tags) = call_options(&call.arguments);

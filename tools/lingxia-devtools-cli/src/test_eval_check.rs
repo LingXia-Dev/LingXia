@@ -429,13 +429,8 @@ fn collect_bindings(
         }
         BindingPattern::ObjectPattern(object) => {
             for property in &object.properties {
-                if property.computed
-                    && !matches!(property.key, oxc_ast::ast::PropertyKey::StringLiteral(_))
-                {
-                    continue;
-                }
                 if let Some(name) = property.key.static_name()
-                    && let Some(child) = origin.member(&name)
+                    && let Some(child) = name.as_str().and_then(|name| origin.member(name))
                 {
                     collect_bindings(&property.value, child, out);
                 }

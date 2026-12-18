@@ -52,7 +52,7 @@ rong_timer = { workspace = true }
 rong_url = { workspace = true }
 rong_encoding = { workspace = true }
 rong_buffer = { workspace = true }
-sha2 = "0.10"
+sha2 = "0.11"
 
 # The View engine follows the system, as Logic's does. A runaway page is stopped by the
 # checkpoints its compiler inserted; QuickJS can also be preempted natively.

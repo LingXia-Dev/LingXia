@@ -30,20 +30,20 @@ serde_yaml_ng = "0.10"
 # `lxdev test list --grep` without a session.
 regex = "1"
 # `--visual`: decode shots, encode diffs.
-png = "0.17"
+png = "0.18"
 
 # `lxdev test` bundler — the same Oxc components as lingxia-cli's Logic
 # bundler, but a dedicated entry mode (no app or page registration).
-oxc_parser = "0.149"
+oxc_parser = "0.163"
 oxc_resolver = "11.24.3"
-oxc_transformer = "0.149"
-oxc_codegen = "0.149"
-oxc_allocator = "0.149"
-oxc_span = "0.149"
-oxc_ast = "0.149"
-oxc_ast_visit = "0.149"
-oxc_semantic = "0.149"
-oxc_sourcemap = "8.1.2"
+oxc_transformer = "0.163"
+oxc_codegen = "0.163"
+oxc_allocator = "0.163"
+oxc_span = "0.163"
+oxc_ast = "0.163"
+oxc_ast_visit = "0.163"
+oxc_semantic = "0.163"
+oxc_sourcemap = "11.0.0"
 
 [dev-dependencies]
 tempfile = "3"

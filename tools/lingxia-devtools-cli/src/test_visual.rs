@@ -74,7 +74,10 @@ pub fn decode(bytes: &[u8]) -> Result<Image> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
-    let mut buf = vec![0; reader.output_buffer_size()];
+    let size = reader
+        .output_buffer_size()
+        .context("PNG frame too large to decode")?;
+    let mut buf = vec![0; size];
     let info = reader.next_frame(&mut buf)?;
     let data = &buf[..info.buffer_size()];
     let rgba = match info.color_type {

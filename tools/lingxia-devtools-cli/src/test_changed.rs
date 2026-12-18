@@ -752,20 +752,24 @@ struct Found {
 
 impl<'a> Visit<'a> for Found {
     fn visit_import_declaration(&mut self, it: &ImportDeclaration<'a>) {
-        self.specifiers.push(it.source.value.to_string());
+        self.specifiers
+            .extend(it.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
-        self.specifiers.push(it.source.value.to_string());
+        self.specifiers
+            .extend(it.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
-        self.specifiers.push(it.source.value.to_string());
+        self.specifiers
+            .extend(it.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
         if let Expression::StringLiteral(source) = &it.source {
-            self.specifiers.push(source.value.to_string());
+            self.specifiers
+                .extend(source.value.as_str().map(str::to_owned));
         }
         walk::walk_import_expression(self, it);
     }
@@ -785,7 +789,8 @@ impl<'a> Visit<'a> for Found {
             Some("test") => self.registers_specs = true,
             Some("require") if matches!(&it.callee, Expression::Identifier(_)) => {
                 if let Some(Argument::StringLiteral(source)) = it.arguments.first() {
-                    self.specifiers.push(source.value.to_string());
+                    self.specifiers
+                        .extend(source.value.as_str().map(str::to_owned));
                 }
             }
             _ => {}
@@ -794,14 +799,14 @@ impl<'a> Visit<'a> for Found {
     }
 
     fn visit_string_literal(&mut self, it: &StringLiteral<'a>) {
-        self.strings.push(it.value.to_string());
+        self.strings.extend(it.value.as_str().map(str::to_owned));
     }
 
     fn visit_template_literal(&mut self, it: &TemplateLiteral<'a>) {
         if it.expressions.is_empty() {
             for quasi in &it.quasis {
                 if let Some(cooked) = &quasi.value.cooked {
-                    self.strings.push(cooked.to_string());
+                    self.strings.extend(cooked.as_str().map(str::to_owned));
                 }
             }
         }

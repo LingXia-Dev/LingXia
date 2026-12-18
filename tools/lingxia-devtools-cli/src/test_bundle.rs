@@ -65,7 +65,7 @@ impl TestBundle {
         self.map
             .get_sources()
             .zip(self.map.get_source_contents())
-            .find_map(|(name, content)| (name == source).then_some(content).flatten())
+            .find_map(|(name, content)| (name == Some(source)).then_some(content).flatten())
     }
 
     /// Replace `<bundle_name>:line:column` occurrences with original
@@ -576,7 +576,12 @@ fn collect_imports(
             continue;
         };
 
-        let import_source = import_decl.source.value.as_str().to_string();
+        let import_source = import_decl
+            .source
+            .value
+            .as_str()
+            .ok_or_else(|| invalid_specifier(module_path))?
+            .to_string();
         let bindings = import_decl
             .specifiers
             .as_ref()
@@ -665,7 +670,11 @@ fn collect_export_dependencies(
                 let resolved_local = if has_runtime_specifiers {
                     Some(resolve_import_specifier(
                         module_path,
-                        export_decl.source.value.as_str(),
+                        export_decl
+                            .source
+                            .value
+                            .as_str()
+                            .ok_or_else(|| invalid_specifier(module_path))?,
                         project_root,
                         export_decl.source.span,
                     )?)
@@ -684,7 +693,11 @@ fn collect_export_dependencies(
                 } else {
                     Some(resolve_import_specifier(
                         module_path,
-                        export_decl.source.value.as_str(),
+                        export_decl
+                            .source
+                            .value
+                            .as_str()
+                            .ok_or_else(|| invalid_specifier(module_path))?,
                         project_root,
                         export_decl.source.span,
                     )?)
@@ -997,7 +1010,11 @@ fn collect_binding_names(pattern: &oxc_ast::ast::BindingPattern<'_>, output: &mu
             }
         }
         oxc_ast::ast::BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in pattern
+                .elements
+                .iter()
+                .filter_map(|e| e.as_binding_pattern())
+            {
                 collect_binding_names(element, output);
             }
             if let Some(rest) = &pattern.rest {
@@ -1286,7 +1303,7 @@ fn transpile_module(
         .map
         .ok_or_else(|| anyhow!("Codegen produced no source map for {}", path.display()))?;
     let display = source_name(path, project_root);
-    map.set_sources([display.as_str()]);
+    map.set_sources([Some(display.as_str())]);
     map.set_source_contents(vec![Some(original_source)]);
     Ok((code, map.into_owned()))
 }
@@ -1335,8 +1352,15 @@ pub(crate) fn module_export_name(name: &ModuleExportName<'_>) -> Option<String> 
         ModuleExportName::IdentifierReference(identifier) => {
             Some(identifier.name.as_str().to_string())
         }
-        ModuleExportName::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        ModuleExportName::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
     }
+}
+
+fn invalid_specifier(module_path: &Path) -> anyhow::Error {
+    anyhow!(
+        "Module specifier with a lone surrogate in {}",
+        module_path.display()
+    )
 }
 
 fn unsupported_name(module_path: &Path) -> anyhow::Error {
@@ -1626,7 +1650,7 @@ mod tests {
         assert!(!bundle.code.contains("interface"));
         assert!(!bundle.code.contains(": number"));
         // The map carries original names and contents.
-        let sources: Vec<&str> = bundle.map.get_sources().collect();
+        let sources: Vec<&str> = bundle.map.get_sources().flatten().collect();
         assert!(sources.contains(&"flow.ts"));
         assert!(sources.iter().any(|source| source.contains("helpers.ts")));
         assert!(
@@ -1675,7 +1699,13 @@ mod tests {
         );
         // One module, shared by both importers.
         assert_eq!(bundle.code.matches(r#"\"name\":\"outage\""#).count(), 1);
-        assert!(bundle.map.get_sources().any(|s| s.contains("outage.json")));
+        assert!(
+            bundle
+                .map
+                .get_sources()
+                .flatten()
+                .any(|s| s.contains("outage.json"))
+        );
 
         // A `__proto__` key stays data: never an object literal's prototype.
         write(
@@ -1866,6 +1896,7 @@ mod tests {
             bundle
                 .map
                 .get_sources()
+                .flatten()
                 .any(|source| source.ends_with("@rongjs/test/src/runtime.js"))
         );
     }
@@ -1899,7 +1930,13 @@ mod tests {
             "import { value } from './helper.js';\nif (value !== 7) throw new Error('x');\n",
         );
         let bundle = bundle_test_entry(&entry).expect("bundle must resolve .js -> .ts");
-        assert!(bundle.map.get_sources().any(|s| s.contains("helper.ts")));
+        assert!(
+            bundle
+                .map
+                .get_sources()
+                .flatten()
+                .any(|s| s.contains("helper.ts"))
+        );
     }
 
     #[test]
