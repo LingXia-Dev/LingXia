@@ -231,7 +231,7 @@ fn run_cli_step(
 
 #[cfg(not(target_os = "windows"))]
 fn reexec_upgraded_cli(exe: &Path) -> Result<i32> {
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args = crate::cli::args_os();
     println!();
     println!("Re-running the new CLI to upgrade this project…");
     let status = std::process::Command::new(exe)

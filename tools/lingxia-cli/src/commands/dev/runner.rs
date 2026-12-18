@@ -204,13 +204,13 @@ pub(super) fn execute_runner_dev(
                 runnable = Some(lxapp_path.clone());
             } else {
                 println!("{}", "Step 1/2: Building lxapp...".bold());
-                let build_args = lxapp_runner_build_args(
+                let build_options = crate::lxapp::BuildOptions::cli(
                     options.release,
+                    false,
                     options.progress.as_deref(),
-                    runner_env,
-                );
+                )?;
                 let built = server.build_dir(&super::lxapp_watch::read_app_id(lxapp_path)?);
-                crate::lxapp::run_in_dir_for_dev(&build_args, lxapp_path, Some(&built))?;
+                crate::lxapp::build_in_dir_for_dev(lxapp_path, build_options, Some(&built))?;
                 runnable = Some(built);
             }
         }
@@ -287,26 +287,6 @@ pub(super) fn execute_runner_dev(
             Err(run_err)
         }
     }
-}
-
-fn lxapp_runner_build_args(
-    release: bool,
-    progress: Option<&str>,
-    runner_env: crate::config::AppEnv,
-) -> Vec<String> {
-    let mut args = vec![
-        "build".to_string(),
-        "--env".to_string(),
-        runner_env.as_str().to_string(),
-    ];
-    if release {
-        args.push("--release".to_string());
-    }
-    if let Some(progress) = progress {
-        args.push("--progress".to_string());
-        args.push(progress.to_string());
-    }
-    args
 }
 
 pub(super) fn is_standalone_lxapp_project(project_root: &Path) -> bool {
@@ -1676,9 +1656,9 @@ mod tests {
     use super::owner_alive;
     use super::{
         RunnerDevTarget, RunnerOwner, RunnerSlot, WindowsRunnerLxAppIdentity,
-        is_standalone_lxapp_project, log_store, lxapp_runner_build_args, other_live_instances,
-        parse_owner, prepare_windows_runner_assets, prepare_windows_runner_web_assets,
-        process_start_time, resolve_dev_target, windows_runner_launch_args, windows_runner_ui_json,
+        is_standalone_lxapp_project, log_store, other_live_instances, parse_owner,
+        prepare_windows_runner_assets, prepare_windows_runner_web_assets, process_start_time,
+        resolve_dev_target, windows_runner_launch_args, windows_runner_ui_json,
         windows_web_runner_launch_args,
     };
     use crate::config::HOST_CONFIG_FILE;
@@ -1857,16 +1837,6 @@ mod tests {
         assert!(resolve_dev_target(temp.path(), Some("file:///tmp/app")).is_err());
         assert!(resolve_dev_target(temp.path(), Some("http://")).is_err());
         assert!(resolve_dev_target(temp.path(), Some("http://[")).is_err());
-    }
-
-    #[test]
-    fn lxapp_runner_build_args_include_selected_env() {
-        let args = lxapp_runner_build_args(true, Some("plain"), crate::config::AppEnv::Prod);
-
-        assert_eq!(
-            args,
-            vec!["build", "--env", "prod", "--release", "--progress", "plain"]
-        );
     }
 
     #[test]

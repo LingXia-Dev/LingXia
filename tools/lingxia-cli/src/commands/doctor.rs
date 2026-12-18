@@ -1,8 +1,10 @@
 use crate::cargo::cargo_version_line;
-use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, has_host_config};
+use crate::cli::SilentExit;
+use crate::config::LingXiaConfig;
 use crate::platform::detector::PlatformType;
 use crate::platform::doctor::{CheckResult, CheckStatus, command_version_line};
-use crate::platform::{android, detector, harmony, ios, macos, windows};
+use crate::platform::{android, harmony, ios, macos, windows};
+use crate::project_context::ProjectContext;
 use anyhow::Result;
 use colored::Colorize;
 use std::env;
@@ -112,7 +114,7 @@ pub fn execute(platforms: Vec<String>, json: bool) -> Result<()> {
         if failed == 0 {
             return Ok(());
         }
-        std::process::exit(1);
+        return Err(SilentExit(1).into());
     }
 
     println!(
@@ -129,7 +131,7 @@ pub fn execute(platforms: Vec<String>, json: bool) -> Result<()> {
             "{}",
             "⚠️  Doctor found blocking issues. Fix failed checks first.".yellow()
         );
-        std::process::exit(1);
+        Err(SilentExit(1).into())
     }
 }
 
@@ -265,17 +267,7 @@ fn parse_requested_platforms(requested: Vec<String>) -> Result<Vec<PlatformType>
 
 fn platforms_from_project_config() -> Result<Option<Vec<PlatformType>>> {
     let current_dir = env::current_dir()?;
-    let config_root = if has_host_config(&current_dir) {
-        Some(current_dir.clone())
-    } else if let Some(ctx) =
-        crate::platform::spm::find_apple_swift_package_context(&current_dir, HOST_CONFIG_FILE)?
-    {
-        Some(ctx.host_project_root)
-    } else {
-        detector::find_host_project_root(&current_dir, HOST_CONFIG_FILE)
-    };
-
-    let Some(config_root) = config_root else {
+    let Some(config_root) = ProjectContext::discover_host_root(&current_dir)? else {
         return Ok(None);
     };
 

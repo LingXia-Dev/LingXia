@@ -27,35 +27,21 @@ use runtime_asset::prepare_runtime_asset;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-#[path = "assets/bundles.rs"]
 mod bundles;
-#[path = "assets/cache.rs"]
 mod cache;
-#[path = "assets/clean.rs"]
 mod clean;
-#[path = "assets/destinations.rs"]
 mod destinations;
-#[path = "assets/embed_cache.rs"]
 mod embed_cache;
-#[path = "assets/hash.rs"]
 mod hash;
-#[path = "assets/icons.rs"]
 mod icons;
-#[path = "assets/json.rs"]
 mod json;
-#[path = "assets/lxapp_package.rs"]
 mod lxapp_package;
-#[path = "assets/runtime.rs"]
 mod runtime_asset;
-#[path = "assets/system_lxapps.rs"]
 mod system_lxapps;
 pub(crate) use system_lxapps::{BROWSER_WEBUI, SYSTEM_LXAPPS, TERMINAL_SETTINGS, system_lxapp};
-#[path = "assets/sync.rs"]
 mod sync;
 #[cfg(test)]
-#[path = "assets/tests.rs"]
 mod tests;
-#[path = "assets/ui.rs"]
 mod ui;
 
 // There is no default: the CLI ships no webui, so a host enabling the browser names its own.

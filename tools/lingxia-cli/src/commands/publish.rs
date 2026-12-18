@@ -428,22 +428,16 @@ fn resolve_publish_target(
 }
 
 fn package_current_project(cwd: &Path, progress: Option<String>) -> Result<ResolvedPackage> {
-    let args = publish_build_args(progress.as_deref());
-    lxapp::run_in_dir(&args, cwd)?;
+    // A release build; env and channel are the package's, not the build's.
+    lxapp::build_in_dir(
+        cwd,
+        lxapp::BuildOptions::cli(true, false, progress.as_deref())?,
+    )?;
     Ok(ResolvedPackage {
         path: lxapp::package_in_dir(cwd)?,
         platform: None,
         cleanup_after_publish: true,
     })
-}
-
-fn publish_build_args(progress: Option<&str>) -> Vec<String> {
-    let mut args = vec!["build".to_string(), "--release".to_string()];
-    if let Some(progress) = progress {
-        args.push("--progress".to_string());
-        args.push(progress.to_string());
-    }
-    args
 }
 
 fn resolve_meta(
@@ -1129,9 +1123,9 @@ fn build_multipart(
 mod tests {
     use super::{
         AppPackageMetadata, PackageMeta, PublishOptions, apply_packaged_manifest, build_multipart,
-        classify_host_package, host_package_path, normalize_channel, publish_build_args,
-        publish_upload, read_host_package, reject_env_mismatch, resolve_meta,
-        resolve_publish_target, signed_multipart_fields,
+        classify_host_package, host_package_path, normalize_channel, publish_upload,
+        read_host_package, reject_env_mismatch, resolve_meta, resolve_publish_target,
+        signed_multipart_fields,
     };
     use super::{CPU_TYPE_ARM64, CPU_TYPE_X86_64, require_declared_macos_archs};
     use super::{draft_open_url, draft_qr_png};
@@ -1380,13 +1374,6 @@ mod tests {
         assert!(normalize_channel("developer").is_err());
         assert!(normalize_channel("develop").is_err());
         assert!(normalize_channel("preview").is_err());
-    }
-
-    #[test]
-    fn publish_build_does_not_pass_env_or_channel() {
-        let args = publish_build_args(Some("plain"));
-
-        assert_eq!(args, vec!["build", "--release", "--progress", "plain"]);
     }
 
     #[test]

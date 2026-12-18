@@ -132,7 +132,7 @@ pub(crate) fn rebuild_pages(dir: &Path, output: &Path, pages: &[String]) -> Resu
         dev_session: true,
         inputs_record: Some(gpu_record.clone()),
         messages: crate::lxapp::dev_messages(dir),
-        ..BuildOptions::parse(&["build".to_string()])?
+        ..BuildOptions::cli(false, false, None)?
     };
     project.pages.retain(|page| {
         pages.contains(page) && !crate::lxapp::framework::is_gpu_page(&project.root, page)

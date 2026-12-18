@@ -11,17 +11,17 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-pub fn run(args: &[String], cwd: &Path) -> Result<()> {
-    run_with_context(args, cwd, false, None)
+pub fn run(options: BuildOptions, cwd: &Path) -> Result<()> {
+    run_with_options(options, cwd, false, None)
 }
 
 /// A dev session's build; `output` replaces the project's `dist` when given.
-pub fn run_for_dev(args: &[String], cwd: &Path, output: Option<&Path>) -> Result<()> {
-    run_with_context(args, cwd, true, output)
+pub fn run_for_dev(options: BuildOptions, cwd: &Path, output: Option<&Path>) -> Result<()> {
+    run_with_options(options, cwd, true, output)
 }
 
-fn run_with_context(
-    args: &[String],
+fn run_with_options(
+    mut options: BuildOptions,
     cwd: &Path,
     dev_session: bool,
     output: Option<&Path>,
@@ -29,7 +29,6 @@ fn run_with_context(
     let _preparation = crate::build_prepare::Scope::enter();
     let _ts_session = super::ts_worker::keep_alive();
     let build_started = Instant::now();
-    let mut options = BuildOptions::parse(args)?;
     options.dev_session = dev_session;
     let mut project = Project::discover(cwd)?;
     if let Some(output) = output {
@@ -72,11 +71,12 @@ fn run_with_context(
     println!("  {} {}", style("Framework").dim(), framework);
     println!();
 
+    let reporter = Reporter::new(options.progress);
+
     // Before either half builds: the page names are what a Logic author's
     // editor completes against, so they must exist even if the build then fails.
     crate::lxapp::generate_types(&project)?;
 
-    let reporter = Reporter::new(options.progress);
     build_staged(&project.output_dir, |staging| {
         let staged = Project {
             output_dir: staging.to_path_buf(),
@@ -372,15 +372,8 @@ fn build_dev_local_plugins(project: &Project, options: &BuildOptions) -> Result<
             ));
         }
         let plugin_out = dev_plugins_root.join(expected_id);
-        let mut args = vec![
-            "build".to_string(),
-            "--progress".to_string(),
-            "plain".to_string(),
-        ];
-        if options.release {
-            args.push("--release".to_string());
-        }
-        run_for_dev(&args, &plugin_dir, Some(&plugin_out))?;
+        let plugin_options = BuildOptions::cli(options.release, false, Some("plain"))?;
+        run_for_dev(plugin_options, &plugin_dir, Some(&plugin_out))?;
     }
     Ok(())
 }

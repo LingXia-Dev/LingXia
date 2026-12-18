@@ -19,7 +19,6 @@ pub(crate) mod view;
 mod webview_use;
 
 use anyhow::Result;
-use std::env;
 use std::path::Path;
 
 pub(crate) use bundle::is_built_bundle_dir;
@@ -28,6 +27,7 @@ pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{
     MocksBundle, build_grants, build_mocks, grants_entry, grants_keys, plugin_exports,
 };
+pub use options::BuildOptions;
 #[cfg(test)]
 pub(crate) use page_types::ROOT_TSCONFIG;
 pub(crate) use project::{Project, declared_languages, read_manifest};
@@ -58,13 +58,16 @@ pub(crate) fn check_plugin_api_compat(
     ts_worker::check_plugin_api_compat(cwd, ts_dir, old_dts, new_dts)
 }
 
-pub fn run(args: &[String]) -> Result<()> {
-    let cwd = env::current_dir()?;
-    run_in_dir(args, &cwd)
+pub fn build_in_dir(cwd: &Path, options: BuildOptions) -> Result<()> {
+    build::run(options, cwd)
 }
 
-pub fn run_in_dir(args: &[String], cwd: &Path) -> Result<()> {
-    build::run(args, cwd)
+pub fn build_in_dir_for_dev(
+    cwd: &Path,
+    options: BuildOptions,
+    output: Option<&Path>,
+) -> Result<()> {
+    build::run_for_dev(options, cwd, output)
 }
 
 /// Dev sessions: the build output directory of the lxapp at `dir` and the action
@@ -188,10 +191,6 @@ pub(crate) fn dev_messages(dir: &Path) -> Option<std::path::PathBuf> {
 /// see [`view::rebuild_pages`].
 pub(crate) fn rebuild_webview_pages(dir: &Path, output: &Path, pages: &[String]) -> Result<()> {
     view::rebuild_pages(dir, output, pages)
-}
-
-pub fn run_in_dir_for_dev(args: &[String], cwd: &Path, output: Option<&Path>) -> Result<()> {
-    build::run_for_dev(args, cwd, output)
 }
 
 pub(crate) fn package_in_dir(cwd: &Path) -> Result<std::path::PathBuf> {

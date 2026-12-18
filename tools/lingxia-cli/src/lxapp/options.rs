@@ -6,6 +6,15 @@ pub enum ProgressMode {
     Plain,
 }
 
+impl ProgressMode {
+    pub fn from_option(value: Option<&str>) -> Result<Self> {
+        match value {
+            Some(v) => parse_progress_value(v),
+            None => Ok(Self::Task),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct BuildOptions {
     pub dev_session: bool,
@@ -22,49 +31,18 @@ pub struct BuildOptions {
 }
 
 impl BuildOptions {
-    pub fn parse(args: &[String]) -> Result<Self> {
-        if args.is_empty() {
-            return Err(anyhow!("Missing lxapp subcommand"));
-        }
-        if args[0] != "build" {
-            return Err(anyhow!(
-                "Unsupported lxapp subcommand {:?}; only \"build\" is supported for now",
-                args[0]
-            ));
-        }
-
-        let release = args.iter().any(|arg| arg == "--release");
-        let package = args.iter().any(|arg| arg == "--package");
-        let typecheck =
-            !args.iter().any(|arg| arg == "--no-typecheck") && !super::typecheck::skipped();
-        let progress = parse_progress_arg(args)?;
-
+    /// A build outside a dev session; `--no-typecheck` reaches it process-wide.
+    pub fn cli(release: bool, package: bool, progress: Option<&str>) -> Result<Self> {
         Ok(Self {
             dev_session: false,
             release,
             package,
-            typecheck,
-            progress,
+            typecheck: !super::typecheck::skipped(),
+            progress: ProgressMode::from_option(progress)?,
             inputs_record: None,
             messages: None,
         })
     }
-}
-
-fn parse_progress_arg(args: &[String]) -> Result<ProgressMode> {
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        if arg == "--progress" {
-            let value = iter
-                .next()
-                .ok_or_else(|| anyhow!("--progress requires a value"))?;
-            return parse_progress_value(value);
-        }
-        if let Some(value) = arg.strip_prefix("--progress=") {
-            return parse_progress_value(value);
-        }
-    }
-    Ok(ProgressMode::Task)
 }
 
 fn parse_progress_value(value: &str) -> Result<ProgressMode> {
@@ -81,45 +59,19 @@ fn parse_progress_value(value: &str) -> Result<ProgressMode> {
 mod tests {
     use super::*;
 
-    fn args(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| value.to_string()).collect()
-    }
-
     #[test]
-    fn parses_build_defaults() {
-        let options = BuildOptions::parse(&args(&["build"])).unwrap();
-        assert!(!options.dev_session);
-        assert!(!options.release);
-        assert!(!options.package);
-        assert!(options.typecheck);
-        assert_eq!(options.progress, ProgressMode::Task);
-        assert!(
-            !BuildOptions::parse(&args(&["build", "--no-typecheck"]))
-                .unwrap()
-                .typecheck
+    fn progress_is_task_unless_plain_and_refuses_anything_else() {
+        assert_eq!(
+            BuildOptions::cli(false, false, None).unwrap().progress,
+            ProgressMode::Task
         );
-    }
-
-    #[test]
-    fn parses_release_package_and_progress_flags() {
-        let options = BuildOptions::parse(&args(&[
-            "build",
-            "--release",
-            "--package",
-            "--progress",
-            "plain",
-        ]))
-        .unwrap();
-
-        assert!(!options.dev_session);
-        assert!(options.release);
-        assert!(options.package);
-        assert_eq!(options.progress, ProgressMode::Plain);
-    }
-
-    #[test]
-    fn rejects_invalid_progress_mode() {
-        let error = BuildOptions::parse(&args(&["build", "--progress", "dynamic"]))
+        assert_eq!(
+            BuildOptions::cli(true, true, Some("plain"))
+                .unwrap()
+                .progress,
+            ProgressMode::Plain
+        );
+        let error = BuildOptions::cli(false, false, Some("dynamic"))
             .unwrap_err()
             .to_string();
         assert!(error.contains("expected task or plain"));

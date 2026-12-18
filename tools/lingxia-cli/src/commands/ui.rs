@@ -95,7 +95,7 @@ pub fn execute(action: UiAction) -> Result<()> {
         Err(error) => return Err(error),
     };
     if code != 0 {
-        std::process::exit(code);
+        return Err(crate::cli::SilentExit(code).into());
     }
     Ok(())
 }

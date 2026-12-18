@@ -560,20 +560,17 @@ fn prepare_lxapp_plan(
             "Building bundle...".cyan(),
             plan.bundle_dir.display()
         );
-        let mut args = vec!["build".to_string()];
-        if matches!(build_profile, BuildProfile::Release) {
-            args.push("--release".to_string());
-        }
-        if let Some(progress) = progress_override {
-            args.push("--progress".to_string());
-            args.push(progress.to_string());
-        }
+        let lxapp_options = lxapp::BuildOptions::cli(
+            matches!(build_profile, BuildProfile::Release),
+            false,
+            progress_override,
+        )?;
         if embed.is_some() {
-            lxapp::run_in_dir_for_dev(&args, &plan.bundle_dir, Some(&plan.output_dir))?;
+            lxapp::build_in_dir_for_dev(&plan.bundle_dir, lxapp_options, Some(&plan.output_dir))?;
         } else if plan.dev {
-            lxapp::run_in_dir_for_dev(&args, &plan.bundle_dir, None)?;
+            lxapp::build_in_dir_for_dev(&plan.bundle_dir, lxapp_options, None)?;
         } else {
-            lxapp::run_in_dir(&args, &plan.bundle_dir)?;
+            lxapp::build_in_dir(&plan.bundle_dir, lxapp_options)?;
         }
     } else {
         let message = if embed.is_some() {

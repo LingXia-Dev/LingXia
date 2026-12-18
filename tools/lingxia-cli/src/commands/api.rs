@@ -2230,7 +2230,7 @@ pub fn execute(query: &[String], json: bool) -> Result<()> {
             } else {
                 eprintln!("{text}");
             }
-            std::process::exit(1);
+            Err(crate::cli::SilentExit(1).into())
         }
     }
 }

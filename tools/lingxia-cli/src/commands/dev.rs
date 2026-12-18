@@ -1508,8 +1508,8 @@ fn configure_background_process(command: &mut Command) {
 }
 
 fn background_child_args() -> Vec<OsString> {
-    env::args_os()
-        .skip(1)
+    crate::cli::args_os()
+        .into_iter()
         .filter(|arg| {
             let value = arg.to_string_lossy();
             // The owner runs in the foreground; readiness is reported here.

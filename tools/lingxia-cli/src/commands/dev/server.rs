@@ -4436,11 +4436,8 @@ fn command_timeout(args: Option<&serde_json::Value>) -> Duration {
 /// lxapp dir. Output streams to the `lingxia dev` terminal; the client receives
 /// only ok/error.
 fn build_lxapp_dir(dir: &Path, release: bool, output: Option<&Path>) -> Result<()> {
-    let mut build_args = vec!["build".to_string()];
-    if release {
-        build_args.push("--release".to_string());
-    }
-    crate::lxapp::run_in_dir_for_dev(&build_args, dir, output)
+    let options = crate::lxapp::BuildOptions::cli(release, false, None)?;
+    crate::lxapp::build_in_dir_for_dev(dir, options, output)
 }
 
 fn run_lxapp_build(
