@@ -97,18 +97,18 @@ export function Workspace(props: WorkspaceProps) {
             label="更多"
             alignment="end"
             items={[
-              ...(props.mode === 'read' && props.outline.length > 0
+              ...(props.mode !== 'changes' && props.outline.length > 0
                 ? [{ label: '目录', icon: 'list' as const, onClick: () => outlineOpen.set(true), 'data-testid': 'doc-outline' }]
                 : []),
               ...(props.docKey !== '' ? [{ label: '源文件', icon: 'file' as const, onClick: props.onShowFile, 'data-testid': 'doc-file' }] : []),
-              { label: '模拟 Agent', icon: 'play' as const, onClick: () => assistantOpen.set(true), 'data-testid': 'assistant-open' },
+              { label: '模拟 Agent', icon: 'sparkles' as const, onClick: () => assistantOpen.set(true), 'data-testid': 'assistant-open' },
             ]}
           >
             <IconButton label="更多" icon="more-vertical" data-testid="doc-more" />
           </Menu>
         ) : (
         <view className="flex-row items-center gap-1">
-          {props.mode === 'read' && props.outline.length > 0 && (
+          {props.mode !== 'changes' && props.outline.length > 0 && (
             <Popover title="目录" alignment="end" content={<Outline items={props.outline} value={nav.state.activeHeadingId} onChange={nav.scrollTo} titleHidden className="w-64" />}>
               <IconButton label="目录" icon="list" data-testid="doc-outline" />
             </Popover>
@@ -116,7 +116,7 @@ export function Workspace(props: WorkspaceProps) {
           {props.docKey !== '' && <IconButton label="源文件" icon="file" onClick={props.onShowFile} data-testid="doc-file" />}
           <IconButton
             label={isWide && assistantOpen.value ? '收起模拟 Agent' : '模拟 Agent'}
-            icon="play"
+            icon="sparkles"
             variant={isWide && assistantOpen.value ? 'tonal' : 'ghost'}
             onClick={() => assistantOpen.set(!assistantOpen.value)}
             data-testid="assistant-open"
@@ -143,6 +143,7 @@ export function Workspace(props: WorkspaceProps) {
         scrollable
         channel={props.syncDoc}
         docKey={props.docKey}
+        nav={nav}
         saveStatus={props.saveStatus}
         customBlocks={CUSTOM_BLOCKS}
         openAt={props.openAt}
