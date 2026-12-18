@@ -58,6 +58,14 @@ definePage({
     actions: {
       set() {
         page.set({ n: 1 });
+        page.set(page.data.n ? { n: 0 } : { label: 'empty' });
+        page.set(page.data.n ? { label: 'ready' } : { label: 'empty', tags: [] });
+        // @ts-expect-error a branch cannot explicitly assign undefined
+        page.set(page.data.n ? { n: undefined } : { label: 'empty' });
+        // @ts-expect-error each branch must use known keys
+        page.set(page.data.n ? { n: 1, other: true } : { label: 'empty' });
+        // @ts-expect-error each branch must use the key's value type
+        page.set(page.data.n ? { n: 'one' } : { label: 'empty' });
         // @ts-expect-error undefined cannot delete a required key
         page.set({ n: undefined });
         page.set({ label: 'a', tags: [] });
@@ -278,3 +286,9 @@ definePage({
     return {};
   },
 });
+
+function patchOptional(page: PageLike<{ n: number; label?: string }>) {
+  page.set(page.data.n ? { n: 0 } : { label: 'empty' });
+  // @ts-expect-error optional keys can be omitted but not assigned undefined
+  page.set({ label: undefined });
+}
