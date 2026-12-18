@@ -48,9 +48,10 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 # Desktop-specific dependencies (macOS, Windows)
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 imagesize = "0.15"
-# Held at 0.8.3: every later rxing pins `image = "=0.25.8"`, which conflicts
-# with the CLI's `image` requirement.
-rxing = "0.8.3"
+# Without `image`, rxing's own `image = "=0.25.8"` pin and imageproc stay out;
+# `scan.rs` decodes with `image` and hands rxing the luma pixels.
+rxing = { version = "0.9.4", default-features = false, features = ["decoders", "encoding_rs", "full_barcode_format_support"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 rfd = { version = "0.17.2", default-features = false }
 serde_json = { workspace = true }
 
@@ -155,3 +156,6 @@ percent-encoding = "2.3"
 [build-dependencies]
 swift-bridge-build = "0.1.59"
 napi-build-ohos = "1.2.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dev-dependencies]
+qrcode = { version = "0.15", default-features = false, features = ["std"] }

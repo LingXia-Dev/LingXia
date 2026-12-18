@@ -1,6 +1,6 @@
 use crate::traits::media_interaction::{ScanCodeRequest, ScanType};
 use lingxia_error::Error;
-use rxing::BarcodeFormat;
+use rxing::{BarcodeFormat, DecodeHints};
 
 /// Desktop implementation of scan_code: opens a file dialog to pick an image, then scans it.
 pub async fn scan_code_desktop(request: ScanCodeRequest) -> Result<String, Error> {
@@ -28,29 +28,36 @@ fn pick_and_scan(scan_types: &[ScanType]) -> Result<Option<(String, String)>, Er
         None => return Ok(None),
     };
 
-    let hints = build_hints(scan_types);
-    let results = rxing::helpers::detect_multiple_in_file(path.to_string_lossy().as_ref())
-        .map_err(|e| Error::internal(format!("Failed to scan image: {}", e)))?;
+    let image = image::open(&path)
+        .map_err(|e| Error::internal(format!("Failed to open image: {}", e)))?
+        .to_luma8();
+    scan_luma(image.as_raw(), image.width(), image.height(), scan_types).map(Some)
+}
 
-    for result in &results {
-        let format = result.getBarcodeFormat();
-        if hints.is_empty() || hints.contains(format) {
-            return Ok(Some((
-                result.getText().to_string(),
-                format_to_type_string(format),
-            )));
-        }
+fn scan_luma(
+    luma: &[u8],
+    width: u32,
+    height: u32,
+    scan_types: &[ScanType],
+) -> Result<(String, String), Error> {
+    let formats = build_hints(scan_types);
+    let unfiltered = formats.is_empty();
+    let mut hints = DecodeHints::default();
+    if !unfiltered {
+        hints.PossibleFormats = Some(formats.into_iter().collect());
     }
-
-    if hints.is_empty() {
-        return Err(Error::internal(
+    match rxing::helpers::detect_in_luma_slice_with_hints(luma, width, height, None, &mut hints) {
+        Ok(result) => Ok((
+            result.getText().to_string(),
+            format_to_type_string(result.getBarcodeFormat()),
+        )),
+        Err(_) if unfiltered => Err(Error::internal(
             "No barcode or QR code found in image".to_string(),
-        ));
+        )),
+        Err(_) => Err(Error::internal(
+            "No code matching requested scan types found in image".to_string(),
+        )),
     }
-
-    Err(Error::internal(
-        "No code matching requested scan types found in image".to_string(),
-    ))
 }
 
 fn build_hints(scan_types: &[ScanType]) -> Vec<BarcodeFormat> {
@@ -101,4 +108,48 @@ fn escape_json(s: &str) -> String {
         .replace('\n', "\\n")
         .replace('\r', "\\r")
         .replace('\t', "\\t")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A QR code on a wide canvas, so a width/height mix-up cannot decode.
+    fn wide_qr(text: &str) -> (Vec<u8>, u32, u32) {
+        let code = qrcode::QrCode::new(text).unwrap();
+        let modules = code.width();
+        let colors = code.to_colors();
+        let (scale, quiet) = (8, 4);
+        let side = (modules + 2 * quiet) * scale;
+        let (width, height) = (side * 3, side);
+        let mut luma = vec![255u8; width * height];
+        for y in 0..modules {
+            for x in 0..modules {
+                if colors[y * modules + x] == qrcode::Color::Dark {
+                    for dy in 0..scale {
+                        let row = (y + quiet) * scale + dy;
+                        let col = side + (x + quiet) * scale;
+                        luma[row * width + col..row * width + col + scale].fill(0);
+                    }
+                }
+            }
+        }
+        (luma, width as u32, height as u32)
+    }
+
+    #[test]
+    fn decodes_a_qr_code_off_a_non_square_image() {
+        let (luma, width, height) = wide_qr("lingxia://scan");
+        let hit = scan_luma(&luma, width, height, &[]).unwrap();
+        assert_eq!(hit, ("lingxia://scan".to_string(), "qr_code".to_string()));
+        let hit = scan_luma(&luma, width, height, &[ScanType::Ean13, ScanType::QrCode]).unwrap();
+        assert_eq!(hit.1, "qr_code");
+    }
+
+    #[test]
+    fn requested_types_exclude_other_codes() {
+        let (luma, width, height) = wide_qr("lingxia://scan");
+        let err = scan_luma(&luma, width, height, &[ScanType::Ean13]).unwrap_err();
+        assert!(err.to_string().contains("matching requested scan types"));
+    }
 }
