@@ -522,8 +522,12 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         command: theme::ThemeCommand,
     },
 
-    /// Remove generated build artifacts
-    Clean,
+    /// Remove generated build artifacts (or shared ~/.lingxia/cache with --cache)
+    Clean {
+        /// Remove shared CLI caches under ~/.lingxia/cache (preserves credentials and config)
+        #[arg(long)]
+        cache: bool,
+    },
 
     /// Generate or update app icons
     Icon {
@@ -1299,8 +1303,8 @@ fn run() -> Result<()> {
                 "Added {tag}: i18n/{tag}.json; `lingxia check` lists the keys left to translate."
             );
         }
-        Commands::Clean => {
-            commands::clean::execute()?;
+        Commands::Clean { cache } => {
+            commands::clean::execute(cache)?;
         }
         Commands::Package {
             package_options,

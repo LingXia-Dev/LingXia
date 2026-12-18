@@ -810,6 +810,7 @@ jobs:
       OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
       # rong_jscore_sys runs bindgen against the prebuilt JSCOnly headers on Windows x64.
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      RONG_JSC_REQUIRE_BYTECODE: '1'
     steps:
       - uses: actions/checkout@v5
 
@@ -817,6 +818,15 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/.lingxia/cache/webkit
+          key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Point RONG_JSC_CACHE_DIR at ~/.lingxia/cache/webkit
+        shell: pwsh
+        run: '"RONG_JSC_CACHE_DIR=$env:USERPROFILE\.lingxia\cache\webkit" | Out-File -FilePath $env:GITHUB_ENV -Append'
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -993,10 +1003,20 @@ jobs:
         shell: bash
         run: bash scripts/ci/test-cli-fingerprint.sh
 
-      - name: Configure libclang (Windows)
+      - name: Cache prebuilt WebKit JSCOnly artifact (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v5
+        with:
+          path: ~/.lingxia/cache/webkit
+          key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Configure libclang and JSC cache (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '"LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append'
+        run: |
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RONG_JSC_REQUIRE_BYTECODE=1" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RONG_JSC_CACHE_DIR=$env:USERPROFILE\.lingxia\cache\webkit" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build CLI (release)
         run: cargo build -p lingxia-cli --release --target ${{ matrix.target }}
@@ -1015,8 +1035,9 @@ jobs:
         run: node tools/lingxia-cli/tests/view_build.mjs ./target/${{ matrix.target }}/release/lingxia
 
       - name: Test the View compiler engine from a packed @lingxia/view
-        if: matrix.platform == 'linux-x64'
-        run: node tools/lingxia-cli/tests/view_engine.mjs ./target/${{ matrix.target }}/release/lingxia
+        if: matrix.platform == 'linux-x64' || matrix.platform == 'windows-x64'
+        shell: bash
+        run: node tools/lingxia-cli/tests/view_engine.mjs ./target/${{ matrix.target }}/release/lingxia${{ matrix.exe }}
 
       - name: Upload CLI binary
         uses: actions/upload-artifact@v6

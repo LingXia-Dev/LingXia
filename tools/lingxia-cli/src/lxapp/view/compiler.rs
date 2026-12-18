@@ -21,8 +21,9 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The `ENGINE_ABI` values this CLI serves: its `__lxHost` calls and its `buildPages` call. A minor
 /// line freezes the set an engine may require; a CLI keeps serving every ABI its build window holds.
@@ -105,22 +106,21 @@ const HOST_POLYFILLS_JS: &str = r#"
 
 const DRIVER_JS: &str = r#"
 globalThis.__lxRunBuildPages = function(reqJson) {
-  globalThis.__lxBuildResult = null;
   const req = JSON.parse(reqJson);
   globalThis.__lxCompiler.buildPages(req.root, req.pages, req.output, req.catalogs, req.options)
     .then(res => {
-      globalThis.__lxBuildResult = JSON.stringify({
+      globalThis.__lxHost.reportBuildResult(JSON.stringify({
         ok: true,
         warm: Boolean(res.warm),
         analyzed: Number(res.analysed ?? res.analyzed ?? 0),
         pages: Array.isArray(res.pages) ? res.pages : [],
-      });
+      }));
     })
     .catch(err => {
-      globalThis.__lxBuildResult = JSON.stringify({
+      globalThis.__lxHost.reportBuildResult(JSON.stringify({
         ok: false,
         error: String(err && (err.message || err)),
-      });
+      }));
     });
 };
 "#;
@@ -167,6 +167,7 @@ struct HostState {
     bundles: HashMap<i64, BundlerSession>,
     next_bundle_id: i64,
     build_active: bool,
+    build_result: Option<String>,
     build_cache: BuildCache,
 }
 
@@ -180,6 +181,7 @@ impl HostState {
             bundles: HashMap::new(),
             next_bundle_id: 1,
             build_active: false,
+            build_result: None,
             build_cache: BuildCache::default(),
         }
     }
@@ -308,7 +310,25 @@ impl ViewCompiler {
                         return;
                     }
                 };
-                while let Ok(req) = rx.recv() {
+                let mut next_timer = local.runtime.run_engine_timers();
+                loop {
+                    let req = if let Some(delay) =
+                        next_timer.filter(|d| *d < Duration::from_secs(3600))
+                    {
+                        match rx.recv_timeout(delay) {
+                            Ok(req) => req,
+                            Err(RecvTimeoutError::Timeout) => {
+                                next_timer = local.runtime.run_engine_timers();
+                                continue;
+                            }
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        }
+                    } else {
+                        match rx.recv() {
+                            Ok(req) => req,
+                            Err(_) => break,
+                        }
+                    };
                     match req {
                         WorkerReq::BuildPages {
                             root,
@@ -320,6 +340,7 @@ impl ViewCompiler {
                         } => {
                             let res =
                                 local.build_pages(&root, &pages, &output, &catalogs, &options);
+                            next_timer = local.runtime.run_engine_timers();
                             let _ = reply.send(res);
                         }
                     }
@@ -407,10 +428,174 @@ pub(crate) fn build_pages_cached(
 
 struct BuildScopeGuard<'a>(&'a Mutex<HostState>);
 
+const MAX_CACHED_ENGINE_BYTECODE_FILES: usize = 2;
+
+fn engine_bytecode_cache_dir() -> Option<PathBuf> {
+    crate::state_root::lingxia_state_dir()
+        .ok()
+        .map(|root| root.join("cache").join("view-engine"))
+}
+
+/// The script the engine bundle runs as: its bytecode is what the disk cache holds.
+fn engine_bootstrap(engine: &LoadedEngine) -> String {
+    format!(
+        "var __lx_mod = {{ exports: {{}} }};\n\
+         (function(module, exports) {{\n{}\n}})(__lx_mod, __lx_mod.exports);\n\
+         globalThis.__lxCompiler = __lx_mod.exports;\n",
+        engine.code
+    )
+}
+
+/// Keyed by the script itself and the build that compiles it: a rebuilt `engine.js` or a CLI
+/// built against another engine at the same version gets its own file.
+fn engine_bytecode_cache_key(script: &str) -> String {
+    use rong::JSEngine;
+    let mut h = Sha256::new();
+    h.update(b"lx-view-engine-bc-v2\0");
+    h.update(super::engine::RongJS::name().as_bytes());
+    h.update([0]);
+    h.update(super::engine::RongJS::version().as_bytes());
+    h.update([0]);
+    h.update(std::env::consts::OS.as_bytes());
+    h.update([0]);
+    h.update(std::env::consts::ARCH.as_bytes());
+    h.update([0]);
+    h.update(env!("LINGXIA_BUILD_VERSION").as_bytes());
+    h.update([0]);
+    h.update(script.as_bytes());
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    hex[..32].to_string()
+}
+
+fn block_on_bytecode_io<F: std::future::Future>(fut: F) -> Option<F::Output> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()
+        .map(|rt| rt.block_on(fut))
+}
+
+fn prune_engine_bytecode_cache(dir: &Path, keep: usize) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut rong_files: Vec<(SystemTime, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.contains(".tmp-") {
+            // Another process may still be writing a recent one.
+            let abandoned = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|mtime| SystemTime::now().duration_since(mtime).ok())
+                .is_some_and(|age| age > std::time::Duration::from_secs(600));
+            if abandoned {
+                let _ = fs::remove_file(&path);
+            }
+            continue;
+        }
+        if path.extension().and_then(|e| e.to_str()) == Some("rong") {
+            let mtime = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .unwrap_or(UNIX_EPOCH);
+            rong_files.push((mtime, path));
+        }
+    }
+    if rong_files.len() <= keep {
+        return;
+    }
+    rong_files.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, stale) in rong_files.into_iter().skip(keep) {
+        let _ = fs::remove_file(stale);
+    }
+}
+
+fn eval_engine_bundle(
+    context: &JSContext,
+    engine: &LoadedEngine,
+    cache_dir: Option<&Path>,
+) -> Result<()> {
+    if let Some(cached) = {
+        let guard = ENGINE_SOURCE_CACHE
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        guard
+            .as_ref()
+            .and_then(|(fp, src)| (fp == &engine.fingerprint).then(|| src.clone()))
+    } {
+        return context
+            .eval::<()>(cached)
+            .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"));
+    }
+
+    let script = engine_bootstrap(engine);
+    let key = engine_bytecode_cache_key(&script);
+    let disk_file = cache_dir.map(|dir| dir.join(format!("{key}.rong")));
+    if let Some(path) = disk_file.as_ref().filter(|p| p.is_file())
+        && let Some(Ok(disk_source)) = block_on_bytecode_io(Source::from_path(context, path))
+    {
+        if context.eval::<()>(disk_source.clone()).is_ok() {
+            let mut guard = ENGINE_SOURCE_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            *guard = Some((engine.fingerprint.clone(), disk_source));
+            return Ok(());
+        }
+        // Self-heal truncated or corrupt disk bytecode.
+        let _ = fs::remove_file(path);
+    }
+
+    let source = match context.compile_to_bytecode(&script) {
+        Ok(compiled) => {
+            if let Some(final_path) = &disk_file
+                && let Some(dir) = final_path.parent()
+                && fs::create_dir_all(dir).is_ok()
+            {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let tmp_path = dir.join(format!(
+                    "{key}.tmp-{}-{}.rong",
+                    std::process::id(),
+                    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                ));
+                if block_on_bytecode_io(compiled.save_bytecode(context, &tmp_path))
+                    .is_some_and(|r| r.is_ok())
+                {
+                    if fs::rename(&tmp_path, final_path).is_err() {
+                        let _ = fs::remove_file(final_path);
+                        if fs::rename(&tmp_path, final_path).is_err() {
+                            let _ = fs::remove_file(&tmp_path);
+                        }
+                    }
+                    prune_engine_bytecode_cache(dir, MAX_CACHED_ENGINE_BYTECODE_FILES);
+                } else {
+                    let _ = fs::remove_file(&tmp_path);
+                }
+            }
+            compiled
+        }
+        Err(_) => Source::from_bytes(script),
+    };
+    context
+        .eval::<()>(source.clone())
+        .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"))?;
+    let mut guard = ENGINE_SOURCE_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    *guard = Some((engine.fingerprint.clone(), source));
+    Ok(())
+}
+
 impl Drop for BuildScopeGuard<'_> {
     fn drop(&mut self) {
         let mut st = lock(self.0);
         st.build_active = false;
+        st.build_result = None;
         st.build_cache.clear();
         st.resolve_sync_cache.clear();
         st.bundles.clear();
@@ -423,6 +608,7 @@ impl LocalViewCompiler {
         let engine = load_engine(&view_pkg)?;
 
         let (runtime, context) = super::engine::runtime();
+        let cache_dir = engine_bytecode_cache_dir();
 
         let state = Arc::new(Mutex::new(HostState::new(project_root.to_path_buf())));
         context.handle_scope(|| -> Result<()> {
@@ -432,35 +618,7 @@ impl LocalViewCompiler {
                 .eval::<()>(Source::from_bytes(HOST_POLYFILLS_JS))
                 .map_err(|e| anyhow!("eval host polyfills: {e:?}"))?;
 
-            let cached_source = {
-                let cache = ENGINE_SOURCE_CACHE
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner());
-                cache
-                    .as_ref()
-                    .and_then(|(fp, src)| (fp == &engine.fingerprint).then(|| src.clone()))
-            };
-            let engine_source = if let Some(src) = cached_source {
-                src
-            } else {
-                let bootstrap = format!(
-                    "var __lx_mod = {{ exports: {{}} }};\n\
-                     (function(module, exports) {{\n{}\n}})(__lx_mod, __lx_mod.exports);\n\
-                     globalThis.__lxCompiler = __lx_mod.exports;\n",
-                    engine.code
-                );
-                let compiled = context
-                    .compile_to_bytecode(&bootstrap)
-                    .unwrap_or_else(|_| Source::from_bytes(bootstrap));
-                let mut cache = ENGINE_SOURCE_CACHE
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner());
-                *cache = Some((engine.fingerprint, compiled.clone()));
-                compiled
-            };
-            context
-                .eval::<()>(engine_source)
-                .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"))?;
+            eval_engine_bundle(&context, &engine, cache_dir.as_deref())?;
             context
                 .eval::<()>(Source::from_bytes(DRIVER_JS))
                 .map_err(|e| anyhow!("eval view compiler driver: {e:?}"))?;
@@ -496,6 +654,7 @@ impl LocalViewCompiler {
             st.build_cache.clear();
             st.resolve_sync_cache.clear();
             st.bundles.clear();
+            st.build_result = None;
             st.build_active = true;
         }
         let _scope_guard = BuildScopeGuard(&self.state);
@@ -539,15 +698,14 @@ impl LocalViewCompiler {
     }
 
     fn drain_result(&self) -> Result<String> {
+        if let Some(raw) = lock(&self.state).build_result.take() {
+            return Ok(raw);
+        }
         for _ in 0..100_000 {
-            let _ = self.runtime.run_pending_jobs();
-            let result: Option<String> = self
-                .context
-                .eval(Source::from_bytes(
-                    "(() => { const r = globalThis.__lxBuildResult; if (r != null) globalThis.__lxBuildResult = null; return r; })()",
-                ))
-                .map_err(|e| anyhow!("poll __lxBuildResult: {e:?}"))?;
-            if let Some(raw) = result {
+            self.context.handle_scope(|| {
+                let _ = self.runtime.run_pending_jobs();
+            });
+            if let Some(raw) = lock(&self.state).build_result.take() {
                 return Ok(raw);
             }
         }
@@ -772,6 +930,18 @@ fn install_host_bindings(
             .map_err(|e| anyhow!("bind warn: {e:?}"))?;
     }
 
+    // reportBuildResult(json)
+    {
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |json: String| -> JSResult<()> {
+            lock(&st).build_result = Some(json);
+            Ok(())
+        })
+        .map_err(|e| anyhow!("reportBuildResult: {e:?}"))?;
+        host.set("reportBuildResult", f)
+            .map_err(|e| anyhow!("bind reportBuildResult: {e:?}"))?;
+    }
+
     // existsSync(path)
     {
         let f = JSFunc::new(ctx, |p: String| -> JSResult<bool> {
@@ -825,6 +995,30 @@ fn install_host_bindings(
         .map_err(|e| anyhow!("writeFileUtf8: {e:?}"))?;
         host.set("writeFileUtf8", f)
             .map_err(|e| anyhow!("bind writeFileUtf8: {e:?}"))?;
+    }
+
+    // copyFileSync(from, to)
+    {
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |from: String, to: String| -> JSResult<()> {
+            let (source, target) = {
+                let guard = lock(&st);
+                (
+                    normalize_lexically(&guard.cwd.join(&from)),
+                    guard.writable_path(&to)?,
+                )
+            };
+            fs::copy(&source, &target)
+                .map_err(|e| host_err(format!("copyFile {from} -> {to}: {e}")))?;
+            let mut guard = lock(&st);
+            if guard.build_active {
+                guard.invalidate_path(&target);
+            }
+            Ok(())
+        })
+        .map_err(|e| anyhow!("copyFileSync: {e:?}"))?;
+        host.set("copyFileSync", f)
+            .map_err(|e| anyhow!("bind copyFileSync: {e:?}"))?;
     }
 
     // mkdirSync(path, recursive)
@@ -1374,6 +1568,76 @@ mod tests {
         assert!(state.writable_path("dist/../pages/index.tsx").is_err());
         assert!(state.writable_path("/app/dist-other/a.js").is_err());
         assert!(state.writable_path("/etc/passwd").is_err());
+    }
+
+    #[test]
+    fn engine_bytecode_cache_keeps_top_two_and_self_heals_corrupt_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = filetime::FileTime::from_unix_time(1_700_000_000, 0);
+        let t1 = filetime::FileTime::from_unix_time(1_700_000_100, 0);
+        let t2 = filetime::FileTime::from_unix_time(1_700_000_200, 0);
+        for (name, ft) in [
+            ("oldest.rong", t0),
+            ("middle.rong", t1),
+            ("newest.rong", t2),
+            ("stale.tmp-99.rong", t2),
+        ] {
+            let p = dir.path().join(name);
+            fs::write(&p, b"stub").unwrap();
+            filetime::set_file_mtime(&p, ft).unwrap();
+        }
+        fs::write(dir.path().join("writing.tmp-7-0.rong"), b"partial").unwrap();
+        prune_engine_bytecode_cache(dir.path(), 2);
+        assert!(!dir.path().join("oldest.rong").exists());
+        assert!(!dir.path().join("stale.tmp-99.rong").exists());
+        assert!(dir.path().join("writing.tmp-7-0.rong").is_file());
+        assert!(dir.path().join("middle.rong").is_file());
+        assert!(dir.path().join("newest.rong").is_file());
+
+        // Verify `eval_engine_bundle` persists bytecode (where supported) and self-heals a corrupt `.rong` file.
+        let engine = LoadedEngine {
+            fingerprint: "unit-test-fp-v1".to_string(),
+            code: "exports.answer = 42;".to_string(),
+        };
+        let bc_dir = dir.path().join("bc");
+        fs::create_dir_all(&bc_dir).unwrap();
+        let key = engine_bytecode_cache_key(&engine_bootstrap(&engine));
+        let disk_path = bc_dir.join(format!("{key}.rong"));
+        let corrupt = b"RONGJavaScriptCore\0corrupt-payload";
+        fs::write(&disk_path, corrupt).unwrap();
+        {
+            let mut guard = ENGINE_SOURCE_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            *guard = None;
+        }
+        let (_rt, ctx) = super::super::engine::runtime();
+        ctx.handle_scope(|| {
+            eval_engine_bundle(&ctx, &engine, Some(&bc_dir)).unwrap();
+            let val: i32 = ctx
+                .eval(Source::from_bytes("globalThis.__lxCompiler.answer"))
+                .unwrap();
+            assert_eq!(val, 42);
+            // An engine that compiles bytecode replaces the corrupt file with a good one.
+            if ctx.compile_to_bytecode("1").is_ok() {
+                assert_ne!(fs::read(&disk_path).unwrap(), corrupt);
+            }
+        });
+        // Clear in-process cache and verify the regenerated disk `.rong` (if engine supports bytecode) loads cleanly.
+        {
+            let mut guard = ENGINE_SOURCE_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            *guard = None;
+        }
+        let (_rt2, ctx2) = super::super::engine::runtime();
+        ctx2.handle_scope(|| {
+            eval_engine_bundle(&ctx2, &engine, Some(&bc_dir)).unwrap();
+            let val: i32 = ctx2
+                .eval(Source::from_bytes("globalThis.__lxCompiler.answer"))
+                .unwrap();
+            assert_eq!(val, 42);
+        });
     }
 
     #[test]

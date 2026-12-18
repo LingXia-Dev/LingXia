@@ -125,12 +125,21 @@ jobs:
       # Vendored OpenSSL (lingxia-cli) configures itself with Perl. Under
       # `shell: bash` the MSYS perl from Git wins the PATH and lacks the
       # modules OpenSSL's Configure needs; use the runner's Strawberry Perl.
+      - name: Cache prebuilt WebKit JSCOnly artifact on Windows
+        if: ${{ matrix.os == 'windows' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.lingxia/cache/webkit
+          key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
       - name: Use Strawberry Perl and LLVM libclang on Windows
         if: ${{ matrix.os == 'windows' }}
         shell: bash
         run: |
           printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
           printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+          printf '%s\n' 'RONG_JSC_REQUIRE_BYTECODE=1' >> "$GITHUB_ENV"
+          printf '%s\n' "RONG_JSC_CACHE_DIR=${USERPROFILE}\\.lingxia\\cache\\webkit" >> "$GITHUB_ENV"
 
       - name: Verify tag matches CLI package version
         # Windows runners default to PowerShell; force Git Bash for awk + [ ].

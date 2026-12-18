@@ -9,13 +9,39 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub fn execute() -> Result<()> {
+pub fn execute(clean_global_cache: bool) -> Result<()> {
     let current_dir = env::current_dir()?;
-    match discover_clean_context(&current_dir)? {
-        CleanContext::Host { root } => clean_host_project(&root),
-        CleanContext::LxApp { root } => clean_lxapp_project(&root),
-        CleanContext::StandaloneAppleSwiftPackage { root } => clean_standalone_swift_package(&root),
+    match discover_clean_context(&current_dir) {
+        Ok(ctx) => {
+            match ctx {
+                CleanContext::Host { root } => clean_host_project(&root)?,
+                CleanContext::LxApp { root } => clean_lxapp_project(&root)?,
+                CleanContext::StandaloneAppleSwiftPackage { root } => {
+                    clean_standalone_swift_package(&root)?
+                }
+            }
+            if clean_global_cache {
+                let state_dir = crate::state_root::lingxia_state_dir()?;
+                clean_global_cache_under(&state_dir)?;
+            }
+            Ok(())
+        }
+        Err(_) if clean_global_cache => {
+            let state_dir = crate::state_root::lingxia_state_dir()?;
+            clean_global_cache_under(&state_dir)
+        }
+        Err(err) => Err(err),
     }
+}
+
+pub(crate) fn clean_global_cache_under(state_dir: &Path) -> Result<()> {
+    let cache_dir = state_dir.join("cache");
+    println!("{}", "Cleaning shared LingXia CLI cache...".cyan());
+    println!("  {} {}", "Cache".dimmed(), cache_dir.display());
+    let mut removed = Vec::new();
+    remove_path(&cache_dir, &mut removed)?;
+    print_done(removed.len());
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -406,6 +432,28 @@ mod tests {
                 root: temp.path().to_path_buf()
             }
         );
+    }
+
+    #[test]
+    fn clean_global_cache_preserves_credentials_and_cli_config() {
+        let temp = TempDir::new().unwrap();
+        write(&temp.path().join("cache/view-engine/a.rong"), "bytecode");
+        write(&temp.path().join("cache/webkit/x64/JavaScript.h"), "hdr");
+        write(
+            &temp.path().join("credentials/apple/team/asc.json"),
+            "secret",
+        );
+        write(&temp.path().join("cli/config.toml"), "[publish]\n");
+
+        clean_global_cache_under(temp.path()).unwrap();
+
+        assert!(!temp.path().join("cache").exists());
+        assert!(
+            temp.path()
+                .join("credentials/apple/team/asc.json")
+                .is_file()
+        );
+        assert!(temp.path().join("cli/config.toml").is_file());
     }
 
     #[test]

@@ -124,6 +124,7 @@ regex = "1"
 regex-syntax = "0.8"
 sysinfo = "0.40"
 notify = "9.0"
+tokio = { workspace = true, features = ["fs"] }
 
 # Harmony provisioning/signing (PKCS#12, PKCS#7) and Apple .p12 import on
 # every host, including Windows; vendored so release builds need no system
@@ -157,6 +158,8 @@ filetime = "0.2"
 rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs", "decoders", "qrcode"] }
 
 # The compiler and bundle tests use the same engine on each host.
+# Note: on Windows x86_64, rong's prebuilt JSCOnly + ICU static archives are built against the
+# dynamic MSVC CRT (/MD), matching Rust's default; do not set +crt-static (/MT) on lingxia-cli.
 [target.'cfg(any(target_os = "macos", all(target_os = "windows", target_arch = "x86_64")))'.dependencies]
 rong = { workspace = true, features = ["jscore"] }
 
