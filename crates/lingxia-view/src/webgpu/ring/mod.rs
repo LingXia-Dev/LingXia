@@ -675,7 +675,7 @@ impl Ring {
                 _ => None,
             })
             .max_by_key(|(_, seq)| *seq);
-        let slots: Vec<Entry> = inner.slots.drain(..).collect();
+        let slots: Vec<Entry> = std::mem::take(&mut inner.slots);
         for (index, entry) in slots.into_iter().enumerate() {
             let Entry { slot, page, ui, .. } = entry;
             if let (Some((texture, binding)), Some(device)) = (page, device.as_ref()) {

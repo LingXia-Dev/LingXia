@@ -39,7 +39,9 @@ pub(crate) fn dropped_paths(block: &[u8]) -> Vec<Vec<u16>> {
         return Vec::new();
     }
     let units: Vec<u16> = block[start..]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     units

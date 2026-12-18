@@ -191,7 +191,7 @@ impl PageScratch {
                 pixels.data_as_u8_slice().to_vec(),
             )
         };
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]);
             if alpha != 0 && alpha != 255 {
                 for channel in &mut pixel[..3] {

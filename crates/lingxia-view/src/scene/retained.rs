@@ -648,8 +648,14 @@ impl RetainedLayout {
             }
             // Preorder: a subtree is the run of nodes whose parent chain reaches the root.
             let mut members = vec![root];
-            for index in root + 1..old.nodes.len() {
-                match old.parents[index] {
+            for (index, parent) in old
+                .parents
+                .iter()
+                .enumerate()
+                .take(old.nodes.len())
+                .skip(root + 1)
+            {
+                match *parent {
                     Some(parent) if members.contains(&parent) => members.push(index),
                     _ => break,
                 }

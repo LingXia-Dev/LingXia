@@ -194,17 +194,10 @@ fn default_command_timeout(handler: &str, args: Option<&Value>) -> Duration {
 /// already retries, plus `Interrupted`: the host learned that Windows timed
 /// reads can arrive as os error 997 rather than `WouldBlock` or `TimedOut`.
 fn is_quiet_read(err: &std::io::Error) -> bool {
-    if matches!(
+    matches!(
         err.kind(),
         ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-    ) {
-        return true;
-    }
-    #[cfg(windows)]
-    if err.raw_os_error() == Some(997) {
-        return true;
-    }
-    false
+    ) || (cfg!(windows) && err.raw_os_error() == Some(997))
 }
 
 fn command_timeout(args: Option<&Value>) -> Duration {

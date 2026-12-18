@@ -26,7 +26,7 @@ static NEXT_EMBED_FILE_HOST: AtomicU64 = AtomicU64::new(1);
 
 fn next_embed_file_host() -> String {
     let id = NEXT_EMBED_FILE_HOST
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .expect("embedded file host space exhausted");
     format!("embed-{id}")
 }

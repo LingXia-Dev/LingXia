@@ -124,7 +124,7 @@ impl Canvas {
     /// As a premultiplied-BGRA sprite: coverage in alpha, color at draw time.
     fn finish(self, left: i32, top: i32) -> RasterizedGlyph {
         let mut pixels = vec![0u8; (self.width * self.height * 4) as usize];
-        for (texel, alpha) in pixels.chunks_exact_mut(4).zip(self.pixels) {
+        for (texel, alpha) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(self.pixels) {
             texel[3] = alpha;
         }
         RasterizedGlyph {

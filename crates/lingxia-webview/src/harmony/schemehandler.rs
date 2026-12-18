@@ -33,7 +33,7 @@ fn scheme_callback_bindings() -> &'static Mutex<HashMap<u64, SchemeCallbackBindi
 
 fn bind_scheme_callback(webtag: WebTag, native_view_id: NativeWebViewId) -> u64 {
     let token = NEXT_SCHEME_CALLBACK_TOKEN
-        .fetch_update(
+        .try_update(
             std::sync::atomic::Ordering::Relaxed,
             std::sync::atomic::Ordering::Relaxed,
             |current| current.checked_add(1),

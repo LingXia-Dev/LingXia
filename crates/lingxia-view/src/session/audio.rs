@@ -240,7 +240,9 @@ fn bytes_of(value: JSValue, limit: usize) -> Result<Vec<u8>, String> {
 fn f32_bytes(value: JSValue) -> Result<Vec<f32>, String> {
     let bytes = bytes_of(value, 512 << 20)?;
     Ok(bytes
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect())
 }

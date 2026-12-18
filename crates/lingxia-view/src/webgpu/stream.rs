@@ -543,7 +543,9 @@ pub fn words_of(bytes: &[u8]) -> std::borrow::Cow<'_, [u32]> {
     } else {
         std::borrow::Cow::Owned(
             bytes[..usable]
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
                 .collect(),
         )

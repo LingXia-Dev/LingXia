@@ -173,7 +173,7 @@ impl Drive {
 enum Ended {
     Released,
     Superseded,
-    RunEnded,
+    RunFinished,
 }
 
 #[derive(Debug)]
@@ -406,7 +406,7 @@ impl Presentations {
                 .map(|(id, _)| id.clone())
                 .collect();
             ids.iter()
-                .flat_map(|id| self.end(&mut book, id, Ended::RunEnded))
+                .flat_map(|id| self.end(&mut book, id, Ended::RunFinished))
                 .collect()
         };
         self.remove_later(documents);
@@ -423,7 +423,7 @@ impl Presentations {
                 .map(|(id, _)| id.clone())
                 .collect();
             ids.iter()
-                .flat_map(|id| self.end(&mut book, id, Ended::RunEnded))
+                .flat_map(|id| self.end(&mut book, id, Ended::RunFinished))
                 .collect()
         };
         self.remove_later(documents);
@@ -531,10 +531,7 @@ impl Presentations {
         };
         std::thread::spawn(move || {
             let outcome = this.perform(&token, &request_id, &run_id, runtime);
-            let stop = match outcome {
-                Ok(()) => None,
-                Err(stop) => Some(stop),
-            };
+            let stop = outcome.err();
             // A failed drive leaves no dialog of the app up; a canceled one
             // acts no more, and settle or release clean up after it.
             if stop

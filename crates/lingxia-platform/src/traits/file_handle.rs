@@ -126,8 +126,8 @@ pub trait FileHandles: Send + Sync + 'static {
     }
 }
 
-/// Dev-only: delete the file a path grant names.
-#[cfg(feature = "dev")]
+/// Dev-only: delete the file a path grant names. Windows deletes its documents itself.
+#[cfg(all(feature = "dev", not(target_os = "windows")))]
 pub(crate) async fn delete_path_document(grant: &FileHandleGrant) -> Result<(), Error> {
     let path = PathBuf::from(&grant.0);
     crate::rt::blocking(move || {

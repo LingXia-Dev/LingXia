@@ -381,7 +381,7 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
         u32::from(frame.pixels.height()),
     );
     let mut bgra = frame.pixels.data_as_u8_slice().to_vec();
-    for pixel in bgra.chunks_exact_mut(4) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let dispatcher = strong.adapter().dispatcher;

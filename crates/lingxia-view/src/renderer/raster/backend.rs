@@ -408,7 +408,7 @@ impl RasterBackend<'_> {
             if !saturation.is_identity() {
                 saturation.apply_to(bytes);
             }
-            if bytes.chunks_exact(4).any(|p| p[3] != 255) {
+            if bytes.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
                 see_through.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         });

@@ -573,7 +573,7 @@ impl PendingRequestRegistry {
     ) -> (oneshot::Receiver<()>, PendingRequestGuard) {
         let token = self
             .next_token
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .expect("pending request token space exhausted");
         let (cancel_tx, cancel_rx) = oneshot::channel();
         let key = (work_id, id);
@@ -788,7 +788,7 @@ impl PageBridge {
         let next = self
             .inner
             .next_session_work_id
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .expect("SessionWorkId space exhausted");
         SessionWorkId(next)
     }
@@ -2420,7 +2420,7 @@ impl PageBridge {
         let token = self
             .inner
             .next_host_channel_token
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .expect("host channel token space exhausted");
         let id = id.into();
         let replaced = self.inner.active_host_channels.lock().unwrap().insert(
@@ -2448,7 +2448,7 @@ impl PageBridge {
         let token = self
             .inner
             .next_host_notify_token
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .expect("host notify token space exhausted");
         let (cancel_tx, cancel_rx) = oneshot::channel();
         self.inner.active_host_notifies.lock().unwrap().insert(

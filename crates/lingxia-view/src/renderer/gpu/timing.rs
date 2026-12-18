@@ -242,8 +242,10 @@ fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, sample: Sample) {
         return;
     };
     let ticks: Vec<u64> = range
-        .chunks_exact(8)
-        .map(|chunk| u64::from_le_bytes(chunk.try_into().unwrap_or_default()))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|chunk| u64::from_le_bytes(*chunk))
         .collect();
     drop(range);
     read.unmap();
@@ -280,7 +282,13 @@ fn span_ns(begin: u64, end: u64, period: f64, valid_bits: u32) -> Option<f64> {
 /// so one bad stamp never passes for the redraw's time.
 fn redraw_us(ticks: &[u64], closed: u32, period: f64, valid_bits: u32) -> Option<u64> {
     let mut ns = 0.0;
-    for (pair, stamps) in ticks.chunks_exact(2).enumerate().take(PAIRS as usize) {
+    for (pair, stamps) in ticks
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .enumerate()
+        .take(PAIRS as usize)
+    {
         if closed & (1 << pair) != 0 {
             ns += span_ns(stamps[0], stamps[1], period, valid_bits)?;
         }

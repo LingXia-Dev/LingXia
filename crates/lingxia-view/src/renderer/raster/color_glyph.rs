@@ -109,7 +109,12 @@ fn strike(font: &FontRef, gid: GlyphId, size: f32) -> Option<Strike> {
             if data.len() < out.len() {
                 return None;
             }
-            for (o, p) in out.chunks_exact_mut(4).zip(data.chunks_exact(4)) {
+            for (o, p) in out
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(data.as_chunks::<4>().0)
+            {
                 o.copy_from_slice(&[p[2], p[1], p[0], p[3]]);
             }
             pixels
@@ -165,7 +170,9 @@ fn sbix_strike(
             let mut pixels = Pixmap::new(w, h);
             for (out, p) in pixels
                 .data_as_u8_slice_mut()
-                .chunks_exact_mut(4)
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
                 .zip(straight)
             {
                 out.copy_from_slice(&canvas::premultiply(p));
@@ -210,7 +217,9 @@ fn png(data: &[u8]) -> Option<Pixmap> {
     let mut pixels = Pixmap::new(u16::try_from(w).ok()?, u16::try_from(h).ok()?);
     for (out, p) in pixels
         .data_as_u8_slice_mut()
-        .chunks_exact_mut(4)
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
         .zip(decoded.pixels())
     {
         out.copy_from_slice(&canvas::premultiply(p.0));

@@ -1695,7 +1695,7 @@ mod tests {
             self.attempts.fetch_add(1, Ordering::SeqCst);
             let missed = self
                 .misses
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
                 .is_ok();
             let css = css.to_owned();
             Box::pin(async move {
@@ -1750,7 +1750,7 @@ mod tests {
             assert_eq!(call, 7);
             let pending = self
                 .pending
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
                 .is_ok();
             let fails = self.fails;
             Box::pin(async move {

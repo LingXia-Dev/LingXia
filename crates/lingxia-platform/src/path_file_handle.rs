@@ -466,9 +466,14 @@ fn remove_verified(path: &Path, ours: impl Fn(&Metadata, &str) -> bool) -> Resul
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let builder = {
+        let mut builder = fs::DirBuilder::new();
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder
+    };
+    #[cfg(not(unix))]
+    let builder = fs::DirBuilder::new();
     let left = |why: String| Err(format!("{} was left in place: {why}", path.display()));
     if let Err(err) = builder.create(&dir) {
         return left(format!("no private directory beside it: {err}"));

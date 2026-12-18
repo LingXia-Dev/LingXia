@@ -681,7 +681,7 @@ pub fn decode_png_premultiplied_bgra_srgb(png: &[u8]) -> Result<(u32, u32, Vec<u
         .to_rgba8();
     let (width, height) = decoded.dimensions();
     let mut bgra = decoded.into_raw();
-    for pixel in bgra.chunks_exact_mut(4) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         let alpha = f32::from(pixel[3]) / 255.0;
         for channel in &mut pixel[..3] {

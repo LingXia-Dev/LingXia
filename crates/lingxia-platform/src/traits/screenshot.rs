@@ -184,7 +184,7 @@ pub fn encode_screenshot_image(
             };
             let raw = image.as_raw();
             let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
-            for px in raw.chunks_exact(4) {
+            for px in raw.as_chunks::<4>().0 {
                 let a = px[3];
                 if a == 255 {
                     rgb.extend_from_slice(&px[..3]);

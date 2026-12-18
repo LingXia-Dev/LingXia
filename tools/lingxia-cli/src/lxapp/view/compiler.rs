@@ -510,7 +510,7 @@ fn prune_engine_bytecode_cache(dir: &Path, keep: usize) {
     if rong_files.len() <= keep {
         return;
     }
-    rong_files.sort_by(|a, b| b.0.cmp(&a.0));
+    rong_files.sort_by_key(|(mtime, _)| std::cmp::Reverse(*mtime));
     for (_, stale) in rong_files.into_iter().skip(keep) {
         let _ = fs::remove_file(stale);
     }

@@ -72,7 +72,7 @@ fn next_native_webview_id() -> NativeWebViewId {
     // cannot accidentally match a real native instance. Exhaustion is safer
     // than wrapping and allowing a retired native callback to match again.
     let raw = NEXT_NATIVE_WEBVIEW_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("native WebView identity space exhausted");

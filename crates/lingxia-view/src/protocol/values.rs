@@ -54,7 +54,7 @@ pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateSt
         })
         .ok_or("VIEW_STYLE: invalid state styles")?;
     let mut out = Vec::with_capacity(entries.len() / 2);
-    for chunk in entries.chunks_exact(2) {
+    for chunk in entries.as_chunks::<2>().0 {
         let state_id = index(&chunk[0])
             .filter(|id| *id < STATES.len())
             .ok_or("VIEW_STYLE: unknown state style")?;
@@ -72,7 +72,7 @@ pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateSt
             })
             .ok_or("VIEW_STYLE: invalid state style pairs")?;
         let mut fields = Vec::with_capacity(pairs.len() / 2);
-        for pair in pairs.chunks_exact(2) {
+        for pair in pairs.as_chunks::<2>().0 {
             let id = index(&pair[0])
                 .filter(|id| FOCUS_PAINT_FIELDS.contains(id))
                 .ok_or("VIEW_STYLE: state supports paint properties only")?;
@@ -100,7 +100,7 @@ pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
         .filter(|p| p.len() <= 2 * PART_FIELDS.len() && p.len().is_multiple_of(2))
         .ok_or_else(invalid)?;
     let mut fields = Vec::with_capacity(pairs.len() / 2);
-    for pair in pairs.chunks_exact(2) {
+    for pair in pairs.as_chunks::<2>().0 {
         let id = index(&pair[0])
             .filter(|id| PART_FIELDS.contains(id))
             .ok_or_else(invalid)?;

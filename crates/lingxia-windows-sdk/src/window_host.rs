@@ -6761,14 +6761,11 @@ fn prefer_visible_workspace(candidate: Option<HWND>) -> Option<HWND> {
 /// (native-framed windows, `chrome: 'full'` page windows, device-framed
 /// simulators) rather than the shared shell workspace.
 fn is_separate_shell_window(hwnd: HWND) -> bool {
-    if is_native_framed_window(hwnd) || is_full_chrome_window(hwnd) {
-        return true;
-    }
     #[cfg(feature = "device-frame")]
-    if crate::device_frame::window_has_device_frame(hwnd_handle(hwnd)) {
-        return true;
-    }
-    false
+    let device_framed = crate::device_frame::window_has_device_frame(hwnd_handle(hwnd));
+    #[cfg(not(feature = "device-frame"))]
+    let device_framed = false;
+    is_native_framed_window(hwnd) || is_full_chrome_window(hwnd) || device_framed
 }
 
 /// Convergence half of the single-workspace invariant: after presenting
@@ -10708,7 +10705,9 @@ fn prepare_nav_snapshot_slide(host: HWND, prev_key: &str, forward: bool) -> bool
     // Premultiplied BGRA, as UpdateLayeredWindow's AC_SRC_ALPHA expects.
     let pixels: Vec<u32> = rgba
         .as_raw()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| {
             let (r, g, b, a) = (p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32);
             if a == 255 {

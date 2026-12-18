@@ -127,7 +127,7 @@ fn pending_document_messages() -> &'static PendingDocumentMessages {
 
 fn next_document_message_id() -> Result<u64, WebViewError> {
     NEXT_DOCUMENT_MESSAGE_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current
                 .checked_add(1)
                 .filter(|next| *next <= i64::MAX as u64)

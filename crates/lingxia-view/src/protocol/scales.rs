@@ -260,7 +260,7 @@ fn part(tag: usize, encoded: &Value, scales: &Scales) -> Result<Option<Value>, S
         .ok_or("VIEW_STYLE: invalid slider part")?;
     let mut pairs = raw.clone();
     let mut changed = false;
-    for pair in pairs.chunks_exact_mut(2) {
+    for pair in pairs.as_chunks_mut::<2>().0 {
         let (Some(id), Some(step)) = (values::index(&pair[0]), pair[1].as_array()) else {
             continue;
         };

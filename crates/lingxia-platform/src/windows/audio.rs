@@ -334,7 +334,7 @@ fn create_player(id: u64, tick_ms: u32) -> windows::core::Result<Player> {
         move |sender: Ref<MediaPlaybackSession>, _: Ref<IInspectable>| {
             let prev = s
                 .pending_seeks
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                     Some(n.saturating_sub(1))
                 })
                 .unwrap_or(0);

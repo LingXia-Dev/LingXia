@@ -251,8 +251,10 @@ impl Bitmap {
         } else {
             for (source, target) in rgba
                 .as_raw()
-                .chunks_exact(4)
-                .zip(pixels.data_as_u8_slice_mut().chunks_exact_mut(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(pixels.data_as_u8_slice_mut().as_chunks_mut::<4>().0)
             {
                 match source[3] {
                     255 => target.copy_from_slice(source),

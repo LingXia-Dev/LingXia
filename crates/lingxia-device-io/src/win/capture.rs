@@ -275,7 +275,7 @@ unsafe fn dib_to_rgba(memdc: HDC, bmp: HBITMAP, w: i32, h: i32) -> Result<Vec<u8
         if lines == 0 {
             return Err(Error::Failed("GetDIBits returned no scanlines".into()));
         }
-        for px in buf.chunks_exact_mut(4) {
+        for px in buf.as_chunks_mut::<4>().0 {
             px.swap(0, 2);
             px[3] = 255;
         }

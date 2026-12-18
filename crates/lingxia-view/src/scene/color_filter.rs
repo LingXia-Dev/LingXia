@@ -64,7 +64,7 @@ impl Saturation {
             unsafe { neon::saturate(eights, self.amount) };
             rest
         };
-        for pixel in bytes.chunks_exact_mut(4) {
+        for pixel in bytes.as_chunks_mut::<4>().0 {
             self.pixel(pixel, clamp_luma);
         }
     }

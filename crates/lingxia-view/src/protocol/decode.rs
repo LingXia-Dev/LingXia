@@ -276,7 +276,7 @@ fn walk(
             scales,
             strict,
         };
-        for pair in pairs.chunks_exact_mut(2) {
+        for pair in pairs.as_chunks_mut::<2>().0 {
             let id = pair[0]
                 .as_u64()
                 .filter(|v| *v < FIELDS.len() as u64)
@@ -651,7 +651,7 @@ fn patch<'w>(
             cx.decode(&mut node, *id, &mut value.clone(), &place)?;
         }
     }
-    for pair in pairs.chunks_exact_mut(2) {
+    for pair in pairs.as_chunks_mut::<2>().0 {
         let id = field_id(&pair[0])?;
         cx.decode(&mut node, id, &mut pair[1], &place)?;
     }

@@ -228,7 +228,7 @@ impl Mixer {
     }
 
     fn render(&mut self, frames: &mut [f32]) {
-        for frame in frames.chunks_exact_mut(2) {
+        for frame in frames.as_chunks_mut::<2>().0 {
             if self.at == QUANTUM {
                 self.quantum();
                 self.at = 0;

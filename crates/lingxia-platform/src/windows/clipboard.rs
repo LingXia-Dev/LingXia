@@ -125,7 +125,9 @@ fn read_unicode_text() -> Option<String> {
     // The block is NUL-terminated but GlobalSize may round up, so bound the
     // scan by the block rather than trusting the terminator alone.
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .take_while(|unit| *unit != 0)
         .collect();

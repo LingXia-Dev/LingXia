@@ -395,7 +395,7 @@ fn bind_message_callback(
     // Never wrap: a late ArkWeb callback must not acquire a token later
     // reused for another concrete native WebView.
     let token = NEXT_MESSAGE_CALLBACK_TOKEN
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("Harmony WebMessage callback token space exhausted");
@@ -442,7 +442,7 @@ fn lifecycle_callback_bindings() -> &'static Mutex<HashMap<u64, NativeWebViewId>
 
 fn bind_lifecycle_callback(native_view_id: NativeWebViewId) -> u64 {
     let token = NEXT_LIFECYCLE_CALLBACK_TOKEN
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("Harmony lifecycle callback token space exhausted");
@@ -482,7 +482,7 @@ fn proxy_callback_bindings() -> &'static Mutex<HashMap<u64, NativeWebViewId>> {
 
 fn bind_proxy_callback(native_view_id: NativeWebViewId) -> u64 {
     let token = NEXT_PROXY_CALLBACK_TOKEN
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("Harmony proxy callback token space exhausted");
@@ -1136,7 +1136,7 @@ impl WebViewInner {
         static NATIVE_GENERATION: std::sync::atomic::AtomicU64 =
             std::sync::atomic::AtomicU64::new(0);
         let native_generation = NATIVE_GENERATION
-            .fetch_update(
+            .try_update(
                 std::sync::atomic::Ordering::Relaxed,
                 std::sync::atomic::Ordering::Relaxed,
                 |current| current.checked_add(1),

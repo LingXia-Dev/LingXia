@@ -95,7 +95,9 @@ pub(crate) fn shown(page: isize) {
 
 /// Opaque BGRA rows for a GDI bitmap from straight RGBA ones.
 fn bgra(rgba: &[u8]) -> Vec<u8> {
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|px| [px[2], px[1], px[0], 255])
         .collect()
 }

@@ -885,7 +885,7 @@ fn window_class_name(hwnd: windows::Win32::Foundation::HWND) -> String {
 
 fn bgra_top_down_image(width: u32, height: u32, bgra: &[u8]) -> Result<image::RgbaImage, Error> {
     let mut rgba = Vec::with_capacity(bgra.len());
-    for pixel in bgra.chunks_exact(4) {
+    for pixel in bgra.as_chunks::<4>().0 {
         rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
     }
 

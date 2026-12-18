@@ -43,7 +43,9 @@ pub(super) fn read_string(root: HKEY, subkey: &str, value: &str) -> Option<Strin
         return None;
     }
     let units: Vec<u16> = data
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .take_while(|&unit| unit != 0)
         .collect();

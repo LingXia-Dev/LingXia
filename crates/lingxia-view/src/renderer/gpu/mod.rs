@@ -776,20 +776,26 @@ impl SurfaceSource {
     /// it cannot switch alpha modes later.
     pub(crate) fn fixed_alpha(&self) -> bool {
         #[cfg(windows)]
-        if matches!(self, Self::Visual(_)) {
-            return true;
+        {
+            matches!(self, Self::Visual(_))
         }
-        false
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 
     /// DirectComposition visuals already pace frames on `DwmFlush`; `Mailbox` (`Present(0, 0)`)
     /// commits the newest buffer for the upcoming DWM pass without a second flip-queue frame.
     pub(crate) fn low_latency_present(&self) -> bool {
         #[cfg(windows)]
-        if matches!(self, Self::Visual(_)) {
-            return true;
+        {
+            matches!(self, Self::Visual(_))
         }
-        false
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 
     pub(crate) fn configured(&self) {
@@ -1912,7 +1918,7 @@ fn read_texture(
     }
     drop(mapped);
     buffer.unmap();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
         if alpha != 0 && alpha != 255 {
             for channel in &mut pixel[..3] {

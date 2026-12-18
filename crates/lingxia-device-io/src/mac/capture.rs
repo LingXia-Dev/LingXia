@@ -344,7 +344,7 @@ fn image_to_rgba_within(img: &CGImage, max_width: u32) -> Result<(u32, u32, Vec<
     // A CGBitmapContext stores its rows top-down in memory, so the buffer is
     // already in PNG row order. Just force alpha opaque (screen captures leave
     // it undefined).
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         px[3] = 255;
     }
     Ok((w as u32, h as u32, buf))

@@ -27,7 +27,7 @@ struct Registry {
 fn blank_pixels(width: u32, height: u32, alpha: bool) -> Vec<u8> {
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
     if !alpha {
-        for px in pixels.chunks_exact_mut(4) {
+        for px in pixels.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }
     }
@@ -76,7 +76,9 @@ impl EncodeJob {
         if self.mime == "image/jpeg" {
             let rgb: Vec<u8> = self
                 .pixels
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .flat_map(|p| {
                     let a = u16::from(p[3]);
                     [
@@ -289,7 +291,7 @@ pub(super) fn install(
                     )?;
                     let mut rgba = pixmap.take_rgba8(peniko::ImageAlphaType::Alpha);
                     if !alpha {
-                        for px in rgba.chunks_exact_mut(4) {
+                        for px in rgba.as_chunks_mut::<4>().0 {
                             px[3] = 255;
                         }
                     }
@@ -356,7 +358,7 @@ pub(super) fn install(
                             out[dst_start..dst_start + count]
                                 .copy_from_slice(&bmp.pixels[src_start..src_start + count]);
                         } else if !alpha {
-                            for px in out[dst_start..dst_start + count].chunks_exact_mut(4) {
+                            for px in out[dst_start..dst_start + count].as_chunks_mut::<4>().0 {
                                 px[3] = 255;
                             }
                         }

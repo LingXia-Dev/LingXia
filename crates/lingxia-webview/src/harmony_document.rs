@@ -10,7 +10,7 @@ static NEXT_HARMONY_NAVIGATION_KEY: AtomicU64 = AtomicU64::new(1);
 
 fn next_navigation_key() -> NativeKey {
     NEXT_HARMONY_NAVIGATION_KEY
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("Harmony navigation key space exhausted")

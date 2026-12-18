@@ -602,8 +602,14 @@ fn gpu_page_measured(
         animation_scale: 1.0,
         reduce_motion,
         high_contrast,
-        text_scale: (!text_scale.is_empty())
-            .then(|| text_scale.chunks_exact(2).map(|p| [p[0], p[1]]).collect()),
+        text_scale: (!text_scale.is_empty()).then(|| {
+            text_scale
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| [p[0], p[1]])
+                .collect()
+        }),
         hour_cycle: Some(hour_cycle.to_owned()),
         // Calendar.firstWeekday counts 1 = Sunday.
         first_weekday:

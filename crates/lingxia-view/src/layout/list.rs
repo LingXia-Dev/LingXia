@@ -368,7 +368,7 @@ impl ListMetrics {
 }
 
 fn low_bit(value: usize) -> usize {
-    value & value.wrapping_neg()
+    value.isolate_lowest_one()
 }
 
 fn validate_count(count: usize) -> Result<(), String> {

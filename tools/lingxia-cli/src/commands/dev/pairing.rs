@@ -601,6 +601,7 @@ fn try_ios_usb_auto_connect(
 
 /// The `devicectl -e` environment that hands an iOS app this Mac's addresses and the
 /// bootstrap `payload`.
+#[cfg(target_os = "macos")]
 fn ios_dev_launch_env(endpoints: &[String], payload: &str) -> String {
     serde_json::json!({
         "LINGXIA_DEV_HOST": endpoints.join(","),

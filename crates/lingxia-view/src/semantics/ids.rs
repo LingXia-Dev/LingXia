@@ -31,7 +31,7 @@ impl SemanticIds {
                 Some(*id)
             } else {
                 // The last id is the dev problems banner's.
-                NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+                NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
                     (next + 1 < crate::semantics::projection::PROBLEMS_ID).then_some(next + 1)
                 })
                 .ok()

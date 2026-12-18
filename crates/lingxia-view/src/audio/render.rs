@@ -839,8 +839,8 @@ impl Graph {
         // Param inputs, each mixed down to mono and summed into its param; before the scratch bus
         // is filled, as pulling a node reuses it.
         if !node.param_inputs.is_empty() {
-            for k in 0..node.param_inputs.len() {
-                self.pull(node.param_inputs[k].1, t0, notes);
+            for &(_, from) in &node.param_inputs {
+                self.pull(from, t0, notes);
             }
             for param in node.params_mut() {
                 if let (true, Some(input)) = (param.modulated, &mut param.input) {
@@ -1214,14 +1214,14 @@ fn render_source(
         } else {
             index + 1
         };
-        for c in 0..channels {
+        for (c, data) in out.data.iter_mut().take(channels).enumerate() {
             let a = buffer.sample(c.min(buffer.channels - 1), index.min(buffer.length - 1));
             let b = if next < buffer.length {
                 buffer.sample(c.min(buffer.channels - 1), next)
             } else {
                 0.0
             };
-            out.data[c][i] = a + (b - a) * frac;
+            data[i] = a + (b - a) * frac;
         }
         source.position = position + step;
         source.played += step.abs();

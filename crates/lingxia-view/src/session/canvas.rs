@@ -999,7 +999,9 @@ pub(super) fn encode_picture(
         // Premultiplied colour is exactly the colour over black.
         let rgba = pixels.take_rgba8(ImageAlphaType::AlphaPremultiplied);
         let rgb: Vec<u8> = rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
             .collect();
         image::codecs::jpeg::JpegEncoder::new_with_quality(
@@ -1119,8 +1121,10 @@ pub(super) fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
     let mut out = Vec::with_capacity(ops.len());
     out.extend(
         bytes
-            .chunks_exact(8)
-            .map(|value| f64::from_ne_bytes(value.try_into().expect("chunks of eight bytes"))),
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|value| f64::from_ne_bytes(*value)),
     );
     Ok(out)
 }
