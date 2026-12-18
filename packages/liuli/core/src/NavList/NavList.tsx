@@ -2,6 +2,7 @@ import { cx, reveal, useId, useLocal, useRef, type Child, type Local } from '@li
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { navListRecipe as r } from './NavList.recipe';
+import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
 
 export interface NavListItem {
@@ -73,7 +74,7 @@ export type NavListProps = NavListBinding & {
  */
 export function NavList({ label, sections, bind, value: own, onChange: ownChange, openSections, onOpenSectionsChange, defaultOpenSections, rail = false, header, footer, className, 'data-testid': testId, ...attributes }: NavListProps) {
   const value = bind ? bind.value : own;
-  const onChange = (next: string) => { bind?.set(next); ownChange?.(next); };
+  const onChange = (next: string) => commitChoice(bind, next, ownChange);
   const closed = useLocal<readonly string[]>(defaultOpenSections === undefined ? [] : sections.filter(section => !defaultOpenSections.includes(section.id)).map(section => section.id));
   const baseId = useId();
   const rowId = (row: string) => `${baseId}-${row}`;

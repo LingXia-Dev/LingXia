@@ -1,6 +1,7 @@
 import { createContext, cx, useContext, useId, type Child, type Local } from '@lingxia/view';
 import { cardRecipe as r } from './Card.recipe';
 import { Glyph } from '../internal/Glyph';
+import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
 import type { Press } from '../internal/press';
 
@@ -169,7 +170,7 @@ export function ClickableCardGroup(props: ClickableCardGroupProps) {
       })()
     : (() => {
         const chosen = props.bind ? props.bind.value : props.value;
-        const set = (next: string) => { props.bind?.set(next); props.onChange?.(next); };
+        const set = (next: string) => commitChoice(props.bind, next, props.onChange);
         return { isMultiple: false, disabled, isOn: value => chosen === value, choose: value => { if (value !== chosen) set(value); } };
       })();
   return (

@@ -1,6 +1,7 @@
 // Type test, checked by `tsc`: a choice part takes its value type from `bind`, or from an `onChange`
 // that names it, so its options and `onChange` carry the caller's union; else it is any string.
 import type { Local } from '@lingxia/view';
+import { commitChoice } from '../internal/commitChoice';
 import { CheckboxList } from '../CheckboxList/CheckboxList';
 import { RadioGroup } from '../RadioGroup/RadioGroup';
 import { NumberInput } from '../NumberInput/NumberInput';
@@ -45,3 +46,11 @@ export const refused = [
   // @ts-expect-error an onChange that names the union checks the options too
   <Select label="Plan" value={plan.value} items={[{ value: 'team', label: 'Team' }]} onChange={(next: Plan | null) => void next} />,
 ];
+
+export function writeSelection(cell: Local<string> | Local<string | null>) {
+  commitChoice(cell, 'free');
+  // @ts-expect-error a string-only selection cannot clear the cell
+  commitChoice(cell, null);
+  // @ts-expect-error an arbitrary string cannot be written to an enum cell
+  commitChoice(required, 'team');
+}

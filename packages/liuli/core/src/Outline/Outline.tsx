@@ -1,5 +1,6 @@
 import { cx, reveal, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
+import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
 import { outlineRecipe as r } from './Outline.recipe';
 
@@ -50,7 +51,7 @@ const marks: Record<OutlineSectionStatus, string> = { done: '✓', current: '●
 export function Outline({ items, bind, value: own = null, onChange: ownChange, status, title: ownTitle, titleHidden = false, className, 'data-testid': testId, ...attributes }: OutlineProps) {
   const title = ownTitle ?? liuliText('@liuli.outline.title');
   const value = bind ? bind.value : own;
-  const onChange = bind ? (id: string) => { bind.set(id); ownChange?.(id); } : ownChange;
+  const onChange = bind ? (id: string) => commitChoice(bind, id, ownChange) : ownChange;
   if (items.length === 0) return null;
   return (
     <view role="group" aria-label={title} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>

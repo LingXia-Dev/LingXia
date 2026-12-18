@@ -13,6 +13,7 @@ import { SpinnerMark } from '../internal/spinner';
 import { useDensity, type Density } from '../density';
 import { LayerContext } from '../internal/layer';
 import { tableRecipe as r } from './Table.recipe';
+import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
 import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
@@ -382,7 +383,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const hasSummary = columns.some(column => column.summary !== undefined);
   const checked = new Set(checkedRows);
   // Bound, each row is a button that selects it.
-  const onRowClick = bind ? (key: string) => { bind.set(key); ownChange?.(key); } : ownChange;
+  const onRowClick = bind ? (key: string) => commitChoice(bind, key, ownChange) : ownChange;
   const screenDensity = useDensity();
   const density = ownDensity ?? screenDensity;
   const layer = useContext(LayerContext);

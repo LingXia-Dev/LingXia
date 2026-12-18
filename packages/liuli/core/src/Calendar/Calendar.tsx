@@ -4,6 +4,7 @@ import { Icon } from '../Icon/Icon';
 import { IconButton } from '../IconButton/IconButton';
 import { calendarRecipe as r } from './Calendar.recipe';
 import { dayNumber, isDate, isoWeekOf, parts, shiftMonth, toDate, weekdayOf, weeksOf, type CalendarDate } from './dates';
+import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
 import { useToday } from '../internal/clock';
 
@@ -102,8 +103,7 @@ export function Calendar(props: CalendarProps) {
   const chooseDay = (next: CalendarDate) => {
     if (props.selection === 'range') return;
     seen.current.sent = next;
-    if (props.bind) props.bind.set(next);
-    props.onChange?.(next);
+    commitChoice(props.bind, next, props.onChange);
   };
   const chooseSpan = (next: CalendarRange) => {
     if (props.selection !== 'range') return;

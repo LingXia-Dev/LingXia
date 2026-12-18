@@ -3,6 +3,7 @@ import type { IconRef } from '../Icon/Icon';
 import { useDensity, type Density } from '../density';
 import { Glyph } from '../internal/Glyph';
 import { treeListRecipe as r } from './TreeList.recipe';
+import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
 
 export interface TreeNode {
@@ -67,7 +68,7 @@ export function TreeList({
 }: TreeListProps) {
   const density = ownDensity ?? useDensity();
   const value = bind ? bind.value : own;
-  const onChange = (next: string) => { bind?.set(next); ownChange?.(next); };
+  const onChange = (next: string) => commitChoice(bind, next, ownChange);
   const id = useId();
   const local = useLocal<readonly string[]>(defaultOpenBranches);
   const shown = openBranches ?? local.value;
