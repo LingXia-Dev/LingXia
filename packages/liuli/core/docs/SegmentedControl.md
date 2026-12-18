@@ -151,9 +151,9 @@ export function Filter() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<V>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<V>` |  | A View-local cell the control reads and writes. |
 | `value` | `V` |  | The chosen segment's value. |
-| `onChange` | `((value: V) => void)` |  | Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. |
+| `onChange` | `((value: V) => void)` |  | Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the control; focusing it focuses the chosen segment: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | Names the group for assistive tech: "Units", "Sort". |
 | `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they stack when the row cannot hold them. |
@@ -163,7 +163,6 @@ export function Filter() {
 | `data-testid` | `string` |  | On the group; each segment gets `<testid>-<value>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

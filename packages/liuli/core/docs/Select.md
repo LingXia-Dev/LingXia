@@ -129,10 +129,10 @@ export function Grouped() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<V \| null> \| Local<V>` |  | A View-local cell the select reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<V \| null> \| Local<V>` |  | A View-local cell the select reads and writes. |
 | `hasClear` | `boolean` | `false` | Show a clear button when a choice is selected. Clearing writes `null`. |
 | `value` | `V \| null` |  | The chosen option's value; `null` shows the placeholder. |
-| `onChange` | `((value: V \| null) => void) \| ((value: V) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
+| `onChange` | `((value: V \| null) => void) \| ((value: V) => void)` |  | Runs with the chosen option's value, or `null` when cleared. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly SelectOption<V>[]` |  | The choices in order. Their values infer the union passed to `onChange`. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
@@ -143,7 +143,6 @@ export function Grouped() {
 | `data-testid` | `string` |  | On the select. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

@@ -24,7 +24,7 @@ export interface SelectOption<V extends string = string> {
 
 export type SelectBinding<V extends string = string> =
   | {
-      /** A View-local cell the select reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the select reads and writes. */
       bind: Local<V | null>;
       /** Show a clear button when a choice is selected. Clearing writes `null`. @default false */
       hasClear?: boolean;

@@ -102,9 +102,9 @@ export function Booking() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `selection` | `"day" \| "range"` | `'day'` | `day` chooses one day; `range` a span of days, from a first press to a second. |
-| `bind` | `Local<string> \| Local<string \| null> \| Local<CalendarRange>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null> \| Local<CalendarRange>` |  | A View-local cell the control reads and writes. |
 | `value` | `string \| CalendarRange \| null` |  | The chosen day, or `null`. The chosen span. A first press sets `start` and clears `end`; a second sets `end`, the earlier day first. |
-| `onChange` | `((value: string) => void) \| ((range: CalendarRange) => void)` |  | Runs with the pressed day. |
+| `onChange` | `((value: string) => void) \| ((range: CalendarRange) => void)` |  | Runs with the pressed day. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the calendar for assistive tech: "Due date", "Stay". |
 | `month` | `string` |  | The month shown, as `YYYY-MM`; pass it with `onMonthChange` to control it. By default the chosen day's month, else today's. |
 | `onMonthChange` | `((month: string) => void)` |  |  |
@@ -121,7 +121,6 @@ export function Booking() {
 | `data-testid` | `string` |  | On the calendar; a day is `<id>-<YYYY-MM-DD>`, the month buttons `<id>-previous` and `<id>-next`, the title `<id>-title`; choosing a month, a month is `<id>-<YYYY-MM>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## CalendarRange props
 

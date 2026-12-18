@@ -250,9 +250,9 @@ export function Rename() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
+| `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `hasClear` | `boolean` | `false` | A button that empties the text, shown while there is text. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
@@ -280,7 +280,6 @@ export function Rename() {
 | `data-testid` | `string` |  | On the editor. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

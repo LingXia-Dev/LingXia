@@ -237,9 +237,9 @@ export function Sizes() {
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
-| `bind` | `Local<number> \| Local<SliderRange>` |  | A View-local cell the slider reads and writes; use it or `value` with `onChange`. Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`. |
+| `bind` | `Local<number> \| Local<SliderRange>` |  | A View-local cell the slider reads and writes. Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`. |
 | `value` | `number \| SliderRange` |  | The app's value; pass `onChange` with it. Two thumbs that cannot cross: `[lower, upper]`. |
-| `onChange` | `((value: number) => void) \| ((value: SliderRange) => void)` |  | Runs with each new value while dragging, snapped to `step`. |
+| `onChange` | `((value: number) => void) \| ((value: SliderRange) => void)` |  | Runs with each new value while dragging, snapped to `step`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `onChangeEnd` | `((value: number) => void) \| ((value: SliderRange) => void)` |  | Runs once when a drag ends, with the value it ended on: for work too heavy to do at every step, such as saving. |
 | `thumbLabels` | `readonly [string, string]` |  | Each thumb's name, read after the slider's label: `['Minimum', 'Maximum']`. |
 | `minStepsBetweenThumbs` | `number` | `0` | The fewest steps the thumbs keep apart: the one being moved stops there. |
@@ -259,7 +259,6 @@ export function Sizes() {
 
 - `bind` | `value`: props from one side only.
 - `thumbLabels` + `minStepsBetweenThumbs` | `hasValueBubble` + `bufferedValue`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

@@ -202,9 +202,9 @@ export function ToPage() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `selection` | `"multiple" \| "single"` | `'single'` | One card at a time, read as a radio group. Any number of cards, each read as pressed and marked with a check. |
-| `bind` | `Local<string> \| Local<string \| null> \| Local<readonly string[]>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null> \| Local<readonly string[]>` |  | A View-local cell the group reads and writes. |
 | `value` | `string \| readonly string[] \| null` |  | The chosen card's value; `null` while none is chosen. The chosen cards' values. |
-| `onChange` | `((value: string) => void) \| ((value: readonly string[]) => void)` |  | Runs with the card chosen by a tap or by arrowing onto it. Runs with the chosen values after a press, in the cards' order of choosing. |
+| `onChange` | `((value: string) => void) \| ((value: readonly string[]) => void)` |  | Runs with the card chosen by a tap or by arrowing onto it. Runs with the chosen values after a press, in the cards' order of choosing. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the group for assistive input. |
 | `children` (required) | `Child` |  | ClickableCards, each with a `value`. |
 | `disabled` | `boolean` | `false` |  |

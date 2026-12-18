@@ -14,7 +14,7 @@ import { useChangeAction } from '../internal/changeAction';
 
 export type CheckboxBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<boolean>;
       value?: never;
       onChange?: (value: boolean) => void;

@@ -10,7 +10,7 @@ import { warnOnce } from '../internal/warn';
 
 export type PaginationBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<number>;
       value?: never;
       onChange?: (page: number) => void;

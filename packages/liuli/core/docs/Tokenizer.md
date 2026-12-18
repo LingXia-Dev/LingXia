@@ -112,9 +112,9 @@ export function Empty() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the entries; use it or `value` with `onChange`. |
+| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the entries. |
 | `value` | `readonly string[]` |  | The entries, in the order they were typed. |
-| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the entries after one is added or removed. |
+| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the entries after one is added or removed. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | Shown in the editor while nothing is typed and nothing is entered. |
 | `validate` | `((text: string) => string \| undefined)` |  | Checks an entry before it becomes a token: return the reason it is refused, shown as the field's error, and the text stays in the editor to be corrected: `text => text.includes('@') ? undefined : 'Not an email address'`. |
@@ -129,7 +129,6 @@ export function Empty() {
 | `data-testid` | `string` |  | On the editor; the box gets `<testid>-box`, each token `<testid>-token-<value>`, the list `<testid>-panel`, each suggestion `<testid>-suggestion-<value>`, the new entry `<testid>-create`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

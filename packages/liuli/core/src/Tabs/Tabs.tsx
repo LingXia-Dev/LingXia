@@ -35,7 +35,7 @@ export type TabItem = {
 
 export type TabsBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<string>;
       value?: never;
       onChange?: (value: string) => void;

@@ -152,9 +152,9 @@ export function CheckedOnLeave() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
+| `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text area: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
 | `rows` | `number` | `3` | Lines shown while empty or short. |
@@ -176,7 +176,6 @@ export function CheckedOnLeave() {
 | `data-testid` | `string` |  | On the editor. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

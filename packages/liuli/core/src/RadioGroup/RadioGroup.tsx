@@ -24,7 +24,7 @@ export interface RadioOption<V extends string = string> {
 
 export type RadioGroupBinding<V extends string = string> =
   | {
-      /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the group reads and writes. */
       bind: Local<V> | Local<V | null>;
       value?: never;
       onChange?: (value: V) => void;

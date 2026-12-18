@@ -27,7 +27,7 @@ export interface TreeNode {
 
 export type TreeListBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<string> | Local<string | null>;
       value?: never;
       onChange?: (id: string) => void;

@@ -20,7 +20,7 @@ export interface TourStep {
 
 export type TourBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<number | null>;
       value?: never;
       onChange?: (step: number | null) => void;

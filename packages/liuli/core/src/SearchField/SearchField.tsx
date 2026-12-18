@@ -25,7 +25,7 @@ const natural = '0'.repeat(20);
 
 export type SearchFieldBinding =
   | {
-      /** A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`. */
+      /** A text cell (`useLocal('')`) the field reads and writes. */
       bind: Local<string>;
       value?: never;
       onChange?: (value: string) => void;
@@ -76,7 +76,7 @@ export type SearchFilters = {
   fields: readonly SearchFilterField[];
 } & (
   | {
-      /** A View-local cell holding the filters; use it or `value` with `onChange`. */
+      /** A View-local cell holding the filters. */
       bind: Local<readonly SearchFilter[]>;
       value?: never;
       onChange?: (filters: readonly SearchFilter[]) => void;

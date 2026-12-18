@@ -187,7 +187,7 @@ export function PhotosAndVideo() {
 | --- | --- | --- | --- |
 | `bind` | `Local<number>` |  | A View-local cell holding the page, from 0: to start on another, or to read or set it from outside. |
 | `value` | `number` |  | The page in view, from 0, held by the caller: in Logic state, or to open at a deep link. |
-| `onChange` | `((page: number) => void)` |  | Runs with the page a swipe, a dot or a button moves to. |
+| `onChange` | `((page: number) => void)` |  | Runs with the page a swipe, a dot or a button moves to. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the pages for assistive tech: "Photos of the house". |
 | `children` (required) | `Child` |  | The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state. |
 | `itemLabel` | `((index: number, count: number) => string)` |  | Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
@@ -201,7 +201,6 @@ export function PhotosAndVideo() {
 | `data-testid` | `string` |  | On the root; the dots get `<testid>-dots`, the buttons `<testid>-previous` and `<testid>-next`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

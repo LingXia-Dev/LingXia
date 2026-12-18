@@ -29,7 +29,7 @@ export type CheckboxListOrientation = 'vertical' | 'horizontal';
 
 export type CheckboxListBinding<V extends string = string> =
   | {
-      /** A View-local cell holding the chosen values; use it or `value` with `onChange`. */
+      /** A View-local cell holding the chosen values. */
       bind: Local<readonly V[]>;
       value?: never;
       onChange?: (value: readonly V[]) => void;

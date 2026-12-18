@@ -120,7 +120,7 @@ export function Workspace() {
 | --- | --- | --- | --- |
 | `bind` | `Local<string \| null>` |  | A View-local cell holding the chosen row's id, `null` while none is. |
 | `value` | `string \| null` |  | The chosen row's id, held by the caller: in Logic state, or from a deep link. `null` while none is. |
-| `onChange` | `((value: string \| null) => void)` |  | Runs with `null` when Back or the back button leaves the detail on a phone. |
+| `onChange` | `((value: string \| null) => void)` |  | Runs with `null` when Back or the back button leaves the detail on a phone. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `listLabel` (required) | `string` |  | Names the list pane: what it lists, "Orders". It is also the back button's label on a phone. |
 | `paneWidth` | `number` | `360` | The list's width in pt beside the detail, when no fold crosses the page; with `resizable`, where it starts. |
 | `resizable` | `boolean` | `false` | The list's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the detail, which keeps at least 320 pt. Not on a phone or at a fold. |
@@ -134,7 +134,6 @@ export function Workspace() {
 | `data-testid` | `string` |  | On the root; the panes get `<testid>-list` and `<testid>-detail`, the back button `<testid>-back`, the sidebar button `<testid>-sidebar`, the actions `<testid>-actions`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## ListDetailList props
 

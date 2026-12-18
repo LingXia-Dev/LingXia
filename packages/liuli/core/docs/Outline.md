@@ -79,7 +79,7 @@ export function Progress() {
 | --- | --- | --- | --- |
 | `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell holding the heading being read; a press writes it, and the scroll's `onVisibleChange` can too. |
 | `value` | `string \| null` | `null` | The heading being read, tinted: the `current` of the scroll's `onVisibleChange`. `null` while none is. |
-| `onChange` | `((id: string) => void)` |  | Runs with a pressed heading's id, after it is scrolled into view. |
+| `onChange` | `((id: string) => void)` |  | Runs with a pressed heading's id, after it is scrolled into view. Optional with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `items` (required) | `readonly OutlineItem[]` |  | The page's headings, in order. |
 | `status` | `Readonly<Record<string, OutlineSectionStatus>>` |  | Each section's progress by heading id: `done`, `current` or `locked`, shown at the row's end. |
 | `title` | `string` |  | The outline's heading and accessible name. Defaults to "Contents" in the page's language. |
@@ -88,7 +88,6 @@ export function Progress() {
 | `data-testid` | `string` |  | On the root; each heading gets `<testid>-<id>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

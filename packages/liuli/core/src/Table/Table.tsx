@@ -101,7 +101,7 @@ export interface TableBulkAction {
 
 export type TableBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<string> | Local<string | null>;
       value?: never;
       onChange?: (key: string) => void;

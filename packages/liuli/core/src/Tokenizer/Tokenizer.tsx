@@ -11,7 +11,7 @@ import { dataOf } from '../internal/data';
 
 export type TokenizerBinding =
   | {
-      /** A View-local cell holding the entries; use it or `value` with `onChange`. */
+      /** A View-local cell holding the entries. */
       bind: Local<readonly string[]>;
       value?: never;
       onChange?: (value: readonly string[]) => void;

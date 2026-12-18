@@ -154,9 +154,9 @@ export function FiltersEmpty() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the field reads and writes. |
 | `value` | `string` |  | The search text; pass `onChange` with it. |
-| `onChange` | `((value: string) => void)` |  | Runs with each change of the text. |
+| `onChange` | `((value: string) => void)` |  | Runs with each change of the text. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The accessible name: what is searched ("Search notes"), drawn above the field unless `labelHidden`. |
 | `labelHidden` | `boolean` | `false` | Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. |
@@ -178,7 +178,6 @@ export function FiltersEmpty() {
 | `data-testid` | `string` |  | On the editor. With `filters`: the box is `<id>-box`, a filter `<id>-filter-<index>`, the menu button `<id>-add`, a field in it `<id>-field-<field>`, the editor `<id>-editor`, its Apply and Remove `<id>-apply` and `<id>-remove`, the matches `<id>-panel`, a match `<id>-match-<field>-<value>` and a field's More row `<id>-more-<field>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## SearchFilterField props
 

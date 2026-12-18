@@ -30,6 +30,23 @@ export function exclusiveGroups(names, allowed) {
   return choices;
 }
 
+/** A callback shared by bound and controlled branches can still be required with value. */
+export function changeBinding(ts, checker, type) {
+  if (!type.isUnion()) return undefined;
+  const accepts = (member, name) => {
+    const prop = member.getProperty(name);
+    return prop && !(checker.getTypeOfSymbol(prop).flags & (ts.TypeFlags.Never | ts.TypeFlags.Undefined));
+  };
+  const bound = type.types.filter(member => accepts(member, 'bind'));
+  const controlled = type.types.filter(member => accepts(member, 'value'));
+  if (!bound.length || !controlled.length ||
+      !bound.every(member => !accepts(member, 'value') && accepts(member, 'onChange') &&
+        (member.getProperty('onChange').flags & ts.SymbolFlags.Optional)) ||
+      !controlled.every(member => !accepts(member, 'bind') && accepts(member, 'onChange'))) return undefined;
+  const required = controlled.every(member => !(member.getProperty('onChange').flags & ts.SymbolFlags.Optional));
+  return { requiredWith: required ? ['value'] : [] };
+}
+
 /** The choices in a props type, read with the TypeScript checker; none when it is not a union. */
 export function choicesOf(ts, checker, type) {
   if (!type.isUnion()) return [];

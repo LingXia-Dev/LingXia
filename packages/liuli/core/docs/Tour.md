@@ -102,9 +102,9 @@ export function Spotlight() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<number \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<number \| null>` |  | A View-local cell the control reads and writes. |
 | `value` | `number \| null` |  | The step in view, from 0, or null while the tour is not running. The app holds it. |
-| `onChange` | `((step: number \| null) => void)` |  | Runs with the next step to show, and with null when the tour ends: finished, or skipped. |
+| `onChange` | `((step: number \| null) => void)` |  | Runs with the next step to show, and with null when the tour ends: finished, or skipped. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `steps` (required) | `readonly TourStep[]` |  |  |
 | `onFinish` | `(() => void)` |  | Runs when the last step\'s button is pressed, before the tour ends. |
 | `nextLabel` | `string` |  | "Next". Defaults to "Next" in the page's language. |
@@ -116,7 +116,6 @@ export function Spotlight() {
 | `data-testid` | `string` |  | On the callout. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

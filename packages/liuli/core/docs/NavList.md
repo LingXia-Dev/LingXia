@@ -158,9 +158,9 @@ export function Rail() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes. |
 | `value` | `string \| null` |  | The current row's value, or `null` when none is current. |
-| `onChange` | `((value: string) => void)` |  | Runs with the value of a row chosen by a tap, a click or Enter. |
+| `onChange` | `((value: string) => void)` |  | Runs with the value of a row chosen by a tap, a click or Enter. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the list for assistive tech: "Mailboxes", "Components". |
 | `sections` (required) | `readonly NavListSection[]` |  | The rows, in sections. |
 | `openSections` | `readonly string[]` |  | The ids of the open sections, to hold them outside; pass `onOpenSectionsChange` with it. |
@@ -173,7 +173,6 @@ export function Rail() {
 | `data-testid` | `string` |  | On the list; each row gets `<testid>-<value>`, its hint (a rail's, or a cut label's) `<testid>-<value>-hint`, each section heading `<testid>-section-<id>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

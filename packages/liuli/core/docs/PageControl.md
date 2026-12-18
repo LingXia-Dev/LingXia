@@ -66,7 +66,7 @@ export function OnMedia() {
 | --- | --- | --- | --- |
 | `bind` | `Local<number>` |  | A View-local cell holding the page, from 0: the same cell a paging `<scroll>` binds, so the two follow each other. |
 | `value` | `number` |  | The current page, from 0. |
-| `onChange` | `((page: number) => void)` |  | Runs with the page of the dot that was pressed. |
+| `onChange` | `((page: number) => void)` |  | Runs with the page of the dot that was pressed. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the dots for assistive tech: "Photos". |
 | `count` (required) | `number` |  | How many pages there are. Past ten or so, show a count in words. |
 | `itemLabel` | `((index: number, count: number) => string)` |  | Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
@@ -75,7 +75,6 @@ export function OnMedia() {
 | `data-testid` | `string` |  | On the row; each dot gets `<testid>-<page>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

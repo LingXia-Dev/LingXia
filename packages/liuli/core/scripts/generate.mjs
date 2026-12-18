@@ -9,7 +9,7 @@ import { transform } from 'esbuild';
 import ts from 'typescript';
 import { appearances, format, needed, palette, ratio } from './contrast.mjs';
 import { galleryPackages } from './gallery-packages.mjs';
-import { choiceLine, choicesOf } from './choices.mjs';
+import { changeBinding, choiceLine, choicesOf } from './choices.mjs';
 
 const packageArg = process.argv.slice(2).find(arg => !arg.startsWith('--'));
 const core = resolve(packageArg ?? resolve(dirname(fileURLToPath(import.meta.url)), '..'));
@@ -73,6 +73,7 @@ function props(name, typeName) {
   if (!declaration) { problems.push(`src/${name}/${name}.doc.ts: propsType ${typeName} is not declared in ${name}.tsx`); return []; }
   const type = checker.getTypeAtLocation(declaration.name);
   const defaults = destructuredDefaults(file, component);
+  const binding = changeBinding(ts, checker, type);
   return checker.getPropertiesOfType(type).map(property => {
     const declaration = property.valueDeclaration ?? property.declarations?.[0];
     const propertyType = checker.getTypeOfSymbolAtLocation(property, declaration ?? file);
@@ -88,11 +89,18 @@ function props(name, typeName) {
     // A word from Liuli's catalogue is named in the description, in English; it reads in the page's language.
     if (fallback === undefined && written !== undefined && !/^!/.test(written) && !written.includes('liuliText('))
       problems.push(`src/${name}/${name}.tsx: ${property.name}: defaults to ${written} without an @default tag`);
+    let description = ts.displayPartsToString(property.getDocumentationComment(checker)).replace(/\s+/g, ' ').trim();
+    const change = property.name === 'onChange' && binding;
+    if (change) {
+      const rule = change.requiredWith.length ? 'Required with `value`.' : 'Optional with `value`.';
+      description = [description, rule, 'With `bind`, the optional callback runs once after the cell is updated.'].filter(Boolean).join(' ');
+    }
     return {
       name: property.name,
       type: typeText(propertyType),
       required: !(property.flags & ts.SymbolFlags.Optional),
-      description: ts.displayPartsToString(property.getDocumentationComment(checker)).replace(/\s+/g, ' ').trim(),
+      description,
+      ...(change ? change : {}),
       ...(values ? { values } : {}),
       ...(fallback !== undefined ? { default: fallback } : {}),
     };
@@ -303,10 +311,6 @@ function reference(doc, entry) {
   };
   table('## Props', entry.props);
   if (entry.choices.length) lines.push('', ...entry.choices.map(choice => `- ${choiceLine(choice)}.`));
-  if (entry.choices.some(choice => choice.length === 2 && choice.flat().sort().join(',') === 'bind,value') &&
-      entry.props.some(prop => prop.name === 'onChange')) {
-    lines.push('- With `bind`, the optional `onChange` runs once after the cell is updated.');
-  }
   for (const [component, rows] of Object.entries(entry.otherProps)) {
     lines.push('');
     table(`## ${component} props`, rows);

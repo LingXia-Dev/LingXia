@@ -143,9 +143,9 @@ export function PageSize() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<number>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<number>` |  | A View-local cell the control reads and writes. |
 | `value` | `number` |  | The current page, from 1. |
-| `onChange` | `((page: number) => void)` |  | Runs with the page chosen. |
+| `onChange` | `((page: number) => void)` |  | Runs with the page chosen. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the control for assistive tech: "Pages", "Results pages". |
 | `pageCount` | `number` |  | How many pages there are. Without it or `itemCount` the count is unknown and `hasMore` says whether there is a next page. |
 | `itemCount` | `number` |  | How many items there are, when the pages are counted from it and `pageSize`. |
@@ -164,7 +164,6 @@ export function PageSize() {
 | `data-testid` | `string` |  | On the control; a page is `<id>-<n>`, the arrows `<id>-previous` and `<id>-next`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

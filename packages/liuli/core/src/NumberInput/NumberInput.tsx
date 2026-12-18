@@ -10,7 +10,7 @@ import { dataOf } from '../internal/data';
 
 export type NumberInputBinding =
   | {
-      /** A View-local cell the control reads and writes; `null` while the field is empty. Use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes; `null` while the field is empty. */
       bind: Local<number | null>;
       value?: never;
       onChange?: (value: number | null) => void;

@@ -168,9 +168,9 @@ export function Inline() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<V> \| Local<V \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<V> \| Local<V \| null>` |  | A View-local cell the group reads and writes. |
 | `value` | `V \| null` |  | The chosen option's value; `null` while none is chosen. |
-| `onChange` | `((value: V) => void)` |  | Runs with the option chosen by a tap or by arrowing onto it. |
+| `onChange` | `((value: V) => void)` |  | Runs with the option chosen by a tap or by arrowing onto it. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly RadioOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `variant` | `RadioGroupVariant` | `'list'` | `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings; `card` makes each option a bordered card, for choices with a second line or trailing content. |
@@ -180,7 +180,6 @@ export function Inline() {
 | `data-testid` | `string` |  | On the group; each option gets `<testid>-<value>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

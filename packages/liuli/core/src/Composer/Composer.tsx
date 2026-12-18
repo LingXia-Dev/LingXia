@@ -13,7 +13,7 @@ import { LayerContext } from '../internal/layer';
 
 export type ComposerBinding =
   | {
-      /** A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`. */
+      /** A text cell (`useLocal('')`) holding the draft. */
       bind: Local<string>;
       value?: never;
       onChange?: (value: string) => void;

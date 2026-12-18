@@ -9,7 +9,7 @@ import { ClearButton } from './ClearButton';
 /** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`); ISO text, `null` while empty. */
 export type PickerBinding =
   | {
-      /** A View-local cell the field reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the field reads and writes. */
       bind: Local<string | null>;
       value?: never;
       onChange?: (value: string | null) => void;

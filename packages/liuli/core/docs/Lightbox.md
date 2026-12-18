@@ -111,7 +111,7 @@ export function Single() {
 | --- | --- | --- | --- |
 | `bind` | `Local<number>` |  | A View-local cell holding which picture is in view, from 0. Set it before opening to start there. |
 | `value` | `number` |  | The picture in view, from 0, held by the caller: in Logic state, or to open at the one pressed. |
-| `onChange` | `((picture: number) => void)` |  | Runs with the picture a swipe or a dot moves to. |
+| `onChange` | `((picture: number) => void)` |  | Runs with the picture a swipe or a dot moves to. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `open` (required) | `boolean` |  | Whether it is shown. A closed lightbox renders nothing. |
 | `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on a close request: Escape, back, the close button, a swipe down. |
 | `label` (required) | `string` |  | The lightbox's accessible name: "Photos of the house". |
@@ -125,7 +125,6 @@ export function Single() {
 | `data-testid` | `string` |  |  |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

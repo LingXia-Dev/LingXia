@@ -113,9 +113,9 @@ export function Sizes() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<number \| null>` |  | A View-local cell the control reads and writes; `null` while the field is empty. Use it or `value` with `onChange`. |
+| `bind` | `Local<number \| null>` |  | A View-local cell the control reads and writes; `null` while the field is empty. |
 | `value` | `number \| null` |  | The number, or `null` while the field is empty. |
-| `onChange` | `((value: number \| null) => void)` |  | Runs with the new number, or `null` when the field is emptied. |
+| `onChange` | `((value: number \| null) => void)` |  | Runs with the new number, or `null` when the field is emptied. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`. |
 | `min` | `number` |  | The lowest number the steppers reach and the field keeps. |
 | `max` | `number` |  | The highest number the steppers reach and the field keeps. |
@@ -134,7 +134,6 @@ export function Sizes() {
 | `data-testid` | `string` |  | On the editor; the steppers are `<id>-decrement` and `<id>-increment`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

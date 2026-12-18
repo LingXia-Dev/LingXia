@@ -18,7 +18,7 @@ export interface TransferListItem {
 
 export type TransferListBinding =
   | {
-      /** A View-local cell holding the chosen values; use it or `value` with `onChange`. */
+      /** A View-local cell holding the chosen values. */
       bind: Local<readonly string[]>;
       value?: never;
       onChange?: (value: readonly string[]) => void;

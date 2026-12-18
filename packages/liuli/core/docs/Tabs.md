@@ -95,9 +95,9 @@ export function Fitted() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A View-local cell the control reads and writes. |
 | `value` | `string` |  | The chosen tab's value. |
-| `onChange` | `((value: string) => void)` |  | Runs with the tab chosen by a tap or by arrowing onto it. |
+| `onChange` | `((value: string) => void)` |  | Runs with the tab chosen by a tap or by arrowing onto it. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the tab list for assistive tech: "Range", "Sections". |
 | `items` (required) | `readonly TabItem[]` |  | The tabs, in order. |
 | `width` | `TabsWidth` | `'fill'` | How wide a tab is. `content` suits many tabs or long labels. |
@@ -106,7 +106,6 @@ export function Fitted() {
 | `data-testid` | `string` |  | On the tab list; each tab gets `<testid>-<value>`, the panel `<testid>-panel`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

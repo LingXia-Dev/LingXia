@@ -19,6 +19,16 @@ test('state grammar: every component with `value` and `onChange` also takes `bin
   }
 });
 
+test('catalogue distinguishes required change handlers from display-only values', () => {
+  const display = new Set(['Outline', 'Stepper', 'Table']);
+  for (const component of components) {
+    const { bind, value, onChange } = propsOf(component);
+    if (!bind || !value || !onChange) continue;
+    assert.deepEqual(onChange.requiredWith, display.has(component.name) ? [] : ['value'], component.name);
+    assert.match(onChange.description, /With `bind`, the optional callback runs once after the cell is updated/);
+  }
+});
+
 test('state grammar: no component names its state anything but `value`, `onChange` and `bind` (a `step` is an increment, `onSelect` an action, `selected` display state the app owns)', () => {
   const others = /^(checked|isPressed|isChecked|current|currentPage|page|activeKey|selectedKey|defaultValue|onPageChange|onStepChange|onPressedChange|onRangeChange|onValueChange)$/;
   const found = components.flatMap(component => (component.props ?? []).filter(prop => others.test(prop.name)).map(prop => `${component.name}.${prop.name}`));

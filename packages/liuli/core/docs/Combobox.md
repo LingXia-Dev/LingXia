@@ -221,9 +221,9 @@ export function Shipping() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string \| null>` |  | A View-local cell the combobox reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string \| null>` |  | A View-local cell the combobox reads and writes. |
 | `value` | `string \| null` |  | The chosen option's value; `null` shows the placeholder. |
-| `onChange` | `((value: string \| null) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
+| `onChange` | `((value: string \| null) => void)` |  | Runs with the chosen option's value, or `null` when cleared. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the field: its text box, or on a phone the button that opens the sheet: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly ComboboxOption[]` |  | The choices. By default the list shows those whose label contains what was typed, whatever its case. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
@@ -242,7 +242,6 @@ export function Shipping() {
 | `data-testid` | `string` |  | On the trigger; the search field is `<id>-search`, an option `<id>-<value>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

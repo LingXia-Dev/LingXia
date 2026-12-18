@@ -113,7 +113,7 @@ export type ClickableCardGroupBinding =
   | {
       /** One card at a time, read as a radio group. @default 'single' */
       selection?: 'single';
-      /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the group reads and writes. */
       bind: Local<string> | Local<string | null>;
       value?: never;
       onChange?: (value: string) => void;

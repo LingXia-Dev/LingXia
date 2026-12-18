@@ -18,7 +18,7 @@ export type SliderRange = readonly [number, number];
 
 export type SliderBinding =
   | {
-      /** A View-local cell the slider reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the slider reads and writes. */
       bind: Local<number>;
       value?: never;
       onChange?: (value: number) => void;

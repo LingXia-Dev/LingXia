@@ -199,9 +199,9 @@ export function Triggers() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) holding the draft. |
 | `value` | `string` |  | The draft; pass `onChange` with it. |
-| `onChange` | `((value: string) => void)` |  |  |
+| `onChange` | `((value: string) => void)` |  | Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `onStop` | `(() => void)` |  | While sending, the send button becomes a stop button that runs this, as when a reply is being written. |
 | `stopLabel` | `string` |  | The stop button's name: "Stop". Defaults to "Stop" in the page's language. |
 | `ref` | `Editor` |  | A `useEditor()` handle on the text box: to focus it or edit the draft from code, as a Popover's `initialFocus`. |
@@ -223,7 +223,6 @@ export function Triggers() {
 | `data-testid` | `string` |  | On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-panel`, a suggestion `<testid>-suggestion-<value>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## ComposerTrigger props
 

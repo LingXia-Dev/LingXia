@@ -200,9 +200,9 @@ export function Inline() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<readonly V[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
+| `bind` | `Local<readonly V[]>` |  | A View-local cell holding the chosen values. |
 | `value` | `readonly V[]` |  | The chosen options' values. |
-| `onChange` | `((value: readonly V[]) => void)` |  | Runs with the chosen values, in the options' order. |
+| `onChange` | `((value: readonly V[]) => void)` |  | Runs with the chosen values, in the options' order. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the first checkbox: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly CheckboxListOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `hasSelectAll` | `boolean` | `false` | A first box that chooses or clears every option; it shows a dash while some are chosen. |
@@ -214,7 +214,6 @@ export function Inline() {
 | `data-testid` | `string` |  | On the group; an option's checkbox is `<id>-<value>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

@@ -2928,7 +2928,7 @@
           "name": "bind",
           "type": "Local<string> | Local<string | null> | Local<CalendarRange>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -2940,7 +2940,10 @@
           "name": "onChange",
           "type": "((value: string) => void) | ((range: CalendarRange) => void)",
           "required": false,
-          "description": "Runs with the pressed day."
+          "description": "Runs with the pressed day. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -3459,7 +3462,7 @@
             "name": "bind",
             "type": "Local<string> | Local<string | null> | Local<readonly string[]>",
             "required": false,
-            "description": "A View-local cell the group reads and writes; use it or `value` with `onChange`."
+            "description": "A View-local cell the group reads and writes."
           },
           {
             "name": "value",
@@ -3471,7 +3474,10 @@
             "name": "onChange",
             "type": "((value: string) => void) | ((value: readonly string[]) => void)",
             "required": false,
-            "description": "Runs with the card chosen by a tap or by arrowing onto it. Runs with the chosen values after a press, in the cards' order of choosing."
+            "description": "Runs with the card chosen by a tap or by arrowing onto it. Runs with the chosen values after a press, in the cards' order of choosing. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+            "requiredWith": [
+              "value"
+            ]
           },
           {
             "name": "label",
@@ -3742,7 +3748,10 @@
           "name": "onChange",
           "type": "((page: number) => void)",
           "required": false,
-          "description": "Runs with the page a swipe, a dot or a button moves to."
+          "description": "Runs with the page a swipe, a dot or a button moves to. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -4054,7 +4063,7 @@
           "name": "bind",
           "type": "Local<boolean>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -4066,7 +4075,10 @@
           "name": "onChange",
           "type": "((value: boolean) => void)",
           "required": false,
-          "description": "Runs with the new value; the app passes it back as `value`."
+          "description": "Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -4458,7 +4470,7 @@
           "name": "bind",
           "type": "Local<readonly V[]>",
           "required": false,
-          "description": "A View-local cell holding the chosen values; use it or `value` with `onChange`."
+          "description": "A View-local cell holding the chosen values."
         },
         {
           "name": "value",
@@ -4470,7 +4482,10 @@
           "name": "onChange",
           "type": "((value: readonly V[]) => void)",
           "required": false,
-          "description": "Runs with the chosen values, in the options' order."
+          "description": "Runs with the chosen values, in the options' order. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -5526,7 +5541,7 @@
           "name": "bind",
           "type": "Local<string | null>",
           "required": false,
-          "description": "A View-local cell the combobox reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the combobox reads and writes."
         },
         {
           "name": "value",
@@ -5538,7 +5553,10 @@
           "name": "onChange",
           "type": "((value: string | null) => void)",
           "required": false,
-          "description": "Runs with the chosen option's value, or `null` when cleared."
+          "description": "Runs with the chosen option's value, or `null` when cleared. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -6626,7 +6644,7 @@
           "name": "bind",
           "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) holding the draft."
         },
         {
           "name": "value",
@@ -6638,7 +6656,10 @@
           "name": "onChange",
           "type": "((value: string) => void)",
           "required": false,
-          "description": ""
+          "description": "Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "onStop",
@@ -7299,7 +7320,7 @@
           "name": "bind",
           "type": "Local<string | null>",
           "required": false,
-          "description": "A View-local cell the field reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the field reads and writes."
         },
         {
           "name": "value",
@@ -7311,7 +7332,10 @@
           "name": "onChange",
           "type": "((value: string | null) => void)",
           "required": false,
-          "description": "Runs with the value picked, or `null` when emptied; the app passes it back as `value`."
+          "description": "Runs with the value picked, or `null` when emptied; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "hasTime",
@@ -7801,7 +7825,7 @@
           "name": "bind",
           "type": "Local<CalendarRange>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -7813,7 +7837,10 @@
           "name": "onChange",
           "type": "((range: CalendarRange) => void)",
           "required": false,
-          "description": "Runs with each press in the calendar: the first day alone, then the finished span."
+          "description": "Runs with each press in the calendar: the first day alone, then the finished span. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -12396,7 +12423,10 @@
           "name": "onChange",
           "type": "((picture: number) => void)",
           "required": false,
-          "description": "Runs with the picture a swipe or a dot moves to."
+          "description": "Runs with the picture a swipe or a dot moves to. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "open",
@@ -12828,7 +12858,10 @@
           "name": "onChange",
           "type": "((value: string | null) => void)",
           "required": false,
-          "description": "Runs with `null` when Back or the back button leaves the detail on a phone."
+          "description": "Runs with `null` when Back or the back button leaves the detail on a phone. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "listLabel",
@@ -15710,7 +15743,7 @@
           "name": "bind",
           "type": "Local<readonly string[]>",
           "required": false,
-          "description": "A View-local cell holding the chosen values; use it or `value` with `onChange`."
+          "description": "A View-local cell holding the chosen values."
         },
         {
           "name": "value",
@@ -15722,7 +15755,10 @@
           "name": "onChange",
           "type": "((value: readonly string[]) => void)",
           "required": false,
-          "description": "Runs with the chosen values, in the options' order."
+          "description": "Runs with the chosen values, in the options' order. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -15989,7 +16025,7 @@
           "name": "bind",
           "type": "Local<string> | Local<string | null>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -16001,7 +16037,10 @@
           "name": "onChange",
           "type": "((value: string) => void)",
           "required": false,
-          "description": "Runs with the value of a row chosen by a tap, a click or Enter."
+          "description": "Runs with the value of a row chosen by a tap, a click or Enter. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -16373,7 +16412,7 @@
           "name": "bind",
           "type": "Local<number | null>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; `null` while the field is empty. Use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes; `null` while the field is empty."
         },
         {
           "name": "value",
@@ -16385,7 +16424,10 @@
           "name": "onChange",
           "type": "((value: number | null) => void)",
           "required": false,
-          "description": "Runs with the new number, or `null` when the field is emptied."
+          "description": "Runs with the new number, or `null` when the field is emptied. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -16758,7 +16800,8 @@
           "name": "onChange",
           "type": "((id: string) => void)",
           "required": false,
-          "description": "Runs with a pressed heading's id, after it is scrolled into view."
+          "description": "Runs with a pressed heading's id, after it is scrolled into view. Optional with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": []
         },
         {
           "name": "items",
@@ -17140,7 +17183,10 @@
           "name": "onChange",
           "type": "((page: number) => void)",
           "required": false,
-          "description": "Runs with the page of the dot that was pressed."
+          "description": "Runs with the page of the dot that was pressed. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -17333,7 +17379,7 @@
           "name": "bind",
           "type": "Local<number>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -17345,7 +17391,10 @@
           "name": "onChange",
           "type": "((page: number) => void)",
           "required": false,
-          "description": "Runs with the page chosen."
+          "description": "Runs with the page chosen. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -18822,7 +18871,7 @@
           "name": "bind",
           "type": "Local<V> | Local<V | null>",
           "required": false,
-          "description": "A View-local cell the group reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the group reads and writes."
         },
         {
           "name": "value",
@@ -18834,7 +18883,10 @@
           "name": "onChange",
           "type": "((value: V) => void)",
           "required": false,
-          "description": "Runs with the option chosen by a tap or by arrowing onto it."
+          "description": "Runs with the option chosen by a tap or by arrowing onto it. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -19542,7 +19594,7 @@
           "name": "bind",
           "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) the field reads and writes."
         },
         {
           "name": "value",
@@ -19554,7 +19606,10 @@
           "name": "onChange",
           "type": "((value: string) => void)",
           "required": false,
-          "description": "Runs with each change of the text."
+          "description": "Runs with each change of the text. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -20204,7 +20259,7 @@
           "name": "bind",
           "type": "Local<V>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -20216,7 +20271,10 @@
           "name": "onChange",
           "type": "((value: V) => void)",
           "required": false,
-          "description": "Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values."
+          "description": "Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -20568,7 +20626,7 @@
           "name": "bind",
           "type": "Local<V | null> | Local<V>",
           "required": false,
-          "description": "A View-local cell the select reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the select reads and writes."
         },
         {
           "name": "hasClear",
@@ -20587,7 +20645,10 @@
           "name": "onChange",
           "type": "((value: V | null) => void) | ((value: V) => void)",
           "required": false,
-          "description": "Runs with the chosen option's value, or `null` when cleared."
+          "description": "Runs with the chosen option's value, or `null` when cleared. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -21119,7 +21180,7 @@
           "name": "bind",
           "type": "Local<number> | Local<SliderRange>",
           "required": false,
-          "description": "A View-local cell the slider reads and writes; use it or `value` with `onChange`. Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`."
+          "description": "A View-local cell the slider reads and writes. Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`."
         },
         {
           "name": "value",
@@ -21131,7 +21192,10 @@
           "name": "onChange",
           "type": "((value: number) => void) | ((value: SliderRange) => void)",
           "required": false,
-          "description": "Runs with each new value while dragging, snapped to `step`."
+          "description": "Runs with each new value while dragging, snapped to `step`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "onChangeEnd",
@@ -22098,7 +22162,7 @@
           "name": "bind",
           "type": "Local<number>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -22110,7 +22174,8 @@
           "name": "onChange",
           "type": "((index: number) => void)",
           "required": false,
-          "description": "Makes a finished step a button that goes back to it; runs with its index."
+          "description": "Makes a finished step a button that goes back to it; runs with its index. Optional with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": []
         },
         {
           "name": "label",
@@ -22423,7 +22488,7 @@
           "name": "bind",
           "type": "Local<boolean>",
           "required": false,
-          "description": "A View-local cell the switch reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the switch reads and writes."
         },
         {
           "name": "value",
@@ -22435,7 +22500,10 @@
           "name": "onChange",
           "type": "((value: boolean) => void)",
           "required": false,
-          "description": "Runs with the new value; the app passes it back as `value`."
+          "description": "Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -22787,7 +22855,7 @@
           "name": "bind",
           "type": "Local<string> | Local<string | null>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -22799,7 +22867,8 @@
           "name": "onChange",
           "type": "((key: string) => void)",
           "required": false,
-          "description": "Makes each row one button; runs with its key."
+          "description": "Makes each row one button; runs with its key. Optional with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": []
         },
         {
           "name": "loadMoreAction",
@@ -23633,7 +23702,7 @@
           "name": "bind",
           "type": "Local<string>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -23645,7 +23714,10 @@
           "name": "onChange",
           "type": "((value: string) => void)",
           "required": false,
-          "description": "Runs with the tab chosen by a tap or by arrowing onto it."
+          "description": "Runs with the tab chosen by a tap or by arrowing onto it. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -23972,7 +24044,7 @@
           "name": "bind",
           "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) the control reads and writes."
         },
         {
           "name": "value",
@@ -23984,7 +24056,10 @@
           "name": "onChange",
           "type": "((value: string) => void)",
           "required": false,
-          "description": "Runs with the new value; the app passes it back as `value`."
+          "description": "Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -24471,7 +24546,7 @@
           "name": "bind",
           "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) the control reads and writes."
         },
         {
           "name": "value",
@@ -24483,7 +24558,10 @@
           "name": "onChange",
           "type": "((value: string) => void)",
           "required": false,
-          "description": "Runs with the new value; the app passes it back as `value`."
+          "description": "Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -25298,7 +25376,7 @@
           "name": "bind",
           "type": "Local<string | null>",
           "required": false,
-          "description": "A View-local cell the field reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the field reads and writes."
         },
         {
           "name": "value",
@@ -25310,7 +25388,10 @@
           "name": "onChange",
           "type": "((value: string | null) => void)",
           "required": false,
-          "description": "Runs with the value picked, or `null` when emptied; the app passes it back as `value`."
+          "description": "Runs with the value picked, or `null` when emptied; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -26212,7 +26293,7 @@
           "name": "bind",
           "type": "Local<boolean>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -26224,7 +26305,10 @@
           "name": "onChange",
           "type": "((value: boolean) => void)",
           "required": false,
-          "description": "Runs with the new state on a press."
+          "description": "Runs with the new state on a press. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "icon",
@@ -27060,7 +27144,7 @@
           "name": "bind",
           "type": "Local<readonly string[]>",
           "required": false,
-          "description": "A View-local cell holding the entries; use it or `value` with `onChange`."
+          "description": "A View-local cell holding the entries."
         },
         {
           "name": "value",
@@ -27072,7 +27156,10 @@
           "name": "onChange",
           "type": "((value: readonly string[]) => void)",
           "required": false,
-          "description": "Runs with the entries after one is added or removed."
+          "description": "Runs with the entries after one is added or removed. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "ref",
@@ -27707,7 +27794,7 @@
           "name": "bind",
           "type": "Local<number | null>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -27719,7 +27806,10 @@
           "name": "onChange",
           "type": "((step: number | null) => void)",
           "required": false,
-          "description": "Runs with the next step to show, and with null when the tour ends: finished, or skipped."
+          "description": "Runs with the next step to show, and with null when the tour ends: finished, or skipped. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "steps",
@@ -27908,7 +27998,7 @@
           "name": "bind",
           "type": "Local<readonly string[]>",
           "required": false,
-          "description": "A View-local cell holding the chosen values; use it or `value` with `onChange`."
+          "description": "A View-local cell holding the chosen values."
         },
         {
           "name": "value",
@@ -27920,7 +28010,10 @@
           "name": "onChange",
           "type": "((value: readonly string[]) => void)",
           "required": false,
-          "description": "Runs with the chosen values after a move, in the items' order."
+          "description": "Runs with the chosen values after a move, in the items' order. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",
@@ -28146,7 +28239,7 @@
           "name": "bind",
           "type": "Local<string> | Local<string | null>",
           "required": false,
-          "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
+          "description": "A View-local cell the control reads and writes."
         },
         {
           "name": "value",
@@ -28158,7 +28251,10 @@
           "name": "onChange",
           "type": "((id: string) => void)",
           "required": false,
-          "description": "Runs with the id of the row that was pressed; a branch is selected and toggled by the same press."
+          "description": "Runs with the id of the row that was pressed; a branch is selected and toggled by the same press. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "requiredWith": [
+            "value"
+          ]
         },
         {
           "name": "label",

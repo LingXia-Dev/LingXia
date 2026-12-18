@@ -14,7 +14,7 @@ import { ClearButton, useClearDock } from '../internal/ClearButton';
 
 export type DateRangeInputBinding =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<CalendarRange>;
       value?: never;
       onChange?: (range: CalendarRange) => void;

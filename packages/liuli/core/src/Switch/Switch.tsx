@@ -17,7 +17,7 @@ export type SwitchSize = 'sm' | 'md';
 
 export type SwitchBinding =
   | {
-      /** A View-local cell the switch reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the switch reads and writes. */
       bind: Local<boolean>;
       value?: never;
       onChange?: (value: boolean) => void;

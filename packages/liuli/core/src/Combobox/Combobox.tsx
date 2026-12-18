@@ -26,7 +26,7 @@ export interface ComboboxOption {
 
 export type ComboboxBinding =
   | {
-      /** A View-local cell the combobox reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the combobox reads and writes. */
       bind: Local<string | null>;
       value?: never;
       onChange?: (value: string | null) => void;

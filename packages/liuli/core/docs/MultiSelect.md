@@ -136,9 +136,9 @@ export function Team() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
+| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values. |
 | `value` | `readonly string[]` |  | The chosen options' values. |
-| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the chosen values, in the options' order. |
+| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the chosen values, in the options' order. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the button that opens the options: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly MultiSelectOption[]` |  | The choices, in order. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
@@ -152,7 +152,6 @@ export function Team() {
 | `data-testid` | `string` |  | On the box; the add button gets `<testid>-add`, each option `<testid>-<value>`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

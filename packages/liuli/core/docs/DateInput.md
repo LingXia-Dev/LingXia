@@ -204,9 +204,9 @@ export function Delivery() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string \| null>` |  | A View-local cell the field reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string \| null>` |  | A View-local cell the field reads and writes. |
 | `value` | `string \| null` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. |
+| `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `hasTime` | `boolean` | `false` | Adds a time of day beside the day: the value becomes `YYYY-MM-DDTHH:mm`, set once both parts are. |
 | `placeholder` | `string` |  | Shown while empty, such as "Choose a date"; never a substitute for `label`. |
 | `onFocus` | `(() => void)` |  | Runs when the field takes focus. Runs as a part takes focus, unless focus came straight from the other part. |
@@ -226,7 +226,6 @@ export function Delivery() {
 
 - `bind` | `value`: props from one side only.
 - `placeholder` + `controlClassName` | `step` + `dateLabel` + `timeLabel`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

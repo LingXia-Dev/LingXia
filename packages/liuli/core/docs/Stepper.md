@@ -117,9 +117,9 @@ export function Narrow() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<number>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<number>` |  | A View-local cell the control reads and writes. |
 | `value` | `number` |  | The index of the step in progress, from 0; `steps.length` when every step is done. |
-| `onChange` | `((index: number) => void)` |  | Makes a finished step a button that goes back to it; runs with its index. |
+| `onChange` | `((index: number) => void)` |  | Makes a finished step a button that goes back to it; runs with its index. Optional with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the steps for assistive tech: "Checkout steps". |
 | `steps` (required) | `readonly StepperStep[]` |  | The steps, in order. |
 | `doneLabel` | `string` |  | What a screen reader hears for a finished step. Defaults to "Done" in the page's language. |
@@ -130,7 +130,6 @@ export function Narrow() {
 | `data-testid` | `string` |  |  |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## StepperStep props
 

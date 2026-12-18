@@ -167,9 +167,9 @@ export function SavedLabelHidden() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<boolean>` |  | A View-local cell the switch reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<boolean>` |  | A View-local cell the switch reads and writes. |
 | `value` | `boolean` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: boolean) => void)` |  | Runs with the new value; the app passes it back as `value`. |
+| `onChange` | `((value: boolean) => void)` |  | Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | The visible label and the switch's name. Say what is on, not the action: "Wi-Fi", "Sync over mobile data". |
 | `description` | `string` |  | Help text under the label, read as the switch's description. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. The words then sit beside the track as their own part: the track alone flips the switch, so the button can be pressed. A `row` keeps its padding but neither lights nor rings as one target. Ignored with `labelHidden`. |
@@ -185,7 +185,6 @@ export function SavedLabelHidden() {
 | `data-testid` | `string` |  | On the switch. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

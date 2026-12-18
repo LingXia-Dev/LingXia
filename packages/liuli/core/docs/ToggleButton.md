@@ -126,9 +126,9 @@ export function Sizes() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<boolean>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<boolean>` |  | A View-local cell the control reads and writes. |
 | `value` | `boolean` |  | Whether it is on. |
-| `onChange` | `((value: boolean) => void)` |  | Runs with the new state on a press. |
+| `onChange` | `((value: boolean) => void)` |  | Runs with the new state on a press. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label. |
 | `pressedIcon` | `IconRef` |  | The icon while on, where the icon itself shows the state: `volume` and `mute`. The fill and edge still show it too. |
 | `labelHidden` | `boolean` | `false` | Shows the icon alone, in a square, for a toolbar; the label still names it. |
@@ -142,7 +142,6 @@ export function Sizes() {
 | `data-testid` | `string` |  |  |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

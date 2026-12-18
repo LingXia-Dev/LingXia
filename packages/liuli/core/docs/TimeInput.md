@@ -88,9 +88,9 @@ export function Sizes() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string \| null>` |  | A View-local cell the field reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string \| null>` |  | A View-local cell the field reads and writes. |
 | `value` | `string \| null` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. |
+| `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the time field: to focus it from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | Shown while empty, such as "Choose a time"; never a substitute for `label`. |
 | `min` | `string` |  | The earliest time offered, `HH:MM`. |
@@ -105,7 +105,6 @@ export function Sizes() {
 | `data-testid` | `string` |  | On the editor. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

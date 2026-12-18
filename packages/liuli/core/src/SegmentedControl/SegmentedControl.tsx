@@ -32,7 +32,7 @@ export type SegmentedOption<V extends string = string> = {
 
 export type SegmentedControlBinding<V extends string = string> =
   | {
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<V>;
       value?: never;
       onChange?: (value: V) => void;

@@ -948,9 +948,9 @@ export function Resizable() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<string> \| Local<string \| null>` |  | A View-local cell the control reads and writes. |
 | `value` | `string \| null` |  | The row drawn and read as selected. |
-| `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
+| `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. Optional with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `loadMoreAction` | `((event: LoadMoreEvent) => void \| Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
 | `hasMore` | `boolean` | `false` | There are rows still to load, as Pagination's. |
 | `maxHeight` | `number` |  | Caps the rows' height in px, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in px: the rows scroll under a heading that stays. |
@@ -991,7 +991,6 @@ export function Resizable() {
 
 - `bind` | `value`: props from one side only.
 - `renderRowDetail` | `rowChildren` + `onLoadRowChildren`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## TableColumn props
 

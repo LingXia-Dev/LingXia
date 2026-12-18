@@ -54,9 +54,9 @@ export function Columns() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
+| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values. |
 | `value` | `readonly string[]` |  | The chosen items' values. |
-| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the chosen values after a move, in the items' order. |
+| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the chosen values after a move, in the items' order. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `label` (required) | `string` |  | Names the whole for assistive tech: "Team members". |
 | `items` (required) | `readonly TransferListItem[]` |  | Every item, chosen or not, in the order both panes list them. |
 | `sourceLabel` | `string` |  | The pane of items not chosen. Defaults to "Available" in the page's language. |
@@ -67,7 +67,6 @@ export function Columns() {
 | `data-testid` | `string` |  | On the root; the panes' lists are `<testid>-source` and `<testid>-target` (a box `<testid>-source-<value>`), their searches `-source-search` and `-target-search`, the moves `-add` and `-remove`. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## TransferListItem props
 

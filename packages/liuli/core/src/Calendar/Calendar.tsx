@@ -21,7 +21,7 @@ export type CalendarSelection =
   | {
       /** `day` chooses one day; `range` a span of days, from a first press to a second. @default 'day' */
       selection?: 'day';
-      /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
+      /** A View-local cell the control reads and writes. */
       bind: Local<CalendarDate> | Local<CalendarDate | null>;
       value?: never;
       onChange?: (value: CalendarDate) => void;

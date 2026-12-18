@@ -158,9 +158,9 @@ export function Saved() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<boolean>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `bind` | `Local<boolean>` |  | A View-local cell the control reads and writes. |
 | `value` | `boolean` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: boolean) => void)` |  | Runs with the new value; the app passes it back as `value`. |
+| `onChange` | `((value: boolean) => void)` |  | Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the checkbox: to focus it from code, as a Popover's `initialFocus`. |
 | `changeAction` | `((value: boolean) => void \| Promise<unknown>)` |  | A change action, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner; if it fails, it changes back and says so in its status line. A rejection is logged with the label. |
 | `failedMessage` | `string` |  | Said in the status line when `changeAction` fails. Defaults to a short "try again", in the page's language. |
@@ -172,7 +172,6 @@ export function Saved() {
 | `data-testid` | `string` |  | On the checkbox. |
 
 - `bind` | `value`: props from one side only.
-- With `bind`, the optional `onChange` runs once after the cell is updated.
 
 ## Anatomy
 

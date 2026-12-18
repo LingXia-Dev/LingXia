@@ -14,7 +14,7 @@ import { dataOf } from '../internal/data';
 /** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`). */
 export type TextInputBinding =
   | {
-      /** A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. */
+      /** A text cell (`useLocal('')`) the control reads and writes. */
       bind: Local<string>;
       value?: never;
       onChange?: (value: string) => void;
