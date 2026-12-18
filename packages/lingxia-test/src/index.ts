@@ -38,6 +38,7 @@ export type {
   NavWaitOptions,
   NeedsMatcher,
   NetworkCall,
+  NetworkIdle,
   OpenApiRun,
   PageFailureMatch,
   ErrorLogMatch,

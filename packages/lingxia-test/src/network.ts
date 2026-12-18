@@ -306,6 +306,8 @@ export function wrapNetwork(resolve: () => NetworkDriver, host: NetworkHost, sco
         (await driver().requests())
           .filter((entry: NetworkRouteRequest) => scope.routes.has(entry.routeId))
           .map(routeCall)),
+    idle: (options?: { timeoutMs?: number; quietMs?: number }) =>
+      host.act("network.idle", "", () => driver().idle(options)),
   };
 }
 

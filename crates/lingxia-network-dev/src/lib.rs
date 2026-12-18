@@ -443,6 +443,80 @@ impl JSNetworkDriver {
         .map_err(auto_err)
     }
 
+    /// Wait (bounded) until the app has no `fetch` on the wire for `quietMs`
+    /// running: work an app starts on its own (a relaunch reading its home) then
+    /// lands before a spec installs routes it was never meant to meet. An open
+    /// SSE connection does not count. Never fails on a busy app: resolves
+    /// `{ idle: false, pending }` once `timeoutMs` runs out.
+    #[js_method]
+    async fn idle(&self, ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let (timeout_ms, quiet_ms) = match options.0.and_then(JSValue::into_object) {
+            None => (3000, 200),
+            Some(object) => {
+                let read = |name: &str, default: f64, max: f64| -> JSResult<u64> {
+                    let value = object.get_opt::<_, f64>(name)?.unwrap_or(default);
+                    if !value.is_finite() || value.fract() != 0.0 || !(0.0..=max).contains(&value) {
+                        return Err(auto_err(format!(
+                            "E_INVALID_ARG: idle {name} must be an integer in 0..={max}"
+                        )));
+                    }
+                    Ok(value as u64)
+                };
+                (
+                    read("timeoutMs", 3000.0, 10000.0)?,
+                    read("quietMs", 200.0, 1000.0)?,
+                )
+            }
+        };
+        let started = tokio::time::Instant::now();
+        let deadline = started + std::time::Duration::from_millis(timeout_ms);
+        let quiet = std::time::Duration::from_millis(quiet_ms);
+        let mut quiet_since: Option<tokio::time::Instant> = None;
+        let pending = loop {
+            let pending =
+                registry::with_registry(|routes| routes.calls.pending_fetches(&app.appid));
+            let now = tokio::time::Instant::now();
+            if pending.is_empty() {
+                let since = *quiet_since.get_or_insert(now);
+                if now.duration_since(since) >= quiet {
+                    break pending;
+                }
+            } else {
+                quiet_since = None;
+            }
+            if now >= deadline {
+                break pending;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        };
+        let idle = pending.is_empty();
+        if !idle {
+            let named: Vec<String> = pending
+                .iter()
+                .take(5)
+                .map(|(method, url, age)| format!("{method} {url} ({age} ms)"))
+                .collect();
+            log::warn!(
+                "{} network not idle after {timeout_ms} ms: {}",
+                app.appid,
+                named.join(", ")
+            );
+        }
+        let list: Vec<Value> = pending
+            .into_iter()
+            .map(|(method, url, age)| serde_json::json!({ "method": method, "url": url, "ageMs": age }))
+            .collect();
+        json_to_js(
+            &ctx,
+            &serde_json::json!({
+                "idle": idle,
+                "waitedMs": started.elapsed().as_millis() as u64,
+                "pending": list,
+            }),
+        )
+    }
+
     /// Captured responses of the app in this run, oldest first; `{ since }`
     /// skips entries up to that `seq`. `{ waitMs }` first waits (bounded) for
     /// calls already in flight; one still unfinished is read next time.
@@ -2018,9 +2092,34 @@ pub(crate) fn decide_request(
     (action, next)
 }
 
+/// One Logic context's share of the call log: the calls it made carry its id,
+/// and are settled as abandoned when the context shuts down.
+struct ContextCalls(u64);
+
+impl ContextCalls {
+    /// The context's id, assigned on first use.
+    fn of(ctx: &JSContext) -> u64 {
+        if let Some(calls) = ctx.get_service::<ContextCalls>() {
+            return calls.0;
+        }
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ctx.set_service(ContextCalls(id));
+        id
+    }
+}
+
+impl rong::JSContextService for ContextCalls {
+    fn on_shutdown(&self) {
+        let context = self.0;
+        registry::with_registry(|routes| routes.calls.abandon_context(context));
+    }
+}
+
 /// The Rust half of the Logic interceptors, as one JS object.
 fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
     let host = JSObject::new(ctx);
+    let context = ContextCalls::of(ctx);
     host.set("active", JSFunc::new(ctx, registry::any_active)?)?;
     host.set("bodyLimit", registry::MAX_REQUEST_BODY_BYTES as f64)?;
     host.set("contractLimit", capture::MAX_CAPTURE_BODY_BYTES as f64)?;
@@ -2081,7 +2180,11 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                 };
                 let kind = if kind == "sse" { "sse" } else { "fetch" };
                 match registry::with_registry(|routes| {
-                    routes.observe(&target.appid, kind, &method, &url)
+                    let observed = routes.observe(&target.appid, kind, &method, &url);
+                    if let Some((id, _)) = observed {
+                        routes.calls.set_context(id, context);
+                    }
+                    observed
                 }) {
                     Some((id, contract)) => json_to_js(&ctx, &serde_json::json!([id, contract])),
                     None => Ok(JSValue::null(&ctx)),

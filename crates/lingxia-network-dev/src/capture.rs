@@ -238,6 +238,8 @@ pub(crate) struct Call {
     pub(crate) raw_url: String,
     /// A contract capture keeps the response, and its body when JSON.
     pub(crate) contract: bool,
+    /// The Logic context that made the call; `0` when not known.
+    pub(crate) context: u64,
     /// The run capturing this call when it was sent, not when it settles.
     pub(crate) contract_owner: Option<String>,
 }
@@ -378,8 +380,49 @@ impl CallLog {
             raw_url: url.to_string(),
             contract,
             contract_owner: None,
+            context: 0,
         });
         self.next_id
+    }
+
+    /// Name the Logic context that made call `id`.
+    pub(crate) fn set_context(&mut self, id: u64, context: u64) {
+        if let Some(call) = self.find(id) {
+            call.context = context;
+        }
+    }
+
+    /// Settle the unfinished calls of a Logic context that is gone: they can no
+    /// longer finish, and must not hold up a wait for the app's network to go quiet.
+    pub(crate) fn abandon_context(&mut self, context: u64) {
+        let now = now_ms();
+        for call in self
+            .calls
+            .iter_mut()
+            .filter(|call| call.context == context && call.duration_ms.is_none())
+        {
+            call.duration_ms = Some(now.saturating_sub(call.started_ms));
+            call.error = Some("abandoned: its Logic context closed".to_string());
+        }
+    }
+
+    /// `appid`'s `fetch`es still on the wire, oldest first: `(method, url, age ms)`.
+    /// An SSE connection is left out; it stays open by design.
+    pub(crate) fn pending_fetches(&self, appid: &str) -> Vec<(String, String, u64)> {
+        let now = now_ms();
+        self.calls
+            .iter()
+            .filter(|call| {
+                call.appid == appid && call.kind == "fetch" && call.duration_ms.is_none()
+            })
+            .map(|call| {
+                (
+                    call.method.clone(),
+                    call.url.clone(),
+                    now.saturating_sub(call.started_ms),
+                )
+            })
+            .collect()
     }
 
     /// Forget an app's calls (tests share the process log).

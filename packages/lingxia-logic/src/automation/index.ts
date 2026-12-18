@@ -2773,6 +2773,24 @@ export interface NetworkDriver {
    * For the test runner's `lxdev test --openapi`.
    */
   responses(options?: { since?: number; waitMs?: number }): Promise<NetworkResponseRecord[]>;
+  /**
+   * Wait until the app has no `fetch` on the wire for `quietMs` (0..1000,
+   * default 200) running, at most `timeoutMs` (0..10000, default 3000). An
+   * open SSE connection does not count. Never rejects for a busy app: `idle`
+   * is false and `pending` names what is still running.
+   *
+   * The test runner waits for it after it relaunches the app for a spec, so
+   * start-up reads land before the spec's routes.
+   */
+  idle(options?: { timeoutMs?: number; quietMs?: number }): Promise<NetworkIdle>;
+}
+
+/** `NetworkDriver.idle()`: whether the app's network went quiet in time. */
+export interface NetworkIdle {
+  idle: boolean;
+  waitedMs: number;
+  /** The `fetch`es still on the wire, oldest first; URLs carry no credentials. */
+  pending: { method: string; url: string; ageMs: number }[];
 }
 
 /**

@@ -46,7 +46,9 @@ import type {
   TerminalDriver,
   ToastRecord,
   NavDriverTarget,
+  NetworkIdle,
 } from "@lingxia/logic/automation";
+export type { NetworkIdle };
 
 /**
  * Every `code` a test can meet on a rejection or a failed test: the
@@ -1113,6 +1115,14 @@ export interface TestNetwork {
   route(pattern: NetworkRoutePattern, handler: NetworkRouteHandler): Promise<TestRoute>;
   /** Calls this test's routes handled, oldest first. */
   calls(): Promise<NetworkCall[]>;
+  /**
+   * Wait until the app has no `fetch` on the wire for `quietMs` (default 200),
+   * at most `timeoutMs` (default 3000); SSE does not count. Never rejects for
+   * a busy app: `idle` is false and `pending` names what still runs. A test
+   * that relaunches already starts after it; call it after a manual
+   * `profile.checkpoint()`/`restore()`, before routing.
+   */
+  idle(options?: { timeoutMs?: number; quietMs?: number }): Promise<NetworkIdle>;
 }
 
 /** `scenario.waitForCall()` target: a rule's target as the file writes it, or its number. */

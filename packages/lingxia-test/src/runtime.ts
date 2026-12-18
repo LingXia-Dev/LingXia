@@ -715,6 +715,31 @@ async function closeVisitors(visiting: Set<string> | undefined, keep: string | u
  * renderer draws a heavy page's first frame later than that. */
 const START_READY_TIMEOUT_MS = 45_000;
 
+/**
+ * Wait out the reads a relaunched app starts on its own (its home's), so they
+ * land before the spec installs routes they were never meant to meet: a read
+ * still on the wire then is answered by the real server, and a page the spec
+ * opens next may share it. Bounded; a host without `network.idle` is not
+ * waited for. Resolves what was still running, or `undefined` when quiet.
+ */
+async function settleNetwork(app: LxAppDriver): Promise<string | undefined> {
+  // An older host has no `idle`, a test host maybe no `network` at all.
+  if (typeof (app.network as Partial<typeof app.network> | undefined)?.idle !== "function") return undefined;
+  let result;
+  try {
+    result = await app.network.idle({ timeoutMs: SETTLE_NETWORK_MS });
+  } catch (error) {
+    if ((error as { code?: unknown })?.code === "E_NOT_SUPPORTED") return undefined;
+    return `could not wait for the relaunched app's reads: ${String((error as Error)?.message ?? error)}`;
+  }
+  if (result.idle) return undefined;
+  const named = result.pending.slice(0, 5).map((call) => `${call.method} ${call.url} (${call.ageMs} ms)`);
+  return `the relaunched app still had reads on the wire after ${result.waitedMs} ms; the spec's routes may miss them: ${named.join(", ")}`;
+}
+
+/** How long a relaunched app's own start-up reads may take before the spec runs anyway. */
+const SETTLE_NETWORK_MS = 3000;
+
 /** Relaunch on the spec's `start` page, or the app's home page. */
 async function relaunchHome(app: LxAppDriver, start?: TestStart, timeoutMs?: number): Promise<void> {
   const page = start?.page ?? (await app.pages())[0]?.name ?? "home";
@@ -1244,7 +1269,11 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         const over = await bringForward(named);
         if (over) await fixture.diagnostic("app", `brought ${named} forward over ${over}`);
       }
-      if (shouldRelaunch) await relaunchHome(fixture.raw, item.start, START_READY_TIMEOUT_MS);
+      if (shouldRelaunch) {
+        await relaunchHome(fixture.raw, item.start, START_READY_TIMEOUT_MS);
+        const busy = await settleNetwork(fixture.raw);
+        if (busy) await fixture.diagnostic("network", busy);
+      }
       phase = "beforeEach";
       for (const hook of resetHooks) { if (hookFiles.get(hook) === source.file) await hook.fn(fixture); }
       for (const hook of hooks) {

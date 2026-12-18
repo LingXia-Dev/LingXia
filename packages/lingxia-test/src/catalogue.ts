@@ -174,7 +174,7 @@ export const DIALOG_DRIVER_API = [
   'watch',
 ] as const;
 export const PROFILE_DRIVER_API = ['checkpoint', 'drop', 'restore'] as const;
-export const NETWORK_DRIVER_API = ['captureResponses', 'requests', 'responses', 'route', 'unrouteAll'] as const;
+export const NETWORK_DRIVER_API = ['captureResponses', 'idle', 'requests', 'responses', 'route', 'unrouteAll'] as const;
 export const NETWORK_ROUTE_API = ['id', 'pattern', 'requests', 'requestsAfter', 'unroute'] as const;
 export const SCENARIO_API = ['calls', 'callsAfter', 'name', 'rules', 'unroute', 'variant'] as const;
 export const LXAPP_MANAGER_API = [

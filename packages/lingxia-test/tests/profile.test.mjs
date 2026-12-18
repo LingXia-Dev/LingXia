@@ -318,3 +318,32 @@ test("restoreProfile rejects a malformed keep at registration", () => {
   assert.throws(() => lxTest("bad", { restoreProfile: { keep: [""] } }, async () => {}), TypeError);
   assert.throws(() => lxTest("bad", { restoreProfile: {} }, async () => {}), TypeError);
 });
+
+test("a relaunched app's own reads land before the spec body, and one still running is named, not failed", async () => {
+  const world = createWorld();
+  fakeProfile(world);
+  const idleCalls = [];
+  let bodyAfterIdle = false;
+  world.app.network = {
+    async idle(options) {
+      idleCalls.push([options, world.navCalls.length]);
+      return { idle: false, waitedMs: 3000, pending: [{ method: "GET", url: "https://api.test/home", ageMs: 3100 }] };
+    },
+  };
+  const host = installFakeHost(world);
+
+  lxTest("relaunches", { restoreProfile: true }, async () => {
+    bodyAfterIdle = idleCalls.length === 1;
+  });
+  lxTest("does not", async () => {});
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.ok(bodyAfterIdle, "the body runs after the wait");
+  assert.equal(idleCalls.length, 1, "a spec that does not relaunch does not wait");
+  assert.deepEqual(idleCalls[0][0], { timeoutMs: 3000 });
+  assert.ok(world.navCalls.slice(0, idleCalls[0][1]).some(([name]) => name === "reset"), "after the relaunch");
+  const named = host.events.filter((event) => event.type === "diagnostic" && event.phase === "network");
+  assert.equal(named.length, 1);
+  assert.match(named[0].message, /GET https:\/\/api\.test\/home \(3100 ms\)/);
+});

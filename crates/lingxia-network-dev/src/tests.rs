@@ -1458,6 +1458,52 @@ ${{error && error.stack}}` }});
     }
 
     #[test]
+    fn a_shut_down_context_leaves_none_of_its_fetches_pending() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let out = rt.block_on(async {
+            let pool = Rong::<RongJS>::builder()
+                .shared()
+                .workers(1)
+                .build()
+                .unwrap();
+            let worker = pool.worker(0).unwrap();
+            let handle = worker
+                .spawn(
+                    async move |js_runtime, _receiver| -> JSResult<(bool, usize, usize)> {
+                        let ctx = js_runtime.context();
+                        let id = ContextCalls::of(&ctx);
+                        let same = ContextCalls::of(&ctx) == id;
+                        let app = "context.shutdown.app";
+                        crate::registry::with_registry(|routes| {
+                            let call =
+                                routes
+                                    .calls
+                                    .begin(app, "fetch", "get", "https://a.test/x", false);
+                            routes.calls.set_context(call, id);
+                        });
+                        let pending = || {
+                            crate::registry::with_registry(|routes| {
+                                routes.calls.pending_fetches(app).len()
+                            })
+                        };
+                        let before = pending();
+                        ctx.shutdown_services();
+                        Ok((same, before, pending()))
+                    },
+                )
+                .await
+                .unwrap();
+            handle.join().await.unwrap()
+        });
+        let (same, before, after) = out;
+        assert!(same, "one id per context");
+        assert_eq!((before, after), (1, 0));
+    }
+
+    #[test]
     fn unwatched_calls_reach_the_natives_and_wrapping_is_idempotent() {
         // Another test's run turns interception on process-wide.
         let _serial = serial();
@@ -2329,6 +2375,45 @@ mod scenarios {
         assert_eq!(recent[0]["method"], "GET");
         assert_eq!(recent[0]["source"], "network");
         assert_eq!(recent[0]["status"], 200);
+    }
+
+    #[test]
+    fn only_unfinished_fetches_of_the_app_keep_its_network_busy() {
+        let mut calls = capture::CallLog::new();
+        let done = calls.begin("app", "fetch", "get", "https://api.test/done", false);
+        calls.settle(done, &Settled::default());
+        calls.begin("app", "sse", "get", "https://api.test/stream", false);
+        calls.begin("other", "fetch", "get", "https://api.test/theirs", false);
+        calls.begin(
+            "app",
+            "fetch",
+            "get",
+            "https://api.test/me?token=abc",
+            false,
+        );
+        let pending = calls.pending_fetches("app");
+        assert_eq!(
+            pending.len(),
+            1,
+            "settled, SSE and another app's calls do not count"
+        );
+        assert_eq!(pending[0].0, "GET");
+        assert_eq!(pending[0].1, "https://api.test/me?token=***");
+    }
+
+    #[test]
+    fn a_closed_context_leaves_none_of_its_calls_pending() {
+        let mut calls = capture::CallLog::new();
+        let closed = calls.begin("app", "fetch", "get", "https://api.test/old", false);
+        calls.set_context(closed, 7);
+        let live = calls.begin("app", "fetch", "get", "https://api.test/new", false);
+        calls.set_context(live, 8);
+        calls.abandon_context(7);
+        let pending = calls.pending_fetches("app");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].1, "https://api.test/new");
+        let recent = calls.recent(0, 20, &[]);
+        assert_eq!(recent[0]["error"], "abandoned: its Logic context closed");
     }
 
     #[test]

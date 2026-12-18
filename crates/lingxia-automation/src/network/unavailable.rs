@@ -56,6 +56,11 @@ impl JSNetworkDriver {
     async fn responses(&self, _options: Optional<JSValue>) -> JSResult<JSValue> {
         Err(crate::error::not_supported(UNAVAILABLE))
     }
+
+    #[js_method]
+    async fn idle(&self, _options: Optional<JSValue>) -> JSResult<JSValue> {
+        Err(crate::error::not_supported(UNAVAILABLE))
+    }
 }
 
 const MOCK_UNAVAILABLE: &str = "mocks and scenarios are not built into this host; they work \
