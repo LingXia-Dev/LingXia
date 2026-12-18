@@ -11,7 +11,7 @@
   "exports": {
     ".": {
       "types": "./index.d.ts",
-      "node": "./node.js",
+      "node": "./index.node.js",
       "default": "./index.js"
     },
     "./page": {
@@ -69,7 +69,7 @@
     "schemas",
     "index.js",
     "index.d.ts",
-    "node.js",
+    "index.node.js",
     "testing.js",
     "testing.d.ts",
     "format.js",

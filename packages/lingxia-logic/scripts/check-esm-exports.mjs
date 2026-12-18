@@ -2,7 +2,7 @@
 // 1. Every exported JS subpath resolves to real ESM (the lxapp Logic bundler inlines
 //    `import` targets verbatim, so any CommonJS syntax crashes module evaluation).
 // 2. Every runtime value declared in `index.d.ts` and `testing.d.ts` is actually exported
-//    by its runtime entry points (`index.js`, `node.js`, `testing.js`).
+//    by its runtime entry points (`index.js`, `index.node.js`, `testing.js`).
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -80,7 +80,7 @@ for (const [subpath, entry] of Object.entries(manifest.exports)) {
 }
 
 const PARITY_PAIRS = [
-  ['index.d.ts', ['index.js', 'node.js']],
+  ['index.d.ts', ['index.js', 'index.node.js']],
   ['testing.d.ts', ['testing.js']],
 ];
 

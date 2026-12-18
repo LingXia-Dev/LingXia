@@ -2055,6 +2055,12 @@ jobs:
       - name: Check that examples do not import from each other
         run: node scripts/ci/check-example-imports.mjs
 
+      # A `node.js` beside a package.json hangs every `node …` npm script there on Windows.
+      - name: Check that no package root shadows a command on Windows
+        run: |
+          node --test scripts/ci/check-command-shadowing.test.mjs
+          node scripts/ci/check-command-shadowing.mjs
+
       - name: Check every semantic role has a native mapping
         run: node scripts/ci/check-semantic-roles.mjs
 

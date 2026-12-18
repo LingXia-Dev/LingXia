@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { LxError } from "@lingxia/logic/error";
-import { lx as importedLx } from "./node.js";
+import { lx as importedLx } from "./index.node.js";
 
-// Read right after node.js ran, so they are this copy's even if another copy loads later.
+// Read right after index.node.js ran, so they are this copy's even if another copy loads later.
 const {
   setLx,
   setPluginMock,
