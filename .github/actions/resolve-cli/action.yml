@@ -43,10 +43,12 @@ runs:
     # lingxia-cli vendors OpenSSL, whose Configure runs under Perl. In a
     # bash step Git's MSYS perl shadows Strawberry Perl and lacks the modules
     # Configure needs, so point openssl-src at the runner's Strawberry Perl.
-    - name: Use Strawberry Perl for the vendored OpenSSL build
+    - name: Use Strawberry Perl and LLVM libclang on Windows
       if: inputs.use-artifact != 'true' && runner.os == 'Windows'
       shell: bash
-      run: printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      run: |
+        printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+        printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
     - name: Resolve lingxia and lxdev
       if: inputs.use-artifact != 'true'

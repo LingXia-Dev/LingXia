@@ -807,6 +807,8 @@ jobs:
       # `shell: bash` the MSYS perl from Git wins the PATH and lacks the
       # modules OpenSSL's Configure needs; use the runner's Strawberry Perl.
       OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+      # rong_jscore_sys runs bindgen against the prebuilt JSCOnly headers on Windows x64.
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
     steps:
       - uses: actions/checkout@v5
 
@@ -989,6 +991,11 @@ jobs:
       - name: Check CLI fingerprint inputs
         shell: bash
         run: bash scripts/ci/test-cli-fingerprint.sh
+
+      - name: Configure libclang (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append'
 
       - name: Build CLI (release)
         run: cargo build -p lingxia-cli --release --target ${{ matrix.target }}

@@ -125,10 +125,12 @@ jobs:
       # Vendored OpenSSL (lingxia-cli) configures itself with Perl. Under
       # `shell: bash` the MSYS perl from Git wins the PATH and lacks the
       # modules OpenSSL's Configure needs; use the runner's Strawberry Perl.
-      - name: Use Strawberry Perl for the vendored OpenSSL build
+      - name: Use Strawberry Perl and LLVM libclang on Windows
         if: ${{ matrix.os == 'windows' }}
         shell: bash
-        run: printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+        run: |
+          printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+          printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: Verify tag matches CLI package version
         # Windows runners default to PowerShell; force Git Bash for awk + [ ].

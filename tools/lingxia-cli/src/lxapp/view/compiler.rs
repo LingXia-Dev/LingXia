@@ -269,7 +269,7 @@ impl ViewCompiler {
 
         let worker = std::thread::Builder::new()
             .name("lingxia-view-compiler".to_string())
-            .stack_size(8 * 1024 * 1024)
+            .stack_size(super::engine::WORKER_STACK_SIZE)
             .spawn(move || {
                 let mut local = match LocalViewCompiler::new(&project_root) {
                     Ok(c) => {
@@ -356,23 +356,27 @@ impl LocalViewCompiler {
         let (runtime, context) = super::engine::runtime();
 
         let state = Arc::new(Mutex::new(HostState::new(project_root.to_path_buf())));
-        install_host_bindings(&context, &state, &view_pkg)?;
+        context.handle_scope(|| -> Result<()> {
+            install_host_bindings(&context, &state, &view_pkg)?;
 
-        context
-            .eval::<()>(Source::from_bytes(HOST_POLYFILLS_JS))
-            .map_err(|e| anyhow!("eval host polyfills: {e:?}"))?;
+            context
+                .eval::<()>(Source::from_bytes(HOST_POLYFILLS_JS))
+                .map_err(|e| anyhow!("eval host polyfills: {e:?}"))?;
 
-        let bootstrap = format!(
-            "var __lx_mod = {{ exports: {{}} }};\n\
-             (function(module, exports) {{\n{engine}\n}})(__lx_mod, __lx_mod.exports);\n\
-             globalThis.__lxCompiler = __lx_mod.exports;\n"
-        );
-        context
-            .eval::<()>(Source::from_bytes(bootstrap))
-            .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"))?;
-        context
-            .eval::<()>(Source::from_bytes(DRIVER_JS))
-            .map_err(|e| anyhow!("eval view compiler driver: {e:?}"))?;
+            let bootstrap = format!(
+                "var __lx_mod = {{ exports: {{}} }};\n\
+                 (function(module, exports) {{\n{engine}\n}})(__lx_mod, __lx_mod.exports);\n\
+                 globalThis.__lxCompiler = __lx_mod.exports;\n"
+            );
+            context
+                .eval::<()>(Source::from_bytes(bootstrap))
+                .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"))?;
+            context
+                .eval::<()>(Source::from_bytes(DRIVER_JS))
+                .map_err(|e| anyhow!("eval view compiler driver: {e:?}"))?;
+            Ok(())
+        })?;
+        let _ = runtime.run_engine_timers();
 
         Ok(Self {
             runtime,
@@ -409,17 +413,23 @@ impl LocalViewCompiler {
         })
         .to_string();
 
-        let global = self.context.global();
-        global
-            .set("__lxBuildReq", request.as_str())
-            .map_err(|e| anyhow!("set __lxBuildReq: {e:?}"))?;
-        self.context
-            .eval::<()>(Source::from_bytes(
-                "globalThis.__lxRunBuildPages(globalThis.__lxBuildReq);",
-            ))
-            .map_err(|e| anyhow!("invoke __lxRunBuildPages: {e:?}"))?;
+        // Closing `handle_scope` drains queued Promise microtasks on JSC in one VM entry.
+        self.context.handle_scope(|| -> Result<()> {
+            let global = self.context.global();
+            global
+                .set("__lxBuildReq", request.as_str())
+                .map_err(|e| anyhow!("set __lxBuildReq: {e:?}"))?;
+            self.context
+                .eval::<()>(Source::from_bytes(
+                    "globalThis.__lxRunBuildPages(globalThis.__lxBuildReq); globalThis.__lxBuildReq = null;",
+                ))
+                .map_err(|e| anyhow!("invoke __lxRunBuildPages: {e:?}"))?;
+            Ok(())
+        })?;
 
-        let raw = self.drain_result()?;
+        let raw = self.drain_result();
+        let _ = self.runtime.run_engine_timers();
+        let raw = raw?;
         let parsed: RawOutcome =
             serde_json::from_str(&raw).context("parse view compiler response")?;
         if !parsed.ok {
@@ -435,15 +445,14 @@ impl LocalViewCompiler {
     fn drain_result(&self) -> Result<String> {
         for _ in 0..100_000 {
             let _ = self.runtime.run_pending_jobs();
-            let done: bool = self
+            let result: Option<String> = self
                 .context
-                .eval(Source::from_bytes("globalThis.__lxBuildResult !== null"))
-                .map_err(|e| anyhow!("check __lxBuildResult: {e:?}"))?;
-            if done {
-                return self
-                    .context
-                    .eval::<String>(Source::from_bytes("globalThis.__lxBuildResult"))
-                    .map_err(|e| anyhow!("read __lxBuildResult: {e:?}"));
+                .eval(Source::from_bytes(
+                    "(() => { const r = globalThis.__lxBuildResult; if (r != null) globalThis.__lxBuildResult = null; return r; })()",
+                ))
+                .map_err(|e| anyhow!("poll __lxBuildResult: {e:?}"))?;
+            if let Some(raw) = result {
+                return Ok(raw);
             }
         }
         bail!("GPU View compiler promise did not settle")
