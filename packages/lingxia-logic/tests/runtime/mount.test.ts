@@ -988,7 +988,7 @@ test("store.update commits moved children and validates inserted objects even af
   rows.update(d => { d.push(external); void d[2].info.n; });
   external.info.n++;
   assert.equal(rows.get()[2].info.n, 3);
-  assert.ok(Object.isFrozen(rows.get()[2].info));
+  assert.equal(Object.isFrozen(rows.get()[2].info), true);
   assert.throws(() => rows.update(d => { d.push(new Date() as never); void d[3]; }), /JSON data/);
   const bag = defineStore({} as Record<string, { n: number }>);
   bag.update(d => { d.a = { n: 1 }; d.a.n++; d.b = d.a; });
@@ -1039,5 +1039,5 @@ test("array mutators keep returning draft rows through moves and chained edits",
     d.unshift(removed);
   });
   assert.deepEqual(rows.get().map(row => row.info.n), [6, 2]);
-  assert.ok(Object.isFrozen(rows.get()[0].info));
+  assert.equal(Object.isFrozen(rows.get()[0].info), true);
 });
