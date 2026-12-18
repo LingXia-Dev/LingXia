@@ -131,6 +131,7 @@ fn frame_gap_past(
     (owed > threshold).then_some(owed)
 }
 
+/// The gap logic at a fixed 1 s threshold; each platform's `FRAME_GAP` differs.
 #[cfg(test)]
 fn frame_gap(
     demand: Duration,
@@ -138,7 +139,13 @@ fn frame_gap(
     window_changed_at: Option<Duration>,
     now: Duration,
 ) -> Option<Duration> {
-    frame_gap_past(demand, shown_at, window_changed_at, now, FRAME_GAP)
+    frame_gap_past(
+        demand,
+        shown_at,
+        window_changed_at,
+        now,
+        Duration::from_secs(1),
+    )
 }
 
 fn micros(duration: Duration) -> u64 {
@@ -1710,7 +1717,7 @@ impl<A: PlatformAdapter> Inner<A> {
 
 #[cfg(test)]
 mod frame_gap_tests {
-    use super::{FRAME_GAP, frame_gap};
+    use super::frame_gap;
     use std::time::Duration;
 
     fn ms(ms: u64) -> Duration {
@@ -1723,10 +1730,7 @@ mod frame_gap_tests {
             frame_gap(ms(1_000), ms(0), None, ms(2_500)),
             Some(ms(1_500))
         );
-        assert_eq!(
-            frame_gap(ms(1_000), ms(0), None, ms(1_000) + FRAME_GAP),
-            None
-        );
+        assert_eq!(frame_gap(ms(1_000), ms(0), None, ms(2_000)), None);
     }
 
     #[test]

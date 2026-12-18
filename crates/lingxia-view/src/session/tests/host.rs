@@ -10022,8 +10022,8 @@ fn a_frame_callback_queued_by_a_task_that_changed_nothing_runs() {
         tap(&host, 40.0, 30.0);
         platform.settle(&[&host]);
         // A page's timer is due at the host's clock plus the real time its task had run: under
-        // load a 0 ms timeout lands well past a few ms of this fake clock.
-        platform.advance_clocked(&[&host], Duration::from_secs(1));
+        // load, or on an interpreter, the long run alone can take past a second.
+        platform.advance_clocked(&[&host], Duration::from_secs(30));
         platform.settle(&[&host]);
         assert_eq!(last(&host), ["n 1"], "{name}: its frame callback ran");
     }

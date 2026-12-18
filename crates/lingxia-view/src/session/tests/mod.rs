@@ -2225,12 +2225,16 @@ fn a_focused_link_rings_each_line_piece_in_the_scene_only_while_focus_is_visible
         }
     }
     assert_eq!(boxes.len(), 2, "one ring per line: {boxes:?}");
-    // The exact boxes with the built-in font (2px focus-ring offset on both axes): "terms of" then "service today".
+    // The exact boxes with macOS's system font (2px focus-ring offset on both axes): "terms of"
+    // then "service today". Other platforms' fonts have other metrics; the checks below hold on all.
     let expected = [
         [67.38281, -2.0, 44.0, 19.210_938],
         [-2.0, 14.0, 116.05469, 19.210_938],
     ];
     for (inner, expected) in boxes.iter().zip(expected) {
+        if !cfg!(target_os = "macos") {
+            break;
+        }
         assert!(
             inner
                 .iter()

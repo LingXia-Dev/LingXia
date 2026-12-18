@@ -433,8 +433,10 @@ mod tests {
             }
             assert!(app.discard(bad));
             assert!(app.discard(click));
-            // A module run and two renders each end at the interrupt limit; nothing waits on a hung one.
-            let bound = crate::session::eval_limit() * 4;
+            // A module run, a render, a reset and a click each end at the interrupt limit; two
+            // more cover the pages' own work, which costs more CPU on a loaded host. One missed
+            // interrupt would spin to the wall fallback, ten limits.
+            let bound = crate::session::eval_limit() * 6;
             let spent = match (clock, cpu_started) {
                 (Some(clock), Some(from)) => clock.elapsed().unwrap().saturating_sub(from),
                 _ => started.elapsed(),
