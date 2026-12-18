@@ -3048,7 +3048,7 @@ mod tests {
     fn the_generated_native_client_ships_first_without_an_import() {
         let temp = TempDir::new().unwrap();
         let bundle = native_project(
-            &temp.path().canonicalize().unwrap(),
+            &dunce::canonicalize(temp.path()).unwrap(),
             "export default globalThis.defineApp({});\n",
         );
         let client = bundle
@@ -3070,7 +3070,7 @@ mod tests {
     fn an_lingxia_native_import_is_the_bundled_client() {
         let temp = TempDir::new().unwrap();
         let bundle = native_project(
-            &temp.path().canonicalize().unwrap(),
+            &dunce::canonicalize(temp.path()).unwrap(),
             "import { native } from '@lingxia/native';\nglobalThis.client = native;\nexport default globalThis.defineApp({});\n",
         );
         assert_eq!(

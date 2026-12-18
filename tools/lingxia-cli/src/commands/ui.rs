@@ -877,7 +877,7 @@ mod tests {
         let entry = &value["components"][0];
         assert_eq!(entry["package"], "@kit/core");
         assert_eq!(entry["props"][1]["name"], "label");
-        assert!(entry["doc"].as_str().unwrap().ends_with("docs/Button.md"));
+        assert!(Path::new(entry["doc"].as_str().unwrap()).ends_with("docs/Button.md"));
     }
 
     #[test]

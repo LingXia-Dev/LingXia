@@ -6,6 +6,11 @@ packages/lingxia-logic/api.json text eol=lf
 packages/lingxia-view/api.json text eol=lf
 packages/lingxia-logic/src/generated/** text eol=lf
 packages/lingxia-logic/src/testing/lx-mock-shape.ts text eol=lf
+crates/lingxia-logic/src/i18n_generated.rs text eol=lf
+packages/lingxia-view/src/generated/words.js text eol=lf
+packages/lingxia-view/messages/en.json text eol=lf
+packages/liuli/core/src/i18n/words.ts text eol=lf
+packages/liuli/core/messages/en.json text eol=lf
 # The CLI embeds its scaffold templates: the same bytes whichever OS built it.
 tools/lingxia-cli/templates/** text eol=lf
 tools/lingxia-cli/templates/**/*.bat -text

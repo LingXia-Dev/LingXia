@@ -723,11 +723,15 @@ pub(crate) fn check_host(project_root: &Path, config: &LingXiaConfig) -> Vec<Str
         .iter()
         .find(|(_, text)| text.contains("@main"))
         .map_or_else(|| ios_dir.join("Sources"), |(path, _)| path.clone());
-    let shown = app.strip_prefix(project_root).unwrap_or(&app);
+    let shown = app
+        .strip_prefix(project_root)
+        .unwrap_or(&app)
+        .to_string_lossy()
+        .replace('\\', "/");
     vec![format!(
         "{}: appLinks are configured but the iOS app does not install LingxiaAppDelegate, so a \
          cold link opens over the home page. Add to the App struct:\n    {APP_DELEGATE_LINE}",
-        shown.display()
+        shown
     )]
 }
 

@@ -126,11 +126,12 @@ pub(super) fn feeds_gpu(dir: &Path, record: &Path, path: &Path) -> bool {
 
 /// `path` with symlinks resolved; a vanished file resolves through its directory.
 pub(super) fn canonical(path: &Path) -> PathBuf {
-    path.canonicalize()
-        .unwrap_or_else(|_| match (path.parent(), path.file_name()) {
-            (Some(parent), Some(name)) => canonical(parent).join(name),
-            _ => path.to_path_buf(),
-        })
+    // `dunce`: std's canonical Windows paths are verbatim (`\\?\C:\…`) and never equal the
+    // plain ones the watcher and project discovery hold.
+    dunce::canonicalize(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => path.to_path_buf(),
+    })
 }
 
 /// A page compiler kept warm for the session: loading it once keeps Tailwind & analysis caches hot.

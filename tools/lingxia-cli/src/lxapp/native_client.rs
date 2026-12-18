@@ -259,7 +259,12 @@ fn undeclared_extension(
         else {
             continue;
         };
-        let file = file.strip_prefix(lxapp_root).unwrap_or(&file).display();
+        // Project-relative, written the same on every platform.
+        let file = file
+            .strip_prefix(lxapp_root)
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
         let access = if ns.contains('-') {
             format!("native[\"{ns}\"]")
         } else {
@@ -685,8 +690,8 @@ fn save_cached_graph(
     let changed_meanwhile = watched_paths.iter().any(|path| {
         path.file_name().is_none_or(|name| name != "Cargo.lock")
             && fs::metadata(path)
-            .and_then(|meta| meta.modified())
-            .is_ok_and(|modified| modified > resolve_started)
+                .and_then(|meta| meta.modified())
+                .is_ok_and(|modified| modified > resolve_started)
     });
     if changed_meanwhile {
         return;

@@ -879,14 +879,15 @@ mod tests {
         assert_eq!(value, ANDROID_OPERATOR_PROTOCOL);
     }
 
-    /// A wedged adb and an operator that ignores stdin EOF still stop within the budget.
+    /// A wedged adb and an operator that ignores stdin EOF still stop within the budget. Unix
+    /// only: both are shell scripts.
+    #[cfg(unix)]
     #[test]
     fn a_stop_fits_its_budget_when_adb_hangs() {
         let dir = std::env::temp_dir().join(format!("lingxia-op-stop-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let adb = dir.join("adb");
         std::fs::write(&adb, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -936,10 +937,13 @@ mod tests {
         );
     }
 
+    /// Each op the operator was asked, with its arguments.
+    type OpLog = Arc<Mutex<Vec<(String, Value)>>>;
+
     /// Downloads over an operator that answers each op with `answer(op, args)`.
     fn served(
         answer: impl Fn(&str, &Value) -> Result<Value, OperatorError> + Send + Sync + 'static,
-    ) -> (Downloads, Arc<Mutex<Vec<(String, Value)>>>) {
+    ) -> (Downloads, OpLog) {
         let log = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&log);
         let downloads = Downloads::for_app("com.example.app".into());

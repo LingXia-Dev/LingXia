@@ -1867,7 +1867,10 @@ mod tests {
                 && fs::canonicalize(path).unwrap() == fs::canonicalize(&user_skill).unwrap()
         };
         assert!(linked(&legacy));
-        fs::remove_file(&legacy).unwrap();
+        // A directory link on Windows is removed as a directory.
+        fs::remove_file(&legacy)
+            .or_else(|_| fs::remove_dir(&legacy))
+            .unwrap();
         fs::create_dir_all(&legacy).unwrap();
         fs::write(legacy.join(SKILL_OWNER_FILE), &template.slug).unwrap();
         sync_assets(home.path(), &template, None).unwrap();

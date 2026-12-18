@@ -136,6 +136,8 @@ fn offer(package: &str, dir: &Path) -> Result<Option<Offer>> {
     let plain = Path::new(relative);
     if !relative.is_empty()
         && plain.is_relative()
+        // `/etc` is relative on Windows (no drive), but rooted: never inside the package.
+        && !plain.has_root()
         && !plain
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
