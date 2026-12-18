@@ -711,8 +711,8 @@ async function closeVisitors(visiting: Set<string> | undefined, keep: string | u
   return closed;
 }
 
-/** A spec's start page waits inside the spec's own budget, past the driver's 15 s: a software
- * renderer draws a heavy page's first frame later than that. */
+/** A spec's start page waits inside the spec's own budget, at most this, past the driver's
+ * 15 s: a software renderer draws a heavy page's first frame later than that. */
 const START_READY_TIMEOUT_MS = 45_000;
 
 /**
@@ -738,7 +738,7 @@ async function settleNetwork(app: LxAppDriver): Promise<string | undefined> {
 }
 
 /** How long a relaunched app's own start-up reads may take before the spec runs anyway. */
-const SETTLE_NETWORK_MS = 3000;
+const SETTLE_NETWORK_MS = 10_000;
 
 /** Relaunch on the spec's `start` page, or the app's home page. */
 async function relaunchHome(app: LxAppDriver, start?: TestStart, timeoutMs?: number): Promise<void> {
@@ -1270,7 +1270,10 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         if (over) await fixture.diagnostic("app", `brought ${named} forward over ${over}`);
       }
       if (shouldRelaunch) {
-        await relaunchHome(fixture.raw, item.start, START_READY_TIMEOUT_MS);
+        // No longer than the spec has left: the host's wait outlives an abandoned body, and
+        // the cleanup after a timeout would queue behind it past the run's hang watchdog.
+        const left = timeout - (Date.now() - caseStarted);
+        await relaunchHome(fixture.raw, item.start, Math.max(1_000, Math.min(START_READY_TIMEOUT_MS, left)));
         const busy = await settleNetwork(fixture.raw);
         if (busy) await fixture.diagnostic("network", busy);
       }

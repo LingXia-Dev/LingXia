@@ -111,6 +111,20 @@ function createDialogs() {
   return { driver, logic, get watching() { return watch !== undefined; } };
 }
 
+/**
+ * `calls` with each relaunch's `timeoutMs` checked to be what a spec of `timeout` had left
+ * (a little under it), then written `"left"`.
+ */
+export function startWaits(calls, timeout) {
+  return calls.map(([name, options]) => {
+    if (name !== "reset" || options.timeoutMs === undefined) return [name, options];
+    if (!(options.timeoutMs <= timeout && options.timeoutMs > timeout - 5_000)) {
+      throw new Error(`a relaunch waited ${options.timeoutMs}ms, not the ${timeout}ms spec's time left`);
+    }
+    return [name, { ...options, timeoutMs: "left" }];
+  });
+}
+
 export function createWorld(options = {}) {
   const worldFrames = options.frames;
   const worldOwed = options.owed;

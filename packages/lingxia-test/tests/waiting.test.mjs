@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
+import { createWorld, installFakeHost, startWaits } from "./helpers/fake-host.mjs";
 import { test as lxTest, expect } from "../dist/index.js";
 import { reset, run, DEFAULT_ACTION_TIMEOUT_MS, DEFAULT_TEST_TIMEOUT_MS } from "../dist/runner.js";
 
@@ -395,9 +395,9 @@ test("a `start` spec relaunches on that page, with its query, before beforeEach,
   });
 
   await globalThis.__LINGXIA_TEST__.run();
-  assert.deepEqual(world.navCalls, [
-    ["reset", { page: "home", waitUntil: "ready", timeoutMs: 45000 }],
-    ["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: 45000 }],
+  assert.deepEqual(startWaits(world.navCalls, 30_000), [
+    ["reset", { page: "home", waitUntil: "ready", timeoutMs: "left" }],
+    ["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: "left" }],
   ]);
   assert.deepEqual(order, ["beforeEach on home", "beforeEach on detail", "body on detail"]);
   const report = JSON.parse(decodeAttachment(attachments, "report.json"));

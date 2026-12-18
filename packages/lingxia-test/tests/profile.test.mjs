@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
+import { createWorld, installFakeHost, startWaits } from "./helpers/fake-host.mjs";
 import { test as lxTest } from "../dist/index.js";
 import { reset, run } from "../dist/runner.js";
 
@@ -68,7 +68,7 @@ test("restoreProfile rolls a spec's writes back before the next spec", async () 
   assert.equal(profile.checkpoints.size, 0);
   // The checkpoint is taken before the implied relaunch.
   assert.equal(profile.calls[0][1], 0);
-  assert.deepEqual(world.navCalls.filter(([name]) => name === "reset"), [["reset", { page: "home", waitUntil: "ready", timeoutMs: 45000 }]],
+  assert.deepEqual(startWaits(world.navCalls.filter(([name]) => name === "reset"), 30_000), [["reset", { page: "home", waitUntil: "ready", timeoutMs: "left" }]],
     "restoreProfile relaunches on the home page");
   const traced = report.cases[0].steps.map((step) => step.name);
   assert.ok(traced.includes("profile.checkpoint") && traced.includes("profile.restore"));
@@ -85,7 +85,7 @@ test("restoreProfile relaunches on the spec's start page, after the checkpoint",
   const report = await run();
   assert.equal(report.failed, 0, JSON.stringify(report.cases));
   assert.equal(landed, "detail");
-  assert.deepEqual(world.navCalls, [["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: 45000 }]]);
+  assert.deepEqual(startWaits(world.navCalls, 30_000), [["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: "left" }]]);
   assert.equal(profile.calls[0][0], "checkpoint");
   assert.equal(profile.calls[0][1], 0, "the checkpoint is taken before the relaunch");
 });
@@ -341,7 +341,7 @@ test("a relaunched app's own reads land before the spec body, and one still runn
   assert.equal(report.failed, 0, JSON.stringify(report.cases));
   assert.ok(bodyAfterIdle, "the body runs after the wait");
   assert.equal(idleCalls.length, 1, "a spec that does not relaunch does not wait");
-  assert.deepEqual(idleCalls[0][0], { timeoutMs: 3000 });
+  assert.deepEqual(idleCalls[0][0], { timeoutMs: 10_000 });
   assert.ok(world.navCalls.slice(0, idleCalls[0][1]).some(([name]) => name === "reset"), "after the relaunch");
   const named = host.events.filter((event) => event.type === "diagnostic" && event.phase === "network");
   assert.equal(named.length, 1);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
+import { createWorld, installFakeHost, startWaits } from "./helpers/fake-host.mjs";
 import { test as lxTest, expect, AssertionError, TEST_ERROR_CODES, TimeoutError } from "../dist/index.js";
 import { reset, run } from "../dist/runner.js";
 
@@ -203,10 +203,9 @@ test("test.configure sets file defaults; a spec's own options override them", as
   assert.deepEqual(overrides.tags, ["routed", "smoke", "own"]);
   assert.deepEqual(overrides.covers, ["DEV-1", "DEV-2"]);
   // `start`: the file's page for the first spec, the spec's own (with its query) for the second.
-  assert.deepEqual(world.navCalls.filter(([name]) => name === "reset").map(([, options]) => options), [
-    { page: "dashboard", waitUntil: "ready", timeoutMs: 45000 },
-    { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: 45000 },
-  ]);
+  const [first, second] = world.navCalls.filter(([name]) => name === "reset").map(([, options]) => options);
+  assert.deepEqual(startWaits([["reset", first]], 1_234), [["reset", { page: "dashboard", waitUntil: "ready", timeoutMs: "left" }]]);
+  assert.deepEqual(startWaits([["reset", second]], 5_000), [["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: "left" }]]);
 });
 
 lxTest("test.configure rejects an id and malformed options at registration", () => {
