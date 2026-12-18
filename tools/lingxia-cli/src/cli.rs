@@ -581,11 +581,19 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         command: theme::ThemeCommand,
     },
 
-    /// Remove generated build artifacts (or shared ~/.lingxia/cache with --cache)
+    /// Remove generated build artifacts (preserves node_modules unless --deps is passed)
     Clean {
+        /// Also remove node_modules directories
+        #[arg(long)]
+        deps: bool,
+
         /// Remove shared CLI caches under ~/.lingxia/cache (preserves credentials and config)
         #[arg(long)]
         cache: bool,
+
+        /// Machine-readable JSON output
+        #[arg(long)]
+        json: bool,
     },
 
     /// Generate or update app icons

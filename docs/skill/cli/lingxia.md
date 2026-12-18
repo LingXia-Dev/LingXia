@@ -141,7 +141,7 @@ value for each contrast miss.
 ## `lingxia clean`
 
 Removes generated artifacts. Use it when a `lingxia.yaml` change seems ignored
-after a rebuild.
+after a rebuild. `node_modules` stay unless `--deps` is given.
 
 ## `lingxia package`
 

@@ -344,8 +344,12 @@ fn dispatch(command: Commands) -> Result<()> {
                 "Added {tag}: i18n/{tag}.json; `lingxia check` lists the keys left to translate."
             );
         }
-        Commands::Clean { cache } => {
-            commands::clean::execute(cache)?;
+        Commands::Clean { deps, cache, json } => {
+            commands::clean::execute(commands::clean::CleanOptions {
+                deps,
+                global_cache: cache,
+                json,
+            })?;
         }
         Commands::Package {
             package_options,
