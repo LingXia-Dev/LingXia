@@ -90,8 +90,17 @@ const files = Object.keys(result.metafile.inputs)
   .filter(path => path.startsWith(root + sep) && !path.includes(`${sep}node_modules${sep}`))
   .map(path => relative(root, path).split(sep).join('/'))
   .sort();
+const normalizeLf = buf => {
+  if (!buf.includes(13)) return buf;
+  const out = [];
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] === 13 && buf[i + 1] === 10) continue;
+    out.push(buf[i]);
+  }
+  return Buffer.from(out);
+};
 const fingerprint = createHash('sha256');
-for (const file of files) fingerprint.update(`${file}\0`).update(readFileSync(resolve(root, file))).update('\0');
+for (const file of files) fingerprint.update(`${file}\0`).update(normalizeLf(readFileSync(resolve(root, file)))).update('\0');
 const abi = Number(/^export const ENGINE_ABI = (\d+);$/m.exec(readFileSync(hostEngine, 'utf8'))?.[1]);
 if (!abi) throw new Error(`${hostEngine}: no ENGINE_ABI`);
 

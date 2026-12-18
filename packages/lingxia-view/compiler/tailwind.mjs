@@ -1,6 +1,6 @@
 import { compile, __unstable__loadDesignSystem as loadDesignSystem } from 'tailwindcss';
 import postcss from 'postcss';
-import { tailwindTheme } from './host.mjs';
+import { createHash, tailwindTheme } from './host.mjs';
 import { tokenSelectorTheme, validateTokens, fontFaces, classRulesAsUtilities } from './stylesheets.mjs';
 import { lowerAnimation, transitionEasing as lowerEasing } from './animation.mjs';
 import { css as cssStyle, keywords, style as styleTable, limits, roles, scales, scaleDefaults } from '../src/generated/contract.js';
@@ -1137,8 +1137,53 @@ const paintsRole = result => Object.entries(result.style).some(([key, value]) =>
 
 // A warm dev compiler rebuilds one page per save; Tailwind's compile of the theme is the slow part.
 const compilers = new Map();
-/** Whether `theme` already has a warm Tailwind compile. */
-export const tailwindWarm = theme => compilers.has(theme);
+const persistedThemes = new Map();
+let tailwindCacheDirty = false;
+const themeHashOf = theme => createHash('sha256').update(theme).digest('hex');
+
+/** Whether `theme` already has a warm Tailwind compile or hydrated rule cache. */
+export const tailwindWarm = theme => compilers.has(theme) || persistedThemes.has(themeHashOf(theme));
+
+/** Hydrates lowered Tailwind utility rules and cascade order from `.lingxia/compile-cache.json`. */
+export function hydrateTailwindCache(raw) {
+  if (!raw || typeof raw !== 'object') return;
+  for (const [hash, entry] of Object.entries(raw)) {
+    if (!entry || typeof entry !== 'object' || !Array.isArray(entry.markers) || !entry.candidates) continue;
+    let target = persistedThemes.get(hash);
+    if (!target) {
+      target = {
+        faces: new Set(Array.isArray(entry.faces) ? entry.faces : []),
+        markers: new Set(entry.markers),
+        rulesByCandidate: new Map(),
+        orderByCandidate: new Map(),
+      };
+      if (persistedThemes.size >= 16) persistedThemes.delete(persistedThemes.keys().next().value);
+      persistedThemes.set(hash, target);
+    }
+    for (const [name, item] of Object.entries(entry.candidates)) {
+      if (!target.rulesByCandidate.has(name) && item && Array.isArray(item.rules)) {
+        target.rulesByCandidate.set(name, item.rules);
+        target.orderByCandidate.set(name, typeof item.order === 'string' ? BigInt(item.order) : null);
+      }
+    }
+  }
+}
+
+/** Snapshots lowered Tailwind utility rules for `.lingxia/compile-cache.json`. */
+export function snapshotTailwindCache() {
+  const dirty = tailwindCacheDirty;
+  tailwindCacheDirty = false;
+  const data = {};
+  for (const [hash, entry] of persistedThemes) {
+    const candidates = {};
+    for (const [name, rules] of entry.rulesByCandidate) {
+      const ord = entry.orderByCandidate.get(name);
+      candidates[name] = { order: typeof ord === 'bigint' ? ord.toString() : null, rules };
+    }
+    data[hash] = { faces: [...entry.faces], markers: [...entry.markers], candidates };
+  }
+  return { dirty, data };
+}
 
 function compilerFor(theme) {
   let compiler = compilers.get(theme);
@@ -1157,38 +1202,96 @@ function compilerFor(theme) {
 // classes, so caching per (theme, candidate) avoids reparsing CSS and re-lowering identical rules.
 const themeStates = new Map();
 
-async function themeStateFor(theme) {
-  let state = themeStates.get(theme);
-  if (state) return state;
-  const tokens = postcss.parse(theme);
-  const converted = classRulesAsUtilities(tokens);
-  validateTokens(tokens);
-  const faces = new Set(fontFaces(tokens).map(face => face.family));
-  // An empty `@utility` names a class the theme keeps for its web build (a density scope, a
-  // focus marker); it lowers to nothing instead of an unknown class.
-  // Tailwind's `group`/`peer` markers carry no style either.
-  // `snap-mandatory` names what every snap already is.
-  const markers = new Set(['group', 'peer', 'snap-mandatory']);
-  tokens.walkAtRules('utility', rule => { if (!rule.nodes?.some(node => node.type === 'decl')) { markers.add(rule.params); rule.remove(); } });
-  const compiledTheme = markers.size > 3 || converted ? tokens.toString() : theme;
-  const defaults = await tailwindTheme();
-  const fullSheet = `${defaults}\n${viewExtensions}\n${compiledTheme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`;
-  const [compiler, designSystem] = await Promise.all([
-    compilerFor(compiledTheme),
-    loadDesignSystem(fullSheet),
-  ]);
-  state = { faces, markers, compiler, designSystem, rulesByCandidate: new Map() };
+function themeStateFor(theme) {
+  let pending = themeStates.get(theme);
+  if (pending) return pending;
+  pending = (async () => {
+    const tokens = postcss.parse(theme);
+    const converted = classRulesAsUtilities(tokens);
+    validateTokens(tokens);
+    const faces = new Set(fontFaces(tokens).map(face => face.family));
+    // An empty `@utility` names a class the theme keeps for its web build (a density scope, a
+    // focus marker); it lowers to nothing instead of an unknown class.
+    // Tailwind's `group`/`peer` markers carry no style either.
+    // `snap-mandatory` names what every snap already is.
+    const markers = new Set(['group', 'peer', 'snap-mandatory']);
+    tokens.walkAtRules('utility', rule => { if (!rule.nodes?.some(node => node.type === 'decl')) { markers.add(rule.params); rule.remove(); } });
+    const compiledTheme = markers.size > 3 || converted ? tokens.toString() : theme;
+    const defaults = await tailwindTheme();
+    const fullSheet = `${defaults}\n${viewExtensions}\n${compiledTheme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`;
+    const [compiler, designSystem] = await Promise.all([
+      compilerFor(compiledTheme),
+      loadDesignSystem(fullSheet),
+    ]);
+    return {
+      hash: themeHashOf(theme),
+      faces,
+      markers,
+      compiler,
+      designSystem,
+      rulesByCandidate: new Map(),
+      orderByCandidate: new Map(),
+    };
+  })();
+  pending.catch(() => themeStates.delete(theme));
   if (themeStates.size >= 8) themeStates.delete(themeStates.keys().next().value);
-  themeStates.set(theme, state);
-  return state;
+  themeStates.set(theme, pending);
+  return pending;
+}
+
+function assembleRules(candidates, markers, rulesByCandidate, orderByCandidate) {
+  const ordered = [];
+  for (const name of candidates) {
+    if (!markers.has(name) && rulesByCandidate.get(name)?.length) {
+      ordered.push([name, orderByCandidate.get(name) ?? null]);
+    }
+  }
+  ordered.sort((a, b) => {
+    if (a[1] === b[1]) return 0;
+    if (a[1] === null) return 1;
+    if (b[1] === null) return -1;
+    return a[1] < b[1] ? -1 : 1;
+  });
+  const rules = [];
+  for (const [name] of ordered) rules.push(...rulesByCandidate.get(name));
+  for (const name of markers) if (candidates.has(name)) rules.push({ name, when: {}, style: {} });
+  return rules;
 }
 
 /** Lowered rules for every candidate Tailwind generates; unsupported ones carry an error. */
 export async function compileUtilities(candidates, theme = '') {
   candidates = candidates instanceof Set ? candidates : new Set(candidates);
+  const hash = themeHashOf(theme);
+  if (!themeStates.has(theme)) {
+    const persisted = persistedThemes.get(hash);
+    if (persisted) {
+      let allCached = true;
+      for (const name of candidates) {
+        if (!persisted.markers.has(name) && !persisted.rulesByCandidate.has(name)) {
+          allCached = false;
+          break;
+        }
+      }
+      if (allCached) {
+        declaredFaces = persisted.faces;
+        return assembleRules(candidates, persisted.markers, persisted.rulesByCandidate, persisted.orderByCandidate);
+      }
+    }
+  }
+
   const state = await themeStateFor(theme);
   declaredFaces = state.faces;
-  const { markers, compiler, designSystem, rulesByCandidate } = state;
+  const { markers, compiler, designSystem, rulesByCandidate, orderByCandidate } = state;
+  const persisted = persistedThemes.get(hash);
+  if (persisted) {
+    for (const [name, rules] of persisted.rulesByCandidate) {
+      if (!rulesByCandidate.has(name)) {
+        rulesByCandidate.set(name, rules);
+        orderByCandidate.set(name, persisted.orderByCandidate.get(name) ?? null);
+      }
+    }
+  }
+
   const missing = [];
   for (const name of candidates) {
     if (!markers.has(name) && !rulesByCandidate.has(name)) missing.push(name);
@@ -1249,21 +1352,32 @@ export async function compileUtilities(candidates, theme = '') {
         bucket.push({ name, error: { category: error instanceof ColorError ? 'color' : 'unsupported', message: error.message } });
       }
     });
-    for (const [name, bucket] of fresh) rulesByCandidate.set(name, bucket);
+    let hasFreshRules = false;
+    for (const [name, bucket] of fresh) {
+      rulesByCandidate.set(name, bucket);
+      if (!markers.has(name) && bucket.length) hasFreshRules = true;
+      else orderByCandidate.set(name, null);
+    }
+    if (hasFreshRules) {
+      const allNonMarkers = [];
+      for (const [name, bucket] of rulesByCandidate) {
+        if (!markers.has(name) && bucket.length) allNonMarkers.push(name);
+      }
+      orderByCandidate.clear();
+      for (const [name, ord] of designSystem.getClassOrder(allNonMarkers)) {
+        orderByCandidate.set(name, ord);
+      }
+    }
+    tailwindCacheDirty = true;
+    if (!persistedThemes.has(hash) && persistedThemes.size >= 16) {
+      persistedThemes.delete(persistedThemes.keys().next().value);
+    }
+    persistedThemes.set(hash, {
+      faces: state.faces,
+      markers: state.markers,
+      rulesByCandidate: new Map(rulesByCandidate),
+      orderByCandidate: new Map(orderByCandidate),
+    });
   }
-  const nonMarkers = [];
-  for (const name of candidates) {
-    if (!markers.has(name) && rulesByCandidate.get(name)?.length) nonMarkers.push(name);
-  }
-  const ordered = designSystem.getClassOrder(nonMarkers);
-  ordered.sort((a, b) => {
-    if (a[1] === b[1]) return 0;
-    if (a[1] === null) return 1;
-    if (b[1] === null) return -1;
-    return a[1] < b[1] ? -1 : 1;
-  });
-  const rules = [];
-  for (const [name] of ordered) rules.push(...rulesByCandidate.get(name));
-  for (const name of markers) if (candidates.has(name)) rules.push({ name, when: {}, style: {} });
-  return rules;
+  return assembleRules(candidates, markers, rulesByCandidate, orderByCandidate);
 }

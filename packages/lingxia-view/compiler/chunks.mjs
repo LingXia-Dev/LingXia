@@ -45,6 +45,7 @@ export async function discoverSharedPackages(root, pages, {
   publicEntry,
   jsx,
   compiledMessages,
+  scanFiles = null,
 }) {
   const entryPoints = pages.map(page => resolve(root, page));
   if (!entryPoints.length) return [];
@@ -78,6 +79,11 @@ export async function discoverSharedPackages(root, pages, {
   } catch {
     // The page build reports what does not compile; meanwhile nothing is shared.
     return [];
+  }
+  if (scanFiles) {
+    for (const rel of Object.keys(scan.metafile?.inputs ?? {})) {
+      if (rel !== '<stdin>') scanFiles.add(resolve(root, rel));
+    }
   }
   // CommonJS stays per page: a proxy cannot give its named imports esbuild's interop.
   const commonjs = new Set(Object.entries(scan.metafile?.inputs ?? {})
@@ -280,10 +286,12 @@ export async function buildSharedChunk(root, output, {
   const chunkBuildId = dev ? contentHash : undefined;
   const specifier = `lx:view/${chunkId}`;
 
+  const writtenOutputs = {};
   const viewDir = join(output, '_view');
   await mkdir(viewDir, { recursive: true });
   const chunkOut = join(viewDir, `${chunkId}.js`);
   const chunkContent = dev ? devChunk(root, runtimeRoot, version, chunkBuildId, specifier, rawBody, bundled) : viewScript(version, {}, rawBody);
+  writtenOutputs[`_view/${chunkId}.js`] = chunkContent;
   const existingChunk = existsSync(chunkOut) ? await readFile(chunkOut, 'utf8').catch(() => null) : null;
   // A dev chunk that moved invalidates every page built against the one it replaces.
   const replacedBuildId = dev && existingChunk && existingChunk !== chunkContent
@@ -337,7 +345,9 @@ export async function buildSharedChunk(root, output, {
         minify: !dev,
         logLevel: 'silent',
       });
-      await writeAtomic(join(langOutDir, `${tag}.js`), viewScript(version, dev ? { chunkBuildId } : {}, langBundle.outputFiles[0].text));
+      const langScript = viewScript(version, dev ? { chunkBuildId } : {}, langBundle.outputFiles[0].text);
+      writtenOutputs[`_view/${chunkId}/${tag}.js`] = langScript;
+      await writeAtomic(join(langOutDir, `${tag}.js`), langScript);
     }
   }
 
@@ -360,6 +370,7 @@ export async function buildSharedChunk(root, output, {
     sharedByPath,
     closure,
     chunkInputs: [...chunkInputs],
+    writtenOutputs,
   };
 }
 

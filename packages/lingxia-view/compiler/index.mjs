@@ -1,4 +1,4 @@
-import { build, existsSync, readFileSync, readdirSync, realpathSync, statSync, readFile, mkdir, writeFile, realpath, rename, rm, resolve, dirname, join, relative, isAbsolute, sep, basename, packagePath } from './host.mjs';
+import { build, createHash, existsSync, readFileSync, readdirSync, realpathSync, statSync, readFile, mkdir, writeFile, realpath, rename, rm, resolve, dirname, join, relative, isAbsolute, sep, basename, packagePath } from './host.mjs';
 import { collectClassAnalysis, elementKind, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
@@ -35,7 +35,7 @@ import {
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
-import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
+import { compileUtilities, tailwindWarm, hydrateTailwindCache, snapshotTailwindCache, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
 import { nearestSupported } from './suggest.mjs';
 import postcss from 'postcss';
@@ -1282,6 +1282,85 @@ function importLine(importer, specifier) {
 // Lines a dev session already showed; the compiler lives as long as the session.
 const devTextReported = new Set();
 
+const COMPILE_CACHE_SCHEMA = 2;
+const TEXT_CACHE_FILE = /\.(?:[cm]?[jt]sx?|json|css|md|svg|txt)$/i;
+let cachedCompilerFp = null;
+
+function getCompilerFingerprint(version) {
+  if (cachedCompilerFp) return cachedCompilerFp;
+  const h = createHash('sha256').update(`v:${version}\0`);
+  try {
+    const manifestPath = packagePath('engine/manifest.json');
+    let files = null;
+    if (existsSync(manifestPath)) {
+      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      if (Array.isArray(parsed?.files)) files = parsed.files;
+    }
+    if (!files) {
+      files = [
+        ...readdirSync(packagePath('compiler')).filter(f => f.endsWith('.mjs')).sort().map(f => `compiler/${f}`),
+        'src/generated/contract.js',
+      ];
+    }
+    for (const rel of files) {
+      const full = packagePath(rel);
+      if (!existsSync(full)) continue;
+      h.update(`${rel}\0`).update(readFileSync(full, 'utf8').replace(/\r\n/g, '\n')).update('\0');
+    }
+  } catch {}
+  cachedCompilerFp = h.digest('hex');
+  return cachedCompilerFp;
+}
+
+const normModeCache = raw => raw && typeof raw === 'object'
+  ? { chunk: raw.chunk ?? null, pages: raw.pages && typeof raw.pages === 'object' ? raw.pages : {} }
+  : { chunk: null, pages: {} };
+
+async function readCompileCache(cachePath, compilerFp) {
+  if (cachePath) {
+    try {
+      const parsed = JSON.parse(await readFile(cachePath, 'utf8'));
+      if (parsed && parsed.schema === COMPILE_CACHE_SCHEMA && parsed.compilerFp === compilerFp) {
+        return {
+          schema: COMPILE_CACHE_SCHEMA,
+          compilerFp,
+          tailwind: parsed.tailwind && typeof parsed.tailwind === 'object' ? parsed.tailwind : {},
+          builds: {
+            dev: normModeCache(parsed.builds?.dev),
+            release: normModeCache(parsed.builds?.release),
+          },
+        };
+      }
+    } catch {}
+  }
+  return {
+    schema: COMPILE_CACHE_SCHEMA,
+    compilerFp,
+    tailwind: {},
+    builds: { dev: { chunk: null, pages: {} }, release: { chunk: null, pages: {} } },
+  };
+}
+
+async function ensureOutputText(dest, content) {
+  if (existsSync(dest)) {
+    const cur = await readFile(dest, 'utf8').catch(() => null);
+    if (cur === content) return;
+  }
+  await mkdir(dirname(dest), { recursive: true });
+  await writeAtomic(dest, content);
+}
+
+function validatePageAndCatalog(root, page, catalogs) {
+  const source = resolve(root, page);
+  const rel = relative(root, source);
+  const base = page.replace(/\.[jt]sx?$/, '');
+  if (rel.startsWith('..') || isAbsolute(rel) || base === page) throw Error(`Invalid GPU page path: ${page}`);
+  const catalog = catalogs[page] ?? { __names: [], __modes: {} };
+  if (!Array.isArray(catalog.__names) || catalog.__names.some(name => typeof name !== 'string' || !['call', 'stream'].includes(catalog.__modes?.[name])))
+    throw Error(`${page}: invalid GPU action metadata`);
+  return { source, rel, base, catalog };
+}
+
 export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks = true, looks, minify, languages = [] } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
@@ -1309,30 +1388,14 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const compiledMessages = messagesPath === null ? null : resolve(root, messagesPath);
   if (compiledMessages && !existsSync(compiledMessages)) throw Error(`buildPages: no compiled messages at ${compiledMessages}`);
   const recordPath = resolve(root, inputsRecord);
-  let chunk = null;
-  if (chunks) {
-    // In incremental dev swaps, `pages` may be a subset; union with the recorded built GPU pages
-    // so `_view/dev.js` keeps sibling pages' shared/Liuli modules and stable `chunkBuildId`.
-    let scanPages = pages;
-    if (dev) {
-      const prior = await readRecord(recordPath);
-      const known = Object.keys(prior).filter(p => p !== 'lx:view' && existsExactly(root, p));
-      scanPages = [...new Set([...known, ...pages])];
-      // A moved chunk rebuilds every page; one rebuilt without its catalog would lose its actions.
-      const missing = known.filter(page => !pages.includes(page) && !catalogs[page]);
-      if (missing.length) throw Error(`pass the action catalogs of every built page; missing ${missing.join(', ')}`);
-    }
-    const sharedPackages = await discoverSharedPackages(root, scanPages, {
-      tsconfig, runtimeRoot, publicEntry, jsx, compiledMessages,
-    });
-    chunk = await buildSharedChunk(root, output, {
-      version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
-      compiledMessages, sharedPackages, analyze: analyzeFile, writeAtomic, shimDir: dirname(recordPath),
-    });
-    if (dev && chunk.chunkInputs.length) inputs['lx:view'] = chunk.chunkInputs;
-    // Pages built against the chunk this one replaced would fail to load; build them too.
-    if (chunk.replacedBuildId) pages = scanPages;
-  }
+  for (const page of pages) validatePageAndCatalog(root, page, catalogs);
+
+  // Persistent disk cache lives inside `.lingxia/` beside `inputsRecord` so project/output roots stay clean.
+  const cachePath = recordPath.split(/[\\/]/).includes('.lingxia') ? join(dirname(recordPath), 'compile-cache.json') : null;
+  const compilerFp = cachePath ? getCompilerFingerprint(version) : '';
+  const diskCache = cachePath ? await readCompileCache(cachePath, compilerFp) : null;
+  if (diskCache && Object.keys(diskCache.tailwind).length) hydrateTailwindCache(diskCache.tailwind);
+
   // The lxapp's one hand-written stylesheet; every page gets it, so no page imports it.
   const themeEntry = existsSync(join(root, 'theme', 'index.css')) ? join(root, 'theme', 'index.css') : null;
   const themeImport = themeEntry ? `import ${JSON.stringify(themeEntry)}; ` : '';
@@ -1340,18 +1403,217 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   // Every page depends on the theme and the catalogues, whether or not it bundles them.
   const appInputs = ['theme.json', ...(existsSync(join(root, 'i18n')) ? readdirSync(join(root, 'i18n')).map(name => `i18n/${name}`) : [])]
     .filter(path => existsSync(join(root, path)) && statSync(join(root, path)).isFile());
+
+  const fileHashes = new Map();
+  const hashFile = async abs => {
+    const key = process.platform === 'win32' ? abs.toLowerCase() : abs;
+    if (fileHashes.has(key)) return fileHashes.get(key);
+    let fp = null;
+    try {
+      if (existsSync(abs)) {
+        const info = statSync(abs);
+        if (info.isFile()) {
+          if (abs.split(/[\\/]/).includes('node_modules')) {
+            fp = `nm:${info.size}:${Math.trunc(info.mtimeMs)}`;
+          } else if (TEXT_CACHE_FILE.test(abs)) {
+            fp = `txt:${createHash('sha256').update(await readFile(abs, 'utf8')).digest('hex')}`;
+          } else {
+            let head = '';
+            if (info.size <= 65536) {
+              const bytes = await readFile(abs);
+              const len = Math.min(bytes.length, 64), arr = [];
+              for (let i = 0; i < len; i++) arr.push(bytes[i]);
+              head = arr.join(',');
+            }
+            fp = `bin:${info.size}:${Math.trunc(info.mtimeMs)}:${head}`;
+          }
+        }
+      }
+    } catch { fp = null; }
+    fileHashes.set(key, fp);
+    return fp;
+  };
+  const filesMatch = async recorded => {
+    if (!recorded || typeof recorded !== 'object') return false;
+    for (const [abs, expected] of Object.entries(recorded)) {
+      if ((await hashFile(abs)) !== expected) return false;
+    }
+    return true;
+  };
+  const snapshotFiles = async paths => {
+    const out = {};
+    for (const abs of paths) out[abs] = await hashFile(abs);
+    return out;
+  };
+
+  const globalConfigPaths = [
+    join(root, 'lxapp.json'),
+    join(root, 'package.json'),
+    join(root, 'theme.json'),
+    join(root, 'theme', 'index.css'),
+    join(root, '.lingxia', 'tsconfig.view.json'),
+    join(root, 'tsconfig.json'),
+    ...(compiledMessages ? [compiledMessages] : []),
+    ...appInputs.map(p => join(root, p)),
+  ];
+  // In incremental dev swaps, `pages` may be a subset; union with the recorded built GPU pages
+  // so `_view/dev.js` keeps sibling pages' shared/Liuli modules and stable `chunkBuildId`.
+  let scanPages = pages;
+  if (chunks && dev) {
+    const prior = await readRecord(recordPath);
+    const known = Object.keys(prior).filter(p => p !== 'lx:view' && existsExactly(root, p));
+    scanPages = [...new Set([...known, ...pages])];
+    // A moved chunk rebuilds every page; one rebuilt without its catalog would lose its actions.
+    const missing = known.filter(page => !pages.includes(page) && !catalogs[page]);
+    if (missing.length) throw Error(`pass the action catalogs of every built page; missing ${missing.join(', ')}`);
+  }
+
+  const cacheMode = dev ? 'dev' : 'release';
+  const modeCache = diskCache?.builds[cacheMode] ?? null;
+  const baseBuildKey = cachePath
+    ? JSON.stringify({ dev: Boolean(dev), version, compilerFp, strictClasses, logic, looks: looks ?? null, languages, chunks: Boolean(chunks), appColors: appColors.list, tsconfig, compiledMessages, appInputs })
+    : '';
+  const chunkCacheKey = cachePath ? JSON.stringify({ baseBuildKey, scanPages }) : '';
+  const pageCacheKey = (page, chunkId, chunkBuildId) => {
+    const catalog = catalogs[page] ?? { __names: [], __modes: {} };
+    const effectiveMinify = minify ?? (Boolean(chunkId) && !dev);
+    return JSON.stringify({ baseBuildKey, page, catalog, effectiveMinify, chunkId, chunkBuildId: chunkBuildId ?? null });
+  };
+  const replayCachedPage = async (page, rel, base, savedPage) => {
+    await ensureOutputText(join(output, `${base}.js`), savedPage.code);
+    for (const group of savedPage.consoleWarnings ?? []) {
+      warnings.push(...group.lines);
+      console.warn(group.banner);
+    }
+    if (dev && savedPage.textWarnings?.length) {
+      const fresh = savedPage.textWarnings.filter(line => !devTextReported.has(line));
+      for (const line of fresh) devTextReported.add(line);
+      if (fresh.length) {
+        const lines = report(fresh.map(line => packageRelative(root, line)), rel);
+        warnings.push(...lines.text.split('\n'));
+        console.warn(`${page}: ${lines.count} text warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      }
+    }
+    for (const [k, v] of savedPage.untraced ?? []) untracedClasses.set(k, v);
+    for (const hint of savedPage.aliasHints ?? []) aliasHints.add(hint);
+    inputs[page] = savedPage.recordedInputs ?? [];
+  };
+  const flushDevInputsRecord = async () => {
+    if (dev && Object.keys(inputs).length) {
+      const previous = Object.fromEntries(Object.entries(await readRecord(recordPath))
+        .filter(([page, files]) => Array.isArray(files) && (page === 'lx:view' || existsSync(resolve(root, page)))));
+      await mkdir(dirname(recordPath), { recursive: true });
+      await writeAtomic(recordPath, JSON.stringify({ ...previous, ...inputs }, null, 1) + '\n');
+    }
+  };
+
+  // Fast all-pages cache check (both debug `lingxia build` and `--release`): when chunk inputs
+  // and every requested page's inputs match, skip chunk discovery/bundling and per-page bundling.
+  if (modeCache && !failures.length && pages.length) {
+    const savedChunk = modeCache.chunk;
+    let chunkOk = !chunks || (savedChunk && savedChunk.key === chunkCacheKey && await filesMatch(savedChunk.files));
+    if (chunkOk && chunks && dev) {
+      const devChunkPath = join(output, '_view', `${savedChunk.chunkId}.js`);
+      if (existsSync(devChunkPath)) {
+        const existing = await readFile(devChunkPath, 'utf8').catch(() => null);
+        if (existing !== savedChunk.outputs?.[`_view/${savedChunk.chunkId}.js`]) chunkOk = false;
+      }
+    }
+    if (chunkOk) {
+      const expectedChunkId = chunks ? savedChunk.chunkId : null;
+      const expectedChunkBuildId = chunks ? (savedChunk.chunkBuildId ?? null) : null;
+      let allPagesOk = true;
+      for (const page of pages) {
+        const savedPage = modeCache.pages?.[page];
+        if (!savedPage || savedPage.key !== pageCacheKey(page, expectedChunkId, expectedChunkBuildId) || !(await filesMatch(savedPage.files))) {
+          allPagesOk = false;
+          break;
+        }
+      }
+      if (allPagesOk) {
+        if (chunks && savedChunk) {
+          for (const [relOut, content] of Object.entries(savedChunk.outputs ?? {})) {
+            await ensureOutputText(join(output, relOut), content);
+          }
+          const jsxShim = join(dirname(recordPath), dev ? '_view-jsx-dev.js' : '_view-jsx-build.js');
+          await ensureOutputText(jsxShim, `export { h, Fragment, __lxFn, __lxIn, __lxOut } from ${JSON.stringify(`lx:view/${savedChunk.chunkId}`)};\n`);
+          if (dev && savedChunk.chunkInputs?.length) inputs['lx:view'] = savedChunk.chunkInputs;
+        }
+        for (const page of pages) {
+          const rel = relative(root, resolve(root, page));
+          const base = page.replace(/\.[jt]sx?$/, '');
+          await replayCachedPage(page, rel, base, modeCache.pages[page]);
+        }
+        const classWarnings = [...untracedClasses.values()].filter(place => place.built || strictClasses)
+          .map(place => `${place.location}: VIEW_CLASS: ${place.reason}; ${place.built ? 'its classes exist only at run time, so the table may lack them' : 'write it where the build can follow it to literals'}`);
+        if (classWarnings.length) {
+          const lines = report(classWarnings, '');
+          warnings.push(...lines.text.split('\n'));
+          console.warn(`${lines.count} class warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+        }
+        if (aliasHints.size) {
+          const lines = report([...aliasHints], '');
+          warnings.push(...lines.text.split('\n'));
+          console.warn(`${lines.count} theme warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+        }
+        await flushDevInputsRecord();
+        return { warnings, warm: true, analyzed: 0, pages, inputs, untracedClasses: [...untracedClasses.values()] };
+      }
+    }
+  }
+
+  let chunk = null;
+  let nextModeChunk = modeCache?.chunk ?? null;
+  const nextModePages = { ...(modeCache?.pages ?? {}) };
+  let buildCacheDirty = false;
+  for (const cachedPage of Object.keys(nextModePages)) {
+    if (!existsSync(resolve(root, cachedPage))) {
+      delete nextModePages[cachedPage];
+      buildCacheDirty = true;
+    }
+  }
+  if (chunks) {
+    const scanFiles = modeCache ? new Set(globalConfigPaths) : null;
+    const sharedPackages = await discoverSharedPackages(root, scanPages, {
+      tsconfig, runtimeRoot, publicEntry, jsx, compiledMessages, scanFiles,
+    });
+    chunk = await buildSharedChunk(root, output, {
+      version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
+      compiledMessages, sharedPackages, analyze: analyzeFile, writeAtomic, shimDir: dirname(recordPath),
+    });
+    if (dev && chunk.chunkInputs.length) inputs['lx:view'] = chunk.chunkInputs;
+    // Pages built against the chunk this one replaced would fail to load; build them too.
+    if (chunk.replacedBuildId) {
+      pages = scanPages;
+      for (const page of pages) validatePageAndCatalog(root, page, catalogs);
+    }
+    if (modeCache && scanFiles) {
+      for (const relIn of chunk.chunkInputs) scanFiles.add(resolve(root, relIn));
+      nextModeChunk = {
+        key: chunkCacheKey,
+        chunkId: chunk.chunkId,
+        chunkBuildId: chunk.chunkBuildId ?? null,
+        chunkInputs: chunk.chunkInputs,
+        files: await snapshotFiles(scanFiles),
+        outputs: chunk.writtenOutputs ?? {},
+      };
+      buildCacheDirty = true;
+    }
+  }
   const messages = !chunk && compiledMessages
     ? `import * as messages from ${JSON.stringify(compiledMessages)}; import { registerCatalogues } from ${JSON.stringify(runtime)}; registerCatalogues(messages);`
     : '';
   for (const page of pages) {
-    const source = resolve(root, page);
-    const rel = relative(root, source);
-    const base = page.replace(/\.[jt]sx?$/, '');
-    if (rel.startsWith('..') || isAbsolute(rel) || base === page) throw Error(`Invalid GPU page path: ${page}`);
-    const catalog = catalogs[page] ?? { __names: [], __modes: {} };
-    if (!Array.isArray(catalog.__names) || catalog.__names.some(name => typeof name !== 'string' || !['call', 'stream'].includes(catalog.__modes?.[name])))
-      throw Error(`${page}: invalid GPU action metadata`);
-    const candidates = new Set(), themes = new Map(), themeInputs = new Set(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
+    const { source, rel, base, catalog } = validatePageAndCatalog(root, page, catalogs);
+    if (modeCache && !failures.length) {
+      const savedPage = modeCache.pages?.[page];
+      const expectedKey = pageCacheKey(page, chunk?.chunkId ?? null, chunk?.chunkBuildId ?? null);
+      if (savedPage && savedPage.key === expectedKey && await filesMatch(savedPage.files)) {
+        await replayCachedPage(page, rel, base, savedPage);
+        continue;
+      }
+    }
+    const candidates = new Set(), themes = new Map(), themeInputs = new Set(), pageAssetFiles = new Set(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
     let bundled;
     // The host module first: its scope globals exist before page modules and their libraries run.
     const pageEntry = themeImport + (chunk
@@ -1419,6 +1681,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             // Declared faces ship in the lxapp and load by their lxapp path.
             for (const face of fontFaces(stylesheet)) {
               const file = isAbsolute(face.url) ? face.url : resolve(dirname(path), face.url);
+              pageAssetFiles.add(file);
               const inside = relative(root, file).split('\\').join('/');
               if (inside.startsWith('..') || isAbsolute(inside)) problems.push(`${path}:${face.line}: VIEW_FONT: ${inside} is outside the lxapp; bundle the face file with it`);
               else if (!existsSync(file)) problems.push(`${path}:${face.line}: VIEW_FONT: ${inside} is declared by @font-face but missing`);
@@ -1466,14 +1729,18 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const tokenPackages = peerTokenPackages(root, bundledPackages, problems);
     // Packages' tokens sit below the app's own, so the app's stylesheet overrides any of them.
     const packageSheets = await packageTokens(root, tokenPackages, problems);
-    for (const hint of literalAliasHints(packageSheets, themes, path => sourceLabel(root, path))) aliasHints.add(hint);
+    const pageAliasHints = literalAliasHints(packageSheets, themes, path => sourceLabel(root, path));
+    for (const hint of pageAliasHints) aliasHints.add(hint);
     const theme = [...packageSheets, ...themes.values(), appColors.theme].join('\n');
     warm &&= tailwindWarm(theme);
     const checker = moduleChecker(sourceFiles, checkerOptions(root));
     const { usages, untraced } = collectClassAnalysis(sourceFiles, checker);
+    const pageUntraced = [];
     for (const place of untraced) {
       const location = packageRelative(root, place.location);
-      untracedClasses.set(`${location}\0${place.reason}`, { ...place, location });
+      const k = `${location}\0${place.reason}`, v = { ...place, location };
+      untracedClasses.set(k, v);
+      pageUntraced.push([k, v]);
     }
     // A className followed to literals adds the classes it traced, though no single string spells them
     // (a template over known parts, a cx map passed by name); an untraced part is left to run time.
@@ -1517,24 +1784,34 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       failures.push(`${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}`);
       continue;
     }
-    const perf = await perfWarnings(root, sourceFiles, checker, rulesByName);
+    const pageConsoleWarnings = [];
+    const perf = await perfWarnings(root, sourceFiles, checker, rulesByName, pageAssetFiles);
     if (perf.length) {
       const lines = report(perf.map(line => packageRelative(root, line)), rel);
-      warnings.push(...lines.text.split('\n'));
-      console.warn(`${page}: ${lines.count} performance warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      const split = lines.text.split('\n');
+      const banner = `${page}: ${lines.count} performance warning${lines.count === 1 ? '' : 's'}\n${lines.text}`;
+      warnings.push(...split);
+      console.warn(banner);
+      pageConsoleWarnings.push({ lines: split, banner });
     }
     const own = sourceFiles.filter(ownFile);
     const inert = [...inertControlWarnings(own), ...transformed.warnings];
     if (inert.length) {
       const lines = report(inert.map(line => packageRelative(root, line)), rel);
-      warnings.push(...lines.text.split('\n'));
-      console.warn(`${page}: ${lines.count} control warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      const split = lines.text.split('\n');
+      const banner = `${page}: ${lines.count} control warning${lines.count === 1 ? '' : 's'}\n${lines.text}`;
+      warnings.push(...split);
+      console.warn(banner);
+      pageConsoleWarnings.push({ lines: split, banner });
     }
     const statics = staticStyleWarnings(own);
     if (statics.length) {
       const lines = report(statics.map(line => packageRelative(root, line)), rel);
-      warnings.push(...lines.text.split('\n'));
-      console.warn(`${page}: ${lines.count} style warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      const split = lines.text.split('\n');
+      const banner = `${page}: ${lines.count} style warning${lines.count === 1 ? '' : 's'}\n${lines.text}`;
+      warnings.push(...split);
+      console.warn(banner);
+      pageConsoleWarnings.push({ lines: split, banner });
     }
     // A dev session only warns, once per line: text is translated after it reads right.
     if (dev && text.length) {
@@ -1572,18 +1849,50 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         catalogueSource: chunk.catalogueSource, catalogueLanguages: chunk.catalogueLanguages,
       } : {}),
     });
-    await writeAtomic(dest, wrapScript(manifest, module));
+    const wrappedCode = wrapScript(manifest, module);
+    await writeAtomic(dest, wrappedCode);
     // Dev builds record each page's inputs so `lingxia dev` can rebuild only the pages an edit touches:
     // the lxapp's files, a linked package's sources and token file (`../kit/src/x.tsx`), and a linked
     // View runtime's. Installed packages, the View included, do not change under a session.
     {
-      const tokenFiles = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => relative(root, resolve(owner.dir, owner.tokens)));
-      const themeFiles = [...new Set([...themes.keys(), ...themeInputs])].map(path => relative(root, path));
+      const tokenAbs = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => resolve(owner.dir, owner.tokens));
+      const themeAbs = [...new Set([...themes.keys(), ...themeInputs])];
       // esbuild names inputs from its working directory: the root in dev, else the process's.
-      const bundledFiles = Object.keys(bundled.metafile.inputs).filter(path => path !== '<stdin>').map(path => relative(root, resolve(dev ? root : process.cwd(), path)));
+      const bundledAbs = Object.keys(bundled.metafile.inputs)
+        .filter(path => path !== '<stdin>' && !path.startsWith('lx-pkg:'))
+        .map(path => resolve(dev ? root : process.cwd(), path));
+      const tokenFiles = tokenAbs.map(path => relative(root, path));
+      const themeFiles = themeAbs.map(path => relative(root, path));
+      const bundledFiles = bundledAbs.map(path => relative(root, path));
       inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...appInputs])]
         .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
+      if (modeCache) {
+        const packageJsonAbs = [...bundledPackages.values(), ...tokenPackages.values()]
+          .map(owner => owner?.dir ? join(owner.dir, 'package.json') : null)
+          .filter(Boolean);
+        const tracked = new Set([
+          ...globalConfigPaths,
+          source,
+          ...bundledAbs,
+          ...sharedModules,
+          ...themeAbs,
+          ...tokenAbs,
+          ...packageJsonAbs,
+          ...pageAssetFiles,
+        ]);
+        nextModePages[page] = {
+          key: pageCacheKey(page, chunk?.chunkId ?? null, chunk?.chunkBuildId ?? null),
+          files: await snapshotFiles(tracked),
+          code: wrappedCode,
+          recordedInputs: inputs[page],
+          consoleWarnings: pageConsoleWarnings,
+          textWarnings: dev ? text : [],
+          untraced: pageUntraced,
+          aliasHints: pageAliasHints,
+        };
+        buildCacheDirty = true;
+      }
     }
   }
   // A value built at run time may name classes the table lacks; strictClasses also names each className not followed to literals.
@@ -1600,13 +1909,22 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     console.warn(`${lines.count} theme warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
   }
   if (failures.length) throw Error(failures.join('\n'));
-  if (dev && Object.keys(inputs).length) {
-    const path = recordPath;
-    // A page deleted since its last build leaves the record; an edit it shared would plan it again.
-    const previous = Object.fromEntries(Object.entries(await readRecord(path))
-      .filter(([page, files]) => Array.isArray(files) && (page === 'lx:view' || existsSync(resolve(root, page)))));
-    await mkdir(dirname(path), { recursive: true });
-    await writeAtomic(path, JSON.stringify({ ...previous, ...inputs }, null, 1) + '\n');
+  await flushDevInputsRecord();
+  if (cachePath && diskCache) {
+    const tw = snapshotTailwindCache();
+    if (tw.dirty || buildCacheDirty) {
+      const payload = {
+        schema: COMPILE_CACHE_SCHEMA,
+        compilerFp,
+        tailwind: tw.dirty ? tw.data : diskCache.tailwind,
+        builds: {
+          ...diskCache.builds,
+          [cacheMode]: { chunk: nextModeChunk, pages: nextModePages },
+        },
+      };
+      await mkdir(dirname(cachePath), { recursive: true });
+      await writeAtomic(cachePath, JSON.stringify(payload));
+    }
   }
   return { warnings, warm, analyzed: analysisMisses, pages, inputs, untracedClasses: [...untracedClasses.values()] };
 }

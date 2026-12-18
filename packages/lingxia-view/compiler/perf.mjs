@@ -362,7 +362,7 @@ const mib = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
  * `literalRows` outside `<list>`, opacity or backdrop layers repeated per row, and bundled images
  * too large to load or larger than any screen paints them.
  */
-export async function perfWarnings(root, files, checker, rulesByName) {
+export async function perfWarnings(root, files, checker, rulesByName, trackedFiles = null) {
   const warnings = [], perRow = new Set();
   walkRows(files, checker, (node, props) => {
     if (node.type !== 'JSXAttribute' || !node.value) return;
@@ -413,6 +413,7 @@ export async function perfWarnings(root, files, checker, rulesByName) {
     if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')) continue;
     const path = resolve(root, src), rel = relative(root, path);
     if (rel.startsWith('..') || isAbsolute(rel)) continue;
+    trackedFiles?.add(path);
     const size = await stat(path).then(info => info.size, () => undefined);
     if (size === undefined) continue;
     if (size > limits.imageBytes) {

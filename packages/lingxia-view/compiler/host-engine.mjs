@@ -339,10 +339,20 @@ export async function build(options) {
     inject: options.inject ?? [],
     outdir: options.outdir ?? null,
     outfile: options.outfile ?? null,
-    absWorkingDir: options.absWorkingDir ?? null,
+    absWorkingDir: options.absWorkingDir ?? host.cwd(),
     tsconfigRaw: options.tsconfigRaw ?? null,
     hasResolvePlugins: resolveHandlers.length > 0,
     hasLoadPlugins: loadHandlers.length > 0,
+    resolveFilters: resolveHandlers.map(h => ({
+      source: h.filter.source,
+      flags: h.filter.flags,
+      namespace: h.namespace,
+    })),
+    loadFilters: loadHandlers.map(h => ({
+      source: h.filter.source,
+      flags: h.filter.flags,
+      namespace: h.namespace,
+    })),
   };
 
   activeId = host.bundleStart(JSON.stringify(serializable));
