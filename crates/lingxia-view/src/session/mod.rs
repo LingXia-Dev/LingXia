@@ -462,15 +462,16 @@ impl ViewSession {
 
     /// Hand styles lowered since the last take to the cache, so the next isolate starts with them.
     fn persist_lowered(&self) {
-        // Not `execute`: draining the page's microtasks outside a frame would run its updates
-        // where no frame follows them.
+        // Not `execute`, nor a function call, which drains as the outermost call returns:
+        // running the page's microtasks outside a frame would run its updates where no frame
+        // follows them. `eval` drains nothing.
         if self.poisoned.get() {
             return;
         }
         let budget = eval_budget();
         let (taken, _) = self.budget.run(&self.abort, budget, budget, || {
             self.context
-                .hook::<String>("__lingxiaTakeLowered")
+                .eval::<String>(rong::Source::from_bytes("__lingxiaTakeLowered()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         });
         match taken {
