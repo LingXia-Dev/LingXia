@@ -106,6 +106,7 @@ type SyncReturn<R> = R extends PromiseLike<unknown>
 // A key's read-only form is accepted: `set` replaces whole keys, so `page.data` values can go back in.
 /** The keys `page.set` assigns, each as JSON data in its mutable or read-only form. */
 type SetValues<Data> = DeepReadonly<Data> & JsonData<DeepReadonly<Data>>;
+/** A page.set patch can omit keys, but every supplied key must have a defined value. */
 type SetPatch<Data, K extends keyof SetValues<Data>> = {
   [P in K]-?: Exclude<SetValues<Data>[P], undefined>;
 };
