@@ -237,6 +237,27 @@ pub(crate) fn room_rect(anchor: [f32; 4], side: Side) -> [f32; 4] {
     }
 }
 
+/// `area` less the fixed bars along its top or bottom edge (a toolbar riding the keyboard, a page
+/// header), so a popover flips or caps clear of them as of the keyboard. A box reaching past the
+/// middle, or across less than half the width, is an overlay, not a bar, and is left out.
+pub(crate) fn clear_of_bars(area: [f32; 4], bars: impl IntoIterator<Item = [f32; 4]>) -> [f32; 4] {
+    let [x, mut top, width, height] = area;
+    let mut bottom = top + height;
+    let middle = top + height / 2.0;
+    for [bx, by, bw, bh] in bars {
+        let across = (bx + bw).min(x + width) - bx.max(x);
+        if bw <= 0.0 || bh <= 0.0 || across < width / 2.0 {
+            continue;
+        }
+        if by > middle && by < bottom {
+            bottom = by;
+        } else if by + bh < middle && by + bh > top {
+            top = by + bh;
+        }
+    }
+    [x, top, width, (bottom - top).max(0.0)]
+}
+
 /// The value of an inset that puts an edge on the anchor's centre line.
 pub(crate) const ANCHOR_CENTER: &str = "anchor(center)";
 
@@ -351,6 +372,34 @@ mod tests {
     }
 
     const NONE: [f32; 4] = [0.0; 4];
+
+    #[test]
+    fn fixed_bars_on_the_top_or_bottom_edge_shrink_the_room_and_overlays_do_not() {
+        let area = [0.0, 0.0, 400.0, 800.0];
+        let dock = [0.0, 700.0, 400.0, 60.0];
+        let header = [0.0, 0.0, 400.0, 48.0];
+        assert_eq!(
+            super::clear_of_bars(area, [dock, header]),
+            [0.0, 48.0, 400.0, 652.0]
+        );
+        // A narrow chip and a sheet past the middle are not bars.
+        let chip = [300.0, 740.0, 80.0, 40.0];
+        let sheet = [0.0, 300.0, 400.0, 500.0];
+        assert_eq!(super::clear_of_bars(area, [chip, sheet]), area);
+        // Placed in the cleared room, a popover above the dock flips over its anchor.
+        let room = super::clear_of_bars(area, [dock]);
+        let anchor = [20.0, 640.0, 100.0, 20.0];
+        let placed = place(
+            [0.0, 0.0, 200.0, 300.0],
+            300.0,
+            anchor,
+            room,
+            Area::parse(None, false),
+            NONE,
+        );
+        assert_eq!(placed.side, Side::Above);
+        assert_eq!(placed.cap, None);
+    }
 
     #[test]
     fn a_popover_sits_below_its_anchor_flips_above_and_stays_on_screen() {

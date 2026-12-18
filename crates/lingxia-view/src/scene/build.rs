@@ -2268,12 +2268,22 @@ impl Renderer {
             unobscured: {
                 let [top, right, bottom, left] = self.safe_area.insets;
                 let bottom = bottom.max(self.safe_area.keyboard);
-                [
+                let area = [
                     left,
                     top,
                     (f32::from(width) / scale - left - right).max(0.0),
                     (f32::from(height) / scale - top - bottom).max(0.0),
-                ]
+                ];
+                let bars =
+                    nodes
+                        .iter()
+                        .zip(records)
+                        .enumerate()
+                        .filter_map(|(i, (node, record))| {
+                            (node.fixed && !hidden[i] && record.number(field::TOP_LAYER).is_none())
+                                .then_some(node.bounds)
+                        });
+                crate::scene::anchor::clear_of_bars(area, bars)
             },
             paint_styles: Arc::new(paint_styles),
             commands: Arc::new(commands),
