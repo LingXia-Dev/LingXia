@@ -1,4 +1,4 @@
-import { callSignal } from "../runtime/shared/call-signal.js";
+import { callArguments } from "../runtime/shared/call-arguments.js";
 import * as React from "react";
 import type { PageChannel } from "@lingxia/logic/page";
 import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
@@ -65,11 +65,6 @@ function isStream(value: unknown): value is LxStream<unknown, unknown> {
 function call(action: (...args: any[]) => unknown, params: unknown, signal?: AbortSignal): unknown {
   if (!signal) return params === undefined ? action() : action(params);
   return action(params, { signal });
-}
-
-function runArguments(args: unknown[]): { params: unknown; signal?: AbortSignal } {
-  if (args.length > 2) throw new TypeError("run takes a payload and optional cancellation options");
-  return { params: args[0], signal: callSignal(args[0], args[1]) };
 }
 
 type Params = [] | [unknown?];
@@ -308,9 +303,9 @@ export function useAction(
     async (...args: unknown[]): Promise<Outcome> => {
       if (!mounted.current) return Object.freeze({ ok: false, error: UNMOUNTED });
       // Invalid arguments never start a run or supersede the current one.
-      let input: ReturnType<typeof runArguments>;
+      let input: ReturnType<typeof callArguments>;
       try {
-        input = runArguments(args);
+        input = callArguments(args);
       } catch (cause) {
         const error = resourceError(cause);
         return Object.freeze({ ok: false, error });

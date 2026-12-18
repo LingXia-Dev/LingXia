@@ -74,6 +74,12 @@ assert.deepEqual(sentPayload, { type: 'invoice', detail: { amount: 10 }, id: 'in
 const foreignEvent = { type: 'ended', detail: { at: 3 }, target: {}, preventDefault() {}, stopPropagation() {} };
 await actions.save(foreignEvent);
 assert.deepEqual(sentPayload, { type: 'ended', detail: { at: 3 } });
+await actions.save({ id: 7 }, foreignEvent);
+assert.deepEqual(sentPayload, { id: 7 }, 'a trailing event cannot replace a business payload');
+await actions.save({ id: 8 }, { preventDefault() {}, stopPropagation() {} });
+assert.deepEqual(sentPayload, { id: 8 });
+assert.throws(() => actions.save(1, { type: 'business', detail: 2 }), /options/);
+assert.throws(() => actions.save(1, {}, foreignEvent), /takes a payload/);
 window.LingXiaBridge.raw.call = snapshotCall;
 
 // Outside a dev session the data is left as pushed; in one, a View write

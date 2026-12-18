@@ -1,4 +1,4 @@
-import { callSignal } from "./call-signal.js";
+import { callArguments } from "./call-arguments.js";
 import { type ActionFailure, type BridgeErrorCode, type LxError, type StateInfo, type LxStream } from "../../bridge/index.js";
 
 export type ActionMap = Record<string, (...args: never[]) => unknown>;
@@ -288,7 +288,7 @@ function definePageBridgeAction(
   mode: BridgeMode,
 ): (...args: unknown[]) => unknown {
   function action(...args: unknown[]): unknown {
-    const { payload, signal } = callArguments(name, args);
+    const { params: payload, signal } = callArguments(args);
     const bridge = window.LingXiaBridge;
     if (!bridge) {
       throw new Error(`LingXiaBridge is not ready for page action '${name}'`);
@@ -406,17 +406,6 @@ function abortableStream(
   return Object.defineProperty(stream, STREAM_TAP, { value: (inner as unknown as Record<symbol, unknown>)[STREAM_TAP] });
 }
 
-/**
- * A DOM or framework event, in this realm or another. A JSON payload never
- * carries methods, so event methods tell the two apart.
- */
-function isEventLike(value: unknown): boolean {
-  if (typeof Event !== "undefined" && value instanceof Event) return true;
-  if (!value || typeof value !== "object") return false;
-  const event = value as { preventDefault?: unknown; stopPropagation?: unknown };
-  return typeof event.preventDefault === "function" && typeof event.stopPropagation === "function";
-}
-
 const PAGE_ACTIONS_NOT_READY = "PAGE_ACTIONS_NOT_READY";
 
 function pageActionError(code: string, message: string): Error {
@@ -465,33 +454,4 @@ if (typeof window !== "undefined") {
     value: invokePageActionForAutomation,
     configurable: true,
   });
-}
-
-function callArguments(name: string, args: unknown[]): { payload: unknown; signal?: AbortSignal } {
-  const hasOptions = args.length === 2 && !isEventLike(args[1]);
-  const options = hasOptions ? args[1] : undefined;
-  const payload = filterPayload(name, hasOptions ? args.slice(0, 1) : args);
-  return { payload, signal: callSignal(payload, options) };
-}
-
-function filterPayload(name: string, args: unknown[]): unknown {
-  const clean: unknown[] = [];
-  for (const value of args) {
-    // A DOM event bound straight to an action (`onVideoEnded={action}`)
-    // crosses as its portable `{ type, detail }`; one without `detail`
-    // carries nothing portable. A business payload passes as is, whatever
-    // its field names.
-    if (isEventLike(value)) {
-      const event = value as { type?: unknown; detail?: unknown };
-      if (typeof event.type === "string" && "detail" in event) {
-        clean.push({ type: event.type, detail: event.detail });
-      }
-      continue;
-    }
-    clean.push(value);
-  }
-  if (clean.length > 1) {
-    throw new Error(`Page action '${name}' accepts at most one payload argument`);
-  }
-  return clean[0];
 }
