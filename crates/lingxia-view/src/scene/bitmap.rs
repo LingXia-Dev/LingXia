@@ -102,6 +102,17 @@ impl Store {
         self.next_hold
     }
 
+    /// An unpinned hold of what `token` holds, for one stream; 0 when `token` is gone.
+    pub(crate) fn hold_again(&mut self, token: u32) -> u32 {
+        let Some((picture, _)) = self.holds.get(&token) else {
+            return 0;
+        };
+        let picture = picture.clone();
+        self.next_hold = self.next_hold.wrapping_add(1).max(1);
+        self.holds.insert(self.next_hold, (picture, false));
+        self.next_hold
+    }
+
     /// The pixels `token` holds; a stream takes an unpinned hold, so it is read once.
     pub(crate) fn held(&mut self, token: u32) -> Option<SceneBitmap> {
         match self.holds.get(&token)? {

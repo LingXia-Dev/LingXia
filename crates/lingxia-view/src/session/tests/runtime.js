@@ -13316,7 +13316,11 @@ ${compose(hook, seen)}`;}
       if (known?.version === data.version) return known.index;
       command();
       if (data.token === null) push2(OP2.PATTERN, textOf2(data.src), data.repeat, ...data.matrix);
-      else push2(OP2.BITMAP_PATTERN, heldSlot(data.token), data.repeat, ...data.matrix);
+      else {
+        const token2 = globalThis.__lingxiaBitmapHoldAgain?.(data.token) ?? 0;
+        if (token2) owned.push(token2);
+        push2(OP2.BITMAP_PATTERN, heldSlot(token2), data.repeat, ...data.matrix);
+      }
       const index = patternCount++;
       patternsSent.set(value, { index, version: data.version });
       return index;

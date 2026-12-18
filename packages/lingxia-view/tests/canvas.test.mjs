@@ -880,8 +880,9 @@ test('a filter function ends at its closing parenthesis, and drop-shadow takes i
 function holding(t) {
   const holds = [], released = [];
   globalThis.__lingxiaBitmapHold = (id, pinned) => { holds.push([id, pinned]); return holds.length; };
+  globalThis.__lingxiaBitmapHoldAgain = token => { holds.push([`again ${token}`, false]); return holds.length; };
   globalThis.__lingxiaBitmapRelease = token => released.push(token);
-  t.after(() => { delete globalThis.__lingxiaBitmapHold; delete globalThis.__lingxiaBitmapRelease; });
+  t.after(() => { delete globalThis.__lingxiaBitmapHold; delete globalThis.__lingxiaBitmapHoldAgain; delete globalThis.__lingxiaBitmapRelease; });
   return { holds, released };
 }
 
@@ -905,20 +906,20 @@ test('a bitmap draws by a hold taken at the call, once a stream; a recording tha
   assert.deepEqual(released, [3], 'a recording that threw releases what it held');
 });
 
-test('a bitmap pattern is held pinned at createPattern and every stream that fills with it names that hold', t => {
+test('a bitmap pattern is held pinned at createPattern and every stream that fills with it takes its own hold from it', t => {
   const { holds, released } = holding(t);
   const b = wrapBitmap(8, 4, 2);
   let tiles;
   const first = record(ctx => { tiles = ctx.createPattern(b, 'repeat'); ctx.fillStyle = tiles; ctx.fillRect(0, 0, 1, 1); });
   const second = record(ctx => { ctx.fillStyle = tiles; ctx.fillRect(0, 0, 1, 1); });
-  assert.deepEqual(holds, [[8, true]]);
-  for (const drawing of [first, second]) {
+  assert.deepEqual(holds, [[8, true], ['again 1', false], ['again 1', false]]);
+  for (const [drawing, own] of [[first, 2], [second, 3]]) {
     assert.deepEqual([...drawing.ops.slice(0, 9)], [OP.BITMAP_PATTERN, 0, 0, 1, 0, 0, 1, 0, 0]);
-    assert.deepEqual([...drawing.held], [1]);
-    assert.deepEqual(drawing.owned, [], 'a stream never releases a pattern\'s hold');
+    assert.deepEqual([...drawing.held], [own], 'the pattern may be collected before the host reads the stream');
+    assert.deepEqual(drawing.owned, [own]);
   }
   assert.throws(() => record(ctx => ctx.createPattern(b, 'diagonal')), { name: 'SyntaxError' });
-  assert.deepEqual(released, [2], 'a pattern refused releases its hold');
+  assert.deepEqual(released, [4], 'a pattern refused releases its hold');
 });
 
 test('a drawing superseded while it waits releases its holds; the one taken carries them to native', t => {

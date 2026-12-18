@@ -159,6 +159,18 @@ pub(super) fn install(
             )
         }),
     )?;
+    let again = Arc::clone(store);
+    set(
+        "__lingxiaBitmapHoldAgain",
+        JSFunc::new(context, move |token: f64| -> f64 {
+            f64::from(
+                again
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .hold_again(token as u32),
+            )
+        }),
+    )?;
     let releasing = Arc::clone(store);
     set(
         "__lingxiaBitmapRelease",

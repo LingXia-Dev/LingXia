@@ -784,7 +784,8 @@ fn bitmaps_and_canvases_draw_at_once_as_they_were_at_the_call() {
         "the pattern as at createPattern"
     );
     assert_eq!(at(1, 35), [0, 0, 255, 255]);
-    // The drawing crossed: only each paint's pattern, until collected, holds pixels.
+    // The drawing crossed: only each paint's pattern, until collected, holds pixels. QuickJS
+    // collects it as the paint returns; JavaScriptCore later.
     let paints = page
         .execute(|| {
             page.context
@@ -792,7 +793,7 @@ fn bitmaps_and_canvases_draw_at_once_as_they_were_at_the_call() {
                 .map_err(|e| crate::engine::js_error(&page.context, e))
         })
         .unwrap();
-    assert_eq!(page.bitmaps.lock().unwrap().holding(), paints as usize);
+    assert!(page.bitmaps.lock().unwrap().holding() <= paints as usize);
 }
 
 #[test]

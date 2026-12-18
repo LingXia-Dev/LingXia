@@ -395,7 +395,12 @@ export function createRecorder({ defaultPaint = 'currentColor', target = null, o
     if (known?.version === data.version) return known.index;
     command();
     if (data.token === null) push(OP.PATTERN, textOf(data.src), data.repeat, ...data.matrix);
-    else push(OP.BITMAP_PATTERN, heldSlot(data.token), data.repeat, ...data.matrix);
+    else {
+      // The stream's own hold: the pattern may be collected, releasing its own, before the host reads it.
+      const token = globalThis.__lingxiaBitmapHoldAgain?.(data.token) ?? 0;
+      if (token) owned.push(token);
+      push(OP.BITMAP_PATTERN, heldSlot(token), data.repeat, ...data.matrix);
+    }
     const index = patternCount++;
     patternsSent.set(value, { index, version: data.version });
     return index;
