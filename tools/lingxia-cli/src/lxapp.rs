@@ -27,6 +27,7 @@ pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{
     MocksBundle, build_grants, build_mocks, grants_entry, grants_keys, plugin_exports,
 };
+pub use native_client::{NativeClient, NativeClientStatus};
 pub use options::BuildOptions;
 #[cfg(test)]
 pub(crate) use page_types::ROOT_TSCONFIG;
@@ -37,7 +38,7 @@ pub(crate) use webview_use::webview_use;
 
 /// What `.lingxia/` holds for editors and `tsc` before any build: theme tokens, page types and
 /// native clients.
-pub(crate) fn generate_types(project: &Project) -> Result<()> {
+pub(crate) fn generate_types(project: &Project) -> Result<NativeClient> {
     generate_page_types(project)?;
     native_client::generate(project)
 }
@@ -153,7 +154,7 @@ pub(crate) fn regenerate_native_clients(dir: &Path) -> Result<bool> {
         .map(|name| std::fs::read(out.join(name)).ok())
     };
     let before = read();
-    native_client::generate(&project)?;
+    native_client::generate(&project)?.report(|line| eprintln!("{line}"));
     Ok(read() != before)
 }
 

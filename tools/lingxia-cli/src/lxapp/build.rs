@@ -1,3 +1,4 @@
+use crate::lxapp::NativeClientStatus;
 use crate::lxapp::logic::{self, LogicBuildStatus};
 use crate::lxapp::options::{BuildOptions, ProgressMode};
 use crate::lxapp::package;
@@ -73,9 +74,19 @@ fn run_with_options(
 
     let reporter = Reporter::new(options.progress);
 
-    // Before either half builds: the page names are what a Logic author's
+    // Before either half builds: the page names and native routes are what a Logic/View author's
     // editor completes against, so they must exist even if the build then fails.
-    crate::lxapp::generate_types(&project)?;
+    reporter.start_types_stage();
+    let types_started = Instant::now();
+    let native = match crate::lxapp::generate_types(&project) {
+        Ok(native) => native,
+        Err(err) => {
+            reporter.clear_types_stage();
+            return Err(err);
+        }
+    };
+    reporter.types_summary(native.status, types_started.elapsed());
+    native.report(|line| reporter.warn(&line));
 
     build_staged(&project.output_dir, |staging| {
         let staged = Project {
@@ -114,7 +125,8 @@ pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> 
         );
     }
     // Wiring that `tsc -b` cannot follow makes its errors misleading: report it instead of them.
-    let wiring = crate::lxapp::generate_types(&project);
+    let wiring = crate::lxapp::generate_types(&project)
+        .map(|native| native.report(|line| eprintln!("{line}")));
     let options = BuildOptions {
         dev_session: false,
         release: false,
@@ -392,6 +404,56 @@ impl Reporter {
         }
     }
 
+    fn start_types_stage(&self) {
+        if let Self::Task(reporter) = self {
+            reporter.start_types();
+        }
+    }
+
+    fn clear_types_stage(&self) {
+        if let Self::Task(reporter) = self {
+            reporter.types.finish_and_clear();
+            reporter.build.finish_and_clear();
+        }
+    }
+
+    /// A line above the progress bars, which would otherwise redraw over it.
+    fn warn(&self, line: &str) {
+        match self {
+            Self::Task(reporter) => {
+                let _ = reporter.multi.println(line);
+            }
+            Self::Plain | Self::Silent => eprintln!("{line}"),
+        }
+    }
+
+    fn types_summary(&self, native_status: NativeClientStatus, duration: Duration) {
+        let detail = match native_status {
+            NativeClientStatus::None => None,
+            NativeClientStatus::Cached => Some("native routes cached"),
+            NativeClientStatus::RegeneratedFromCachedGraph => Some("native client updated"),
+            NativeClientStatus::ResolvedAndGenerated => Some("native routes resolved"),
+        };
+        let msg = match detail {
+            Some(note) => format!(
+                "{} ready {} {}",
+                style("Types").cyan(),
+                style(format_duration(duration)).dim(),
+                style(format!("({note})")).dim()
+            ),
+            None => format!(
+                "{} ready {}",
+                style("Types").cyan(),
+                style(format_duration(duration)).dim()
+            ),
+        };
+        match self {
+            Self::Task(reporter) => reporter.types_done(&msg),
+            Self::Plain => println!("  {} {}", style("✓").green(), msg),
+            Self::Silent => {}
+        }
+    }
+
     fn start_parallel_tasks(&self) {
         match self {
             Self::Task(reporter) => reporter.start(),
@@ -519,6 +581,7 @@ impl Reporter {
 struct TaskReporter {
     multi: MultiProgress,
     build: ProgressBar,
+    types: ProgressBar,
     logic: ProgressBar,
     view: ProgressBar,
 }
@@ -531,6 +594,8 @@ impl TaskReporter {
             .tick_strings(&["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏", " "]);
         let build = multi.add(ProgressBar::new_spinner());
         build.set_style(spinner_style.clone());
+        let types = multi.add(ProgressBar::new_spinner());
+        types.set_style(spinner_style.clone());
         let logic = multi.add(ProgressBar::new_spinner());
         logic.set_style(spinner_style.clone());
         let view = multi.add(ProgressBar::new_spinner());
@@ -538,9 +603,26 @@ impl TaskReporter {
         Self {
             multi,
             build,
+            types,
             logic,
             view,
         }
+    }
+
+    fn start_types(&self) {
+        self.build
+            .set_message(format!("{}", style("Building...").bold()));
+        self.types.set_message(format!(
+            "{} resolving page types & native routes...",
+            style("Types").cyan()
+        ));
+        self.build.enable_steady_tick(Duration::from_millis(80));
+        self.types.enable_steady_tick(Duration::from_millis(80));
+    }
+
+    fn types_done(&self, message: &str) {
+        self.types
+            .finish_with_message(format!("{} {}", style("✓").green(), message));
     }
 
     fn start(&self) {

@@ -32,5 +32,6 @@ pub fn run(config: TypesConfig) -> Result<()> {
     if config.no_native {
         return crate::lxapp::generate_page_types(&project);
     }
-    crate::lxapp::generate_types(&project)
+    crate::lxapp::generate_types(&project)?.report(|line| eprintln!("{line}"));
+    Ok(())
 }

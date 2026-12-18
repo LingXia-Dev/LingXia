@@ -5,6 +5,12 @@
 //! crate's dependency graph that declares `lingxia::routes!()`, found from its lock file
 //! for every platform `lingxia.yaml` enables. A route crate `lingxia` itself installs serves only
 //! the system lxapp that names it, and a client leaves out routes the lxapp's class may not call.
+//!
+//! Resolving Cargo metadata across 5 cross-platform targets takes 15–25s on large workspaces. To
+//! keep incremental `lingxia build` / `lingxia check` / `lingxia gen types` sub-10ms when Cargo
+//! manifests and Rust routes have not changed, `.lingxia/native-client-cache.json` records SHA-256
+//! digests of every Cargo manifest, lockfile, host config, pin file, local crate `lib.rs`, route
+//! crate `src/**/*.rs` tree, and emitted `.lingxia/native*` file.
 
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig};
 use crate::host_assets::SYSTEM_LXAPPS;
@@ -13,13 +19,32 @@ use crate::lxapp::project::Project;
 use anyhow::{Context, Result, bail};
 use colored::Colorize;
 use lingxia_native_codegen::{CallerClass, ViewClient};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const CACHE_SCHEMA: u32 = 1;
+const CACHE_FILE: &str = "native-client-cache.json";
+
+/// Outcome of `native_client::generate` for build-stage telemetry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeClientStatus {
+    /// No Rust crate serves this lxapp.
+    None,
+    /// Both the Cargo route graph and generated `.lingxia/native*` files matched cached digests.
+    Cached,
+    /// Cargo route graph matched cached digests; `.lingxia/native*` regenerated from `.rs` sources.
+    RegeneratedFromCachedGraph,
+    /// Full `cargo metadata` resolution and client generation ran.
+    ResolvedAndGenerated,
+}
 
 /// The crates whose routes one lxapp's client carries.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct RouteSources {
     /// The lxapp's own crate's `src/` first, then each library route crate's.
     pub(crate) crates: Vec<RouteCrate>,
@@ -34,19 +59,73 @@ pub(crate) struct RouteSources {
     /// The platforms whose dependency graph could not be resolved, and why.
     pub(crate) skipped: Vec<String>,
     pub(crate) caller: CallerClass,
+    /// Every local package's `src/`: codegen reads the DTOs a route imports from them.
+    pub(crate) local_srcs: Vec<PathBuf>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct RouteCrate {
     pub(crate) src: PathBuf,
     /// Source a developer edits, not a registry or git checkout.
     pub(crate) local: bool,
 }
 
-pub fn generate(project: &Project) -> Result<()> {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct FileDigest {
+    path: PathBuf,
+    /// `None` means the file was absent when cached; its later creation invalidates the cache.
+    sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CachedGraph {
+    lxapp_root: PathBuf,
+    anchor_dir: PathBuf,
+    anchor_is_host: bool,
+    inputs: Vec<FileDigest>,
+    crates: Vec<RouteCrate>,
+    unlisted: Vec<String>,
+    indirect: Vec<(String, String)>,
+    linked: Vec<(String, BTreeMap<String, String>)>,
+    caller: String,
+    local_srcs: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CachedClients {
+    view_client: String,
+    route_rust_tree_sha256: String,
+    outputs: Vec<(String, Option<String>)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct NativeClientCache {
+    schema: u32,
+    cli_version: String,
+    graph: CachedGraph,
+    clients: Option<CachedClients>,
+}
+
+/// What `generate` did, and the warnings it leaves for the caller to show: a build prints them
+/// above its progress lines, not through them.
+pub struct NativeClient {
+    pub status: NativeClientStatus,
+    pub warnings: Vec<String>,
+}
+
+impl NativeClient {
+    pub fn report(&self, mut print: impl FnMut(String)) {
+        for warning in &self.warnings {
+            print(format!("{} {warning}", "warning:".yellow()));
+        }
+    }
+}
+
+pub fn generate(project: &Project) -> Result<NativeClient> {
     let out = project.root.join(".lingxia");
     let view = view_client(project);
-    let Some(sources) = route_sources(&project.root)? else {
+    let (maybe_sources, from_graph_cache) = route_sources_with_origin(&project.root)?;
+    let Some(sources) = maybe_sources else {
         if let Some(file) = native_caller(&project.root)? {
             bail!(
                 "{} calls natives, but no Rust crate serves this lxapp: bundle it from a host \
@@ -54,39 +133,73 @@ pub fn generate(project: &Project) -> Result<()> {
                 file.display()
             );
         }
-        return clear(&out);
+        clear(&out)?;
+        let _ = fs::remove_file(out.join(CACHE_FILE));
+        return Ok(NativeClient {
+            status: NativeClientStatus::None,
+            warnings: Vec::new(),
+        });
     };
+    let mut warnings = Vec::new();
+
     // A dev session regenerates often; a platform that stays unresolvable is reported once.
     static REPORTED: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
     for reason in &sources.skipped {
         let mut reported = REPORTED.lock().unwrap_or_else(|poison| poison.into_inner());
         if reported.insert(reason.clone()) {
-            eprintln!(
-                "{} the native client may miss route crates: {reason}",
-                "warning:".yellow()
-            );
+            warnings.push(format!("the native client may miss route crates: {reason}"));
         }
     }
     check_native_extensions(&project.root, &sources)?;
     for (name, via) in &sources.indirect {
-        eprintln!(
-            "{} {name} is a native extension {via} depends on, but the host crate does not depend on it directly, so it is not linked; add it to the host crate's [dependencies]",
-            "warning:".yellow()
-        );
+        warnings.push(format!(
+            "{name} is a native extension {via} depends on, but the host crate does not depend on it directly, so it is not linked; add it to the host crate's [dependencies]"
+        ));
     }
     for name in &sources.unlisted {
-        eprintln!(
-            "{} {name} has routes but host! does not list it; add it to `lingxia::host!(…, routes = [..])`",
-            "warning:".yellow()
-        );
+        warnings.push(format!(
+            "{name} has routes but host! does not list it; add it to `lingxia::host!(…, routes = [..])`"
+        ));
     }
+
     let srcs: Vec<PathBuf> = sources.crates.iter().map(|c| c.src.clone()).collect();
-    let warnings = lingxia_native_codegen::generate_clients(&srcs, &out, view, sources.caller)
-        .with_context(|| format!("native client from {}", srcs[0].display()))?;
-    for warning in warnings {
-        eprintln!("{} {warning}", "warning:".yellow());
+    let mut hashed = srcs.clone();
+    for src in &sources.local_srcs {
+        if !hashed.contains(src) {
+            hashed.push(src.clone());
+        }
     }
-    Ok(())
+    let rust_tree_hash = hash_route_rust_trees(&hashed)?;
+    let view_tag = view_client_tag(view);
+
+    if from_graph_cache
+        && sources.indirect.is_empty()
+        && sources.unlisted.is_empty()
+        && clients_cache_matches(&out, view_tag, &rust_tree_hash)
+    {
+        return Ok(NativeClient {
+            status: NativeClientStatus::Cached,
+            warnings,
+        });
+    }
+
+    let codegen = lingxia_native_codegen::generate_clients(&srcs, &out, view, sources.caller)
+        .with_context(|| format!("native client from {}", srcs[0].display()))?;
+    if codegen.is_empty() && sources.skipped.is_empty() {
+        update_cached_clients(&out, view_tag, rust_tree_hash);
+    } else {
+        clear_cached_clients(&out);
+    }
+    warnings.extend(codegen);
+
+    Ok(NativeClient {
+        status: if from_graph_cache {
+            NativeClientStatus::RegeneratedFromCachedGraph
+        } else {
+            NativeClientStatus::ResolvedAndGenerated
+        },
+        warnings,
+    })
 }
 
 /// Refuses an lxapp whose `nativeExtensions` the host crate does not link on some platform:
@@ -227,12 +340,24 @@ fn view_client(project: &Project) -> Option<ViewClient> {
     })
 }
 
-fn clear(out: &Path) -> Result<()> {
-    for name in [
+fn view_client_tag(view: Option<ViewClient>) -> &'static str {
+    match view {
+        None => "none",
+        Some(ViewClient::BrowserGlobal) => "browser_global",
+        Some(ViewClient::TypeScript) => "typescript",
+    }
+}
+
+fn client_output_names() -> [&'static str; 3] {
+    [
         lingxia_native_codegen::LOGIC_CLIENT,
         ViewClient::TypeScript.file_name(),
         ViewClient::BrowserGlobal.file_name(),
-    ] {
+    ]
+}
+
+fn clear(out: &Path) -> Result<()> {
+    for name in client_output_names() {
         match fs::remove_file(out.join(name)) {
             Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
                 return Err(err).with_context(|| format!("remove {}", out.join(name).display()));
@@ -246,16 +371,28 @@ fn clear(out: &Path) -> Result<()> {
 /// The crates whose routes `lxapp_root` calls: the nearest `lingxia.yaml`'s crate, when it
 /// bundles this lxapp, or the nearest package; a workspace-only manifest means none.
 pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
-    let lxapp_root = fs::canonicalize(lxapp_root)
+    route_sources_with_origin(lxapp_root).map(|(sources, _)| sources)
+}
+
+fn route_sources_with_origin(lxapp_root: &Path) -> Result<(Option<RouteSources>, bool)> {
+    let canonical_lxapp = fs::canonicalize(lxapp_root)
         .with_context(|| format!("resolve {}", lxapp_root.display()))?;
+
+    if let Some(cached) = load_valid_cached_graph(lxapp_root, &canonical_lxapp) {
+        return Ok((Some(cached), true));
+    }
+
     let mut own = None;
-    for dir in lxapp_root.ancestors() {
+    let mut anchor: Option<(PathBuf, bool)> = None;
+    for dir in canonical_lxapp.ancestors() {
         if dir.join(HOST_CONFIG_FILE).is_file() {
-            own = host_route_source(dir, &lxapp_root)?;
+            anchor = Some((dir.to_path_buf(), true));
+            own = host_route_source(dir, &canonical_lxapp)?;
             break;
         }
         let manifest = dir.join("Cargo.toml");
         if manifest.is_file() {
+            anchor = Some((dir.to_path_buf(), false));
             let text = fs::read_to_string(&manifest)
                 .with_context(|| format!("read {}", manifest.display()))?;
             let is_package = text.lines().any(|line| line.trim() == "[package]");
@@ -266,7 +403,7 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
                     src,
                     platforms: Vec::new(),
                     framework_routes: None,
-                    caller: package_caller(&lxapp_root),
+                    caller: package_caller(&canonical_lxapp),
                 });
             break;
         }
@@ -278,7 +415,7 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
         caller,
     }) = own
     else {
-        return Ok(None);
+        return Ok((None, false));
     };
     let mut sources = RouteSources {
         crates: vec![RouteCrate {
@@ -290,8 +427,10 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
         linked: Vec::new(),
         skipped: Vec::new(),
         caller,
+        local_srcs: Vec::new(),
     };
     let crate_dir = src.parent().unwrap_or(&src);
+    let resolve_started = std::time::SystemTime::now();
     // A package outside a host project has no platforms of its own: this machine's stands in.
     let targets: Vec<(String, &str, Vec<String>)> = if platforms.is_empty() {
         vec![("this machine".to_string(), "host-tuple", Vec::new())]
@@ -303,7 +442,7 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
             })
             .collect()
     };
-    let resolved: Vec<(String, Result<Vec<LibraryRoutes>>)> = std::thread::scope(|scope| {
+    let resolved: Vec<(String, Result<MetadataScan>)> = std::thread::scope(|scope| {
         let runs: Vec<_> = targets
             .iter()
             .map(|(platform, target, features)| {
@@ -321,16 +460,24 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
             .collect()
     });
     let mut libraries: Vec<LibraryRoutes> = Vec::new();
+    let mut watched_graph_paths: BTreeSet<PathBuf> = BTreeSet::new();
     for (platform, result) in resolved {
         match result {
-            Ok(found) => {
-                let linked = found
+            Ok(scan) => {
+                watched_graph_paths.extend(scan.watched_files);
+                for local in scan.local_srcs {
+                    if !sources.local_srcs.contains(&local) {
+                        sources.local_srcs.push(local);
+                    }
+                }
+                let linked = scan
+                    .routes
                     .iter()
                     .filter(|library| library.direct)
                     .filter_map(|library| library.extension.clone())
                     .collect();
                 sources.linked.push((platform, linked));
-                for library in found {
+                for library in scan.routes {
                     if !libraries
                         .iter()
                         .any(|known| known.package == library.package)
@@ -369,7 +516,311 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
         }
         sources.crates.push(library.source);
     }
-    Ok(Some(sources))
+
+    if sources.skipped.is_empty()
+        && let Some((anchor_dir, anchor_is_host)) = anchor
+        && should_persist_cache(lxapp_root)
+    {
+        save_cached_graph(
+            lxapp_root,
+            &canonical_lxapp,
+            &anchor_dir,
+            anchor_is_host,
+            crate_dir,
+            watched_graph_paths,
+            &sources,
+            resolve_started,
+        );
+    }
+
+    Ok((Some(sources), false))
+}
+
+fn should_persist_cache(lxapp_root: &Path) -> bool {
+    lxapp_root.join("lxapp.json").is_file()
+        || lxapp_root.join("lxplugin.json").is_file()
+        || lxapp_root.join(".lingxia").is_dir()
+}
+
+fn caller_to_tag(caller: CallerClass) -> &'static str {
+    match caller {
+        CallerClass::StandardApp => "standard_app",
+        CallerClass::ControlApp => "control_app",
+        CallerClass::ControlSurface => "control_surface",
+    }
+}
+
+fn tag_to_caller(tag: &str) -> Option<CallerClass> {
+    match tag {
+        "standard_app" => Some(CallerClass::StandardApp),
+        "control_app" => Some(CallerClass::ControlApp),
+        "control_surface" => Some(CallerClass::ControlSurface),
+        _ => None,
+    }
+}
+
+fn sha256_bytes(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn sha256_file_optional(path: &Path) -> Option<String> {
+    fs::read(path).ok().map(|bytes| sha256_bytes(&bytes))
+}
+
+fn read_cache(out_dir: &Path) -> Option<NativeClientCache> {
+    let raw = fs::read_to_string(out_dir.join(CACHE_FILE)).ok()?;
+    let parsed: NativeClientCache = serde_json::from_str(&raw).ok()?;
+    if parsed.schema != CACHE_SCHEMA || parsed.cli_version != env!("LINGXIA_BUILD_VERSION") {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn write_cache_atomic(out_dir: &Path, cache: &NativeClientCache) {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    if fs::create_dir_all(out_dir).is_err() {
+        return;
+    }
+    let Ok(json) = serde_json::to_vec(cache) else {
+        return;
+    };
+    let tmp = out_dir.join(format!(
+        ".{CACHE_FILE}.{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    if fs::write(&tmp, json).is_ok() && fs::rename(&tmp, out_dir.join(CACHE_FILE)).is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
+fn load_valid_cached_graph(lxapp_root: &Path, canonical_lxapp: &Path) -> Option<RouteSources> {
+    let cache = read_cache(&lxapp_root.join(".lingxia"))?;
+    let graph = &cache.graph;
+    if graph.lxapp_root != canonical_lxapp {
+        return None;
+    }
+    let caller = tag_to_caller(&graph.caller)?;
+
+    // Ensure no intermediate `lingxia.yaml` or `Cargo.toml` appeared between `lxapp_root` and `anchor_dir`.
+    let mut reached_anchor = false;
+    for dir in canonical_lxapp.ancestors() {
+        if dir == graph.anchor_dir {
+            let valid_anchor = if graph.anchor_is_host {
+                dir.join(HOST_CONFIG_FILE).is_file()
+            } else {
+                dir.join("Cargo.toml").is_file() && !dir.join(HOST_CONFIG_FILE).is_file()
+            };
+            if !valid_anchor {
+                return None;
+            }
+            reached_anchor = true;
+            break;
+        }
+        if dir.join(HOST_CONFIG_FILE).is_file() || dir.join("Cargo.toml").is_file() {
+            return None;
+        }
+    }
+    if !reached_anchor {
+        return None;
+    }
+
+    for crate_entry in &graph.crates {
+        if !crate_entry.src.is_dir() {
+            return None;
+        }
+    }
+
+    for input in &graph.inputs {
+        if sha256_file_optional(&input.path) != input.sha256 {
+            return None;
+        }
+    }
+
+    Some(RouteSources {
+        crates: graph.crates.clone(),
+        unlisted: graph.unlisted.clone(),
+        indirect: graph.indirect.clone(),
+        linked: graph.linked.clone(),
+        skipped: Vec::new(),
+        caller,
+        local_srcs: graph.local_srcs.clone(),
+    })
+}
+
+fn save_cached_graph(
+    lxapp_root: &Path,
+    canonical_lxapp: &Path,
+    anchor_dir: &Path,
+    anchor_is_host: bool,
+    crate_dir: &Path,
+    mut watched_paths: BTreeSet<PathBuf>,
+    sources: &RouteSources,
+    resolve_started: std::time::SystemTime,
+) {
+    watched_paths.insert(canonical_lxapp.join("lxapp.json"));
+    watched_paths.insert(anchor_dir.join(HOST_CONFIG_FILE));
+    watched_paths.insert(anchor_dir.join(crate::pin::LOCK_FILE));
+    watched_paths.insert(
+        anchor_dir
+            .join(".lingxia")
+            .join(crate::pin::overrides::LOCAL_FILE),
+    );
+    watched_paths.insert(crate_dir.join("Cargo.toml"));
+    watched_paths.insert(crate_dir.join("Cargo.lock"));
+    watched_paths.insert(crate_dir.join("src").join("lib.rs"));
+    watched_paths.extend(cargo_config_files(crate_dir));
+    if let Some(pin_root) = crate::commands::project_upgrade::find_project_root_from(crate_dir) {
+        watched_paths.insert(pin_root.join(crate::pin::LOCK_FILE));
+        watched_paths.insert(
+            pin_root
+                .join(".lingxia")
+                .join(crate::pin::overrides::LOCAL_FILE),
+        );
+    }
+
+    // A file saved while `cargo metadata` ran may not be in the graph it returned. Cargo writes
+    // `Cargo.lock` itself while resolving, and that copy matches the graph.
+    let changed_meanwhile = watched_paths.iter().any(|path| {
+        path.file_name().is_none_or(|name| name != "Cargo.lock")
+            && fs::metadata(path)
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|modified| modified > resolve_started)
+    });
+    if changed_meanwhile {
+        return;
+    }
+
+    let inputs: Vec<FileDigest> = watched_paths
+        .into_iter()
+        .map(|path| {
+            let sha256 = sha256_file_optional(&path);
+            FileDigest { path, sha256 }
+        })
+        .collect();
+
+    let out_dir = lxapp_root.join(".lingxia");
+    let cache = NativeClientCache {
+        schema: CACHE_SCHEMA,
+        cli_version: env!("LINGXIA_BUILD_VERSION").to_string(),
+        graph: CachedGraph {
+            lxapp_root: canonical_lxapp.to_path_buf(),
+            anchor_dir: anchor_dir.to_path_buf(),
+            anchor_is_host,
+            inputs,
+            crates: sources.crates.clone(),
+            unlisted: sources.unlisted.clone(),
+            indirect: sources.indirect.clone(),
+            linked: sources.linked.clone(),
+            caller: caller_to_tag(sources.caller).to_string(),
+            local_srcs: sources.local_srcs.clone(),
+        },
+        // Clients made for another graph say nothing about this one.
+        clients: None,
+    };
+    write_cache_atomic(&out_dir, &cache);
+}
+
+/// Every config file `cargo metadata` run in `crate_dir` may read; one created later counts as a
+/// change, since a `[patch]` or `paths` entry there reshapes the graph.
+fn cargo_config_files(crate_dir: &Path) -> Vec<PathBuf> {
+    let cargo_home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|home| home.join(".cargo")));
+    crate_dir
+        .ancestors()
+        .map(|dir| dir.join(".cargo"))
+        .chain(cargo_home)
+        .flat_map(|dir| [dir.join("config.toml"), dir.join("config")])
+        .collect()
+}
+
+fn hash_route_rust_trees(srcs: &[PathBuf]) -> Result<String> {
+    let mut hasher = Sha256::new();
+    for (idx, src_root) in srcs.iter().enumerate() {
+        hasher.update((idx as u64).to_le_bytes());
+        let mut files = Vec::new();
+        collect_rust_files(src_root, &mut files)?;
+        files.sort();
+        hasher.update((files.len() as u64).to_le_bytes());
+        for file in files {
+            let rel = file
+                .strip_prefix(src_root)
+                .unwrap_or(&file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            hasher.update((rel.len() as u64).to_le_bytes());
+            hasher.update(rel.as_bytes());
+            let bytes = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+            hasher.update((bytes.len() as u64).to_le_bytes());
+            hasher.update(&bytes);
+        }
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
+fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_rust_files(&path, out)?;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn clients_cache_matches(out_dir: &Path, view_tag: &str, rust_tree_hash: &str) -> bool {
+    let Some(cache) = read_cache(out_dir) else {
+        return false;
+    };
+    let Some(clients) = cache.clients else {
+        return false;
+    };
+    if clients.view_client != view_tag || clients.route_rust_tree_sha256 != rust_tree_hash {
+        return false;
+    }
+    if clients.outputs.len() != client_output_names().len() {
+        return false;
+    }
+    clients
+        .outputs
+        .iter()
+        .all(|(name, expected)| sha256_file_optional(&out_dir.join(name)) == *expected)
+}
+
+fn update_cached_clients(out_dir: &Path, view_tag: &str, route_rust_tree_sha256: String) {
+    let Some(mut cache) = read_cache(out_dir) else {
+        return;
+    };
+    let outputs = client_output_names()
+        .into_iter()
+        .map(|name| (name.to_string(), sha256_file_optional(&out_dir.join(name))))
+        .collect();
+    cache.clients = Some(CachedClients {
+        view_client: view_tag.to_string(),
+        route_rust_tree_sha256,
+        outputs,
+    });
+    write_cache_atomic(out_dir, &cache);
+}
+
+fn clear_cached_clients(out_dir: &Path) {
+    let Some(mut cache) = read_cache(out_dir) else {
+        return;
+    };
+    if cache.clients.take().is_some() {
+        write_cache_atomic(out_dir, &cache);
+    }
 }
 
 /// The target a platform's host library is built for. Only its OS decides which crates resolve.
@@ -405,6 +856,14 @@ struct HostCrate {
     caller: CallerClass,
 }
 
+struct MetadataScan {
+    routes: Vec<LibraryRoutes>,
+    /// Local workspace manifests, lockfile, and local library entrypoints read during resolution.
+    watched_files: Vec<PathBuf>,
+    /// Each local package's `src/`.
+    local_srcs: Vec<PathBuf>,
+}
+
 struct LibraryRoutes {
     package: String,
     lib_name: String,
@@ -426,7 +885,7 @@ fn library_route_crates(
     crate_dir: &Path,
     target: &str,
     features: &[String],
-) -> Result<Vec<LibraryRoutes>> {
+) -> Result<MetadataScan> {
     let manifest = crate_dir.join("Cargo.toml");
     let declared = declared_features(&manifest)?;
     // The Windows SDK's features belong to the Windows executable, not this crate.
@@ -444,7 +903,10 @@ fn library_route_crates(
         if offline {
             command.arg("--offline");
         }
+        // Cargo reads `.cargo/config.toml` from its working directory up: pin it to the crate,
+        // which is also what the cache watches.
         command
+            .current_dir(crate_dir)
             .args(["--filter-platform", target, "--manifest-path"])
             .arg(&manifest);
         if !features.is_empty() {
@@ -471,6 +933,12 @@ fn library_route_crates(
     }
     let metadata: serde_json::Value =
         serde_json::from_slice(&output.stdout).context("parse cargo metadata")?;
+    let mut watched_files = Vec::new();
+    let mut local_srcs = Vec::new();
+    if let Some(ws_root) = metadata["workspace_root"].as_str().map(PathBuf::from) {
+        watched_files.push(ws_root.join("Cargo.toml"));
+        watched_files.push(ws_root.join("Cargo.lock"));
+    }
     let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
     let manifest = fs::canonicalize(&manifest).unwrap_or(manifest);
     let Some(root) = packages.iter().find(|package| {
@@ -527,6 +995,30 @@ fn library_route_crates(
     };
     let mut found = Vec::new();
     for package in &packages {
+        if package["source"].is_null() {
+            if let Some(manifest_path) = package["manifest_path"].as_str().map(Path::new) {
+                // Its own and every enclosing manifest: a path dependency's workspace root may
+                // be outside this one and still set its version, patches and dependencies.
+                watched_files.extend(
+                    manifest_path
+                        .parent()
+                        .into_iter()
+                        .flat_map(Path::ancestors)
+                        .map(|dir| dir.join("Cargo.toml")),
+                );
+            }
+            for target in package["targets"].as_array().into_iter().flatten() {
+                let is_lib = target["kind"]
+                    .as_array()
+                    .is_some_and(|kinds| kinds.iter().any(|kind| kind == "lib" || kind == "rlib"));
+                if is_lib && let Some(src_path) = target["src_path"].as_str().map(PathBuf::from) {
+                    if let Some(src) = src_path.parent() {
+                        local_srcs.push(src.to_path_buf());
+                    }
+                    watched_files.push(src_path);
+                }
+            }
+        }
         let id = package["id"].as_str().unwrap_or_default();
         if id == root_id || !reachable.contains(id) {
             continue;
@@ -578,7 +1070,11 @@ fn library_route_crates(
                 .and_then(|dep| name_of(dep)),
         });
     }
-    Ok(found)
+    Ok(MetadataScan {
+        routes: found,
+        watched_files,
+        local_srcs,
+    })
 }
 
 /// Whether an offline `cargo metadata` failed only for want of crates not yet downloaded.
@@ -795,6 +1291,11 @@ mod tests {
                 "  productName: Demo\n  productVersion: 0.0.1\n  platforms: [android]\n",
                 "resources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: app\n",
             ),
+        );
+        write(
+            root,
+            "native/Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
         );
         write(root, "native/src/lib.rs", ROUTE);
         fs::create_dir_all(root.join("app")).unwrap();
@@ -1133,5 +1634,106 @@ mod tests {
         );
         let file = native_caller(&root.join("chat")).unwrap().unwrap();
         assert!(file.ends_with("pages/home/index.ts"), "{}", file.display());
+    }
+
+    #[test]
+    fn fingerprint_cache_reuses_graph_and_invalidates_on_rust_or_manifest_changes() {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            HOST_CONFIG_FILE,
+            concat!(
+                "app:\n  projectName: demo\n  controlAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
+                "  productName: Demo\n  productVersion: 0.0.1\n  platforms: [windows]\n",
+                "resources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: app\n",
+            ),
+        );
+        package(root, "lingxia", "lingxia", &[], "");
+        let manifest = root.join("lingxia/Cargo.toml");
+        let mut text = fs::read_to_string(&manifest).unwrap();
+        text.push_str("\n[features]\nstandard = []\nwebview = []\nwebview-input = []\n");
+        fs::write(manifest, text).unwrap();
+        package(root, "shared", "shared", &[], "pub mod models;\n");
+        write(root, "shared/src/models.rs", "pub struct User;\n");
+        package(
+            root,
+            "native",
+            "demo",
+            &["lingxia", "shared"],
+            &format!("mod extra;\n{ROUTE}"),
+        );
+        write(root, "native/src/extra.rs", "");
+        write(
+            root,
+            "app/lxapp.json",
+            r#"{"appId":"demo","version":"1.0.0"}"#,
+        );
+        write(root, "app/pages/home/index.html", "<h1>Hello</h1>");
+
+        let project = Project::discover(&root.join("app")).unwrap();
+
+        // 1. Cold run resolves via cargo metadata and emits native clients.
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::ResolvedAndGenerated
+        );
+        assert!(root.join("app/.lingxia/native-client-cache.json").is_file());
+        let logic_client = root
+            .join("app/.lingxia")
+            .join(lingxia_native_codegen::LOGIC_CLIENT);
+        assert!(fs::read_to_string(&logic_client).unwrap().contains("ping"));
+
+        // 2. Warm run with zero changes hits both graph and client caches (0 cargo metadata calls).
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::Cached
+        );
+
+        // 3. Editing a sibling Rust route file (extra.rs) without touching Cargo.toml/lib.rs
+        //    reuses the cached Cargo graph and regenerates `.lingxia/native.ts` immediately.
+        write(
+            root,
+            "native/src/extra.rs",
+            "#[lingxia::native(\"demo.pong\")]\npub fn pong() -> lingxia::Result<()> { todo!() }\n",
+        );
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::RegeneratedFromCachedGraph
+        );
+        assert!(fs::read_to_string(&logic_client).unwrap().contains("pong"));
+
+        // A route may return a DTO from a local dependency: its sources count too.
+        write(
+            root,
+            "shared/src/models.rs",
+            "pub struct User {\n    pub id: u32,\n}\n",
+        );
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::RegeneratedFromCachedGraph
+        );
+
+        // 4. Editing Cargo.toml invalidates the cached Cargo graph and triggers a fresh resolve.
+        let native_toml = root.join("native/Cargo.toml");
+        let updated = fs::read_to_string(&native_toml)
+            .unwrap()
+            .replacen("0.1.0", "0.2.0", 1);
+        fs::write(&native_toml, updated).unwrap();
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::ResolvedAndGenerated
+        );
+
+        // 5. A cargo config appearing above the crate can patch the graph: resolve again.
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::Cached
+        );
+        write(root, ".cargo/config.toml", "[term]\ncolor = \"never\"\n");
+        assert_eq!(
+            generate(&project).unwrap().status,
+            NativeClientStatus::ResolvedAndGenerated
+        );
     }
 }
