@@ -4763,7 +4763,8 @@ ${trace2}`);
   function callArguments(args) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (args.length > 2) throw Error("VIEW_ACTION: expected (payload?, { signal? })");
     let [params, options3] = args;
-    if (args.length === 1 && isPlainObject(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options3] = [void 0, params];
+    if (isSignal(params) || isPlainObject(params) && isSignal(params.signal))
+      throw Error("VIEW_ACTION: pass cancellation options second: (undefined, { signal })");
     if (pressEvents.has(params)) params = void 0;
     if (options3 !== void 0 && !(isPlainObject(options3) && Object.keys(options3).every((key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return key === "signal"}) && (options3.signal === void 0 || isSignal(options3.signal))))
       throw Error("VIEW_ACTION: call options are { signal?: AbortSignal }");
@@ -4782,11 +4783,15 @@ ${trace2}`);
     }
   };
   var kindOf2 = (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return value === null ? "null" : typeof value === "number" ? String(value) : typeof value !== "object" ? typeof value : Array.isArray(value) ? "array" : value.constructor?.name ?? "object"};
+  function charge(budget, bytes) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if ((budget.left -= bytes) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large (65536 JSON bytes)`);
+  }
   function payload(value, refuse, path, depth, budget, ancestors) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (depth > 64) throw Error("VIEW_LOCAL: value too deep");
-    if ((budget.left -= typeof value === "string" ? jsonStringBytes(value, budget.left) : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
-    if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value)) {
+      charge(budget, typeof value === "string" ? jsonStringBytes(value, budget.left) : String(value).length);
+      return value;
+    }
     const array = Array.isArray(value);
     const isObj = !array && isPlainObject(value);
     if (array || isObj) {
@@ -4796,11 +4801,23 @@ ${trace2}`);
       }
       ancestors.set(value, here);
       try {
-        if (array) return Object.freeze(Array.from(value, (v, i) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return v === void 0 ? null : payload(v, refuse, `${path}[${i}]`, depth + 1, budget, ancestors)}));
+        charge(budget, 2);
+        if (array) {
+          const out2 = [];
+          for (let i = 0; i < value.length; i++) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+            if (i) charge(budget, 1);
+            out2.push(payload(value[i] ?? null, refuse, `${path}[${i}]`, depth + 1, budget, ancestors));
+          }
+          return Object.freeze(out2);
+        }
         const out = {};
-        for (const [k, v] of Object.entries(value)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        let first = true;
+        for (const k of Object.keys(value)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+          if (budget.fields-- === 0) throw Error(`VIEW_LIMIT: ${budget.what} payload exceeds 65536 object fields`);
+          const v = value[k];
           if (v === void 0) continue;
-          if ((budget.left -= jsonStringBytes(k, budget.left) + 1) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
+          charge(budget, jsonStringBytes(k, budget.left) + (first ? 1 : 2));
+          first = false;
           const nextPath = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? path ? `${path}.${k}` : k : `${path}[${JSON.stringify(k)}]`;
           const item = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
           if (k === "__proto__") Object.defineProperty(out, k, { value: item, writable: true, enumerable: true, configurable: true });
@@ -4819,7 +4836,7 @@ ${trace2}`);
     (path, kind) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Error(`${codeOf(what)}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`)},
     "",
     0,
-    { left: 65536, what, who },
+    { left: 65536, fields: 65536, what, who },
     /* @__PURE__ */ new Map()
   )};
   var callParams = (value, what, who) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return value === void 0 ? void 0 : bounded(value, what, who)};
@@ -4889,7 +4906,7 @@ ${trace2}`);
         },
         reject(cause) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           release2();
-          if (cause instanceof Error && cause.action === void 0) cause.action = name2;
+          if (!canceled && cause instanceof Error && cause.action === void 0) cause.action = name2;
           settle6.reject(cause);
           Promise.resolve().then(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
             if (!promise.handled && !canceled && cause?.code !== "E_ABORT") {
@@ -5460,10 +5477,17 @@ ${trace2}`);
         return snapshot;
       },
       async run(...args) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const { params, signal: given } = callArguments(args);
         if (!mounted || !definition.action) return unmounted(report2);
+        let input;
+        try {
+          input = callArguments(args);
+        } catch (cause) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+          const error = resourceError(cause, report2);
+          return Object.freeze({ ok: false, error });
+        }
         stop();
         const current3 = ++ticket;
+        const { params, signal: given } = input;
         const controller = new AbortController();
         const signal = controller.signal;
         const forward = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return controller.abort(given.reason)};
