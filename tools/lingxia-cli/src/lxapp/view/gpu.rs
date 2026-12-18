@@ -57,17 +57,26 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
         "languages": crate::lxapp::declared_languages(&project.root),
     });
     let page_list: Vec<String> = pages.iter().map(|p| (*p).to_owned()).collect();
-    let mut compiler = super::compiler::ViewCompiler::new(&project.root)?;
     // The embedded compiler already streams grouped diagnostics through console.warn.
-    compiler
-        .build_pages(
+    let outcome = if dev {
+        let mut compiler = super::compiler::ViewCompiler::new(&project.root)?;
+        compiler.build_pages(
             &project.root,
             &page_list,
             &project.output_dir,
             &serde_json::Value::Object(catalogs),
             &compiler_opts,
         )
-        .map_err(|err| anyhow::anyhow!("GPU page compilation failed:\n{err:#}"))?;
+    } else {
+        super::compiler::build_pages_cached(
+            &project.root,
+            &page_list,
+            &project.output_dir,
+            &serde_json::Value::Object(catalogs),
+            &compiler_opts,
+        )
+    };
+    outcome.map_err(|err| anyhow::anyhow!("GPU page compilation failed:\n{err:#}"))?;
     Ok(())
 }
 

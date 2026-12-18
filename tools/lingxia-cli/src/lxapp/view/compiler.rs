@@ -5,7 +5,7 @@
 //! Replaces spawning external `node` processes in `lxapp/view/gpu.rs` and
 //! `commands/dev/gpu_swap.rs`.
 
-use super::bundler::{BundleRequest, BundlerSession};
+use super::bundler::{BuildCache, BundleRequest, BundlerSession, path_cache_key};
 use super::engine::{JSContext, JSFunc, JSObject, JSRuntime};
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
@@ -163,8 +163,11 @@ struct HostState {
     /// the project's dependency, so the host lets it write nowhere else.
     writable: Vec<PathBuf>,
     resolvers: HashMap<String, Resolver>,
+    resolve_sync_cache: HashMap<(String, String, String), String>,
     bundles: HashMap<i64, BundlerSession>,
     next_bundle_id: i64,
+    build_active: bool,
+    build_cache: BuildCache,
 }
 
 impl HostState {
@@ -173,8 +176,11 @@ impl HostState {
             cwd,
             writable: Vec::new(),
             resolvers: HashMap::new(),
+            resolve_sync_cache: HashMap::new(),
             bundles: HashMap::new(),
             next_bundle_id: 1,
+            build_active: false,
+            build_cache: BuildCache::default(),
         }
     }
 
@@ -187,6 +193,27 @@ impl HostState {
             Err(host_err(format!(
                 "EACCES: {path}: the View compiler may change only its output and inputs record directories"
             )))
+        }
+    }
+
+    fn invalidate_path(&mut self, path: &Path) {
+        self.build_cache.invalidate_path(path);
+        let key = path_cache_key(path);
+        let prefix = format!("{key}{}", std::path::MAIN_SEPARATOR);
+        self.resolve_sync_cache.retain(|_, out| {
+            if out == "{}" {
+                return false;
+            }
+            serde_json::from_str::<serde_json::Value>(out)
+                .ok()
+                .and_then(|v| v.get("path").and_then(|p| p.as_str()).map(PathBuf::from))
+                .is_some_and(|target| {
+                    let tk = path_cache_key(&target);
+                    tk != key && !tk.starts_with(&prefix)
+                })
+        });
+        for resolver in self.resolvers.values() {
+            resolver.clear_cache();
         }
     }
 
@@ -348,6 +375,48 @@ impl Drop for ViewCompiler {
     }
 }
 
+static ENGINE_SOURCE_CACHE: Mutex<Option<(String, Source)>> = Mutex::new(None);
+static SHARED_BUILD_COMPILER: Mutex<Option<(PathBuf, String, ViewCompiler)>> = Mutex::new(None);
+
+/// Runs a non-dev `buildPages` call against a process-wide cached `ViewCompiler` keyed by the
+/// verified `@lingxia/view` package directory and `engine/manifest.json` fingerprint, preserving
+/// warmed JIT code and Tailwind theme caches across multi-lxapp host builds.
+pub(crate) fn build_pages_cached(
+    root: &Path,
+    pages: &[String],
+    output: &Path,
+    catalogs: &serde_json::Value,
+    options: &serde_json::Value,
+) -> Result<BuildPagesOutcome> {
+    let view_pkg = resolve_view_package_dir(root)?;
+    let manifest = verify_engine_manifest(&view_pkg)?;
+    let mut slot = SHARED_BUILD_COMPILER
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let matches = slot
+        .as_ref()
+        .is_some_and(|(pkg, fp, _)| pkg == &view_pkg && fp == &manifest.fingerprint);
+    if !matches {
+        *slot = None;
+        let compiler = ViewCompiler::new(root)?;
+        *slot = Some((view_pkg, manifest.fingerprint, compiler));
+    }
+    let (_, _, compiler) = slot.as_mut().expect("shared ViewCompiler initialized");
+    compiler.build_pages(root, pages, output, catalogs, options)
+}
+
+struct BuildScopeGuard<'a>(&'a Mutex<HostState>);
+
+impl Drop for BuildScopeGuard<'_> {
+    fn drop(&mut self) {
+        let mut st = lock(self.0);
+        st.build_active = false;
+        st.build_cache.clear();
+        st.resolve_sync_cache.clear();
+        st.bundles.clear();
+    }
+}
+
 impl LocalViewCompiler {
     fn new(project_root: &Path) -> Result<Self> {
         let view_pkg = resolve_view_package_dir(project_root)?;
@@ -363,13 +432,34 @@ impl LocalViewCompiler {
                 .eval::<()>(Source::from_bytes(HOST_POLYFILLS_JS))
                 .map_err(|e| anyhow!("eval host polyfills: {e:?}"))?;
 
-            let bootstrap = format!(
-                "var __lx_mod = {{ exports: {{}} }};\n\
-                 (function(module, exports) {{\n{engine}\n}})(__lx_mod, __lx_mod.exports);\n\
-                 globalThis.__lxCompiler = __lx_mod.exports;\n"
-            );
+            let cached_source = {
+                let cache = ENGINE_SOURCE_CACHE
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                cache
+                    .as_ref()
+                    .and_then(|(fp, src)| (fp == &engine.fingerprint).then(|| src.clone()))
+            };
+            let engine_source = if let Some(src) = cached_source {
+                src
+            } else {
+                let bootstrap = format!(
+                    "var __lx_mod = {{ exports: {{}} }};\n\
+                     (function(module, exports) {{\n{}\n}})(__lx_mod, __lx_mod.exports);\n\
+                     globalThis.__lxCompiler = __lx_mod.exports;\n",
+                    engine.code
+                );
+                let compiled = context
+                    .compile_to_bytecode(&bootstrap)
+                    .unwrap_or_else(|_| Source::from_bytes(bootstrap));
+                let mut cache = ENGINE_SOURCE_CACHE
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                *cache = Some((engine.fingerprint, compiled.clone()));
+                compiled
+            };
             context
-                .eval::<()>(Source::from_bytes(bootstrap))
+                .eval::<()>(engine_source)
                 .map_err(|e| anyhow!("eval view compiler bundle: {e:?}"))?;
             context
                 .eval::<()>(Source::from_bytes(DRIVER_JS))
@@ -394,7 +484,7 @@ impl LocalViewCompiler {
         options: &serde_json::Value,
     ) -> Result<BuildPagesOutcome> {
         {
-            let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            let mut st = lock(&self.state);
             st.cwd = root.to_path_buf();
             st.writable = vec![normalize_lexically(&root.join(output))];
             if let Some(record) = options.get("inputsRecord").and_then(|v| v.as_str()) {
@@ -403,7 +493,13 @@ impl LocalViewCompiler {
                     st.writable.push(dir.to_path_buf());
                 }
             }
+            st.build_cache.clear();
+            st.resolve_sync_cache.clear();
+            st.bundles.clear();
+            st.build_active = true;
         }
+        let _scope_guard = BuildScopeGuard(&self.state);
+
         let request = serde_json::json!({
             "root": root.to_string_lossy(),
             "pages": pages,
@@ -490,10 +586,12 @@ struct EngineManifest {
     files: Vec<String>,
 }
 
-/// The compiler engine `@lingxia/view` ships (`engine/`), so the compiler, its contract and the
-/// runtime it bundles are always one release. Refuses an engine this CLI cannot serve, and one
-/// older than the package sources it was built from.
-fn load_engine(view_pkg: &Path) -> Result<String> {
+struct LoadedEngine {
+    fingerprint: String,
+    code: String,
+}
+
+fn verify_engine_manifest(view_pkg: &Path) -> Result<EngineManifest> {
     let checkout = view_pkg.join("scripts/build-engine.mjs").is_file();
     let rebuild = if checkout {
         format!("run `npm run prepare` in {}", view_pkg.display())
@@ -529,8 +627,21 @@ fn load_engine(view_pkg: &Path) -> Result<String> {
             problem.describe(manifest.abi)
         );
     }
+    Ok(manifest)
+}
+
+/// The compiler engine `@lingxia/view` ships (`engine/`), so the compiler, its contract and the
+/// runtime it bundles are always one release. Refuses an engine this CLI cannot serve, and one
+/// older than the package sources it was built from.
+fn load_engine(view_pkg: &Path) -> Result<LoadedEngine> {
+    let manifest = verify_engine_manifest(view_pkg)?;
     let engine_path = view_pkg.join("engine/engine.js");
-    fs::read_to_string(&engine_path).with_context(|| format!("read {}", engine_path.display()))
+    let code = fs::read_to_string(&engine_path)
+        .with_context(|| format!("read {}", engine_path.display()))?;
+    Ok(LoadedEngine {
+        fingerprint: manifest.fingerprint,
+        code,
+    })
 }
 
 fn cli_line() -> String {
@@ -574,19 +685,43 @@ fn engine_problem(
         return Some(EngineProblem::OlderAbi);
     }
     // Same hash as scripts/build-engine.mjs: `${path}\0${bytes}\0` in the manifest's order.
-    let mut hash = Sha256::new();
+    // Normalize CRLF -> LF as well so a Windows `core.autocrlf=true` checkout matches an LF manifest.
+    let mut raw_hash = Sha256::new();
+    let mut lf_hash = Sha256::new();
     for file in &manifest.files {
         // A file the package lacks means other sources too.
         let Some(bytes) = read(file) else {
             return Some(EngineProblem::Stale);
         };
-        hash.update(file.as_bytes());
-        hash.update([0]);
-        hash.update(bytes);
-        hash.update([0]);
+        raw_hash.update(file.as_bytes());
+        raw_hash.update([0]);
+        raw_hash.update(&bytes);
+        raw_hash.update([0]);
+
+        lf_hash.update(file.as_bytes());
+        lf_hash.update([0]);
+        for (i, &b) in bytes.iter().enumerate() {
+            if b == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                continue;
+            }
+            lf_hash.update([b]);
+        }
+        lf_hash.update([0]);
     }
-    let fingerprint: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    (fingerprint != manifest.fingerprint).then_some(EngineProblem::Stale)
+    let raw_fp: String = raw_hash
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if raw_fp == manifest.fingerprint {
+        return None;
+    }
+    let lf_fp: String = lf_hash
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    (lf_fp != manifest.fingerprint).then_some(EngineProblem::Stale)
 }
 
 fn install_host_bindings(
@@ -649,8 +784,15 @@ fn install_host_bindings(
 
     // readFileUtf8(path)
     {
-        let f = JSFunc::new(ctx, |p: String| -> JSResult<String> {
-            fs::read_to_string(&p).map_err(|e| host_err(format!("ENOENT: {p}: {e}")))
+        let st = state.clone();
+        let f = JSFunc::new(ctx, move |p: String| -> JSResult<String> {
+            let mut guard = lock(&st);
+            let res = if guard.build_active {
+                guard.build_cache.read_file_utf8(Path::new(&p))
+            } else {
+                fs::read_to_string(&p)
+            };
+            res.map_err(|e| host_err(format!("ENOENT: {p}: {e}")))
         })
         .map_err(|e| anyhow!("readFileUtf8: {e:?}"))?;
         host.set("readFileUtf8", f)
@@ -673,7 +815,12 @@ fn install_host_bindings(
         let st = state.clone();
         let f = JSFunc::new(ctx, move |p: String, content: String| -> JSResult<()> {
             let path = lock(&st).writable_path(&p)?;
-            fs::write(path, content).map_err(|e| host_err(format!("writeFile {p}: {e}")))
+            fs::write(&path, content).map_err(|e| host_err(format!("writeFile {p}: {e}")))?;
+            let mut guard = lock(&st);
+            if guard.build_active {
+                guard.invalidate_path(&path);
+            }
+            Ok(())
         })
         .map_err(|e| anyhow!("writeFileUtf8: {e:?}"))?;
         host.set("writeFileUtf8", f)
@@ -705,7 +852,14 @@ fn install_host_bindings(
                 let guard = lock(&st);
                 (guard.writable_path(&from)?, guard.writable_path(&to)?)
             };
-            fs::rename(source, target).map_err(|e| host_err(format!("rename {from} -> {to}: {e}")))
+            fs::rename(&source, &target)
+                .map_err(|e| host_err(format!("rename {from} -> {to}: {e}")))?;
+            let mut guard = lock(&st);
+            if guard.build_active {
+                guard.invalidate_path(&source);
+                guard.invalidate_path(&target);
+            }
+            Ok(())
         })
         .map_err(|e| anyhow!("renameSync: {e:?}"))?;
         host.set("renameSync", f)
@@ -718,8 +872,8 @@ fn install_host_bindings(
         let f = JSFunc::new(
             ctx,
             move |p: String, recursive: bool, force: bool| -> JSResult<()> {
-                let path = lock(&st).writable_path(&p)?;
-                let path = path.as_path();
+                let path_buf = lock(&st).writable_path(&p)?;
+                let path = path_buf.as_path();
                 if !path.exists() {
                     if force {
                         return Ok(());
@@ -734,7 +888,13 @@ fn install_host_bindings(
                     fs::remove_file(path)
                 };
                 match res {
-                    Ok(()) => Ok(()),
+                    Ok(()) => {
+                        let mut guard = lock(&st);
+                        if guard.build_active {
+                            guard.invalidate_path(&path_buf);
+                        }
+                        Ok(())
+                    }
                     Err(_) if force => Ok(()),
                     Err(e) => Err(host_err(format!("rm {p}: {e}"))),
                 }
@@ -860,9 +1020,10 @@ fn install_host_bindings(
 
     // parseSync(filename, source, lang) -> ESTree JSON matching rolldown/utils parseSync (UTF-16 spans)
     {
+        let st = state.clone();
         let f = JSFunc::new(
             ctx,
-            |filename: String, source: String, lang: String| -> JSResult<String> {
+            move |filename: String, source: String, lang: String| -> JSResult<String> {
                 let source_type = match lang.as_str() {
                     "tsx" => SourceType::tsx(),
                     "ts" => SourceType::ts(),
@@ -870,6 +1031,20 @@ fn install_host_bindings(
                     "js" => SourceType::mjs(),
                     _ => SourceType::from_path(&filename).unwrap_or_else(|_| SourceType::tsx()),
                 };
+                let type_tag = u8::from(source_type.is_typescript())
+                    | (u8::from(source_type.is_jsx()) << 1)
+                    | (u8::from(source_type.is_module()) << 2)
+                    | (u8::from(source_type.is_typescript_definition()) << 3);
+                let source_hash: [u8; 32] = Sha256::digest(source.as_bytes()).into();
+                let cache_key = (type_tag, source_hash);
+                {
+                    let guard = lock(&st);
+                    if guard.build_active
+                        && let Some(cached) = guard.build_cache.estree_json.get(&cache_key)
+                    {
+                        return Ok(cached.clone());
+                    }
+                }
                 let allocator = Allocator::default();
                 let mut ret = Parser::new(&allocator, &source, source_type).parse();
                 let utf16_map = (!source.is_ascii()).then(|| build_utf8_to_utf16_map(&source));
@@ -905,9 +1080,19 @@ fn install_host_bindings(
                     .collect();
                 let errors_json =
                     serde_json::to_string(&errors).unwrap_or_else(|_| "[]".to_string());
-                Ok(format!(
+                let serialized = format!(
                     "{{\"program\":{program_json},\"errors\":{errors_json},\"comments\":[],\"module\":{{}}}}"
-                ))
+                );
+                {
+                    let mut guard = lock(&st);
+                    if guard.build_active {
+                        guard
+                            .build_cache
+                            .estree_json
+                            .insert(cache_key, serialized.clone());
+                    }
+                }
+                Ok(serialized)
             },
         )
         .map_err(|e| anyhow!("parseSync: {e:?}"))?;
@@ -921,15 +1106,25 @@ fn install_host_bindings(
         let f = JSFunc::new(
             ctx,
             move |tsconfig: String, dir: String, specifier: String| -> JSResult<String> {
-                let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
+                let mut guard = lock(&st);
+                let cache_key = (tsconfig.clone(), dir.clone(), specifier.clone());
+                if guard.build_active
+                    && let Some(cached) = guard.resolve_sync_cache.get(&cache_key)
+                {
+                    return Ok(cached.clone());
+                }
                 let resolver = guard.resolver_for(&tsconfig);
-                match resolver.resolve(Path::new(&dir), &specifier) {
-                    Ok(res) => Ok(serde_json::json!({
+                let out = match resolver.resolve(Path::new(&dir), &specifier) {
+                    Ok(res) => serde_json::json!({
                         "path": res.path().to_string_lossy()
                     })
-                    .to_string()),
-                    Err(_) => Ok("{}".to_string()),
+                    .to_string(),
+                    Err(_) => "{}".to_string(),
+                };
+                if guard.build_active {
+                    guard.resolve_sync_cache.insert(cache_key, out.clone());
                 }
+                Ok(out)
             },
         )
         .map_err(|e| anyhow!("resolveSync: {e:?}"))?;
@@ -941,11 +1136,14 @@ fn install_host_bindings(
     {
         let st = state.clone();
         let f = JSFunc::new(ctx, move |options_json: String| -> JSResult<i64> {
-            let req: BundleRequest = serde_json::from_str(&options_json)
+            let mut req: BundleRequest = serde_json::from_str(&options_json)
                 .map_err(|e| host_err(format!("parse bundle options: {e}")))?;
-            let session = BundlerSession::new(req)
+            let mut guard = lock(&st);
+            if req.abs_working_dir.is_none() {
+                req.abs_working_dir = Some(guard.cwd.to_string_lossy().into_owned());
+            }
+            let session = BundlerSession::new(req, &mut guard.build_cache)
                 .map_err(|e| host_err(format!("init bundler session: {e:#}")))?;
-            let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
             let id = guard.next_bundle_id;
             guard.next_bundle_id += 1;
             guard.bundles.insert(id, session);
@@ -962,12 +1160,16 @@ fn install_host_bindings(
         let f = JSFunc::new(
             ctx,
             move |id: i64, reply_json: String| -> JSResult<String> {
-                let mut guard = st.lock().unwrap_or_else(|p| p.into_inner());
-                let session = guard
-                    .bundles
+                let mut guard = lock(&st);
+                let HostState {
+                    bundles,
+                    build_cache,
+                    ..
+                } = &mut *guard;
+                let session = bundles
                     .get_mut(&id)
                     .ok_or_else(|| host_err(format!("unknown bundle session {id}")))?;
-                let step = session.step(&reply_json);
+                let step = session.step(&reply_json, build_cache);
                 serde_json::to_string(&step).map_err(|e| host_err(e.to_string()))
             },
         )
@@ -982,12 +1184,16 @@ fn install_host_bindings(
         let f = JSFunc::new(
             ctx,
             move |id: i64, specifier: String, resolve_dir: String| -> JSResult<String> {
-                let guard = st.lock().unwrap_or_else(|p| p.into_inner());
-                let session = guard
-                    .bundles
+                let mut guard = lock(&st);
+                let HostState {
+                    bundles,
+                    build_cache,
+                    ..
+                } = &mut *guard;
+                let session = bundles
                     .get(&id)
                     .ok_or_else(|| host_err(format!("unknown bundle session {id}")))?;
-                match session.resolve_native(&specifier, &resolve_dir) {
+                match session.resolve_native(&specifier, &resolve_dir, build_cache) {
                     Ok(Some(path)) => Ok(serde_json::json!({ "path": path }).to_string()),
                     _ => Ok("{}".to_string()),
                 }
@@ -1103,6 +1309,25 @@ mod tests {
             })
         };
         assert_eq!(engine_problem(&built, same), None);
+    }
+
+    #[test]
+    fn a_windows_crlf_checkout_matches_an_lf_engine_manifest() {
+        let built = manifest(
+            1,
+            &[
+                ("compiler/index.mjs", b"line1\nline2\n"),
+                ("src/generated/contract.js", b"export const x = 1;\n"),
+            ],
+        );
+        let crlf = |file: &str| {
+            Some(if file == "compiler/index.mjs" {
+                b"line1\r\nline2\r\n".to_vec()
+            } else {
+                b"export const x = 1;\r\n".to_vec()
+            })
+        };
+        assert_eq!(engine_problem(&built, crlf), None);
     }
 
     #[test]

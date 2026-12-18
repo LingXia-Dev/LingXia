@@ -23,10 +23,13 @@ use oxc_semantic::SemanticBuilder;
 use oxc_sourcemap::{ConcatSourceMapBuilder, SourceMap};
 use oxc_span::{GetSpan, SourceType};
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
+use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 type RewrittenEsmModule = (
     String,
@@ -89,6 +92,20 @@ pub(crate) struct BundleRequest {
     pub has_resolve_plugins: bool,
     #[serde(default)]
     pub has_load_plugins: bool,
+    #[serde(default)]
+    pub resolve_filters: Option<Vec<RawPluginFilter>>,
+    #[serde(default)]
+    pub load_filters: Option<Vec<RawPluginFilter>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawPluginFilter {
+    pub source: String,
+    #[serde(default)]
+    pub flags: String,
+    #[serde(default)]
+    pub namespace: String,
 }
 
 fn default_format() -> String {
@@ -261,6 +278,179 @@ struct LoadedModule {
     cjs_require_spans: Vec<(usize, usize, usize)>,
 }
 
+#[derive(Debug, Clone)]
+enum FilterMatcher {
+    Regex(Regex),
+    AlwaysMatch,
+}
+
+impl FilterMatcher {
+    fn is_match(&self, text: &str) -> bool {
+        match self {
+            Self::Regex(re) => re.is_match(text),
+            Self::AlwaysMatch => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct CompiledPluginFilter {
+    namespace: String,
+    matcher: FilterMatcher,
+}
+
+fn compile_plugin_filter(raw: &RawPluginFilter) -> CompiledPluginFilter {
+    // Fall back to JS evaluation for stateful flags (`g`, `y`), `v` sets, or negated character
+    // classes / word boundaries whose ASCII vs Unicode semantics can differ without `/u`.
+    let mut case_insensitive = false;
+    let mut multi_line = false;
+    let mut dot_matches_new_line = false;
+    let mut unsupported_flag = false;
+    for ch in raw.flags.chars() {
+        match ch {
+            'i' => case_insensitive = true,
+            'm' => multi_line = true,
+            's' => dot_matches_new_line = true,
+            'u' => {}
+            _ => {
+                unsupported_flag = true;
+                break;
+            }
+        }
+    }
+    let has_divergent_escape = ["\\D", "\\W", "\\S", "\\s", "\\b", "\\B"]
+        .iter()
+        .any(|needle| raw.source.contains(needle));
+    let matcher = if unsupported_flag || has_divergent_escape || raw.source == ".*" {
+        FilterMatcher::AlwaysMatch
+    } else {
+        let mut builder = RegexBuilder::new(&raw.source);
+        builder
+            .case_insensitive(case_insensitive)
+            .multi_line(multi_line)
+            .dot_matches_new_line(dot_matches_new_line);
+        match builder.build() {
+            Ok(re) => FilterMatcher::Regex(re),
+            Err(_) => FilterMatcher::AlwaysMatch,
+        }
+    };
+    CompiledPluginFilter {
+        namespace: raw.namespace.clone(),
+        matcher,
+    }
+}
+
+#[derive(Debug, Clone)]
+struct CachedParsedModule {
+    source: String,
+    input_sourcemap_json: Option<String>,
+    format: ModuleFormat,
+    imports: Vec<ModuleImportSpec>,
+    direct_exports: Vec<String>,
+    star_export_indices: Vec<usize>,
+    cjs_require_spans: Vec<(usize, usize, usize)>,
+}
+
+type ResolutionKey = (PathBuf, String, String, String);
+
+/// Ephemeral per-`buildPages` cache shared across all bundler sessions and `__lxHost` calls in a
+/// single build run, then cleared on exit so subsequent `lingxia dev` rebuilds always see fresh files.
+#[derive(Default)]
+pub(crate) struct BuildCache {
+    resolvers: HashMap<(PathBuf, String), Arc<Resolver>>,
+    resolutions: HashMap<ResolutionKey, Option<String>>,
+    disk_files: HashMap<String, String>,
+    parsed_modules: HashMap<(String, String), CachedParsedModule>,
+    transpiled: HashMap<[u8; 32], (String, Option<String>)>,
+    pub(crate) estree_json: HashMap<(u8, [u8; 32]), String>,
+}
+
+impl BuildCache {
+    pub(crate) fn clear(&mut self) {
+        self.resolvers.clear();
+        self.resolutions.clear();
+        self.disk_files.clear();
+        self.parsed_modules.clear();
+        self.transpiled.clear();
+        self.estree_json.clear();
+    }
+
+    pub(crate) fn read_file_utf8(&mut self, path: &Path) -> std::io::Result<String> {
+        let key = path_cache_key(path);
+        if let Some(cached) = self.disk_files.get(&key) {
+            return Ok(cached.clone());
+        }
+        let content = fs::read_to_string(path)?;
+        self.disk_files.insert(key, content.clone());
+        Ok(content)
+    }
+
+    pub(crate) fn invalidate_path(&mut self, path: &Path) {
+        let key = path_cache_key(path);
+        let prefix = format!("{key}{}", std::path::MAIN_SEPARATOR);
+        self.disk_files
+            .retain(|k, _| k != &key && !k.starts_with(&prefix));
+        self.parsed_modules
+            .retain(|(k, _), _| k != &key && !k.starts_with(&prefix));
+        // Keep positive resolutions pointing to unaffected source/package files so writing each
+        // built page (`dist/pages/*.js`) does not wipe resolutions for subsequent pages.
+        self.resolutions.retain(|_, resolved| {
+            resolved.as_deref().is_some_and(|target| {
+                let tk = path_cache_key(Path::new(target));
+                tk != key && !tk.starts_with(&prefix)
+            })
+        });
+        for resolver in self.resolvers.values() {
+            resolver.clear_cache();
+        }
+    }
+
+    fn resolver_for(
+        &mut self,
+        working_dir: &Path,
+        tsconfig_key: &str,
+        tsconfig_raw: Option<&serde_json::Value>,
+    ) -> Arc<Resolver> {
+        self.resolvers
+            .entry((working_dir.to_path_buf(), tsconfig_key.to_string()))
+            .or_insert_with(|| Arc::new(build_resolver(working_dir, tsconfig_raw)))
+            .clone()
+    }
+}
+
+pub(crate) fn path_cache_key(path: &Path) -> String {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+    let norm = normalize_path_lexically(&abs)
+        .to_string_lossy()
+        .into_owned();
+    if cfg!(windows) {
+        norm.to_lowercase()
+    } else {
+        norm
+    }
+}
+
+fn normalize_path_lexically(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
 enum State {
     Idle,
     WaitingLoad {
@@ -279,7 +469,10 @@ enum State {
 pub(crate) struct BundlerSession {
     req: BundleRequest,
     working_dir: PathBuf,
-    resolver: Resolver,
+    tsconfig_key: String,
+    resolver: Arc<Resolver>,
+    resolve_filters: Option<Vec<CompiledPluginFilter>>,
+    load_filters: Option<Vec<CompiledPluginFilter>>,
     state: State,
     queue: VecDeque<PendingOp>,
     modules: Vec<LoadedModule>,
@@ -291,7 +484,7 @@ pub(crate) struct BundlerSession {
 }
 
 impl BundlerSession {
-    pub(crate) fn new(req: BundleRequest) -> Result<Self> {
+    pub(crate) fn new(req: BundleRequest, cache: &mut BuildCache) -> Result<Self> {
         let working_dir = req
             .abs_working_dir
             .as_deref()
@@ -300,7 +493,20 @@ impl BundlerSession {
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
 
-        let resolver = build_resolver(&working_dir, req.tsconfig_raw.as_ref());
+        let tsconfig_key = req
+            .tsconfig_raw
+            .as_ref()
+            .and_then(|v| serde_json::to_string(v).ok())
+            .unwrap_or_default();
+        let resolver = cache.resolver_for(&working_dir, &tsconfig_key, req.tsconfig_raw.as_ref());
+        let resolve_filters = req
+            .resolve_filters
+            .as_ref()
+            .map(|list| list.iter().map(compile_plugin_filter).collect());
+        let load_filters = req
+            .load_filters
+            .as_ref()
+            .map(|list| list.iter().map(compile_plugin_filter).collect());
         // `discoverSharedPackages` (`scan` and `exportScan`) uses `entryPoints` + `metafile: true`
         // + `format: 'esm'` and never reads `outputFiles` — skip expensive codegen/minification.
         let meta_only = req.stdin.is_none() && req.entry_points.is_some() && req.metafile;
@@ -308,7 +514,10 @@ impl BundlerSession {
         let mut session = Self {
             req,
             working_dir,
+            tsconfig_key,
             resolver,
+            resolve_filters,
+            load_filters,
             state: State::Idle,
             queue: VecDeque::new(),
             modules: Vec::new(),
@@ -374,28 +583,83 @@ impl BundlerSession {
         &self,
         specifier: &str,
         resolve_dir: &str,
+        cache: &mut BuildCache,
     ) -> Result<Option<String>> {
         if self.is_external(specifier) {
             return Ok(None);
+        }
+        let dir_key = if resolve_dir.is_empty() {
+            self.working_dir.to_string_lossy().into_owned()
+        } else {
+            resolve_dir.to_string()
+        };
+        let cache_key = (
+            self.working_dir.clone(),
+            self.tsconfig_key.clone(),
+            dir_key,
+            specifier.to_string(),
+        );
+        if let Some(cached) = cache.resolutions.get(&cache_key) {
+            return Ok(cached.clone());
         }
         let dir = if resolve_dir.is_empty() {
             &self.working_dir
         } else {
             Path::new(resolve_dir)
         };
-        match self.resolver.resolve(dir, specifier) {
-            Ok(res) => Ok(Some(res.path().to_string_lossy().into_owned())),
+        let resolved = match self.resolver.resolve(dir, specifier) {
+            Ok(res) => Some(res.path().to_string_lossy().into_owned()),
             Err(_) => {
                 // Fallback for direct file paths or relative CSS/JSON files.
                 if specifier.starts_with('.') || Path::new(specifier).is_absolute() {
                     let cand = resolve_path_against(dir, specifier);
-                    if cand.is_file() {
-                        return Ok(Some(cand.to_string_lossy().into_owned()));
-                    }
+                    cand.is_file().then(|| cand.to_string_lossy().into_owned())
+                } else {
+                    None
                 }
-                Ok(None)
             }
+        };
+        cache.resolutions.insert(cache_key, resolved.clone());
+        Ok(resolved)
+    }
+
+    fn should_call_resolve_plugins(&self, specifier: &str, namespace: &str) -> bool {
+        if !self.req.has_resolve_plugins {
+            return false;
         }
+        let Some(filters) = &self.resolve_filters else {
+            return true;
+        };
+        let effective_ns = if namespace.is_empty() {
+            "file"
+        } else {
+            namespace
+        };
+        filters.iter().any(|f| {
+            (f.namespace.is_empty() || f.namespace == effective_ns) && f.matcher.is_match(specifier)
+        })
+    }
+
+    fn should_call_load_plugins(&self, path: &str, namespace: &str) -> bool {
+        if !self.req.has_load_plugins {
+            return false;
+        }
+        let Some(filters) = &self.load_filters else {
+            return true;
+        };
+        let effective_ns = if namespace.is_empty() {
+            "file"
+        } else {
+            namespace
+        };
+        filters.iter().any(|f| {
+            let ns_ok = if f.namespace.is_empty() {
+                effective_ns == "file"
+            } else {
+                f.namespace == effective_ns
+            };
+            ns_ok && f.matcher.is_match(path)
+        })
     }
 
     fn is_external(&self, specifier: &str) -> bool {
@@ -433,8 +697,8 @@ impl BundlerSession {
         idx
     }
 
-    pub(crate) fn step(&mut self, reply_json: &str) -> StepOutput {
-        match self.step_inner(reply_json) {
+    pub(crate) fn step(&mut self, reply_json: &str, cache: &mut BuildCache) -> StepOutput {
+        match self.step_inner(reply_json, cache) {
             Ok(out) => out,
             Err(err) => {
                 self.state = State::Finished;
@@ -445,7 +709,7 @@ impl BundlerSession {
         }
     }
 
-    fn step_inner(&mut self, reply_json: &str) -> Result<StepOutput> {
+    fn step_inner(&mut self, reply_json: &str, cache: &mut BuildCache) -> Result<StepOutput> {
         // 1. Handle reply from previous plugin call.
         match std::mem::replace(&mut self.state, State::Idle) {
             State::Idle => {}
@@ -469,16 +733,7 @@ impl BundlerSession {
                     let rdir = rep.resolve_dir.unwrap_or(resolve_dir);
                     self.populate_module(idx, contents, loader, rdir)?;
                 } else {
-                    // Fallback: read from disk natively.
-                    let disk_path = Path::new(&key.path);
-                    let contents = fs::read_to_string(disk_path)
-                        .with_context(|| format!("Could not read {}", key.path))?;
-                    let loader = infer_loader(&key.path);
-                    let rdir = disk_path
-                        .parent()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or(resolve_dir);
-                    self.populate_module(idx, contents, loader, rdir)?;
+                    self.populate_module_from_disk(idx, &key.path, resolve_dir, cache)?;
                 }
             }
             State::WaitingResolve {
@@ -514,10 +769,17 @@ impl BundlerSession {
                             import_idx,
                             &specifier,
                             &resolve_dir,
+                            cache,
                         )?;
                     }
                 } else {
-                    self.resolve_import_natively(parent_idx, import_idx, &specifier, &resolve_dir)?;
+                    self.resolve_import_natively(
+                        parent_idx,
+                        import_idx,
+                        &specifier,
+                        &resolve_dir,
+                        cache,
+                    )?;
                 }
             }
         }
@@ -533,7 +795,7 @@ impl BundlerSession {
                     if !self.modules[idx].loader.is_empty() {
                         continue;
                     }
-                    if self.req.has_load_plugins {
+                    if self.should_call_load_plugins(&key.path, &key.namespace) {
                         self.state = State::WaitingLoad {
                             key: key.clone(),
                             resolve_dir,
@@ -545,15 +807,7 @@ impl BundlerSession {
                             },
                         });
                     }
-                    let disk_path = Path::new(&key.path);
-                    let contents = fs::read_to_string(disk_path)
-                        .with_context(|| format!("Could not read {}", key.path))?;
-                    let loader = infer_loader(&key.path);
-                    let rdir = disk_path
-                        .parent()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or(resolve_dir);
-                    self.populate_module(idx, contents, loader, rdir)?;
+                    self.populate_module_from_disk(idx, &key.path, resolve_dir, cache)?;
                 }
                 PendingOp::ResolveImport {
                     parent_idx,
@@ -569,7 +823,7 @@ impl BundlerSession {
                             Some(ResolvedDep::External(specifier));
                         continue;
                     }
-                    if self.req.has_resolve_plugins {
+                    if self.should_call_resolve_plugins(&specifier, &namespace) {
                         self.state = State::WaitingResolve {
                             parent_idx,
                             import_idx,
@@ -586,15 +840,98 @@ impl BundlerSession {
                             },
                         });
                     }
-                    self.resolve_import_natively(parent_idx, import_idx, &specifier, &resolve_dir)?;
+                    self.resolve_import_natively(
+                        parent_idx,
+                        import_idx,
+                        &specifier,
+                        &resolve_dir,
+                        cache,
+                    )?;
                 }
             }
         }
 
         // 3. All modules loaded and resolved — emit output + metafile!
         self.state = State::Finished;
-        let result = self.finish()?;
+        let result = self.finish(cache)?;
         Ok(StepOutput::Done { result })
+    }
+
+    fn populate_module_from_disk(
+        &mut self,
+        idx: usize,
+        path: &str,
+        fallback_resolve_dir: String,
+        cache: &mut BuildCache,
+    ) -> Result<()> {
+        let disk_path = Path::new(path);
+        let loader = infer_loader(path);
+        let rdir = disk_path
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or(fallback_resolve_dir);
+        let parsed_key = (path_cache_key(disk_path), loader.clone());
+        if let Some(cached) = cache.parsed_modules.get(&parsed_key).cloned() {
+            self.apply_cached_module(idx, cached, loader, rdir);
+            return Ok(());
+        }
+        let contents = cache
+            .read_file_utf8(disk_path)
+            .with_context(|| format!("Could not read {path}"))?;
+        self.populate_module(idx, contents, loader, rdir)?;
+        cache.parsed_modules.insert(
+            parsed_key,
+            CachedParsedModule {
+                source: self.modules[idx].source.clone(),
+                input_sourcemap_json: self.modules[idx].input_sourcemap_json.clone(),
+                format: self.modules[idx].format.clone(),
+                imports: self.modules[idx].imports.clone(),
+                direct_exports: self.modules[idx].direct_exports.clone(),
+                star_export_indices: self.modules[idx].star_export_indices.clone(),
+                cjs_require_spans: self.modules[idx].cjs_require_spans.clone(),
+            },
+        );
+        Ok(())
+    }
+
+    fn apply_cached_module(
+        &mut self,
+        idx: usize,
+        cached: CachedParsedModule,
+        loader: String,
+        resolve_dir: String,
+    ) {
+        self.modules[idx].loader = loader;
+        self.modules[idx].resolve_dir = resolve_dir.clone();
+        self.modules[idx].input_sourcemap_json = cached.input_sourcemap_json;
+        self.modules[idx].format = cached.format;
+        self.modules[idx].source = cached.source;
+        self.modules[idx].direct_exports = cached.direct_exports;
+        self.modules[idx].star_export_indices = cached.star_export_indices;
+        self.modules[idx].cjs_require_spans = cached.cjs_require_spans;
+
+        if self.inject_indices.contains(&idx) {
+            for name in &self.modules[idx].direct_exports {
+                if name != "default" {
+                    self.inject_bindings.push((name.clone(), idx));
+                }
+            }
+        }
+
+        let importer = self.modules[idx].key.path.clone();
+        let namespace = self.modules[idx].key.namespace.clone();
+        for (import_idx, imp) in cached.imports.iter().enumerate() {
+            self.queue.push_back(PendingOp::ResolveImport {
+                parent_idx: idx,
+                import_idx,
+                specifier: imp.specifier.clone(),
+                resolve_dir: resolve_dir.clone(),
+                importer: importer.clone(),
+                namespace: namespace.clone(),
+                kind: imp.kind.clone(),
+            });
+        }
+        self.modules[idx].imports = cached.imports;
     }
 
     fn resolve_import_natively(
@@ -603,13 +940,14 @@ impl BundlerSession {
         import_idx: usize,
         specifier: &str,
         resolve_dir: &str,
+        cache: &mut BuildCache,
     ) -> Result<()> {
         if self.is_external(specifier) {
             self.modules[parent_idx].imports[import_idx].resolved =
                 Some(ResolvedDep::External(specifier.to_string()));
             return Ok(());
         }
-        let Some(resolved) = self.resolve_native(specifier, resolve_dir)? else {
+        let Some(resolved) = self.resolve_native(specifier, resolve_dir, cache)? else {
             let importer = &self.modules[parent_idx].key.path;
             bail!("Could not resolve {specifier:?} from {importer}");
         };
@@ -827,7 +1165,7 @@ impl BundlerSession {
         Ok(())
     }
 
-    fn finish(&self) -> Result<BundleResult> {
+    fn finish(&self, cache: &mut BuildCache) -> Result<BundleResult> {
         let metafile = if self.req.metafile {
             Some(self.build_metafile())
         } else {
@@ -842,7 +1180,7 @@ impl BundlerSession {
         }
 
         let want_map = self.req.sourcemap.as_deref() == Some("external");
-        let (code, map_json) = self.emit_bundle(want_map)?;
+        let (code, map_json) = self.emit_bundle(want_map, cache)?;
 
         let out_path = self.req.outfile.clone().unwrap_or_else(|| {
             self.working_dir
@@ -987,7 +1325,11 @@ impl BundlerSession {
         names
     }
 
-    fn emit_bundle(&self, want_map: bool) -> Result<(String, Option<String>)> {
+    fn emit_bundle(
+        &self,
+        want_map: bool,
+        cache: &mut BuildCache,
+    ) -> Result<(String, Option<String>)> {
         let mut out = String::with_capacity(64 * 1024);
         let mut map_entries: Vec<(String, u32)> = Vec::new();
 
@@ -1063,7 +1405,7 @@ impl BundlerSession {
                     );
                     out.push_str(&header);
                     let (js, maybe_map_json) =
-                        self.transpile_module(m, &rewritten, want_map, &HashMap::new())?;
+                        self.transpile_module(m, &rewritten, want_map, &HashMap::new(), cache)?;
                     if want_map && let Some(sm_json) = maybe_map_json {
                         let effective_json =
                             compose_sourcemap_json(&sm_json, m.input_sourcemap_json.as_deref());
@@ -1082,7 +1424,7 @@ impl BundlerSession {
                         self.rewrite_esm_module(idx, &external_vars)?;
 
                     let (js, maybe_map_json) =
-                        self.transpile_module(m, &rewritten, want_map, &bindings)?;
+                        self.transpile_module(m, &rewritten, want_map, &bindings, cache)?;
                     let header = format!(
                         "var __init_{idx} = __esm({{\n  {}() {{\n",
                         serde_json::to_string(&label)?
@@ -1456,7 +1798,46 @@ impl BundlerSession {
         source: &str,
         want_map: bool,
         bindings: &HashMap<String, String>,
+        cache: &mut BuildCache,
     ) -> Result<(String, Option<String>)> {
+        let transpile_key = {
+            let mut h = Sha256::new();
+            h.update(m.key.path.as_bytes());
+            h.update([0]);
+            h.update(m.loader.as_bytes());
+            h.update([0, u8::from(want_map)]);
+            if want_map {
+                h.update(self.working_dir.to_string_lossy().as_bytes());
+                h.update([0]);
+            }
+            h.update(self.req.jsx_factory.as_bytes());
+            h.update([0]);
+            h.update(self.req.jsx_fragment.as_bytes());
+            h.update([0]);
+            h.update((source.len() as u64).to_le_bytes());
+            h.update(source.as_bytes());
+            if !bindings.is_empty() {
+                let mut sorted: Vec<(&str, &str)> = bindings
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                sorted.sort_unstable_by_key(|&(k, _)| k);
+                for (k, v) in sorted {
+                    h.update([0]);
+                    h.update(k.as_bytes());
+                    h.update([1]);
+                    h.update(v.as_bytes());
+                }
+            }
+            let digest = h.finalize();
+            let mut arr = [0u8; 32];
+            arr.copy_from_slice(&digest);
+            arr
+        };
+        if let Some(cached) = cache.transpiled.get(&transpile_key) {
+            return Ok(cached.clone());
+        }
+
         let source_type = source_type_for_loader(&m.loader);
         let allocator = Allocator::default();
         let parsed = Parser::new(&allocator, source, source_type).parse();
@@ -1507,7 +1888,9 @@ impl BundlerSession {
             codegen_opts.source_map_path = Some(PathBuf::from(map_name));
         }
         let built = Codegen::new().with_options(codegen_opts).build(&program);
-        Ok((built.code, built.map.map(|sm| sm.to_json_string())))
+        let out = (built.code, built.map.map(|sm| sm.to_json_string()));
+        cache.transpiled.insert(transpile_key, out.clone());
+        Ok(out)
     }
 }
 
@@ -1967,8 +2350,9 @@ mod tests {
                 "format": "cjs",
                 "minify": minify
             })).unwrap();
-            let mut session = BundlerSession::new(request).unwrap();
-            let StepOutput::Done { result } = session.step("") else {
+            let mut cache = BuildCache::default();
+            let mut session = BundlerSession::new(request, &mut cache).unwrap();
+            let StepOutput::Done { result } = session.step("", &mut cache) else {
                 panic!("expected a self-contained bundle");
             };
             let script = format!(
@@ -2012,8 +2396,9 @@ mod tests {
                 "minify": minify
             }))
             .unwrap();
-            let mut session = BundlerSession::new(request).unwrap();
-            let StepOutput::Done { result } = session.step("") else {
+            let mut cache = BuildCache::default();
+            let mut session = BundlerSession::new(request, &mut cache).unwrap();
+            let StepOutput::Done { result } = session.step("", &mut cache) else {
                 panic!("expected a self-contained bundle");
             };
             let script = format!(
@@ -2023,5 +2408,130 @@ mod tests {
             let (_runtime, context) = runtime();
             assert_eq!(context.eval::<i32>(Source::from_bytes(script)).unwrap(), 12);
         }
+    }
+
+    #[test]
+    fn plugin_filters_skip_unmatched_steps_and_preserve_namespace_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::write(
+            root.join("entry.js"),
+            r#"
+            import { x } from "./helper.js";
+            import virtualVal from "virtual:val";
+            export const total = x + virtualVal;
+        "#,
+        )
+        .unwrap();
+        fs::write(root.join("helper.js"), "export const x = 40;").unwrap();
+
+        let mut cache = BuildCache::default();
+        let request: BundleRequest = serde_json::from_value(serde_json::json!({
+            "entryPoints": [root.join("entry.js")],
+            "absWorkingDir": root,
+            "format": "cjs",
+            "hasResolvePlugins": true,
+            "hasLoadPlugins": true,
+            "resolveFilters": [{ "source": "^virtual:", "flags": "", "namespace": "" }],
+            "loadFilters": [
+                { "source": "\\.css$", "flags": "", "namespace": "" },
+                { "source": ".*", "flags": "", "namespace": "lx-virt" }
+            ],
+        }))
+        .unwrap();
+
+        let mut session = BundlerSession::new(request, &mut cache).unwrap();
+        // `entry.js` and `./helper.js` do not match `^virtual:` or `\.css$`, so the first step
+        // emitted must be `onResolve` for `virtual:val` directly.
+        let StepOutput::OnResolve { args } = session.step("", &mut cache) else {
+            panic!("expected onResolve only for virtual:val");
+        };
+        assert_eq!(args.path, "virtual:val");
+
+        // Redirect `virtual:val` into namespace `lx-virt`; `loadFilters` matches `lx-virt`.
+        let StepOutput::OnLoad { args: load_args } =
+            session.step(r#"{"path":"val","namespace":"lx-virt"}"#, &mut cache)
+        else {
+            panic!("expected onLoad for lx-virt namespace");
+        };
+        assert_eq!(load_args.namespace, "lx-virt");
+        assert_eq!(load_args.path, "val");
+
+        let StepOutput::Done { result } = session.step(
+            r#"{"contents":"export default 2;","loader":"js"}"#,
+            &mut cache,
+        ) else {
+            panic!("expected bundle completion");
+        };
+        let script = format!(
+            "var module = {{exports: {{}}}};\n{}\nmodule.exports.total",
+            result.output_files[0].text
+        );
+        let (_runtime, context) = runtime();
+        assert_eq!(context.eval::<i32>(Source::from_bytes(script)).unwrap(), 42);
+    }
+
+    #[test]
+    fn build_cache_invalidates_modified_disk_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("mod.js");
+        fs::write(&file, "export const v = 1;").unwrap();
+
+        let mut cache = BuildCache::default();
+        assert_eq!(cache.read_file_utf8(&file).unwrap(), "export const v = 1;");
+
+        fs::write(&file, "export const v = 2;").unwrap();
+        // Still cached before invalidation.
+        assert_eq!(cache.read_file_utf8(&file).unwrap(), "export const v = 1;");
+
+        cache.invalidate_path(&file);
+        assert_eq!(cache.read_file_utf8(&file).unwrap(), "export const v = 2;");
+    }
+
+    #[test]
+    fn build_cache_preserves_unrelated_resolutions_and_evicts_negative_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let existing = root.join("existing.js");
+        let generated = root.join("generated.js");
+        let output = root.join("dist").join("page.js");
+        fs::create_dir_all(output.parent().unwrap()).unwrap();
+        fs::write(&existing, "export const a = 1;").unwrap();
+
+        let mut cache = BuildCache::default();
+        let req: BundleRequest = serde_json::from_value(serde_json::json!({
+            "absWorkingDir": root,
+        }))
+        .unwrap();
+        let session = BundlerSession::new(req, &mut cache).unwrap();
+        let root_str = root.to_string_lossy().into_owned();
+
+        assert!(
+            session
+                .resolve_native("./existing.js", &root_str, &mut cache)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            session
+                .resolve_native("./generated.js", &root_str, &mut cache)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(cache.resolutions.len(), 2);
+
+        fs::write(&output, "// built page").unwrap();
+        fs::write(&generated, "export const b = 2;").unwrap();
+        cache.invalidate_path(&output);
+        cache.invalidate_path(&generated);
+
+        // Positive resolution for `./existing.js` stays cached, while `./generated.js` resolves freshly.
+        assert_eq!(cache.resolutions.len(), 1);
+        assert!(
+            session
+                .resolve_native("./generated.js", &root_str, &mut cache)
+                .unwrap()
+                .is_some()
+        );
     }
 }
