@@ -1137,9 +1137,27 @@ const paintsRole = result => Object.entries(result.style).some(([key, value]) =>
 
 // A warm dev compiler rebuilds one page per save; Tailwind's compile of the theme is the slow part.
 const compilers = new Map();
+// Most recently used last. Past the cap, only a theme this process has not used is evicted, so a
+// project with more themes than the cap keeps all of them instead of evicting what it builds next.
 const persistedThemes = new Map();
+const usedThemes = new Set();
+const MAX_PERSISTED_THEMES = 4;
 let tailwindCacheDirty = false;
 const themeHashOf = theme => createHash('sha256').update(theme).digest('hex');
+const rememberTheme = (hash, entry) => {
+  persistedThemes.delete(hash);
+  if (persistedThemes.size >= MAX_PERSISTED_THEMES) {
+    const idle = [...persistedThemes.keys()].find(key => !usedThemes.has(key));
+    if (idle !== undefined) persistedThemes.delete(idle);
+  }
+  persistedThemes.set(hash, entry);
+};
+const useTheme = hash => {
+  usedThemes.add(hash);
+  const entry = persistedThemes.get(hash);
+  if (entry) rememberTheme(hash, entry);
+  return entry;
+};
 
 /** Whether `theme` already has a warm Tailwind compile or hydrated rule cache. */
 export const tailwindWarm = theme => compilers.has(theme) || persistedThemes.has(themeHashOf(theme));
@@ -1157,8 +1175,7 @@ export function hydrateTailwindCache(raw) {
         rulesByCandidate: new Map(),
         orderByCandidate: new Map(),
       };
-      if (persistedThemes.size >= 16) persistedThemes.delete(persistedThemes.keys().next().value);
-      persistedThemes.set(hash, target);
+      rememberTheme(hash, target);
     }
     for (const [name, item] of Object.entries(entry.candidates)) {
       if (!target.rulesByCandidate.has(name) && item && Array.isArray(item.rules)) {
@@ -1263,7 +1280,7 @@ export async function compileUtilities(candidates, theme = '') {
   candidates = candidates instanceof Set ? candidates : new Set(candidates);
   const hash = themeHashOf(theme);
   if (!themeStates.has(theme)) {
-    const persisted = persistedThemes.get(hash);
+    const persisted = useTheme(hash);
     if (persisted) {
       let allCached = true;
       for (const name of candidates) {
@@ -1282,7 +1299,7 @@ export async function compileUtilities(candidates, theme = '') {
   const state = await themeStateFor(theme);
   declaredFaces = state.faces;
   const { markers, compiler, designSystem, rulesByCandidate, orderByCandidate } = state;
-  const persisted = persistedThemes.get(hash);
+  const persisted = useTheme(hash);
   if (persisted) {
     for (const [name, rules] of persisted.rulesByCandidate) {
       if (!rulesByCandidate.has(name)) {
@@ -1369,10 +1386,8 @@ export async function compileUtilities(candidates, theme = '') {
       }
     }
     tailwindCacheDirty = true;
-    if (!persistedThemes.has(hash) && persistedThemes.size >= 16) {
-      persistedThemes.delete(persistedThemes.keys().next().value);
-    }
-    persistedThemes.set(hash, {
+    usedThemes.add(hash);
+    rememberTheme(hash, {
       faces: state.faces,
       markers: state.markers,
       rulesByCandidate: new Map(rulesByCandidate),

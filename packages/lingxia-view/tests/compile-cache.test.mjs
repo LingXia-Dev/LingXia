@@ -80,7 +80,21 @@ test('compile-cache replays debug and release builds, rebuilds only edited pages
     const resized = await buildPages(root, pages, out, {}, { dev: true, messages: null, inputsRecord });
     assert.deepEqual(resized.warnings, []);
 
-    // Remove `pages/b/index.tsx` and edit `pages/a/index.tsx`: stale deleted page entry is pruned from `compile-cache.json`.
+    // If a cached output file under `.lingxia/view/build/outputs/` is deleted manually, the build self-heals.
+    const cachedPageA = join(root, '.lingxia/view/build/outputs/dev/pages/a/index.js');
+    rmSync(cachedPageA, { force: true });
+    rmSync(out, { recursive: true, force: true });
+    await buildPages(root, pages, out, {}, { dev: true, messages: null, inputsRecord });
+    assert.ok(existsSync(join(out, 'pages/a/index.js')));
+    assert.ok(existsSync(cachedPageA));
+
+    // A cached output another build overwrote is not replayed for this page's sources.
+    writeFileSync(cachedPageA, 'export const stale = true;\n');
+    rmSync(out, { recursive: true, force: true });
+    await buildPages(root, pages, out, {}, { dev: true, messages: null, inputsRecord });
+    assert.doesNotMatch(readFileSync(join(out, 'pages/a/index.js'), 'utf8'), /stale/);
+
+    // Remove `pages/b/index.tsx` and edit `pages/a/index.tsx`: stale deleted page entry AND cached JS file are pruned.
     rmSync(join(root, 'pages/b'), { recursive: true, force: true });
     writeFileSync(
       join(root, 'pages/a/index.tsx'),
@@ -89,6 +103,9 @@ test('compile-cache replays debug and release builds, rebuilds only edited pages
     await buildPages(root, ['pages/a/index.tsx'], out, {}, { dev: true, messages: null, inputsRecord });
     const saved = JSON.parse(readFileSync(cacheFile, 'utf8'));
     assert.deepEqual(Object.keys(saved.builds.dev.pages), ['pages/a/index.tsx']);
+    assert.equal(saved.builds.dev.pages['pages/a/index.tsx'].code, undefined);
+    assert.equal(saved.builds.dev.chunk.outputs, undefined);
+    assert.equal(existsSync(join(root, '.lingxia/view/build/outputs/dev/pages/b/index.js')), false);
 
     // Non-`.lingxia` inputsRecord never writes `compile-cache.json`.
     const plainOut = join(root, 'plain-out');

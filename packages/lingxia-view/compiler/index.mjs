@@ -1,4 +1,4 @@
-import { build, createHash, existsSync, readFileSync, readdirSync, realpathSync, statSync, readFile, mkdir, writeFile, realpath, rename, rm, resolve, dirname, join, relative, isAbsolute, sep, basename, packagePath } from './host.mjs';
+import { build, copyFile, createHash, existsSync, readFileSync, readdirSync, realpathSync, statSync, readFile, mkdir, writeFile, realpath, rename, rm, resolve, dirname, join, relative, isAbsolute, sep, basename, packagePath } from './host.mjs';
 import { collectClassAnalysis, elementKind, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
@@ -63,6 +63,17 @@ async function writeAtomic(path, contents) {
   const temp = `${path}.${process.pid}.${++temps}.tmp`;
   try {
     await writeFile(temp, contents);
+    await renameOver(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true });
+    throw error;
+  }
+}
+
+async function copyAtomic(src, path) {
+  const temp = `${path}.${process.pid}.${++temps}.tmp`;
+  try {
+    await copyFile(src, temp);
     await renameOver(temp, path);
   } catch (error) {
     await rm(temp, { force: true });
@@ -1282,7 +1293,7 @@ function importLine(importer, specifier) {
 // Lines a dev session already showed; the compiler lives as long as the session.
 const devTextReported = new Set();
 
-const COMPILE_CACHE_SCHEMA = 2;
+const COMPILE_CACHE_SCHEMA = 3;
 const TEXT_CACHE_FILE = /\.(?:[cm]?[jt]sx?|json|css|md|svg|txt)$/i;
 let cachedCompilerFp = null;
 
@@ -1317,7 +1328,7 @@ const normModeCache = raw => raw && typeof raw === 'object'
   : { chunk: null, pages: {} };
 
 async function readCompileCache(cachePath, compilerFp) {
-  if (cachePath) {
+  if (cachePath && existsSync(cachePath)) {
     try {
       const parsed = JSON.parse(await readFile(cachePath, 'utf8'));
       if (parsed && parsed.schema === COMPILE_CACHE_SCHEMA && parsed.compilerFp === compilerFp) {
@@ -1332,6 +1343,8 @@ async function readCompileCache(cachePath, compilerFp) {
         };
       }
     } catch {}
+    // Schema or compiler fingerprint moved: clear cached JS outputs so stale files never linger.
+    await rm(join(dirname(cachePath), 'outputs'), { recursive: true, force: true }).catch(() => {});
   }
   return {
     schema: COMPILE_CACHE_SCHEMA,
@@ -1349,6 +1362,26 @@ async function ensureOutputText(dest, content) {
   await mkdir(dirname(dest), { recursive: true });
   await writeAtomic(dest, content);
 }
+
+// A cached output is its index entry's only while its hash matches: another build may have
+// written either half last, or stopped between them.
+async function cachedOutput(cacheSrc, expectedHash) {
+  const content = await readFile(cacheSrc, 'utf8').catch(() => null);
+  return content !== null && createHash('sha256').update(content).digest('hex') === expectedHash ? content : null;
+}
+
+async function ensureCachedCopy(cacheSrc, dest, expectedHash) {
+  if (existsSync(dest)) {
+    const cur = await readFile(dest, 'utf8').catch(() => null);
+    if (cur !== null && createHash('sha256').update(cur).digest('hex') === expectedHash) return;
+  }
+  const content = await cachedOutput(cacheSrc, expectedHash);
+  if (content === null) throw Error(`${cacheSrc}: another build replaced this cached output; build again`);
+  await mkdir(dirname(dest), { recursive: true });
+  await writeAtomic(dest, content);
+}
+
+const safeRelOutput = rel => typeof rel === 'string' && rel.length > 0 && !rel.includes('..') && !isAbsolute(rel);
 
 function validatePageAndCatalog(root, page, catalogs) {
   const source = resolve(root, page);
@@ -1469,6 +1502,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   }
 
   const cacheMode = dev ? 'dev' : 'release';
+  const cacheOutputsDir = cachePath ? join(dirname(cachePath), 'outputs', cacheMode) : null;
   const modeCache = diskCache?.builds[cacheMode] ?? null;
   const baseBuildKey = cachePath
     ? JSON.stringify({ dev: Boolean(dev), version, compilerFp, strictClasses, logic, looks: looks ?? null, languages, chunks: Boolean(chunks), appColors: appColors.list, tsconfig, compiledMessages, appInputs })
@@ -1479,8 +1513,18 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const effectiveMinify = minify ?? (Boolean(chunkId) && !dev);
     return JSON.stringify({ baseBuildKey, page, catalog, effectiveMinify, chunkId, chunkBuildId: chunkBuildId ?? null });
   };
+  const hasCachedPageFile = async (base, savedPage) => {
+    const expectedRel = `${base.split('\\').join('/')}.js`;
+    return Boolean(
+      cacheOutputsDir &&
+      savedPage?.outputRel === expectedRel &&
+      typeof savedPage?.outputHash === 'string' &&
+      (await cachedOutput(join(cacheOutputsDir, expectedRel), savedPage.outputHash)) !== null,
+    );
+  };
   const replayCachedPage = async (page, rel, base, savedPage) => {
-    await ensureOutputText(join(output, `${base}.js`), savedPage.code);
+    const expectedRel = `${base.split('\\').join('/')}.js`;
+    await ensureCachedCopy(join(cacheOutputsDir, expectedRel), join(output, `${base}.js`), savedPage.outputHash);
     for (const group of savedPage.consoleWarnings ?? []) {
       warnings.push(...group.lines);
       console.warn(group.banner);
@@ -1509,14 +1553,29 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
 
   // Fast all-pages cache check (both debug `lingxia build` and `--release`): when chunk inputs
   // and every requested page's inputs match, skip chunk discovery/bundling and per-page bundling.
-  if (modeCache && !failures.length && pages.length) {
+  if (modeCache && cacheOutputsDir && !failures.length && pages.length) {
     const savedChunk = modeCache.chunk;
-    let chunkOk = !chunks || (savedChunk && savedChunk.key === chunkCacheKey && await filesMatch(savedChunk.files));
+    let chunkFilesPresent = !chunks || Boolean(
+      savedChunk?.outputHashes &&
+      typeof savedChunk.outputHashes === 'object' &&
+      Object.keys(savedChunk.outputHashes).length > 0
+    );
+    if (chunks && chunkFilesPresent) {
+      for (const [relOut, hash] of Object.entries(savedChunk.outputHashes)) {
+        if (!safeRelOutput(relOut) || (await cachedOutput(join(cacheOutputsDir, relOut), hash)) === null) {
+          chunkFilesPresent = false;
+          break;
+        }
+      }
+    }
+    let chunkOk = !chunks || (savedChunk && chunkFilesPresent && savedChunk.key === chunkCacheKey && await filesMatch(savedChunk.files));
     if (chunkOk && chunks && dev) {
+      const devRel = `_view/${savedChunk.chunkId}.js`;
       const devChunkPath = join(output, '_view', `${savedChunk.chunkId}.js`);
       if (existsSync(devChunkPath)) {
         const existing = await readFile(devChunkPath, 'utf8').catch(() => null);
-        if (existing !== savedChunk.outputs?.[`_view/${savedChunk.chunkId}.js`]) chunkOk = false;
+        const existingHash = existing !== null ? createHash('sha256').update(existing).digest('hex') : '';
+        if (existingHash !== savedChunk.outputHashes?.[devRel]) chunkOk = false;
       }
     }
     if (chunkOk) {
@@ -1524,16 +1583,17 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const expectedChunkBuildId = chunks ? (savedChunk.chunkBuildId ?? null) : null;
       let allPagesOk = true;
       for (const page of pages) {
+        const base = page.replace(/\.[jt]sx?$/, '');
         const savedPage = modeCache.pages?.[page];
-        if (!savedPage || savedPage.key !== pageCacheKey(page, expectedChunkId, expectedChunkBuildId) || !(await filesMatch(savedPage.files))) {
+        if (!savedPage || !(await hasCachedPageFile(base, savedPage)) || savedPage.key !== pageCacheKey(page, expectedChunkId, expectedChunkBuildId) || !(await filesMatch(savedPage.files))) {
           allPagesOk = false;
           break;
         }
       }
       if (allPagesOk) {
         if (chunks && savedChunk) {
-          for (const [relOut, content] of Object.entries(savedChunk.outputs ?? {})) {
-            await ensureOutputText(join(output, relOut), content);
+          for (const [relOut, hash] of Object.entries(savedChunk.outputHashes ?? {})) {
+            await ensureCachedCopy(join(cacheOutputsDir, relOut), join(output, relOut), hash);
           }
           const jsxShim = join(dirname(recordPath), dev ? '_view-jsx-dev.js' : '_view-jsx-build.js');
           await ensureOutputText(jsxShim, `export { h, Fragment, __lxFn, __lxIn, __lxOut } from ${JSON.stringify(`lx:view/${savedChunk.chunkId}`)};\n`);
@@ -1568,6 +1628,10 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   let buildCacheDirty = false;
   for (const cachedPage of Object.keys(nextModePages)) {
     if (!existsSync(resolve(root, cachedPage))) {
+      const prev = nextModePages[cachedPage];
+      if (cacheOutputsDir && safeRelOutput(prev?.outputRel)) {
+        await rm(join(cacheOutputsDir, prev.outputRel), { force: true }).catch(() => {});
+      }
       delete nextModePages[cachedPage];
       buildCacheDirty = true;
     }
@@ -1587,15 +1651,23 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       pages = scanPages;
       for (const page of pages) validatePageAndCatalog(root, page, catalogs);
     }
-    if (modeCache && scanFiles) {
+    if (modeCache && cacheOutputsDir && scanFiles) {
       for (const relIn of chunk.chunkInputs) scanFiles.add(resolve(root, relIn));
+      await rm(join(cacheOutputsDir, '_view'), { recursive: true, force: true }).catch(() => {});
+      const outputHashes = {};
+      for (const [relOut, content] of Object.entries(chunk.writtenOutputs ?? {})) {
+        outputHashes[relOut] = createHash('sha256').update(content).digest('hex');
+        const cacheOut = join(cacheOutputsDir, relOut);
+        await mkdir(dirname(cacheOut), { recursive: true });
+        await copyAtomic(join(output, relOut), cacheOut);
+      }
       nextModeChunk = {
         key: chunkCacheKey,
         chunkId: chunk.chunkId,
         chunkBuildId: chunk.chunkBuildId ?? null,
         chunkInputs: chunk.chunkInputs,
         files: await snapshotFiles(scanFiles),
-        outputs: chunk.writtenOutputs ?? {},
+        outputHashes,
       };
       buildCacheDirty = true;
     }
@@ -1605,10 +1677,10 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     : '';
   for (const page of pages) {
     const { source, rel, base, catalog } = validatePageAndCatalog(root, page, catalogs);
-    if (modeCache && !failures.length) {
+    if (modeCache && cacheOutputsDir && !failures.length) {
       const savedPage = modeCache.pages?.[page];
       const expectedKey = pageCacheKey(page, chunk?.chunkId ?? null, chunk?.chunkBuildId ?? null);
-      if (savedPage && savedPage.key === expectedKey && await filesMatch(savedPage.files)) {
+      if (savedPage && (await hasCachedPageFile(base, savedPage)) && savedPage.key === expectedKey && await filesMatch(savedPage.files)) {
         await replayCachedPage(page, rel, base, savedPage);
         continue;
       }
@@ -1867,7 +1939,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...appInputs])]
         .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
-      if (modeCache) {
+      if (modeCache && cacheOutputsDir) {
         const packageJsonAbs = [...bundledPackages.values(), ...tokenPackages.values()]
           .map(owner => owner?.dir ? join(owner.dir, 'package.json') : null)
           .filter(Boolean);
@@ -1881,10 +1953,16 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
           ...packageJsonAbs,
           ...pageAssetFiles,
         ]);
+        const outputRel = `${base.split('\\').join('/')}.js`;
+        const outputHash = createHash('sha256').update(wrappedCode).digest('hex');
+        const cacheDest = join(cacheOutputsDir, outputRel);
+        await mkdir(dirname(cacheDest), { recursive: true });
+        await copyAtomic(dest, cacheDest);
         nextModePages[page] = {
           key: pageCacheKey(page, chunk?.chunkId ?? null, chunk?.chunkBuildId ?? null),
           files: await snapshotFiles(tracked),
-          code: wrappedCode,
+          outputRel,
+          outputHash,
           recordedInputs: inputs[page],
           consoleWarnings: pageConsoleWarnings,
           textWarnings: dev ? text : [],

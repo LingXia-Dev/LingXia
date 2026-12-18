@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 export { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-export { readFile, mkdir, writeFile, realpath, rename, rm, stat } from 'node:fs/promises';
+export { copyFile, readFile, mkdir, writeFile, realpath, rename, rm, stat } from 'node:fs/promises';
 export { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 export { fileURLToPath } from 'node:url';
 export { createHash, randomInt } from 'node:crypto';

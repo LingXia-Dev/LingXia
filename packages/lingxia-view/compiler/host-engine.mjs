@@ -223,6 +223,11 @@ export async function mkdir(p, options) {
 export async function writeFile(p, contents) {
   host.writeFileUtf8(toPath(p), String(contents));
 }
+export async function copyFile(src, dest) {
+  const from = toPath(src), to = toPath(dest);
+  if (typeof host.copyFileSync === 'function') host.copyFileSync(from, to);
+  else host.writeFileUtf8(to, host.readFileUtf8(from));
+}
 export async function realpath(p) {
   return realpathSync(p);
 }
