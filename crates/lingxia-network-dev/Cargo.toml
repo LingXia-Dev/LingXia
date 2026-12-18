@@ -2,6 +2,7 @@
 name = "lingxia-network-dev"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Development and test network layer for LingXia: Logic fetch and SSE interception, mocks and scenarios, and traffic observation for lxdev and host automation runs"
 license = "MIT"
 repository.workspace = true

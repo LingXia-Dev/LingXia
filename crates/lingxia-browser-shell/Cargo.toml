@@ -2,6 +2,7 @@
 name = "lingxia-browser-shell"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Browser shell product module and host registrations for LingXia"
 license = "MIT"
 readme = "README.md"

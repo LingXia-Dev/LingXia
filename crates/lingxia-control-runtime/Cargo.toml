@@ -2,6 +2,7 @@
 name = "lingxia-control-runtime"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Shared control dispatch, local IPC, and dev-session bridge for LingXia apps"
 license = "MIT"
 repository.workspace = true

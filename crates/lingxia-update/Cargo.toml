@@ -2,6 +2,7 @@
 name = "lingxia-update"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "LingXia update domain models and shared policy helpers"
 license = "MIT"
 repository.workspace = true

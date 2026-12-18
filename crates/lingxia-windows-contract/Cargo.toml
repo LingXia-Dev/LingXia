@@ -2,6 +2,7 @@
 name = "lingxia-windows-contract"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Windows host UI contracts (traits, types, registry) shared between the LingXia logic layer and the Windows SDK implementation"
 license = "MIT"
 repository.workspace = true

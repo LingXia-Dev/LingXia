@@ -2,6 +2,7 @@
 name = "lingxia-terminal-config"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Terminal configuration: schema, storage and resolution shared by every platform"
 license = "MIT"
 repository.workspace = true

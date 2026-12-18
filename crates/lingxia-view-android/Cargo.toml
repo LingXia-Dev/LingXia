@@ -2,6 +2,7 @@
 name = "lingxia-view-android"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license = "MIT"
 description = "Android adapter for the LingXia GPU View host: JNI natives, presentation and platform mechanics"
 

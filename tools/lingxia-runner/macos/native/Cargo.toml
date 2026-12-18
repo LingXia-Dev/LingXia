@@ -6,6 +6,7 @@ name = "lingxia-runner-lib"
 # base-runtime bridge. See tools/lingxia-cli/Cargo.toml for the full rationale.
 version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 # Static library linked into the macOS Swift "LingXia Runner.app".

@@ -5,6 +5,9 @@ The Rust side of a host app: the `HostAddon`, `#[lingxia::native]` routes
 (`PageState<T>`, `LxAppState<T>`, `Host<A>`), the generated `@lingxia/native`
 client, and `lingxia::*` facades.
 
+The host crate builds with Rust 1.100 or newer; an older `rustc` fails with a
+"requires rustc 1.100" error from cargo.
+
 ## Host addon
 
 A host library's `lib.rs` names its `HostAddon` once; `lingxia::host!` registers

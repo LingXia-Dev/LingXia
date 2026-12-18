@@ -2,6 +2,7 @@
 name = "lingxia-windows-sdk"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Pure Rust Windows SDK for LingXia"
 license = "MIT"
 readme = "README.md"

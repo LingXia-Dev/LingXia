@@ -2,6 +2,7 @@
 name = "lingxia-terminal"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 repository.workspace = true
 description = "Terminal engine and shared GPU renderer for LingXia hosts"
 license = "MIT"

@@ -2,6 +2,7 @@
 name = "lingxia-error"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "LingXia's one error type, its codes and its wire shape"
 license = "MIT"
 repository.workspace = true

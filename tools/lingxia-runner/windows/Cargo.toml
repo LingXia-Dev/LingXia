@@ -3,6 +3,7 @@ name = "lingxia-runner-windows"
 # Tools version. Keep in sync with tools/lingxia-cli and macos/runner-lib.
 version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 [[bin]]

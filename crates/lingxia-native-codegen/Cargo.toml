@@ -2,6 +2,7 @@
 name = "lingxia-native-codegen"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "TypeScript code generation for LingXia native APIs"
 license = "MIT"
 repository.workspace = true

@@ -2,6 +2,7 @@
 name = "lingxia-devtools-cli"
 version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 # Distributed with the lingxia CLI GitHub Release, not through crates.io.
 publish = false
 

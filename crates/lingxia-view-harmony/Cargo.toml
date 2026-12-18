@@ -2,6 +2,7 @@
 name = "lingxia-view-harmony"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license = "MIT"
 description = "HarmonyOS adapter for the LingXia GPU View host: XComponent presentation, accessibility, input method and platform mechanics"
 

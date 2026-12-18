@@ -2,6 +2,7 @@
 name = "lingxia-windows-build"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Build-script helpers for LingXia Windows host applications"
 license = "MIT"
 repository.workspace = true

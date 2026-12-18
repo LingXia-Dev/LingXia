@@ -2,6 +2,7 @@
 name = "lingxia-lxapp"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "LxApp (lightweight application) container and runtime for LingXia framework"
 license = "MIT"
 repository.workspace = true

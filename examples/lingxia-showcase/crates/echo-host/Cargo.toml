@@ -2,6 +2,7 @@
 name = "lingxia-example-extension-host"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 description = "A host crate that links a native extension by depending on it"
 license = "MIT"
 publish = false

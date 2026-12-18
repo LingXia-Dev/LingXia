@@ -2,6 +2,7 @@
 name = "lingxia-view"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license = "MIT"
 description = "LingXia GPU View UI runtime, layout engine, and renderer"
 

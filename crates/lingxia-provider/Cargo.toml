@@ -2,6 +2,7 @@
 name = "lingxia-provider"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "LingXia host/provider contracts"
 license = "MIT"
 repository.workspace = true

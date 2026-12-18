@@ -2,6 +2,7 @@
 name = "lingxia-control-commands"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Command surface shared by lxdev and shipped LingXia products"
 license = "MIT"
 repository.workspace = true

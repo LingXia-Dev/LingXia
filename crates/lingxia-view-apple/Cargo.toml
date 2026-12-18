@@ -2,6 +2,7 @@
 name = "lingxia-view-apple"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license = "MIT"
 description = "Apple (iOS and macOS) adapter for the LingXia GPU View host: presentation and platform mechanics"
 

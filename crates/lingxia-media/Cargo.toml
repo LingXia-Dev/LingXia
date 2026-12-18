@@ -2,6 +2,7 @@
 name = "lingxia-media"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Shared media streaming abstractions for LingXia"
 license = "MIT"
 readme = "README.md"

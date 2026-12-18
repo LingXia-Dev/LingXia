@@ -2,6 +2,7 @@
 name = "lingxia-automation"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "In-process automation JS API (lx.automation) and host test runtime for LingXia lxapps"
 license = "MIT"
 repository.workspace = true

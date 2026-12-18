@@ -12,6 +12,7 @@ name = "lingxia-cli"
 # runtime X.Y" — so bump to the workspace's major.minor whenever it moves.
 version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 build = "build.rs"
 # Distributed as signed GitHub Release binaries by scripts/release/cli.sh.
 publish = false
