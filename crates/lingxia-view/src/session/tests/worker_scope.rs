@@ -7,6 +7,9 @@ const TABLE: &str = concat!(
     "/../../packages/lingxia-view/compiler/worker-scope.json"
 );
 
+/// Globals some View engines have and others lack: QuickJS has no `WebAssembly`.
+const ON_SOME_ENGINES: &[&str] = &["WebAssembly"];
+
 /// `LINGXIA_WRITE_WORKER_SCOPE=1` rewrites `denied`; `node packages/lingxia-view/scripts/worker-scope.mjs`
 /// runs this after refreshing `webworker`.
 #[test]
@@ -24,7 +27,18 @@ fn worker_scope_denied_globals_are_what_the_isolate_lacks() {
                 .map_err(|e| crate::engine::js_error(&page.context, e))
         })
         .unwrap();
-    let denied: serde_json::Value = serde_json::from_str(&absent).unwrap();
+    let absent: Vec<String> = serde_json::from_str(&absent).unwrap();
+    // A page runs on every engine: what any one lacks is denied, in `webworker`'s order.
+    let denied: serde_json::Value = table["webworker"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|name| {
+            let name = name.as_str().unwrap();
+            absent.iter().any(|a| a == name) || ON_SOME_ENGINES.contains(&name)
+        })
+        .cloned()
+        .collect();
     if std::env::var_os("LINGXIA_WRITE_WORKER_SCOPE").is_some() {
         table["denied"] = denied;
         std::fs::write(TABLE, serde_json::to_string_pretty(&table).unwrap() + "\n").unwrap();
