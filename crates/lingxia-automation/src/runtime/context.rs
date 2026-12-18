@@ -40,6 +40,8 @@ pub(crate) fn init_automation_context(
     control: &HashMap<String, String>,
 ) -> JSResult<()> {
     rong_modules::init(ctx, AUTOMATION_MODULES)?;
+    // Logic's `Intl` where the engine has none, so a spec formats as the app does.
+    lxapp::install_system_intl(ctx)?;
 
     // A bare `lx` namespace carrying only the automation factory.
     ctx.global().set("lx", JSObject::new(ctx))?;
@@ -293,8 +295,7 @@ fn make_host(
         })?,
     )?;
     // A locked screen hides every page: animation frames stop, so a spec
-    // waiting on a sheet cannot pass. `undefined` where the platform cannot
-    // tell.
+    // waiting on a sheet cannot pass. `null` where the platform cannot tell.
     host.set(
         "screenLocked",
         JSFunc::new(ctx, lingxia_platform::screen_session::screen_locked)?,

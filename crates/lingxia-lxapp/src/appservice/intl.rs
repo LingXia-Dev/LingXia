@@ -4,7 +4,8 @@ use crate::lxapp::LxApp;
 use rong::{JSContext, JSResult, intl};
 use std::sync::Arc;
 
-pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
+/// The embedded locale data, loaded once a thread.
+fn data() -> JSResult<intl::IntlData> {
     thread_local! {
         static DATA: Result<intl::IntlData, String> =
             intl::IntlData::try_from_static_blob(lingxia_i18n::intl::INTL_DATA)
@@ -14,14 +15,21 @@ pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
                 })
                 .map_err(|e| e.to_string());
     }
-    let data = || {
-        DATA.with(Clone::clone).map_err(|error| {
-            rong::RongJSError::from(rong::error::HostError::new(
-                rong::error::E_INTERNAL,
-                format!("the embedded locale data does not load: {error}"),
-            ))
-        })
-    };
+    DATA.with(Clone::clone).map_err(|error| {
+        rong::RongJSError::from(rong::error::HostError::new(
+            rong::error::E_INTERNAL,
+            format!("the embedded locale data does not load: {error}"),
+        ))
+    })
+}
+
+/// `Intl` with the system's locale and zone, for a context no lxapp owns: an automation spec
+/// reads the same `Intl` its app does.
+pub fn install_system(ctx: &JSContext) -> JSResult<()> {
+    intl::install(ctx, data, intl::IntlSettings::default())
+}
+
+pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
     intl::install(ctx, data, settings(lxapp))?;
     // The lxapp language and the host region both feed the defaults.
     for event in [

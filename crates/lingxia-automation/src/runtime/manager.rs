@@ -808,7 +808,7 @@ mod tests {
         let source = r#"
 (async () => {
   const locked = globalThis.__LINGXIA_AUTOMATION_HOST__.screenLocked();
-  return locked === undefined ? "unknown" : typeof locked;
+  return locked === null ? "unknown" : typeof locked;
 })()
 "#;
         let started = start(&runtime, source, 5_000);
@@ -827,6 +827,26 @@ mod tests {
         } else {
             assert_eq!(answer, Some(serde_json::json!("unknown")));
         }
+    }
+
+    #[test]
+    fn a_run_formats_with_intl_on_every_engine() {
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let source = r#"
+(async () => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', hourCycle: 'h23' })
+  .format(new Date(Date.UTC(2026, 0, 2, 15))))()
+"#;
+        let started = start(&runtime, source, 5_000);
+        let response = wait_for_terminal(&runtime, &started.run_id);
+        assert_eq!(
+            response.state,
+            AutomationRunState::Succeeded,
+            "{response:?}"
+        );
+        assert_eq!(
+            response.result.expect("terminal result").output,
+            Some(serde_json::json!("15"))
+        );
     }
 
     #[test]

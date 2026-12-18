@@ -25,6 +25,7 @@ mod context_lifecycle;
 
 #[path = "intl.rs"]
 mod intl;
+pub use intl::install_system as install_system_intl;
 
 #[path = "event_bus.rs"]
 pub(crate) mod event_bus;

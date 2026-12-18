@@ -79,7 +79,9 @@ pub use appservice::event_bus::{
     unregister_app_handler, unregister_app_handler_token, unregister_page_handler,
 };
 #[cfg(feature = "js-appservice")]
-pub use appservice::{PageSvc, lx_error_classes, register_logic_visibility_observer};
+pub use appservice::{
+    PageSvc, install_system_intl, lx_error_classes, register_logic_visibility_observer,
+};
 pub use cache::product::{
     ClearReport as ProductCacheClearReport, VIEW_PIPELINES_DIR, clear as clear_product_cache,
     usage_bytes as product_cache_usage_bytes,
