@@ -160,8 +160,14 @@ rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs"
 # The compiler and bundle tests use the same engine on each host.
 # Note: on Windows x86_64, rong's prebuilt JSCOnly + ICU static archives are built against the
 # dynamic MSVC CRT (/MD), matching Rust's default; do not set +crt-static (/MT) on lingxia-cli.
-[target.'cfg(any(target_os = "macos", all(target_os = "windows", target_arch = "x86_64")))'.dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
 rong = { workspace = true, features = ["jscore"] }
+
+# JavaScriptCore by its own crate: rong's `jscore` feature would make it the primary engine of
+# every crate in a workspace build, and View's QuickJS isolates on Windows need QuickJS there.
+[target.'cfg(all(target_os = "windows", target_arch = "x86_64"))'.dependencies]
+rong = { workspace = true }
+rong_jscore = { workspace = true }
 
 [target.'cfg(not(any(target_os = "macos", all(target_os = "windows", target_arch = "x86_64"))))'.dependencies]
 rong = { workspace = true, features = ["quickjs", "quickjs-jit"] }

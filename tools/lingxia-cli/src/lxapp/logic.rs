@@ -2139,7 +2139,8 @@ mod tests {
     /// engine: the app entry and every page see the one injected `lx`, the app entry first.
     #[test]
     fn imported_lx_is_the_injected_object_in_the_app_entry_and_pages() {
-        use rong::{JSEngine, RongJS, Source};
+        use crate::lxapp::view::engine::RongJS;
+        use rong::{JSEngine, Source};
         let temp = TempDir::new().unwrap();
         let root = temp.path();
         write(
@@ -2223,7 +2224,8 @@ mod tests {
     /// A View-only page in an lxapp with Logic registers an empty, branded definition.
     #[test]
     fn a_page_without_logic_registers_an_empty_definition() {
-        use rong::{JSEngine, RongJS, Source};
+        use crate::lxapp::view::engine::RongJS;
+        use rong::{JSEngine, Source};
         let temp = TempDir::new().unwrap();
         let root = temp.path();
         write(
@@ -3029,7 +3031,8 @@ mod tests {
 
     /// Runs `bundle` with a bridge that answers each call with its route, input name and page.
     fn run_with_bridge(bundle: &str, script: &str) -> String {
-        use rong::{JSEngine, RongJS, Source};
+        use crate::lxapp::view::engine::RongJS;
+        use rong::{JSEngine, Source};
         let runtime = RongJS::runtime();
         let ctx = runtime.context();
         ctx.eval::<()>(Source::from_bytes(

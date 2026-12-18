@@ -1,7 +1,7 @@
 mod action_types;
 mod bundler;
 pub(crate) mod compiler;
-mod engine;
+pub(in crate::lxapp) mod engine;
 pub(crate) mod gpu;
 mod react;
 mod vite_assets;
