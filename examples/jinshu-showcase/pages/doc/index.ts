@@ -127,7 +127,7 @@ export default definePage({
         },
         /** Picks the file again and shows it in place of the one that was lost. */
         async reopenFile() {
-          const next = await reopenLocalFile();
+          const next = await reopenLocalFile(key);
           if (next) await lx.nav.go({ page: 'doc', params: { doc: next, mode: 'edit' } }, { replace: true });
         },
         dismissNotes() {

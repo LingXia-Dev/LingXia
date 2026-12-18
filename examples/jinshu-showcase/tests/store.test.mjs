@@ -11,6 +11,8 @@ const consent = { asked: [], answer: true };
 // Handles the host keeps across launches, by id; `gone` files fail as a deleted file does.
 const kept = new Map();
 const gone = new Set();
+// What the system pickers answer, and what Save As asked for.
+const picker = { file: async () => ({ status: 'canceled' }), saveFile: async () => ({ status: 'canceled' }), saved: [] };
 const fileHandle = (id, name, text) => {
   const check = () => {
     if (gone.has(id)) throw Object.assign(new Error('file not found'), { code: 'E_NOT_FOUND' });
@@ -50,6 +52,10 @@ setLx(
       },
     },
     nav: { go: target => (went.push(target), { opened: Promise.resolve() }), back: async () => {} },
+    pick: {
+      file: async () => picker.file(),
+      saveFile: async options => (picker.saved.push(options), picker.saveFile(options)),
+    },
   }),
 );
 const store = await import('../logic/store.ts');
@@ -58,6 +64,7 @@ const { default: homePage } = await import('../pages/home/index.ts');
 const { default: docPage } = await import('../pages/doc/index.ts');
 
 const HUMAN = { kind: 'human', id: 'me' };
+const { createDocument, heading, paragraph } = await import('@liulidesign/jinshu/schema');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 test('the Markdown document: a library row with its format, saved automatically as the file it was', async () => {
@@ -164,6 +171,34 @@ test('最近的文件: a file kept from an earlier launch opens by its id, says 
   assert.deepEqual(home.data.recent, []);
   assert.ok(!store.libraryRows().some(row => row.key.startsWith('file:')), 'local files are listed apart');
   await home.unmount();
+});
+
+test('a lost file keeps its unsaved draft: it restores, Save As writes it, and reopening the file carries it over', async () => {
+  const draft = { doc: createDocument({ blocks: [heading(1, '草稿', { id: 'd1' }), paragraph('未保存的改动。', { id: 'd2' })] }) };
+  const texts = key => store.sources.peek(key).getState().doc.blocks.map(b => b.runs.map(r => r.text).join(''));
+  stored.set('jinshu:draft:file:lostA', draft);
+  const lost = await store.sources.open('file:lostA');
+  assert.deepEqual(texts('file:lostA'), ['草稿', '未保存的改动。'], 'the draft restores without the handle');
+  await lost.refresh();
+  assert.equal(lost.getState().missingReason, 'access-revoked');
+
+  kept.set('h-copy', fileHandle('h-copy', '草稿.md', ''));
+  picker.saveFile = async () => ({ status: 'ok', file: kept.get('h-copy') });
+  const before = went.length;
+  assert.deepEqual(await lost.saveAs(), { saved: true });
+  const asked = picker.saved.at(-1);
+  assert.equal(asked.suggestedName, '草稿.md', "named from the draft's title");
+  assert.equal(asked.startIn, undefined, 'no handle to start in');
+  assert.match(asked.data, /未保存的改动/);
+  assert.deepEqual(went.slice(before), [{ page: 'doc', params: { doc: 'file:h-copy', mode: 'edit' } }]);
+
+  stored.set('jinshu:draft:file:lostB', draft);
+  kept.set('h-again', fileHandle('h-again', 'notes.md', '# 笔记\n'));
+  picker.file = async () => ({ status: 'ok', file: kept.get('h-again') });
+  assert.equal(await store.reopenLocalFile('file:lostB'), 'file:h-again');
+  assert.equal(stored.get('jinshu:draft:file:lostB'), undefined);
+  await store.sources.open('file:h-again');
+  assert.deepEqual(texts('file:h-again'), ['草稿', '未保存的改动。'], 'the draft is there under the new key');
 });
 
 const textOf = block => (block.runs ?? []).map(r => r.text ?? '').join('');

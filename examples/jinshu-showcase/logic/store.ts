@@ -20,6 +20,7 @@ import {
   type JinshuMissingReason,
   type JinshuProgressStore,
   type JinshuSource,
+  type JinshuSourceOptions,
   type JinshuToolCall,
   type JinshuToolResult,
   type PickResult,
@@ -179,13 +180,34 @@ export async function ensureLocalFileRegistered(key: string): Promise<JinshuMiss
   }
 }
 
-/** Picks the file again for a document whose file was lost; its new key, or `null` if canceled. */
-export async function reopenLocalFile(): Promise<string | null> {
+/**
+ * Picks the file again for the document `lostKey` whose file was lost; its new key, or `null` if
+ * canceled. The new handle has a new id, so an unsaved draft kept under the old key moves to the new one.
+ */
+export async function reopenLocalFile(lostKey: string): Promise<string | null> {
   const picked = await lx.pick.file({
     mode: 'readwrite',
     filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
   });
-  return picked.status === 'ok' ? registerLocalFile(picked.file) : null;
+  if (picked.status !== 'ok') return null;
+  const key = registerLocalFile(picked.file);
+  await sources.moveDraft(lostKey, key);
+  return key;
+}
+
+/** Save As for a local file's draft: next to `handle` when there is one; the new file opens in its place. */
+function saveLocalFileAs(handle: FileHandle | undefined): NonNullable<JinshuSourceOptions['saveAs']> {
+  return async ({ doc, text }) => {
+    const saved = await lx.pick.saveFile({
+      suggestedName: handle?.name ?? `${documentTitle(doc).trim() || '未命名'}.md`,
+      data: text,
+      ...(handle ? { startIn: handle } : {}),
+    });
+    if (saved.status !== 'ok') return { saved: false };
+    const nextKey = registerLocalFile(saved.file);
+    void lx.nav.go({ page: 'doc', params: { doc: nextKey, mode: 'edit' } }, { replace: true });
+    return { saved: true };
+  };
 }
 
 export async function recentFiles(): Promise<RecentFile[]> {
@@ -210,25 +232,25 @@ export async function forgetLocalFile(key: string): Promise<void> {
 export const sources = createJinshuSources(key => {
   if (key.startsWith(FILE_PREFIX)) {
     const handle = localHandles.get(key.slice(FILE_PREFIX.length));
-    // A handle the host no longer keeps opens as a lost file, so the page offers to open it again.
-    if (!handle) return { format: 'markdown', load: forgottenFile };
+    // A handle the host no longer keeps opens as a lost file, so the page offers to open it again;
+    // an unsaved draft still restores, and Save As keeps it.
+    if (!handle) {
+      return {
+        registry: demoRegistry,
+        storage: lx.storage,
+        format: 'markdown',
+        saveMode: 'manual',
+        load: forgottenFile,
+        getVersion: async () => ({ missing: true, reason: 'access-revoked' }),
+        save: async () => ({ status: 'failed', error: 'The file is no longer kept', code: 'E_NOT_FOUND', reason: 'handleForgotten' }),
+        saveAs: saveLocalFileAs(undefined),
+      };
+    }
     return {
       registry: demoRegistry,
       // The draft outlives a restart, so edits made before the file went missing can be saved elsewhere.
       storage: lx.storage,
-      ...fileSourceOptions(handle, {
-        saveAs: async ({ text }) => {
-          const saved = await lx.pick.saveFile({
-            suggestedName: handle.name,
-            data: text,
-            startIn: handle,
-          });
-          if (saved.status !== 'ok') return { saved: false };
-          const nextKey = registerLocalFile(saved.file);
-          void lx.nav.go({ page: 'doc', params: { doc: nextKey, mode: 'edit' } }, { replace: true });
-          return { saved: true };
-        },
-      }),
+      ...fileSourceOptions(handle, { saveAs: saveLocalFileAs(handle) }),
     };
   }
   const entry = CATALOGUE[key];
