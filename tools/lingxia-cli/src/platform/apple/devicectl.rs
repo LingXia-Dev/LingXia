@@ -375,13 +375,32 @@ pub fn launch_app(
     if let Some(installed_id) = resolve_installed_bundle_id(bundle_id, &device_identifier)? {
         return DeviceCtl::launch_app(&installed_id, &device_identifier, restart, env_json);
     }
-    // Some iOS releases report no apps at all to devicectl: try the id itself.
-    DeviceCtl::launch_app(bundle_id, &device_identifier, restart, env_json).map_err(|_| {
-        anyhow!(
-            "No installed app matching {bundle_id} (or {bundle_id}.<env>) on device. \
-             Run `lingxia device install` first."
-        )
-    })
+    // Some iOS releases report no apps at all to devicectl: try each env's id.
+    let mut last_error = None;
+    for candidate in launch_candidates(bundle_id) {
+        match DeviceCtl::launch_app(&candidate, &device_identifier, restart, env_json) {
+            Ok(()) => return Ok(()),
+            Err(err) => last_error = Some(err),
+        }
+    }
+    Err(anyhow!(
+        "No installed app matching {bundle_id} (or {bundle_id}.<env>) on device. \
+         Run `lingxia device install` first.{}",
+        last_error.map_or_else(String::new, |err| format!(" (device said: {err:#})"))
+    ))
+}
+
+/// The ids an app of `bundle_id` can be installed under, canonical first.
+fn launch_candidates(bundle_id: &str) -> Vec<String> {
+    [crate::config::AppEnv::Prod, crate::config::AppEnv::Dev]
+        .into_iter()
+        .map(|env| {
+            format!(
+                "{bundle_id}{}",
+                env.default_package_id_suffix().unwrap_or("")
+            )
+        })
+        .collect()
 }
 
 /// Whether exactly `bundle_id` (env suffix included) is installed on the device.
@@ -602,4 +621,17 @@ fn lan_interfaces() -> std::collections::HashSet<u32> {
 #[cfg(not(target_os = "macos"))]
 fn lan_interfaces() -> std::collections::HashSet<u32> {
     std::collections::HashSet::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::launch_candidates;
+
+    #[test]
+    fn an_unlisted_app_is_tried_under_each_env_id_canonical_first() {
+        assert_eq!(
+            launch_candidates("com.example.app"),
+            ["com.example.app", "com.example.app.dev"]
+        );
+    }
 }
