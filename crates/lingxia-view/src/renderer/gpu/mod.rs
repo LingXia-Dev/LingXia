@@ -218,6 +218,15 @@ const ATLAS_REFRESH: u64 = 32;
 /// drawing whole frames instead of re-rendering the kept base at its frame rate.
 const VIDEO_QUIET_FRAMES: u32 = 3;
 
+fn video_pending(fence: &Arc<()>, poll: impl FnOnce()) -> bool {
+    // Each outstanding presentation owns a clone until its queue callback runs.
+    if Arc::strong_count(fence) == 1 {
+        return false;
+    }
+    poll();
+    Arc::strong_count(fence) > 1
+}
+
 /// A frame keeps a base and may redraw only a box when no video draws or none has changed lately.
 fn video_rests(has_video: bool, imported: bool, quiet: u32) -> bool {
     !has_video || (!imported && quiet.saturating_add(1) >= VIDEO_QUIET_FRAMES)
@@ -612,6 +621,7 @@ pub struct Presenter {
     held_revision: Option<u64>,
     /// When the page last drew a frame of its own; its frames carry new video frames too.
     page_drawn: Option<Instant>,
+    video_fence: Option<Arc<()>>,
     /// How the kept frame's videos redraw as quads, for the revision it was built for.
     video_plan: Option<video_quad::Plan>,
     /// Built off the render thread on first need: compiling them would stall a frame.
@@ -865,9 +875,9 @@ impl Presenter {
         let info = shared.devices[surface.dev_id].adapter().get_info();
         // DXGI does not always flag WARP with DXGI_ADAPTER_FLAG_SOFTWARE, and its
         // Basic Render Driver name identifies it on those machines too.
-        if matches!(info.device_type, wgpu::DeviceType::Cpu)
-            || info.name.contains("Microsoft Basic Render Driver")
-        {
+        let software = matches!(info.device_type, wgpu::DeviceType::Cpu)
+            || info.name.contains("Microsoft Basic Render Driver");
+        if software {
             SOFTWARE_ADAPTER.store(true, Ordering::Relaxed);
         }
         let adapter = adapter_record(&info);
@@ -914,6 +924,7 @@ impl Presenter {
             presented: None,
             held_revision: None,
             page_drawn: None,
+            video_fence: software.then(|| Arc::new(())),
             video_plan: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
@@ -955,6 +966,7 @@ impl Presenter {
             presented: None,
             held_revision: None,
             page_drawn: None,
+            video_fence: None,
             video_plan: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
@@ -1381,6 +1393,17 @@ impl Presenter {
         if !video::has_new(display) {
             return None;
         }
+        // Skip only refreshes of the retained display. The next tick imports the
+        // newest frames, and polling drives callbacks even if no page submits.
+        if let Some(fence) = &self.video_fence
+            && video_pending(fence, || {
+                if let Ok((device, _)) = self.device_queue() {
+                    let _ = device.poll(wgpu::PollType::Poll);
+                }
+            })
+        {
+            return None;
+        }
         self.retained.take()
     }
 
@@ -1684,6 +1707,12 @@ impl Presenter {
         self.held_revision = None;
         if let Some((_, display)) = &self.retained {
             video::presented(display);
+            if let Some(fence) = &self.video_fence
+                && video::draws_video(display)
+            {
+                let pending = Arc::clone(fence);
+                queue.on_submitted_work_done(move || drop(pending));
+            }
         }
         Ok(PresentOutcome::Presented)
     }
@@ -1936,6 +1965,16 @@ fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::Textu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_refresh_resumes_on_the_tick_that_completes_the_last_present() {
+        let fence = Arc::new(());
+        let first = fence.clone();
+        let second = fence.clone();
+        assert!(video_pending(&fence, || drop(first)));
+        assert!(!video_pending(&fence, || drop(second)));
+        assert!(!video_pending(&fence, || panic!("idle queue polled")));
+    }
 
     /// A page of a heading and a badge, one line of which reads `label`.
     fn labelled(label: &str) -> crate::DisplayList {

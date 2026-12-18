@@ -358,6 +358,9 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   the page, placed at the picture's device-pixel bounding box, and the frame clears the
   picture's box once the layer shows a frame: opacity, blur, masks and transforms do
   not reach the video's pixels, and a player drawn in two boxes shows in the larger.
+- On software GPU adapters, skip video-only refreshes while the presenter's previous
+  video work is pending. Each tick polls without waiting and picks up the newest frames
+  once the queue callback runs. Page revisions bypass this check.
 - A playing player once drawn that its page's frames draw without for 100 ms parks (paused,
   reason `parked`, last frame kept) and plays on at the first frame that draws it again.
 
