@@ -442,7 +442,9 @@ fn is_broker_command(cmd: &[std::ffi::OsString]) -> bool {
 fn terminate_broker_process(pid: u32) {
     use sysinfo::{ProcessesToUpdate, Signal, System};
     let pid = sysinfo::Pid::from_u32(pid);
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return;
+    };
     refresh_broker_candidates(&mut system, ProcessesToUpdate::Some(&[pid]));
     // Only a broker: the pid came from the broker itself or a process scan,
     // but guard against its reuse since.

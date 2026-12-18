@@ -467,7 +467,9 @@ fn local_import_specifiers(source: &str, source_type: SourceType) -> Vec<String>
         let Statement::ImportDeclaration(declaration) = statement else {
             continue;
         };
-        let specifier = declaration.source.value.as_str();
+        let Some(specifier) = declaration.source.value.as_str() else {
+            continue;
+        };
         if specifier.starts_with("./") || specifier.starts_with("../") {
             specifiers.push(specifier.to_string());
         }
@@ -676,7 +678,11 @@ fn collect_binding_names(pattern: &BindingPattern<'_>, output: &mut Vec<String>)
             }
         }
         BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in pattern
+                .elements
+                .iter()
+                .filter_map(|element| element.as_binding_pattern())
+            {
                 collect_binding_names(element, output);
             }
             if let Some(rest) = &pattern.rest {
@@ -778,25 +784,42 @@ fn define_page_actions<'a>(
         return None;
     };
     let (found, written) = match (
-        object_property(definition, "actions"),
-        object_property(definition, "setup"),
+        object_member(definition, "actions"),
+        object_member(definition, "setup"),
     ) {
-        (Some(property), _) => (
+        (Some(ObjectMember::Property(property)), _) => (
             object_of(&program.body, Some(&property.value))
                 .map(|object| (&[][..], object))
                 .or_else(|| returned_by(&property.value)),
             text(property.value.span()),
         ),
-        (None, Some(setup)) => match returned_by(&setup.value) {
-            Some((statements, returned)) => match object_property(returned, "actions") {
-                None => return Some(ActionsRead::Known(Vec::new())),
-                Some(property) => (
-                    object_of(statements, Some(&property.value)).map(|object| (statements, object)),
-                    text(property.value.span()),
-                ),
-            },
-            None => (None, text(setup.value.span())),
-        },
+        (Some(ObjectMember::Method(method)), _) => {
+            (returned_by_function(&method.value), text(method.value.span))
+        }
+        (None, Some(setup)) => {
+            let (setup_returned, setup_span) = match setup {
+                ObjectMember::Property(property) => {
+                    (returned_by(&property.value), property.value.span())
+                }
+                ObjectMember::Method(method) => {
+                    (returned_by_function(&method.value), method.value.span)
+                }
+            };
+            match setup_returned {
+                Some((statements, returned)) => match object_member(returned, "actions") {
+                    None => return Some(ActionsRead::Known(Vec::new())),
+                    Some(ObjectMember::Property(property)) => (
+                        object_of(statements, Some(&property.value))
+                            .map(|object| (statements, object)),
+                        text(property.value.span()),
+                    ),
+                    Some(ObjectMember::Method(method)) => {
+                        (returned_by_function(&method.value), text(method.value.span))
+                    }
+                },
+                None => (None, text(setup_span)),
+            }
+        }
         (None, None) => return Some(ActionsRead::Known(Vec::new())),
     };
     let Some((statements, actions_object)) = found else {
@@ -806,19 +829,36 @@ fn define_page_actions<'a>(
     bindings.extend(collect_function_bindings(statements));
     let mut actions = Vec::new();
     for property in &actions_object.properties {
-        let ObjectPropertyKind::ObjectProperty(property) = property else {
-            return Some(ActionsRead::Composed(written));
-        };
-        let Some(name) = property_name(&property.key) else {
-            return Some(ActionsRead::Composed(written));
-        };
-        if !is_function_like_property(property, &bindings) {
-            return Some(ActionsRead::Composed(written));
+        match property {
+            ObjectPropertyKind::ObjectProperty(property) => {
+                let Some(name) = property_name(&property.key) else {
+                    return Some(ActionsRead::Composed(written));
+                };
+                if !is_function_like_property(property, &bindings) {
+                    return Some(ActionsRead::Composed(written));
+                }
+                actions.push(PageAction {
+                    mode: infer_property_mode(property, &bindings),
+                    name,
+                });
+            }
+            ObjectPropertyKind::MethodProperty(method) => {
+                let Some(name) = property_name(&method.key) else {
+                    return Some(ActionsRead::Composed(written));
+                };
+                actions.push(PageAction {
+                    mode: if method.value.generator {
+                        PageActionMode::Stream
+                    } else {
+                        PageActionMode::Call
+                    },
+                    name,
+                });
+            }
+            ObjectPropertyKind::SpreadProperty(_) => {
+                return Some(ActionsRead::Composed(written));
+            }
         }
-        actions.push(PageAction {
-            mode: infer_property_mode(property, &bindings),
-            name,
-        });
     }
     Some(ActionsRead::Known(actions))
 }
@@ -840,15 +880,19 @@ fn object_of<'a>(
     }
 }
 
+fn returned_by_function<'a>(
+    function: &'a oxc_ast::ast::Function<'a>,
+) -> Option<(&'a [Statement<'a>], &'a oxc_ast::ast::ObjectExpression<'a>)> {
+    let body = function.body.as_ref()?;
+    Some((&body.statements[..], returned_object(&body.statements)?))
+}
+
 /// The object a function expression returns, with the statements of its body.
 fn returned_by<'a>(
     value: &'a Expression<'a>,
 ) -> Option<(&'a [Statement<'a>], &'a oxc_ast::ast::ObjectExpression<'a>)> {
     match unwrap_expression(value) {
-        Expression::FunctionExpression(function) => {
-            let body = function.body.as_ref()?;
-            Some((&body.statements[..], returned_object(&body.statements)?))
-        }
+        Expression::FunctionExpression(function) => returned_by_function(function),
         Expression::ArrowFunctionExpression(arrow) => match arrow.get_function_body() {
             Some(body) => Some((&body.statements[..], returned_object(&body.statements)?)),
             None => match arrow.get_expression().map(unwrap_expression) {
@@ -860,10 +904,15 @@ fn returned_by<'a>(
     }
 }
 
-fn object_property<'a>(
+enum ObjectMember<'a> {
+    Property(&'a oxc_ast::ast::ObjectProperty<'a>),
+    Method(&'a oxc_ast::ast::ObjectMethodProperty<'a>),
+}
+
+fn object_member<'a>(
     object: &'a oxc_ast::ast::ObjectExpression<'a>,
     name: &str,
-) -> Option<&'a oxc_ast::ast::ObjectProperty<'a>> {
+) -> Option<ObjectMember<'a>> {
     object
         .properties
         .iter()
@@ -871,7 +920,12 @@ fn object_property<'a>(
             ObjectPropertyKind::ObjectProperty(property)
                 if property_name(&property.key).as_deref() == Some(name) =>
             {
-                Some(&**property)
+                Some(ObjectMember::Property(property))
+            }
+            ObjectPropertyKind::MethodProperty(method)
+                if property_name(&method.key).as_deref() == Some(name) =>
+            {
+                Some(ObjectMember::Method(method))
             }
             _ => None,
         })
@@ -1052,7 +1106,9 @@ fn unwrap_expression<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
 fn property_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_string()),
-        PropertyKey::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        PropertyKey::StaticStringLiteral(literal) | PropertyKey::StringLiteral(literal) => {
+            literal.value.as_str().map(str::to_owned)
+        }
         _ => None,
     }
 }
@@ -1061,9 +1117,6 @@ fn is_function_like_property(
     property: &oxc_ast::ast::ObjectProperty<'_>,
     function_bindings: &HashMap<String, FunctionBinding>,
 ) -> bool {
-    if property.method {
-        return true;
-    }
     match unwrap_expression(&property.value) {
         Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_) => true,
         Expression::Identifier(identifier) => {

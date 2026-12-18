@@ -134,7 +134,9 @@ fn owner(dir: &Path) -> Owner {
 /// Gone only when the pid is not running, or runs with another start time (a reused pid).
 fn owner_state(pid: u32, started: u64) -> Owner {
     let id = sysinfo::Pid::from_u32(pid);
-    let mut system = sysinfo::System::new();
+    let Ok(mut system) = sysinfo::System::new() else {
+        return Owner::Unknown;
+    };
     system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[id]), true);
     let Some(process) = system.process(id) else {
         return Owner::Gone;
@@ -149,7 +151,9 @@ fn owner_state(pid: u32, started: u64) -> Owner {
 
 fn start_time(pid: u32) -> Option<u64> {
     let id = sysinfo::Pid::from_u32(pid);
-    let mut system = sysinfo::System::new();
+    let Ok(mut system) = sysinfo::System::new() else {
+        return None;
+    };
     system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[id]), true);
     system
         .process(id)

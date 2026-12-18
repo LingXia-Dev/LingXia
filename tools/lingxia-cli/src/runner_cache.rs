@@ -536,7 +536,9 @@ fn prune_other_versions(installed: &str) {
     let Ok(root) = runner_root() else {
         return;
     };
-    let mut system = sysinfo::System::new();
+    let Ok(mut system) = sysinfo::System::new() else {
+        return;
+    };
     system.refresh_processes_specifics(
         sysinfo::ProcessesToUpdate::All,
         true,

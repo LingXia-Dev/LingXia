@@ -495,7 +495,9 @@ impl<'a> Visit<'a> for SpecifierCollector {
                 })
         });
         let type_only = it.import_kind.is_type() || all_named_types;
-        self.push(it.source.span.start, it.source.value.as_str(), type_only);
+        if let Some(specifier) = it.source.value.as_str() {
+            self.push(it.source.span.start, specifier, type_only);
+        }
         walk::walk_import_declaration(self, it);
     }
 
@@ -503,22 +505,24 @@ impl<'a> Visit<'a> for SpecifierCollector {
         let all_specs_types = !it.specifiers.is_empty()
             && it.specifiers.iter().all(|spec| spec.export_kind.is_type());
         let type_only = it.export_kind.is_type() || all_specs_types;
-        self.push(it.source.span.start, it.source.value.as_str(), type_only);
+        if let Some(specifier) = it.source.value.as_str() {
+            self.push(it.source.span.start, specifier, type_only);
+        }
         walk::walk_export_from_declaration(self, it);
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
-        self.push(
-            it.source.span.start,
-            it.source.value.as_str(),
-            it.export_kind.is_type(),
-        );
+        if let Some(specifier) = it.source.value.as_str() {
+            self.push(it.source.span.start, specifier, it.export_kind.is_type());
+        }
         walk::walk_export_all_declaration(self, it);
     }
 
     fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
-        if let Expression::StringLiteral(literal) = &it.source {
-            self.push(literal.span.start, literal.value.as_str(), false);
+        if let Expression::StringLiteral(literal) = &it.source
+            && let Some(specifier) = literal.value.as_str()
+        {
+            self.push(literal.span.start, specifier, false);
         }
         walk::walk_import_expression(self, it);
     }

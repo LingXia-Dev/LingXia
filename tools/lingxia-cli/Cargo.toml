@@ -89,10 +89,10 @@ x509-parser = "0.18"
 which = "8.0"
 urlencoding = "2.1"
 url = "2.5"
-qrcode = { version = "0.14.1", default-features = false }
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
 
 image = { version = "0.25.10", default-features = false, features = ["png", "webp"] }
-ico = "0.5"
+ico = "0.6"
 
 # Resource-generation deps (i18n/icons), absorbed from the former
 # standalone `lingxia-gen` crate; see src/gen/.
@@ -102,28 +102,28 @@ resvg = { workspace = true }
 tiny-skia = { workspace = true }
 usvg = { workspace = true }
 roxmltree = "0.21"
-jsonschema = "0.58"
+jsonschema = "0.66"
 lingxia-control-protocol = { workspace = true, features = ["broker", "project", "dev-pairing"] }
 lingxia-log = { workspace = true }
-mdns-sd = "0.22"
+mdns-sd = "0.23"
 
 # LxApp build — oxc-based JS/TS compilation
-oxc_parser = "0.152"
+oxc_parser = "0.163"
 oxc_resolver = "11.24.3"
-oxc_transformer = "0.152"
-oxc_codegen = "0.152"
-oxc_minifier = "0.152"
-oxc_allocator = "0.152"
-oxc_span = "0.152"
-oxc_ast = { version = "0.152", features = ["serialize"] }
-oxc_ast_visit = "0.152"
-oxc_syntax = "0.152"
-oxc_semantic = "0.152"
-oxc_sourcemap = "9.0.0"
+oxc_transformer = "0.163"
+oxc_codegen = "0.163"
+oxc_minifier = "0.163"
+oxc_allocator = "0.163"
+oxc_span = "0.163"
+oxc_ast = { version = "0.163", features = ["serialize"] }
+oxc_ast_visit = "0.163"
+oxc_syntax = "0.163"
+oxc_semantic = "0.163"
+oxc_sourcemap = "11.0.0"
 regex = "1"
 regex-syntax = "0.8"
-sysinfo = "0.39"
-notify = "8.2"
+sysinfo = "0.40"
+notify = "9.0"
 
 # Harmony provisioning/signing (PKCS#12, PKCS#7) and Apple .p12 import on
 # every host, including Windows; vendored so release builds need no system
@@ -154,7 +154,7 @@ usvg = { workspace = true }
 [dev-dependencies]
 filetime = "0.2"
 # Match the desktop scanner's image-compatible decoder version.
-rxing = { version = "0.8.3", default-features = false }
+rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs", "decoders", "qrcode"] }
 
 # The compiler and bundle tests use the same engine on each host.
 [target.'cfg(any(target_os = "macos", all(target_os = "windows", target_arch = "x86_64")))'.dependencies]

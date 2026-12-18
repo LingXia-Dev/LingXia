@@ -58,9 +58,12 @@ struct Finder<'s> {
 impl Finder<'_> {
     fn pieces(&self, expression: &Expression<'_>, out: &mut Vec<Piece>) -> bool {
         match expression {
-            Expression::StringLiteral(literal) if !literal.lone_surrogates => {
+            Expression::StringLiteral(literal) => {
+                let Some(text) = literal.value.as_str() else {
+                    return false;
+                };
                 out.push(Piece {
-                    text: literal.value.to_string(),
+                    text: text.to_owned(),
                     start: literal.span.start as usize,
                     end: literal.span.end as usize,
                     template: false,
@@ -69,7 +72,7 @@ impl Finder<'_> {
             }
             Expression::TemplateLiteral(template) => {
                 for quasi in &template.quasis {
-                    let Some(cooked) = quasi.value.cooked.filter(|_| !quasi.lone_surrogates) else {
+                    let Some(cooked) = quasi.value.cooked.and_then(|cooked| cooked.as_str()) else {
                         return false;
                     };
                     let (start, end) = (quasi.span.start as usize, quasi.span.end as usize);
@@ -78,7 +81,7 @@ impl Finder<'_> {
                         return false;
                     }
                     out.push(Piece {
-                        text: cooked.to_string(),
+                        text: cooked.to_owned(),
                         start,
                         end,
                         template: true,
@@ -111,10 +114,13 @@ impl Finder<'_> {
             return;
         };
         let flags = match flags {
-            Expression::StringLiteral(flags) => flags.value.to_string(),
+            Expression::StringLiteral(flags) => match flags.value.as_str() {
+                Some(flags) => flags.to_owned(),
+                None => return,
+            },
             Expression::TemplateLiteral(flags) if flags.expressions.is_empty() => {
-                match flags.quasis[0].value.cooked {
-                    Some(cooked) => cooked.to_string(),
+                match flags.quasis[0].value.cooked.and_then(|c| c.as_str()) {
+                    Some(cooked) => cooked.to_owned(),
                     None => return,
                 }
             }

@@ -127,50 +127,59 @@ impl<'a> Visit<'a> for Finder {
     }
 
     fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
-        if !it.export_kind.is_type() {
-            self.import(it.source.value.as_str());
+        if !it.export_kind.is_type()
+            && let Some(specifier) = it.source.value.as_str()
+        {
+            self.import(specifier);
         }
         walk::walk_export_from_declaration(self, it);
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
-        if !it.export_kind.is_type() {
-            self.import(it.source.value.as_str());
+        if !it.export_kind.is_type()
+            && let Some(specifier) = it.source.value.as_str()
+        {
+            self.import(specifier);
         }
         walk::walk_export_all_declaration(self, it);
     }
 
     fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
-        if let Expression::StringLiteral(literal) = &it.source {
-            self.import(literal.value.as_str());
+        if let Expression::StringLiteral(literal) = &it.source
+            && let Some(specifier) = literal.value.as_str()
+        {
+            self.import(specifier);
         }
         walk::walk_import_expression(self, it);
     }
 
     fn visit_import_declaration(&mut self, it: &ImportDeclaration<'a>) {
-        let from = it.source.value.as_str();
-        if !it.import_kind.is_type() {
-            self.import(from);
-        }
-        let bare = !from.starts_with('.') && !from.starts_with('/');
-        if bare && !it.import_kind.is_type() {
-            for specifier in it.specifiers.iter().flatten() {
-                let ImportDeclarationSpecifier::ImportSpecifier(specifier) = specifier else {
-                    continue;
-                };
-                if specifier.import_kind.is_type() {
-                    continue;
-                }
-                let imported = match &specifier.imported {
-                    ModuleExportName::IdentifierName(name) => name.name.as_str(),
-                    ModuleExportName::IdentifierReference(name) => name.name.as_str(),
-                    ModuleExportName::StringLiteral(literal) => literal.value.as_str(),
-                };
-                // `WebView` from `@lingxia/view` is the handle's type; a kit exports a component.
-                let shows =
-                    imported == "useWebView" || (imported == "WebView" && from != "@lingxia/view");
-                if shows {
-                    self.found(specifier.span.start);
+        if let Some(from) = it.source.value.as_str() {
+            if !it.import_kind.is_type() {
+                self.import(from);
+            }
+            let bare = !from.starts_with('.') && !from.starts_with('/');
+            if bare && !it.import_kind.is_type() {
+                for specifier in it.specifiers.iter().flatten() {
+                    let ImportDeclarationSpecifier::ImportSpecifier(specifier) = specifier else {
+                        continue;
+                    };
+                    if specifier.import_kind.is_type() {
+                        continue;
+                    }
+                    let imported = match &specifier.imported {
+                        ModuleExportName::IdentifierName(name) => name.name.as_str(),
+                        ModuleExportName::IdentifierReference(name) => name.name.as_str(),
+                        ModuleExportName::StringLiteral(literal) => {
+                            literal.value.as_str().unwrap_or_default()
+                        }
+                    };
+                    // `WebView` from `@lingxia/view` is the handle's type; a kit exports a component.
+                    let shows = imported == "useWebView"
+                        || (imported == "WebView" && from != "@lingxia/view");
+                    if shows {
+                        self.found(specifier.span.start);
+                    }
                 }
             }
         }

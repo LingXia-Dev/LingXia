@@ -527,7 +527,9 @@ fn wait_for_target_sessions_stopped(
 
 fn session_owner_is_running(session: &log_store::SessionInfo) -> bool {
     let pid = sysinfo::Pid::from_u32(session.pid);
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
     system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
     system
         .process(pid)
@@ -1419,7 +1421,9 @@ fn run_background_owner<T>(
 /// Terminate a background owner that is not ready, with everything it
 /// started (build tools, the app, the Runner), and reap it.
 fn stop_background_owner(child: &mut Child) {
-    terminate_process_tree(&mut System::new(), sysinfo::Pid::from_u32(child.id()));
+    if let Ok(mut system) = System::new() {
+        terminate_process_tree(&mut system, sysinfo::Pid::from_u32(child.id()));
+    }
     let _ = child.wait();
 }
 
@@ -1630,7 +1634,7 @@ fn stop_session_info(session: &log_store::SessionInfo) -> Result<()> {
 
 fn terminate_session_owner(session: &log_store::SessionInfo) -> Result<()> {
     let pid = sysinfo::Pid::from_u32(session.pid);
-    let mut system = System::new();
+    let mut system = System::new()?;
     system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
 
     let Some(process) = system.process(pid) else {
@@ -1654,7 +1658,7 @@ fn terminate_session_owner(session: &log_store::SessionInfo) -> Result<()> {
     // it doesn't exit in time or the platform can't deliver the signal.
     let interrupted = process.kill_with(Signal::Interrupt).unwrap_or(false);
     if !(interrupted && wait_for_pid_exit(pid, Duration::from_secs(3))) {
-        let mut system = System::new();
+        let mut system = System::new()?;
         terminate_process_tree(&mut system, pid);
         if !wait_for_pid_exit(pid, Duration::from_secs(2)) {
             return Err(anyhow!("Failed to kill session pid {}", session.pid));
@@ -1731,7 +1735,9 @@ fn is_owning_dev_process(process: &sysinfo::Process, session: &log_store::Sessio
 fn wait_for_pid_exit(pid: sysinfo::Pid, timeout: Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
     loop {
-        let mut system = System::new();
+        let Ok(mut system) = System::new() else {
+            return false;
+        };
         system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
         match system.process(pid) {
             None => return true,
@@ -2520,7 +2526,7 @@ mod tests {
         let owner = read_pid(&dir.path().join("owner.pid"));
         let child = read_pid(&dir.path().join("child.pid"));
         assert!(!wait_for_pid_exit(owner, Duration::from_millis(300)));
-        terminate_process_tree(&mut System::new(), owner);
+        terminate_process_tree(&mut System::new().unwrap(), owner);
         assert!(wait_for_pid_exit(owner, Duration::from_secs(5)));
         assert!(wait_for_pid_exit(child, Duration::from_secs(5)));
     }
@@ -2839,7 +2845,7 @@ mod tests {
         assert_eq!(session.session_id, "aaa111");
         assert_eq!(polls, 3);
         let owner = read_pid(&dir.path().join("owner.pid"));
-        terminate_process_tree(&mut System::new(), owner);
+        terminate_process_tree(&mut System::new().unwrap(), owner);
         assert!(wait_for_pid_exit(owner, Duration::from_secs(5)));
     }
 

@@ -6,7 +6,7 @@
 use anyhow::{Result, anyhow, bail};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    Declaration, Expression, ModuleExportName, ObjectPropertyKind, PropertyKind, Statement, TSType,
+    Declaration, Expression, ModuleExportName, ObjectPropertyKind, Statement, TSType,
 };
 use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType};
@@ -172,7 +172,9 @@ fn from_module(root: &Path, file: &str, source: &str) -> Result<Option<Map<Strin
             let name = match &specifier.exported {
                 ModuleExportName::IdentifierName(id) => id.name.as_str(),
                 ModuleExportName::IdentifierReference(id) => id.name.as_str(),
-                ModuleExportName::StringLiteral(literal) => literal.value.as_str(),
+                ModuleExportName::StringLiteral(literal) => {
+                    literal.value.as_str().unwrap_or_default()
+                }
             };
             if name == "config" && !specifier.export_kind.is_type() {
                 bail!("{}: config: {shape}", at(specifier.span.start));
@@ -191,11 +193,16 @@ fn config_object(init: &Expression<'_>, at: &dyn Fn(u32) -> String) -> Result<Ma
     };
     let mut fields = Map::new();
     for property in &object.properties {
-        let ObjectPropertyKind::ObjectProperty(property) = property else {
-            bail!(
+        let property = match property {
+            ObjectPropertyKind::ObjectProperty(property) => property,
+            ObjectPropertyKind::MethodProperty(method) => bail!(
+                "{}: config: write each field as `name: value`",
+                at(method.span.start)
+            ),
+            ObjectPropertyKind::SpreadProperty(spread) => bail!(
                 "{}: config: a spread hides which fields are set; write each field",
-                at(property.span().start)
-            );
+                at(spread.span.start)
+            ),
         };
         let key = static_key(property, at)?;
         let value = literal(&property.value, at)?;
@@ -212,7 +219,7 @@ fn static_key(
     property: &oxc_ast::ast::ObjectProperty<'_>,
     at: &dyn Fn(u32) -> String,
 ) -> Result<String> {
-    if property.computed || property.method || property.kind != PropertyKind::Init {
+    if property.key.is_computed() {
         bail!(
             "{}: config: write each field as `name: value`",
             at(property.span.start)
@@ -221,7 +228,7 @@ fn static_key(
     property
         .key
         .static_name()
-        .map(|name| name.into_owned())
+        .and_then(|name| name.as_str().map(str::to_owned))
         .ok_or_else(|| {
             anyhow!(
                 "{}: config: write each field as `name: value`",
@@ -262,14 +269,17 @@ fn literal(expression: &Expression<'_>, at: &dyn Fn(u32) -> String) -> Result<Va
         )
     };
     Ok(match expression {
-        Expression::StringLiteral(literal) => Value::String(literal.value.as_str().to_owned()),
+        Expression::StringLiteral(literal) => {
+            Value::String(literal.value.as_str().ok_or_else(refuse)?.to_owned())
+        }
         Expression::TemplateLiteral(template) if template.expressions.is_empty() => {
             let cooked = template
                 .quasis
                 .first()
                 .and_then(|quasi| quasi.value.cooked.as_ref())
+                .and_then(|cooked| cooked.as_str())
                 .ok_or_else(refuse)?;
-            Value::String(cooked.as_str().to_owned())
+            Value::String(cooked.to_owned())
         }
         Expression::NumericLiteral(number) => serde_json::Number::from_f64(number.value)
             .map(Value::Number)

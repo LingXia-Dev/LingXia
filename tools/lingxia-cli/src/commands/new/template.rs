@@ -123,16 +123,11 @@ fn is_binary_file(path: &Path) -> bool {
 
     // Check by file name
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    if matches!(
+    matches!(
         file_name,
         "gradlew" | "gradlew.bat" | ".lock" | "*.lock" | ".bin" | "*.bin"
     ) || file_name.ends_with(".lock")
         || file_name.ends_with(".bin")
-    {
-        return true;
-    }
-
-    false
 }
 
 /// Substitute template variables

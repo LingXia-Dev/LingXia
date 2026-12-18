@@ -331,7 +331,11 @@ fn module_exports(file: &Path, read: &mut BTreeSet<PathBuf>, depth: usize) -> Re
             Statement::ExportAllDeclaration(export) if !export.export_kind.is_type() => {
                 match &export.exported {
                     Some(name) => note(&export_name(name)),
-                    None => stars.push(export.source.value.as_str().to_owned()),
+                    None => {
+                        if let Some(specifier) = export.source.value.as_str() {
+                            stars.push(specifier.to_owned());
+                        }
+                    }
                 }
             }
             _ => {}
@@ -351,7 +355,9 @@ fn export_name(name: &ModuleExportName<'_>) -> String {
     match name {
         ModuleExportName::IdentifierName(identifier) => identifier.name.to_string(),
         ModuleExportName::IdentifierReference(identifier) => identifier.name.to_string(),
-        ModuleExportName::StringLiteral(literal) => literal.value.to_string(),
+        ModuleExportName::StringLiteral(literal) => {
+            literal.value.as_str().unwrap_or_default().to_owned()
+        }
     }
 }
 

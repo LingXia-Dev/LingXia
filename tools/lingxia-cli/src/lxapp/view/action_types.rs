@@ -388,17 +388,28 @@ impl OxcActionResolver {
             return OxcOutcome::Dynamic;
         };
 
-        if let Some(actions_prop) = find_obj_prop(definition, "actions") {
+        if let Some(actions_member) = find_obj_member(definition, "actions") {
             let mut map = BTreeMap::new();
-            return match self.collect_actions_from_expr(
-                file,
-                program,
-                &[],
-                &actions_prop.value,
-                &mut map,
-                visited,
-                0,
-            ) {
+            let res = match actions_member {
+                ObjMember::Property(actions_prop) => self.collect_actions_from_expr(
+                    file,
+                    program,
+                    &[],
+                    &actions_prop.value,
+                    &mut map,
+                    visited,
+                    0,
+                ),
+                ObjMember::Method(actions_method) => self.collect_actions_from_fn(
+                    file,
+                    program,
+                    &actions_method.value,
+                    &mut map,
+                    visited,
+                    0,
+                ),
+            };
+            return match res {
                 Ok(()) => OxcOutcome::Known(
                     map.into_iter()
                         .map(|(name, mode)| PageAction { name, mode })
@@ -409,17 +420,28 @@ impl OxcActionResolver {
             };
         }
 
-        if let Some(setup_prop) = find_obj_prop(definition, "setup") {
+        if let Some(setup_member) = find_obj_member(definition, "setup") {
             let mut map = BTreeMap::new();
-            return match self.collect_actions_from_setup_expr(
-                file,
-                program,
-                &[],
-                &setup_prop.value,
-                &mut map,
-                visited,
-                0,
-            ) {
+            let res = match setup_member {
+                ObjMember::Property(setup_prop) => self.collect_actions_from_setup_expr(
+                    file,
+                    program,
+                    &[],
+                    &setup_prop.value,
+                    &mut map,
+                    visited,
+                    0,
+                ),
+                ObjMember::Method(setup_method) => self.collect_actions_from_setup_fn(
+                    file,
+                    program,
+                    &setup_method.value,
+                    &mut map,
+                    visited,
+                    0,
+                ),
+            };
+            return match res {
                 Ok(()) => OxcOutcome::Known(
                     map.into_iter()
                         .map(|(name, mode)| PageAction { name, mode })
@@ -431,6 +453,41 @@ impl OxcActionResolver {
         }
 
         OxcOutcome::Known(Vec::new())
+    }
+
+    fn collect_actions_from_setup_fn(
+        &mut self,
+        file: &Path,
+        program: &oxc_ast::ast::Program<'_>,
+        f: &oxc_ast::ast::Function<'_>,
+        out: &mut BTreeMap<String, PageActionMode>,
+        visited: &mut HashSet<String>,
+        depth: usize,
+    ) -> std::result::Result<(), CollectErr> {
+        if let Some(body) = &f.body
+            && let Some(ret) = find_return_expr(&body.statements)
+        {
+            return self.collect_actions_from_setup_return(
+                file,
+                program,
+                &body.statements,
+                ret,
+                out,
+                visited,
+                depth + 1,
+            );
+        }
+        if let Some(ret_ty) = &f.return_type {
+            return self.collect_actions_from_setup_type(
+                file,
+                program,
+                &ret_ty.type_annotation,
+                out,
+                visited,
+                depth + 1,
+            );
+        }
+        Err(CollectErr::Dynamic)
     }
 
     fn collect_actions_from_setup_expr(
@@ -449,30 +506,7 @@ impl OxcActionResolver {
         let expr = unwrap_expr(expr);
         match expr {
             Expression::FunctionExpression(f) => {
-                if let Some(body) = &f.body
-                    && let Some(ret) = find_return_expr(&body.statements)
-                {
-                    return self.collect_actions_from_setup_return(
-                        file,
-                        program,
-                        &body.statements,
-                        ret,
-                        out,
-                        visited,
-                        depth + 1,
-                    );
-                }
-                if let Some(ret_ty) = &f.return_type {
-                    return self.collect_actions_from_setup_type(
-                        file,
-                        program,
-                        &ret_ty.type_annotation,
-                        out,
-                        visited,
-                        depth + 1,
-                    );
-                }
-                Err(CollectErr::Dynamic)
+                self.collect_actions_from_setup_fn(file, program, f, out, visited, depth)
             }
             Expression::ArrowFunctionExpression(arrow) => {
                 if let Some(body) = arrow.get_function_body() {
@@ -584,18 +618,28 @@ impl OxcActionResolver {
         let ret = unwrap_expr(ret);
         match ret {
             Expression::ObjectExpression(obj) => {
-                let Some(actions_prop) = find_obj_prop(obj, "actions") else {
+                let Some(actions_member) = find_obj_member(obj, "actions") else {
                     return Ok(());
                 };
-                self.collect_actions_from_expr(
-                    file,
-                    program,
-                    local_stmts,
-                    &actions_prop.value,
-                    out,
-                    visited,
-                    depth + 1,
-                )
+                match actions_member {
+                    ObjMember::Property(actions_prop) => self.collect_actions_from_expr(
+                        file,
+                        program,
+                        local_stmts,
+                        &actions_prop.value,
+                        out,
+                        visited,
+                        depth + 1,
+                    ),
+                    ObjMember::Method(actions_method) => self.collect_actions_from_fn(
+                        file,
+                        program,
+                        &actions_method.value,
+                        out,
+                        visited,
+                        depth + 1,
+                    ),
+                }
             }
             Expression::CallExpression(call) => {
                 // `setup: page => makeSetup(page)`
@@ -842,6 +886,41 @@ impl OxcActionResolver {
         }
     }
 
+    fn collect_actions_from_fn(
+        &mut self,
+        file: &Path,
+        program: &oxc_ast::ast::Program<'_>,
+        f: &oxc_ast::ast::Function<'_>,
+        out: &mut BTreeMap<String, PageActionMode>,
+        visited: &mut HashSet<String>,
+        depth: usize,
+    ) -> std::result::Result<(), CollectErr> {
+        if let Some(body) = &f.body
+            && let Some(ret) = find_return_expr(&body.statements)
+        {
+            return self.collect_actions_from_expr(
+                file,
+                program,
+                &body.statements,
+                ret,
+                out,
+                visited,
+                depth + 1,
+            );
+        }
+        if let Some(ret_ty) = &f.return_type {
+            return self.collect_actions_from_type(
+                file,
+                program,
+                &ret_ty.type_annotation,
+                out,
+                visited,
+                depth + 1,
+            );
+        }
+        Err(CollectErr::Dynamic)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn collect_actions_from_expr(
         &mut self,
@@ -874,28 +953,43 @@ impl OxcActionResolver {
                             )?;
                         }
                         ObjectPropertyKind::ObjectProperty(prop) => {
-                            if prop.computed && !matches!(prop.key, PropertyKey::StringLiteral(_)) {
+                            if prop.key.is_computed()
+                                && !matches!(prop.key, PropertyKey::StringLiteral(_))
+                            {
                                 return Err(CollectErr::Dynamic);
                             }
                             let Some(name) = prop_key_name(&prop.key) else {
                                 return Err(CollectErr::Dynamic);
                             };
-                            let kind = if prop.method {
-                                match unwrap_expr(&prop.value) {
-                                    Expression::FunctionExpression(f) => classify_fn_expr(f),
-                                    _ => FnKind::Call,
-                                }
-                            } else {
-                                self.classify_value_expr(
-                                    file,
-                                    program,
-                                    local_stmts,
-                                    &prop.value,
-                                    visited,
-                                    depth + 1,
-                                )
-                            };
+                            let kind = self.classify_value_expr(
+                                file,
+                                program,
+                                local_stmts,
+                                &prop.value,
+                                visited,
+                                depth + 1,
+                            );
                             match kind {
+                                FnKind::Call => {
+                                    out.insert(name, PageActionMode::Call);
+                                }
+                                FnKind::Stream => {
+                                    out.insert(name, PageActionMode::Stream);
+                                }
+                                FnKind::NotFunction => return Err(CollectErr::NonFunction(name)),
+                                FnKind::Unknown => return Err(CollectErr::Dynamic),
+                            }
+                        }
+                        ObjectPropertyKind::MethodProperty(method) => {
+                            if method.key.is_computed()
+                                && !matches!(method.key, PropertyKey::StringLiteral(_))
+                            {
+                                return Err(CollectErr::Dynamic);
+                            }
+                            let Some(name) = prop_key_name(&method.key) else {
+                                return Err(CollectErr::Dynamic);
+                            };
+                            match classify_fn_expr(&method.value) {
                                 FnKind::Call => {
                                     out.insert(name, PageActionMode::Call);
                                 }
@@ -911,30 +1005,7 @@ impl OxcActionResolver {
                 Ok(())
             }
             Expression::FunctionExpression(f) => {
-                if let Some(body) = &f.body
-                    && let Some(ret) = find_return_expr(&body.statements)
-                {
-                    return self.collect_actions_from_expr(
-                        file,
-                        program,
-                        &body.statements,
-                        ret,
-                        out,
-                        visited,
-                        depth + 1,
-                    );
-                }
-                if let Some(ret_ty) = &f.return_type {
-                    return self.collect_actions_from_type(
-                        file,
-                        program,
-                        &ret_ty.type_annotation,
-                        out,
-                        visited,
-                        depth + 1,
-                    );
-                }
-                Err(CollectErr::Dynamic)
+                self.collect_actions_from_fn(file, program, f, out, visited, depth)
             }
             Expression::ArrowFunctionExpression(arrow) => {
                 if let Some(body) = arrow.get_function_body() {
@@ -1640,18 +1711,28 @@ fn classify_ts_fn_type(fn_ty: &TSFunctionType<'_>) -> FnKind {
 fn prop_key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(id) => Some(id.name.as_str().to_string()),
-        PropertyKey::StringLiteral(lit) => Some(lit.value.as_str().to_string()),
+        PropertyKey::StaticStringLiteral(lit) | PropertyKey::StringLiteral(lit) => {
+            lit.value.as_str().map(str::to_owned)
+        }
         _ => None,
     }
 }
 
-fn find_obj_prop<'a>(
+enum ObjMember<'a> {
+    Property(&'a oxc_ast::ast::ObjectProperty<'a>),
+    Method(&'a oxc_ast::ast::ObjectMethodProperty<'a>),
+}
+
+fn find_obj_member<'a>(
     obj: &'a oxc_ast::ast::ObjectExpression<'a>,
     name: &str,
-) -> Option<&'a oxc_ast::ast::ObjectProperty<'a>> {
+) -> Option<ObjMember<'a>> {
     obj.properties.iter().find_map(|p| match p {
         ObjectPropertyKind::ObjectProperty(p) if prop_key_name(&p.key).as_deref() == Some(name) => {
-            Some(&**p)
+            Some(ObjMember::Property(p))
+        }
+        ObjectPropertyKind::MethodProperty(m) if prop_key_name(&m.key).as_deref() == Some(name) => {
+            Some(ObjMember::Method(m))
         }
         _ => None,
     })
@@ -1762,16 +1843,16 @@ fn find_import(program: &oxc_ast::ast::Program<'_>, local_name: &str) -> Option<
                             id.name.as_str().to_string()
                         }
                         oxc_ast::ast::ModuleExportName::StringLiteral(lit) => {
-                            lit.value.as_str().to_string()
+                            lit.value.as_str()?.to_string()
                         }
                     };
-                    return Some((decl.source.value.as_str().to_string(), imported));
+                    return Some((decl.source.value.as_str()?.to_string(), imported));
                 }
                 ImportDeclarationSpecifier::ImportDefaultSpecifier(s)
                     if s.local.name.as_str() == local_name =>
                 {
                     return Some((
-                        decl.source.value.as_str().to_string(),
+                        decl.source.value.as_str()?.to_string(),
                         "default".to_string(),
                     ));
                 }
@@ -1807,15 +1888,17 @@ fn find_exported_fn<'a>(
         if let Statement::ExportNamedDeclaration(exp) = stmt {
             for spec in &exp.specifiers {
                 let exported = match &spec.exported {
-                    oxc_ast::ast::ModuleExportName::IdentifierName(id) => id.name.as_str(),
-                    oxc_ast::ast::ModuleExportName::IdentifierReference(id) => id.name.as_str(),
+                    oxc_ast::ast::ModuleExportName::IdentifierName(id) => Some(id.name.as_str()),
+                    oxc_ast::ast::ModuleExportName::IdentifierReference(id) => {
+                        Some(id.name.as_str())
+                    }
                     oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
                 };
-                if exported == export_name {
+                if exported == Some(export_name) {
                     let local = match &spec.local {
                         oxc_ast::ast::ModuleExportName::IdentifierName(id) => id.name.as_str(),
                         oxc_ast::ast::ModuleExportName::IdentifierReference(id) => id.name.as_str(),
-                        oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
+                        oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str()?,
                     };
                     return find_fn_decl(&program.body, local);
                 }
@@ -1846,15 +1929,17 @@ fn find_exported_var_declarator<'a>(
         if let Statement::ExportNamedDeclaration(exp) = stmt {
             for spec in &exp.specifiers {
                 let exported = match &spec.exported {
-                    oxc_ast::ast::ModuleExportName::IdentifierName(id) => id.name.as_str(),
-                    oxc_ast::ast::ModuleExportName::IdentifierReference(id) => id.name.as_str(),
+                    oxc_ast::ast::ModuleExportName::IdentifierName(id) => Some(id.name.as_str()),
+                    oxc_ast::ast::ModuleExportName::IdentifierReference(id) => {
+                        Some(id.name.as_str())
+                    }
                     oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
                 };
-                if exported == export_name {
+                if exported == Some(export_name) {
                     let local = match &spec.local {
                         oxc_ast::ast::ModuleExportName::IdentifierName(id) => id.name.as_str(),
                         oxc_ast::ast::ModuleExportName::IdentifierReference(id) => id.name.as_str(),
-                        oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
+                        oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str()?,
                     };
                     return find_var_declarator(&program.body, local);
                 }
@@ -1883,11 +1968,11 @@ fn find_reexport(
         };
         for spec in &exp.specifiers {
             let exported = match &spec.exported {
-                oxc_ast::ast::ModuleExportName::IdentifierName(id) => id.name.as_str(),
-                oxc_ast::ast::ModuleExportName::IdentifierReference(id) => id.name.as_str(),
+                oxc_ast::ast::ModuleExportName::IdentifierName(id) => Some(id.name.as_str()),
+                oxc_ast::ast::ModuleExportName::IdentifierReference(id) => Some(id.name.as_str()),
                 oxc_ast::ast::ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
             };
-            if exported == export_name {
+            if exported == Some(export_name) {
                 let local = match &spec.local {
                     oxc_ast::ast::ModuleExportName::IdentifierName(id) => {
                         id.name.as_str().to_string()
@@ -1896,10 +1981,10 @@ fn find_reexport(
                         id.name.as_str().to_string()
                     }
                     oxc_ast::ast::ModuleExportName::StringLiteral(lit) => {
-                        lit.value.as_str().to_string()
+                        lit.value.as_str()?.to_string()
                     }
                 };
-                return Some((exp.source.value.as_str().to_string(), local));
+                return Some((exp.source.value.as_str()?.to_string(), local));
             }
         }
     }

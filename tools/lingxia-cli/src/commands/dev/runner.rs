@@ -1222,7 +1222,7 @@ fn shell_execute_windows_runner(
 fn terminate_existing_windows_runner_processes(exe_path: &Path, dev_ws_url: &str) -> Result<()> {
     use sysinfo::{ProcessRefreshKind, UpdateKind};
 
-    let mut system = System::new();
+    let mut system = System::new()?;
     // The default process refresh leaves `cmd()` empty; ask for it explicitly —
     // matching on the command line is what scopes the kill to this session.
     system.refresh_processes_specifics(
@@ -1256,7 +1256,7 @@ fn terminate_existing_windows_runner_processes(exe_path: &Path, dev_ws_url: &str
     }
 
     for pid in pids {
-        let mut system = System::new();
+        let mut system = System::new()?;
         system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
         let Some(process) = system.process(pid) else {
             continue;
@@ -1480,7 +1480,9 @@ fn owner_alive(owner: &RunnerOwner) -> bool {
 
 fn process_start_time(pid: u32) -> Option<u64> {
     let pid = sysinfo::Pid::from_u32(pid);
-    let mut system = sysinfo::System::new();
+    let Ok(mut system) = sysinfo::System::new() else {
+        return None;
+    };
     system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
     system
         .process(pid)

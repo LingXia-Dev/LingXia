@@ -96,8 +96,8 @@ fn version_line() -> String {
 
 fn os_line() -> String {
     let os = System::long_os_version()
-        .or_else(System::name)
-        .unwrap_or_else(|| "unknown".to_string());
+        .or_else(|_| System::name())
+        .unwrap_or_else(|_| "unknown".to_string());
     let bitness = if cfg!(target_pointer_width = "64") {
         "64-bit"
     } else if cfg!(target_pointer_width = "32") {

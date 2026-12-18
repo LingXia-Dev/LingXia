@@ -317,12 +317,19 @@ fn with_program<T>(
 fn object_keys(object: &oxc_ast::ast::ObjectExpression<'_>) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
     for property in &object.properties {
-        if let ObjectPropertyKind::ObjectProperty(property) = property
-            && !property.computed
-            && let Some(name) = property.key.static_name()
-            && !keys.iter().any(|key| key.as_str() == name.as_ref())
+        let key = match property {
+            ObjectPropertyKind::ObjectProperty(property) if !property.key.is_computed() => {
+                &property.key
+            }
+            ObjectPropertyKind::MethodProperty(method) if !method.key.is_computed() => &method.key,
+            _ => continue,
+        };
+        if let Some(name) = key
+            .static_name()
+            .and_then(|n| n.as_str().map(str::to_owned))
+            && !keys.contains(&name)
         {
-            keys.push(name.to_string());
+            keys.push(name);
         }
     }
     keys
@@ -394,11 +401,15 @@ pub fn grants_keys(root: &Path, entry: &Path) -> Result<Vec<String>> {
         let Some(Expression::ObjectExpression(object)) = default_export_value(program) else {
             bail!("{shape}");
         };
-        if object
-            .properties
-            .iter()
-            .any(|property| !matches!(property, ObjectPropertyKind::ObjectProperty(property) if !property.computed))
-        {
+        if object.properties.iter().any(|property| {
+            !matches!(
+                property,
+                ObjectPropertyKind::ObjectProperty(property) if !property.key.is_computed()
+            ) && !matches!(
+                property,
+                ObjectPropertyKind::MethodProperty(method) if !method.key.is_computed()
+            )
+        }) {
             bail!("list each lx member under its own key; a spread or computed key hides what is granted");
         }
         Ok(object_keys(object))
@@ -443,19 +454,23 @@ fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
     };
     let mut keys: Vec<String> = Vec::new();
     for property in &object.properties {
-        let ObjectPropertyKind::ObjectProperty(property) = property else {
-            bail!(
-                "list every handler in the default export under its own 'METHOD url-glob' or \
-                 'native route' key; a spread (...) hides which calls it answers"
-            );
+        let (prop_key, prop_value) = match property {
+            ObjectPropertyKind::ObjectProperty(property) => (&property.key, Some(&property.value)),
+            ObjectPropertyKind::MethodProperty(method) => (&method.key, None),
+            ObjectPropertyKind::SpreadProperty(_) => {
+                bail!(
+                    "list every handler in the default export under its own 'METHOD url-glob' or \
+                     'native route' key; a spread (...) hides which calls it answers"
+                );
+            }
         };
-        let key = match &property.key {
-            PropertyKey::StringLiteral(literal) if !property.computed => {
-                literal.value.as_str().to_string()
-            }
-            PropertyKey::StaticIdentifier(identifier) if !property.computed => {
-                identifier.name.as_str().to_string()
-            }
+        let key = match prop_key {
+            PropertyKey::StaticStringLiteral(literal) => literal
+                .value
+                .as_str()
+                .ok_or_else(|| anyhow!("a handler key must be valid UTF-8"))?
+                .to_string(),
+            PropertyKey::StaticIdentifier(identifier) => identifier.name.as_str().to_string(),
             _ => bail!(
                 "a handler key must be a 'METHOD url-glob' or 'native route' string, like \
                  'GET **/devices/*'; a computed key hides which calls it answers"
@@ -466,16 +481,17 @@ fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
             bail!("'{key}' is listed twice");
         }
         // A native answer is the route's result, whose fields are its own.
-        if let (MockTarget::Http { .. }, Expression::ObjectExpression(answer)) =
-            (&target, unwrap_expression(&property.value))
+        if let (MockTarget::Http { .. }, Some(Expression::ObjectExpression(answer))) =
+            (&target, prop_value.map(unwrap_expression))
         {
             for field in &answer.properties {
                 if let ObjectPropertyKind::ObjectProperty(field) = field
                     && let Some(name) = field.key.static_name()
-                    && SCENARIO_ONLY_FIELDS.contains(&name.as_ref())
+                    && let Some(name_str) = name.as_str()
+                    && SCENARIO_ONLY_FIELDS.contains(&name_str)
                 {
                     bail!(
-                        "'{key}': '{name}' is a scenario field; a handler returns one answer per \
+                        "'{key}': '{name_str}' is a scenario field; a handler returns one answer per \
                          call"
                     );
                 }
@@ -809,7 +825,17 @@ fn collect_imports(
             continue;
         };
 
-        let import_source = import_decl.source.value.as_str().to_string();
+        let import_source = import_decl
+            .source
+            .value
+            .as_str()
+            .ok_or_else(|| {
+                anyhow!(
+                    "Unsupported non-UTF-8 import source in {}",
+                    module_path.display()
+                )
+            })?
+            .to_string();
         let bindings = import_decl
             .specifiers
             .as_ref()
@@ -897,11 +923,13 @@ fn collect_export_dependencies(
                         .iter()
                         .any(|specifier| specifier.export_kind != ImportOrExportKind::Type);
                 let resolved_local = if has_runtime_specifiers {
-                    Some(resolve_import_specifier(
-                        module_path,
-                        export_decl.source.value.as_str(),
-                        project_root,
-                    )?)
+                    let source = export_decl.source.value.as_str().ok_or_else(|| {
+                        anyhow!(
+                            "Unsupported non-UTF-8 export source in {}",
+                            module_path.display()
+                        )
+                    })?;
+                    Some(resolve_import_specifier(module_path, source, project_root)?)
                 } else {
                     None
                 };
@@ -915,11 +943,13 @@ fn collect_export_dependencies(
                 let resolved_local = if export_decl.export_kind == ImportOrExportKind::Type {
                     None
                 } else {
-                    Some(resolve_import_specifier(
-                        module_path,
-                        export_decl.source.value.as_str(),
-                        project_root,
-                    )?)
+                    let source = export_decl.source.value.as_str().ok_or_else(|| {
+                        anyhow!(
+                            "Unsupported non-UTF-8 export source in {}",
+                            module_path.display()
+                        )
+                    })?;
+                    Some(resolve_import_specifier(module_path, source, project_root)?)
                 };
                 exports.push(ExportDependencyRecord {
                     statement_span: export_decl.span,
@@ -1273,7 +1303,11 @@ fn collect_binding_names(pattern: &oxc_ast::ast::BindingPattern<'_>, output: &mu
             }
         }
         oxc_ast::ast::BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in pattern
+                .elements
+                .iter()
+                .filter_map(|element| element.as_binding_pattern())
+            {
                 collect_binding_names(element, output);
             }
             if let Some(rest) = &pattern.rest {
@@ -1323,7 +1357,7 @@ fn module_export_name(name: &ModuleExportName<'_>) -> Option<String> {
         ModuleExportName::IdentifierReference(identifier) => {
             Some(identifier.name.as_str().to_string())
         }
-        ModuleExportName::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        ModuleExportName::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
     }
 }
 
@@ -1479,7 +1513,7 @@ fn native_bridge_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Opti
             }
         }
         fn visit_string_literal(&mut self, literal: &oxc_ast::ast::StringLiteral<'a>) {
-            if literal.value.as_str() == NATIVE_BRIDGE_GLOBAL {
+            if literal.value.as_str() == Some(NATIVE_BRIDGE_GLOBAL) {
                 self.hit(literal.span.start);
             }
         }
@@ -1489,7 +1523,7 @@ fn native_bridge_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Opti
                     .quasis
                     .first()
                     .and_then(|q| q.value.cooked.as_ref())
-                    .is_some_and(|cooked| cooked.as_str() == NATIVE_BRIDGE_GLOBAL);
+                    .is_some_and(|cooked| cooked.as_str() == Some(NATIVE_BRIDGE_GLOBAL));
             if plain {
                 self.hit(literal.span.start);
             }

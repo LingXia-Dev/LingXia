@@ -427,7 +427,7 @@ fn parse_view_build_config(source: &str) -> Result<ViewBuildConfig> {
         let target = config_property(view, "target", &bindings, 0)
             .and_then(|value| resolve_config_expression(value, &bindings, 0))
             .and_then(|value| match value {
-                Expression::StringLiteral(target) => Some(target.value.to_string()),
+                Expression::StringLiteral(target) => target.value.as_str().map(str::to_owned),
                 _ => None,
             });
         return Ok(ViewBuildConfig {

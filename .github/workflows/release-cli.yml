@@ -43,7 +43,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_TOOLCHAIN: "1.97.1"
+  RUST_TOOLCHAIN: "1.100.1"
   CHECKOUT_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && github.ref_name || github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
 
 jobs:

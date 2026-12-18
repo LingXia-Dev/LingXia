@@ -1058,9 +1058,9 @@ impl BundlerSession {
                                         _ => false,
                                     })
                             });
-                        if !type_only {
+                        if !type_only && let Some(specifier) = decl.source.value.as_str() {
                             imports.push(ModuleImportSpec {
-                                specifier: decl.source.value.as_str().to_string(),
+                                specifier: specifier.to_string(),
                                 kind: "import-statement".to_string(),
                                 resolved: None,
                             });
@@ -1073,11 +1073,13 @@ impl BundlerSession {
                                 .iter()
                                 .any(|s| s.export_kind != ImportOrExportKind::Type);
                         if has_val {
-                            imports.push(ModuleImportSpec {
-                                specifier: decl.source.value.as_str().to_string(),
-                                kind: "import-statement".to_string(),
-                                resolved: None,
-                            });
+                            if let Some(specifier) = decl.source.value.as_str() {
+                                imports.push(ModuleImportSpec {
+                                    specifier: specifier.to_string(),
+                                    kind: "import-statement".to_string(),
+                                    resolved: None,
+                                });
+                            }
                             for s in &decl.specifiers {
                                 if s.export_kind != ImportOrExportKind::Type
                                     && let Some(name) = export_name(&s.exported)
@@ -1088,10 +1090,12 @@ impl BundlerSession {
                         }
                     }
                     Statement::ExportAllDeclaration(decl) => {
-                        if decl.export_kind != ImportOrExportKind::Type {
+                        if decl.export_kind != ImportOrExportKind::Type
+                            && let Some(specifier) = decl.source.value.as_str()
+                        {
                             let imp_idx = imports.len();
                             imports.push(ModuleImportSpec {
-                                specifier: decl.source.value.as_str().to_string(),
+                                specifier: specifier.to_string(),
                                 kind: "import-statement".to_string(),
                                 resolved: None,
                             });
@@ -2123,7 +2127,7 @@ fn export_name(name: &ModuleExportName<'_>) -> Option<String> {
     match name {
         ModuleExportName::IdentifierName(id) => Some(id.name.as_str().to_string()),
         ModuleExportName::IdentifierReference(id) => Some(id.name.as_str().to_string()),
-        ModuleExportName::StringLiteral(s) => Some(s.value.as_str().to_string()),
+        ModuleExportName::StringLiteral(s) => s.value.as_str().map(str::to_owned),
     }
 }
 
@@ -2169,7 +2173,11 @@ fn collect_pattern_names(pat: &BindingPattern<'_>, out: &mut Vec<String>) {
             }
         }
         BindingPattern::ArrayPattern(arr) => {
-            for elem in arr.elements.iter().flatten() {
+            for elem in arr
+                .elements
+                .iter()
+                .filter_map(|elem| elem.as_binding_pattern())
+            {
                 collect_pattern_names(elem, out);
             }
             if let Some(rest) = &arr.rest {
@@ -2296,10 +2304,11 @@ fn collect_cjs_requires(
                 && id.name == "require"
                 && call.arguments.len() == 1
                 && let Some(Expression::StringLiteral(lit)) = call.arguments[0].as_expression()
+                && let Some(specifier) = lit.value.as_str()
             {
                 let imp_idx = self.imports.len();
                 self.imports.push(ModuleImportSpec {
-                    specifier: lit.value.as_str().to_string(),
+                    specifier: specifier.to_string(),
                     kind: "require-call".to_string(),
                     resolved: None,
                 });

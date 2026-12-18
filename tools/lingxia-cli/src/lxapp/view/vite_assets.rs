@@ -435,7 +435,11 @@ fn config_plugin_overrides(
             let Expression::StringLiteral(rel_path) = unwrap_expression(&entry.value) else {
                 bail!("lxapp.config.ts plugins.{alias} must be a local directory path string");
             };
-            let raw = rel_path.value.as_str().trim();
+            let raw = rel_path
+                .value
+                .as_str()
+                .ok_or_else(|| anyhow!("lxapp.config.ts plugins.{alias} must be valid UTF-8"))?
+                .trim();
             if raw.is_empty() {
                 bail!("lxapp.config.ts plugins.{alias} cannot be empty");
             }
@@ -589,8 +593,11 @@ fn load_lxapp_build_config(project_root: &Path) -> Result<LxAppBuildConfig> {
                         "lxapp.config.ts {config_key} must contain only root-relative directory strings"
                     );
                 };
-                let normalized =
-                    normalize_static_dir_entry(value.value.as_str()).ok_or_else(|| {
+                let normalized = value
+                    .value
+                    .as_str()
+                    .and_then(normalize_static_dir_entry)
+                    .ok_or_else(|| {
                         anyhow!(
                             "Invalid {config_key} entry in {}: {:?}",
                             config_path.display(),
@@ -666,7 +673,9 @@ fn unwrap_expression<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
 fn property_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_string()),
-        PropertyKey::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        PropertyKey::StaticStringLiteral(literal) | PropertyKey::StringLiteral(literal) => {
+            literal.value.as_str().map(str::to_owned)
+        }
         _ => None,
     }
 }

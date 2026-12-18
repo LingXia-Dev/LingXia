@@ -85,7 +85,7 @@ pub(super) fn execute_macos(ctx: DevContext) -> Result<()> {
 
 fn terminate_existing_macos_app_processes(executable_path: &Path) -> Result<()> {
     let executable_path = canonical_path_or_self(executable_path);
-    let mut system = System::new_all();
+    let mut system = System::new_all()?;
     system.refresh_processes(ProcessesToUpdate::All, true);
     let mut terminated = false;
 
