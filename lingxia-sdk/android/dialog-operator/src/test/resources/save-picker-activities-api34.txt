@@ -1,0 +1,713 @@
+ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)
+Display #0 (activities from top to bottom):
+  * Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3 U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=3}
+    mLastPausedActivity: ActivityRecord{ca7982b u0 com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity t28 d0}
+    isBubbleTask=false
+    mLastNonFullscreenBounds=Rect(287, 708 - 793, 1788)
+    isSleeping=false
+    topResumedActivity=ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+    * Hist  #2: ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+      packageName=com.android.documentsui processName=com.android.documentsui
+      launchedFromUid=10312 launchedFromPackage=com.lingxia.example.lxapp.dev launchedFromFeature=null userId=0
+      app=ProcessRecord{43d9b5e 830:com.android.documentsui/u0a54}
+      Intent { act=android.intent.action.CREATE_DOCUMENT cat=[android.intent.category.OPENABLE] typ=text/markdown flg=0x43 cmp=com.android.documentsui/.picker.PickActivity (has extras) }
+      rootOfTask=false task=Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+      taskAffinity=10054:com.android.documentsui
+      mActivityComponent=com.android.documentsui/.picker.PickActivity
+      baseDir=/system/priv-app/DocumentsUI/DocumentsUI.apk
+      dataDir=/data/user/0/com.android.documentsui
+      stateNotNeeded=false componentSpecified=false mActivityType=standard
+      compat={480dpi} labelRes=0x7f120094 icon=0x7f0f0000 theme=0x7f13012c
+      mLastReportedConfigurations:
+        mGlobalConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.10 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        mOverrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      CurrentConfiguration={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      resultTo=ActivityRecord{ca7982b u0 com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity t28 d0} resultWho=null resultCode=566556849
+      taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=ff1e88e5
+        backgroundColor=ffffffff statusBarColor=ffffffff navigationBarColor=0
+       backgroundColorFloating=ffffffff
+      launchFailed=false launchCount=1 lastLaunchTime=-3s356ms
+      mHaveState=false mIcicle=null
+      state=RESUMED delayedResume=false finishing=false
+      keysPaused=false inHistory=true idle=true
+      occludesParent=true noDisplay=false immersive=false launchMode=0
+      frozenBeforeDestroy=false forceNewConfig=false
+      mActivityType=standard
+      mImeInsetsFrozenUntilStartInput=false
+      windows=[Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}]
+      windowType=2 waitingToShow=true
+      mOccludesParent=true
+      overrideOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      mVisibleRequested=true mVisible=true mClientVisible=true reportedDrawn=true reportedVisible=true
+      mNumInterestingWindows=1 mNumDrawnWindows=1 allDrawn=true lastAllDrawn=true)
+      startingData=null firstWindowDrawn=true mIsExiting=false
+      nowVisible=true lastVisibleTime=-3s224ms
+      resizeMode=RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION
+      mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+      supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+      configChanges=0x3
+      neverSandboxDisplayApis=false
+      alwaysSandboxDisplayApis=false
+      areBoundsLetterboxed=false
+      mCameraCompatControlState=hidden
+      mCameraCompatControlEnabled=false
+      mTaskOverlay=false
+      pictureInPictureArgs=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false)
+      mWaitForEnteringPinnedMode=false
+    * Hist  #1: ActivityRecord{ca7982b u0 com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity t28 d0}
+      packageName=com.lingxia.example.lxapp.dev processName=com.lingxia.example.lxapp.dev
+      launchedFromUid=10312 launchedFromPackage=com.lingxia.example.lxapp.dev launchedFromFeature=null userId=0
+      app=ProcessRecord{24e4790 3962:com.lingxia.example.lxapp.dev/u0a312}
+      Intent { flg=0x10000000 cmp=com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity (has extras) }
+      rootOfTask=false task=Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+      taskAffinity=10312:com.lingxia.example.lxapp.dev
+      mActivityComponent=com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity
+      baseDir=/data/app/~~QmAIA4xA1sF7-cuPf8rvLA==/com.lingxia.example.lxapp.dev-kXPThaQzUov1_60QEpiumw==/base.apk
+      dataDir=/data/user/0/com.lingxia.example.lxapp.dev
+      stateNotNeeded=false componentSpecified=false mActivityType=standard
+      compat={480dpi} labelRes=0x7f11008c icon=0x7f0f0002 theme=0x7f1202b9
+      mLastReportedConfigurations:
+        mGlobalConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.10 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        mOverrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      CurrentConfiguration={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=fff5f5f5
+        backgroundColor=fffafafa statusBarColor=0 navigationBarColor=0
+       backgroundColorFloating=ffffffff
+      launchFailed=false launchCount=0 lastLaunchTime=-1m39s390ms
+      mHaveState=true mIcicle=Bundle[mParcelledData.dataSize=2092]
+      state=STOPPED delayedResume=false finishing=false
+      keysPaused=false inHistory=true idle=true
+      occludesParent=true noDisplay=false immersive=false launchMode=0
+      frozenBeforeDestroy=false forceNewConfig=false
+      mActivityType=standard
+      mImeInsetsFrozenUntilStartInput=true
+      windows=[Window{5fdbdd0 u0 com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity type=1}]
+      windowType=2
+      mOccludesParent=true
+      overrideOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      mVisibleRequested=false mVisible=false mClientVisible=false reportedDrawn=false reportedVisible=false
+      mAppStopped=true
+      mNumInterestingWindows=3 mNumDrawnWindows=3 allDrawn=true lastAllDrawn=true)
+      nowVisible=false lastVisibleTime=-1m39s200ms
+      resizeMode=RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION
+      mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+      supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+      configChanges=0xfa3
+      neverSandboxDisplayApis=false
+      alwaysSandboxDisplayApis=false
+      areBoundsLetterboxed=false
+      mCameraCompatControlState=hidden
+      mCameraCompatControlEnabled=false
+      mTaskOverlay=false
+      pictureInPictureArgs=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false)
+      mWaitForEnteringPinnedMode=false
+    * Hist  #0: ActivityRecord{7ad2051 u0 com.lingxia.example.lxapp.dev/com.lingxia.example.lxapp.MainActivity t28 d0}
+      packageName=com.lingxia.example.lxapp.dev processName=com.lingxia.example.lxapp.dev
+      launchedFromUid=2000 launchedFromPackage=com.android.shell launchedFromFeature=null userId=0
+      app=ProcessRecord{24e4790 3962:com.lingxia.example.lxapp.dev/u0a312}
+      Intent { flg=0x10000000 cmp=com.lingxia.example.lxapp.dev/com.lingxia.example.lxapp.MainActivity (has extras) }
+      rootOfTask=true task=Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+      taskAffinity=10312:com.lingxia.example.lxapp.dev
+      mActivityComponent=com.lingxia.example.lxapp.dev/com.lingxia.example.lxapp.MainActivity
+      baseDir=/data/app/~~QmAIA4xA1sF7-cuPf8rvLA==/com.lingxia.example.lxapp.dev-kXPThaQzUov1_60QEpiumw==/base.apk
+      dataDir=/data/user/0/com.lingxia.example.lxapp.dev
+      stateNotNeeded=false componentSpecified=false mActivityType=standard
+      compat={480dpi} labelRes=0x7f11008c icon=0x7f0f0002 theme=0x7f1202cd
+      mLastReportedConfigurations:
+        mGlobalConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.10 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        mOverrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      CurrentConfiguration={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      RequestedOverrideConfiguration={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mDisplayWindowingMode=undefined mActivityType=standard mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+      ResolvedOverrideConfiguration={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mDisplayWindowingMode=undefined mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} s.1 ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+      taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=fff5f5f5
+        backgroundColor=fffafafa statusBarColor=0 navigationBarColor=0
+       backgroundColorFloating=ffffffff
+      launchFailed=false launchCount=0 lastLaunchTime=-1m40s198ms
+      mHaveState=true mIcicle=Bundle[mParcelledData.dataSize=1968]
+      state=STOPPED delayedResume=false finishing=false
+      keysPaused=false inHistory=true idle=true
+      occludesParent=true noDisplay=false immersive=false launchMode=1
+      frozenBeforeDestroy=false forceNewConfig=false
+      mActivityType=standard
+      mImeInsetsFrozenUntilStartInput=true
+      windows=[Window{83dede4 u0 com.lingxia.example.lxapp.dev/com.lingxia.example.lxapp.MainActivity type=1}]
+      windowType=2
+      mOccludesParent=true
+      overrideOrientation=SCREEN_ORIENTATION_PORTRAIT
+      requestedOrientation=SCREEN_ORIENTATION_PORTRAIT
+      mVisibleRequested=false mVisible=false mClientVisible=false reportedDrawn=false reportedVisible=false
+      mAppStopped=true
+      mNumInterestingWindows=2 mNumDrawnWindows=2 allDrawn=true lastAllDrawn=true)
+      nowVisible=false lastVisibleTime=-1m39s704ms
+      resizeMode=RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION
+      mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+      supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+      configChanges=0x3
+      neverSandboxDisplayApis=false
+      alwaysSandboxDisplayApis=false
+      areBoundsLetterboxed=false
+      mCameraCompatControlState=hidden
+      mCameraCompatControlEnabled=false
+      mTaskOverlay=false
+      pictureInPictureArgs=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false)
+      mWaitForEnteringPinnedMode=false
+
+  * Task{3282b57 #1 type=home} U=0 displayId=0 mode=fullscreen sz=1 U=0 visible=false visibleRequested=false mode=fullscreen translucent=true sz=1}
+    isBubbleTask=false
+    * Task{8015e70 #5 type=undefined I=com.bbk.launcher2/.Launcher} U=0 rootTaskId=1 displayId=0 mode=fullscreen sz=1 U=0 rootTaskId=1 visible=false visibleRequested=false mode=fullscreen translucent=true sz=1}
+      mLastPausedActivity: ActivityRecord{fc9e604 u0 com.bbk.launcher2/.Launcher t5 d0}
+      isBubbleTask=false
+      mLastNonFullscreenBounds=Rect(297, 660 - 783, 1740)
+      isSleeping=false
+      * Hist  #0: ActivityRecord{fc9e604 u0 com.bbk.launcher2/.Launcher t5 d0}
+        packageName=com.bbk.launcher2 processName=com.bbk.launcher2
+        launchedFromUid=0 launchedFromPackage=null launchedFromFeature=null userId=0
+        app=ProcessRecord{7c5671e 3793:com.bbk.launcher2/u0a92}
+        Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10200100 cmp=com.bbk.launcher2/.Launcher (has extras) }
+        rootOfTask=true task=Task{8015e70 #5 type=undefined I=com.bbk.launcher2/.Launcher} U=0 rootTaskId=1 displayId=0 mode=fullscreen sz=1}
+        taskAffinity=null
+        mActivityComponent=com.bbk.launcher2/.Launcher
+        baseDir=/data/app/~~Rr0vJaSct82EjK2srylmJA==/com.bbk.launcher2-WEr0IP8d4S3p6Wy1BordRQ==/base.apk
+        dataDir=/data/user_de/0/com.bbk.launcher2
+        stateNotNeeded=true componentSpecified=false mActivityType=home
+        compat={480dpi} labelRes=0x7f1205d0 icon=0x7f0804a0 theme=0x7f1301bc
+        mLastReportedConfigurations:
+          mGlobalConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.43 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+          mOverrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=home mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.3 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        CurrentConfiguration={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=home mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.3 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        RequestedOverrideConfiguration={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mDisplayWindowingMode=undefined mActivityType=home mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+        taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=ff222222
+          backgroundColor=ff000000 statusBarColor=0 navigationBarColor=1000000
+         backgroundColorFloating=ff000000
+        launchFailed=false launchCount=0 lastLaunchTime=-2d1h52m41s396ms
+        mHaveState=true mIcicle=Bundle[mParcelledData.dataSize=25344]
+        state=STOPPED delayedResume=false finishing=false
+        keysPaused=false inHistory=true idle=true
+        occludesParent=true noDisplay=false immersive=false launchMode=2
+        frozenBeforeDestroy=false forceNewConfig=false
+        mActivityType=home
+        mImeInsetsFrozenUntilStartInput=true
+        windows=[Window{f8707dd u0 com.bbk.launcher2/com.bbk.launcher2.Launcher type=1}, Window{com.vivo.hiboard:83a06f6 u0 HiBoard type=2}]
+        windowType=2
+        mOccludesParent=true
+        overrideOrientation=SCREEN_ORIENTATION_PORTRAIT
+        requestedOrientation=SCREEN_ORIENTATION_PORTRAIT
+        mVisibleRequested=false mVisible=false mClientVisible=false reportedDrawn=false reportedVisible=false
+        mAppStopped=true
+        mNumInterestingWindows=2 mNumDrawnWindows=2 allDrawn=true lastAllDrawn=true)
+        nowVisible=false lastVisibleTime=-8m40s625ms
+        resizeMode=RESIZE_MODE_RESIZEABLE
+        mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+        supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+        configChanges=0x2ff3
+        neverSandboxDisplayApis=false
+        alwaysSandboxDisplayApis=false
+        areBoundsLetterboxed=false
+        mCameraCompatControlState=hidden
+        mCameraCompatControlEnabled=false
+        mTaskOverlay=false
+        pictureInPictureArgs=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false)
+        mWaitForEnteringPinnedMode=false
+
+  * Task{f48be03 #23 type=standard A=1000:com.android.settings.root} U=0 displayId=0 mode=fullscreen sz=2 U=0 visible=false visibleRequested=false mode=fullscreen translucent=true sz=2}
+    mLastPausedActivity: ActivityRecord{17b89df u0 com.android.settings/com.vivo.settings.deviceinfo.OriginDeviceSettingsActivity t23 d0}
+    isBubbleTask=false
+    mLastNonFullscreenBounds=Rect(287, 708 - 793, 1788)
+    isSleeping=false
+    * Hist  #1: ActivityRecord{17b89df u0 com.android.settings/com.vivo.settings.deviceinfo.OriginDeviceSettingsActivity t23 d0}
+      packageName=com.android.settings processName=com.android.settings
+      launchedFromUid=1000 launchedFromPackage=com.android.settings launchedFromFeature=null userId=0
+      app=ProcessRecord{8212d77 20618:com.android.settings/1000}
+      Intent { cmp=com.android.settings/com.vivo.settings.deviceinfo.OriginDeviceSettingsActivity (has extras) }
+      rootOfTask=false task=Task{f48be03 #23 type=standard A=1000:com.android.settings.root} U=0 displayId=0 mode=fullscreen sz=2}
+      taskAffinity=1000:com.android.settings
+      mActivityComponent=com.android.settings/com.vivo.settings.deviceinfo.OriginDeviceSettingsActivity
+      baseDir=/system/priv-app/Settings/Settings.apk
+      dataDir=/data/user_de/0/com.android.settings
+      stateNotNeeded=false componentSpecified=false mActivityType=standard
+      compat={480dpi} labelRes=0x7f13002b icon=0x7f080558 theme=0x7f14017d
+      mLastReportedConfigurations:
+        mGlobalConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.10 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        mOverrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      CurrentConfiguration={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      resultTo=ActivityRecord{1297814 u0 com.android.settings/.Settings t23 d0} resultWho=null resultCode=0
+      taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=ff222222
+        backgroundColor=ff000000 statusBarColor=ffffffff navigationBarColor=808080
+       backgroundColorFloating=ff000000
+      launchFailed=false launchCount=0 lastLaunchTime=-1h19m47s497ms
+      mHaveState=true mIcicle=Bundle[mParcelledData.dataSize=10156]
+      state=STOPPED delayedResume=false finishing=false
+      keysPaused=false inHistory=true idle=true
+      occludesParent=true noDisplay=false immersive=false launchMode=0
+      frozenBeforeDestroy=false forceNewConfig=false
+      mActivityType=standard
+      mImeInsetsFrozenUntilStartInput=true
+      windows=[Window{7c70330 u0 com.android.settings/com.vivo.settings.deviceinfo.OriginDeviceSettingsActivity type=1}]
+      windowType=2
+      mOccludesParent=true
+      overrideOrientation=SCREEN_ORIENTATION_PORTRAIT
+      requestedOrientation=SCREEN_ORIENTATION_PORTRAIT
+      mVisibleRequested=false mVisible=false mClientVisible=false reportedDrawn=false reportedVisible=false
+      mAppStopped=true
+      mNumInterestingWindows=1 mNumDrawnWindows=1 allDrawn=true lastAllDrawn=true)
+      nowVisible=false lastVisibleTime=-1h19m29s162ms
+      resizeMode=RESIZE_MODE_RESIZEABLE
+      mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+      supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+      configChanges=0x3
+      neverSandboxDisplayApis=false
+      alwaysSandboxDisplayApis=false
+      areBoundsLetterboxed=false
+      mCameraCompatControlState=hidden
+      mCameraCompatControlEnabled=false
+      mTaskOverlay=false
+      pictureInPictureArgs=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false)
+      mWaitForEnteringPinnedMode=false
+    * Hist  #0: ActivityRecord{1297814 u0 com.android.settings/.Settings t23 d0}
+      packageName=com.android.settings processName=com.android.settings
+      launchedFromUid=10092 launchedFromPackage=com.bbk.launcher2 launchedFromFeature=null userId=0
+      app=ProcessRecord{8212d77 20618:com.android.settings/1000}
+      Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x30200000 cmp=com.android.settings/.Settings bnds=[801,1415][1017,1667] }
+      rootOfTask=true task=Task{f48be03 #23 type=standard A=1000:com.android.settings.root} U=0 displayId=0 mode=fullscreen sz=2}
+      taskAffinity=1000:com.android.settings.root
+      mActivityComponent=com.android.settings/.homepage.SettingsHomepageActivity
+      baseDir=/system/priv-app/Settings/Settings.apk
+      dataDir=/data/user_de/0/com.android.settings
+      stateNotNeeded=false componentSpecified=false mActivityType=standard
+      compat={480dpi} labelRes=0x7f1324e9 icon=0x7f0808ac theme=0x7f14026f
+      mLastReportedConfigurations:
+        mGlobalConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.10 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+        mOverrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      CurrentConfiguration={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.1 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+      RequestedOverrideConfiguration={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mDisplayWindowingMode=undefined mActivityType=standard mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+      ResolvedOverrideConfiguration={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mDisplayWindowingMode=undefined mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} s.1 ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+      taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=ff222222
+        backgroundColor=ff000000 statusBarColor=ffffffff navigationBarColor=808080
+       backgroundColorFloating=ff000000
+      launchFailed=false launchCount=0 lastLaunchTime=-1h19m52s997ms
+      launchCookie=android.os.BinderProxy@83ae636
+      mHaveState=true mIcicle=Bundle[mParcelledData.dataSize=7416]
+      state=STOPPED delayedResume=false finishing=false
+      keysPaused=false inHistory=true idle=true
+      occludesParent=true noDisplay=false immersive=false launchMode=2
+      frozenBeforeDestroy=false forceNewConfig=false
+      mActivityType=standard
+      mImeInsetsFrozenUntilStartInput=true
+      windows=[Window{a2b7192 u0 com.android.settings/com.android.settings.Settings type=1}]
+      windowType=2
+      mOccludesParent=true
+      overrideOrientation=SCREEN_ORIENTATION_PORTRAIT
+      requestedOrientation=SCREEN_ORIENTATION_PORTRAIT
+      mVisibleRequested=false mVisible=false mClientVisible=false reportedDrawn=false reportedVisible=false
+      mAppStopped=true
+      mNumInterestingWindows=1 mNumDrawnWindows=1 allDrawn=true lastAllDrawn=true)
+      nowVisible=false lastVisibleTime=-1h19m52s98ms
+      resizeMode=RESIZE_MODE_RESIZEABLE
+      mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+      supportsPictureInPicture=true
+      supportsEnterPipOnTaskSwitch: false
+      supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+      configChanges=0xdb3
+      neverSandboxDisplayApis=false
+      alwaysSandboxDisplayApis=false
+      areBoundsLetterboxed=false
+      mCameraCompatControlState=hidden
+      mCameraCompatControlEnabled=false
+      mTaskOverlay=false
+      pictureInPictureArgs=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=true title=null subtitle=null isLaunchIntoPip=false)
+      mWaitForEnteringPinnedMode=false
+
+  * Task{2da9958 #2 type=undefined} U=0 displayId=0 mode=fullscreen sz=2 U=0 visible=false visibleRequested=false mode=fullscreen translucent=true sz=2}
+    mCreatedByOrganizer=true
+    isBubbleTask=false
+    * Task{3dc4ab1 #3 type=undefined} U=0 rootTaskId=2 displayId=0 mode=multi-window sz=0 U=0 rootTaskId=2 visible=false visibleRequested=false mode=multi-window translucent=true sz=0}
+      mBounds=Rect(0, 0 - 1080, 1191)
+      mCreatedByOrganizer=true
+      isBubbleTask=false
+      isSleeping=false
+    * Task{973eb96 #4 type=undefined} U=0 rootTaskId=2 displayId=0 mode=multi-window sz=0 U=0 rootTaskId=2 visible=false visibleRequested=false mode=multi-window translucent=true sz=0}
+      mBounds=Rect(0, 1209 - 1080, 2400)
+      mCreatedByOrganizer=true
+      isBubbleTask=false
+      isSleeping=false
+
+  Resumed activities in task display areas (from top to bottom):
+    Resumed: ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+
+Display #90000 (activities from top to bottom):
+
+  ResumedActivity: ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+
+ActivityTaskSupervisor state:
+  topDisplayFocusedRootTask=Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+  Display: mDisplayId=0 (organized)
+    init=1080x2400 480dpi mMinSizeOfResizeableTaskDp=220 cur=1080x2400 app=1080x2309 rng=1080x984-2309x2304
+    deferred=false mLayoutNeeded=false mTouchExcludeRegion=SkRegion((0,0,1080,2400))
+
+  mLastOrientationSource=WindowedMagnification:0:31@56486410
+  deepestLastOrientationSource=ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+  overrideConfig={1.0 ?mcc0mnc [zh_CN] ldltr sw360dp w360dp h768dp 480dpi nrml long hdr widecg port finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 91 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} s.10 fontWeightAdjustment=0 themeId=2 themeParameter=0 nightModeLevel = -1}
+  mLayoutSeq=1745
+  mCurrentFocus=Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+  mFocusedApp=ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+
+  mHoldScreenWindow=null
+  mObscuringWindow=Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+  mLastWakeLockHoldingWindow=null
+  mLastWakeLockObscuringWindow=Window{com.android.systemui:2ce1709 u0 com.android.systemui.wallpapers.ImageWallpaper type=2013}
+
+  displayId=0
+  mWallpaperTarget=null
+  mLastWallpaperX=-1.0 mLastWallpaperY=-1.0
+
+  mSystemGestureExclusion=SkRegion()
+
+  Display areas in top down Z order:
+    * Leaf:36:36
+    * HideDisplayCutout:32:35
+      * OneHanded:34:35
+        * FullscreenMagnification:34:35
+          * Leaf:34:35
+      * FullscreenMagnification:33:33
+        * Leaf:33:33
+      * OneHanded:32:32
+        * Leaf:32:32
+    * WindowedMagnification:0:31
+      * HideDisplayCutout:26:31
+        * OneHanded:26:31
+          * FullscreenMagnification:29:31
+            * Leaf:29:31
+          * Leaf:28:28
+          * FullscreenMagnification:26:27
+            * Leaf:26:27
+      * Leaf:24:25
+      * HideDisplayCutout:18:23
+        * OneHanded:18:23
+          * FullscreenMagnification:18:23
+            * Leaf:18:23
+      * OneHanded:17:17
+        * FullscreenMagnification:17:17
+          * Leaf:17:17
+      * HideDisplayCutout:16:16
+        * OneHanded:16:16
+          * FullscreenMagnification:16:16
+            * Leaf:16:16
+      * OneHanded:15:15
+        * FullscreenMagnification:15:15
+          * Leaf:15:15
+      * HideDisplayCutout:0:14
+        * OneHanded:0:14
+          * ImePlaceholder:13:14
+            * ImeContainer
+          * FullscreenMagnification:0:12
+            * Leaf:3:12
+            * DefaultTaskDisplayArea (organized)
+            * Leaf:0:1
+
+  Task display areas in top down Z order:
+    TaskDisplayArea DefaultTaskDisplayArea
+      overrideConfig={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+      mPreferredTopFocusableRootTask=Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+      mLastFocusedRootTask=Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+      Application tokens in top down Z order:
+      * Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3 U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=3}
+        bounds=[0,0][1080,2400]
+        * ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}
+        * ActivityRecord{ca7982b u0 com.lingxia.example.lxapp.dev/com.lingxia.lxapp.LxAppActivity t28 d0}
+        * ActivityRecord{7ad2051 u0 com.lingxia.example.lxapp.dev/com.lingxia.example.lxapp.MainActivity t28 d0}
+      * Task{3282b57 #1 type=home} U=0 displayId=0 mode=fullscreen sz=1 U=0 visible=false visibleRequested=false mode=fullscreen translucent=true sz=1}
+        bounds=[0,0][1080,2400]
+        * Task{8015e70 #5 type=undefined I=com.bbk.launcher2/.Launcher} U=0 rootTaskId=1 displayId=0 mode=fullscreen sz=1 U=0 rootTaskId=1 visible=false visibleRequested=false mode=fullscreen translucent=true sz=1}
+          bounds=[0,0][1080,2400]
+          * ActivityRecord{fc9e604 u0 com.bbk.launcher2/.Launcher t5 d0}
+      * Task{f48be03 #23 type=standard A=1000:com.android.settings.root} U=0 displayId=0 mode=fullscreen sz=2 U=0 visible=false visibleRequested=false mode=fullscreen translucent=true sz=2}
+        bounds=[0,0][1080,2400]
+        * ActivityRecord{17b89df u0 com.android.settings/com.vivo.settings.deviceinfo.OriginDeviceSettingsActivity t23 d0}
+        * ActivityRecord{1297814 u0 com.android.settings/.Settings t23 d0}
+      * Task{2da9958 #2 type=undefined} U=0 displayId=0 mode=fullscreen sz=2 U=0 visible=false visibleRequested=false mode=fullscreen translucent=true sz=2}
+        bounds=[0,0][1080,2400]
+        * Task{3dc4ab1 #3 type=undefined} U=0 rootTaskId=2 displayId=0 mode=multi-window sz=0 U=0 rootTaskId=2 visible=false visibleRequested=false mode=multi-window translucent=true sz=0}
+          bounds=[0,0][1080,1191]
+        * Task{973eb96 #4 type=undefined} U=0 rootTaskId=2 displayId=0 mode=multi-window sz=0 U=0 rootTaskId=2 visible=false visibleRequested=false mode=multi-window translucent=true sz=0}
+          bounds=[0,1209][1080,2400]
+
+  no ScreenRotationAnimation 
+
+  rootHomeTask=Task=1
+
+  PinnedTaskController
+    mIsImeShowing=false
+    mImeHeight=0
+    mMinAspectRatio=0.41841003
+    mMaxAspectRatio=2.39
+
+  DisplayFrames w=1080 h=2400 r=0
+
+  DisplayPolicy
+    mCarDockEnablesAccelerometer=true mDeskDockEnablesAccelerometer=true
+    mDockMode=EXTRA_DOCK_STATE_UNDOCKED mLidState=LID_ABSENT
+    mAwake=true mScreenOnEarly=true mScreenOnFully=true
+    mKeyguardDrawComplete=true mWindowManagerDrawComplete=true
+    mHdmiPlugged=false
+    mLastAppearance=LIGHT_STATUS_BARS
+    mLastBehavior=DEFAULT
+    mShowingDream=false mDreamingLockscreen=false
+    mStatusBar=Window{com.android.systemui:fe983a7 u0 StatusBar type=2000}
+    mExpandedPanel=Window{com.android.systemui:8c661e1 u0 NotificationShade type=2040}
+    isKeyguardShowing=false
+    mTopGestureHost=Window{com.android.systemui:fe983a7 u0 StatusBar type=2000}
+    mFocusedWindow=Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+    mTopFullscreenOpaqueWindowState=Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+    mSystemBarColorApps={ActivityRecord{8c9873 u0 com.android.documentsui/.picker.PickActivity t28 d0}}
+    mLastStatusBarAppearanceRegions=
+      AppearanceRegion{LIGHT_STATUS_BARS bounds=[0,0][1080,2400]}
+    mLastLetterboxDetails=
+    mStatusBarBackgroundWindows=
+      Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+    mTopIsFullscreen=false
+    mForceShowNavigationBarEnabled=false mAllowLockscreenWhenOn=false
+    mRemoteInsetsControllerControlsSystemBars=false
+    mDecorInsetsInfo:
+      ROTATION_0={nonDecorInsets=[0,91][0,0], configInsets=[0,96][0,0], nonDecorFrame=[0,91][1080,2400], configFrame=[0,96][1080,2400]}
+      ROTATION_90={nonDecorInsets=[91,0][0,0], configInsets=[91,96][0,0], nonDecorFrame=[91,0][2400,1080], configFrame=[91,96][2400,1080]}
+      ROTATION_180={nonDecorInsets=[0,0][0,91], configInsets=[0,96][0,91], nonDecorFrame=[0,0][1080,2309], configFrame=[0,96][1080,2309]}
+      ROTATION_270={nonDecorInsets=[0,0][91,0], configInsets=[0,96][91,0], nonDecorFrame=[0,0][2309,1080], configFrame=[0,96][2309,1080]}
+    SystemGestures:
+      mDisplayCutoutTouchableRegionSize=36
+      mSwipeStartThreshold=Rect(72, 127 - 72, 72)
+      mSwipeDistanceThreshold=72
+    mVivoHasNavBar=false
+    mVivoForceHideNavBar=false
+    Looper state:
+      Looper (android.ui, tid 23) {38439a3}
+        (Total messages: 0, polling=true, quitting=false)
+
+  DisplayRotation
+    mCurrentAppOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+    mLastOrientation=-1
+    mRotation=0 mDeferredRotationPauseCount=0
+    mLandscapeRotation=ROTATION_90 mSeascapeRotation=ROTATION_270
+    mPortraitRotation=ROTATION_0 mUpsideDownRotation=ROTATION_180
+    mSupportAutoRotation=true
+    WindowOrientationListener
+      mEnabled=true
+      mCurrentRotation=ROTATION_0
+      mSensorType=null
+      mSensor={Sensor name="win_orient  Non-wakeup", vendor="vivo", version=1, type=66537, maxRange=1.0, resolution=0.01, power=0.001, minDelay=0}
+      mRate=2
+      OrientationSensorJudge
+        mDesiredRotation=-1
+        mProposedRotation=-1
+        mTouching=false
+        mTouchEndedTimestampNanos=236249955505064
+        mLastRotationResolution=3
+
+    mCarDockRotation=-1 mDeskDockRotation=-1
+    mUserRotationMode=USER_ROTATION_FREE mUserRotation=ROTATION_0 mCameraRotationMode=0 mAllowAllRotations=unknown
+    mDemoHdmiRotation=ROTATION_90 mDemoHdmiRotationLock=false mUndockedHdmiRotation=-1
+    mLidOpenRotation=-1
+    mFixedToUserRotation=false
+
+  InputConsumers:
+    name=recents_animation_input_consumer pid=3793 user=UserHandle{0}
+   mRecentConsumerEnable:false
+
+  WindowInsetsStateController
+    InsetsState
+      mDisplayFrame=Rect(0, 0 - 1080, 2400)
+      mDisplayCutout=DisplayCutout{insets=Rect(0, 91 - 0, 0) waterfall=Insets{left=0, top=0, right=0, bottom=0} boundingRect={Bounds=[Rect(0, 0 - 0, 0), Rect(507, 0 - 573, 91), Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0)]} cutoutPathParserInfo={CutoutPathParserInfo{displayWidth=1080 displayHeight=2400 physicalDisplayWidth=1080 physicalDisplayHeight=2400 density={3.0} cutoutSpec={M -33,0 L 33, 0 L 33, 91 L -33, 91 Z} rotation={0} scale={1.0} physicalPixelDisplaySizeRatio={1.0}}}}
+      mRoundedCorners=RoundedCorners{[RoundedCorner{position=TopLeft, radius=88, center=Point(88, 88)}, RoundedCorner{position=TopRight, radius=88, center=Point(992, 88)}, RoundedCorner{position=BottomRight, radius=88, center=Point(992, 2312)}, RoundedCorner{position=BottomLeft, radius=88, center=Point(88, 2312)}]}
+      mRoundedCornerFrame=Rect(0, 0 - 0, 0)
+      mPrivacyIndicatorBounds=PrivacyIndicatorBounds {static bounds=Rect(792, 0 - 1038, 96) rotation=0}
+      mDisplayShape=DisplayShape{ spec=-1893857183 displayWidth=1080 displayHeight=2400 physicalPixelDisplaySizeRatio=1.0 rotation=0 offsetX=0 offsetY=0 scale=1.0}
+      mIsCropNavForMultiLand=false
+        InsetsSource id=fe5c0000 type=statusBars frame=[0,0][1080,96] visible=true flags= insetsRoundedCornerFrame=false
+        InsetsSource id=fe5c0005 type=mandatorySystemGestures frame=[0,0][1080,127] visible=true flags= insetsRoundedCornerFrame=false
+        InsetsSource id=fe5c0006 type=tappableElement frame=[0,0][1080,96] visible=true flags= insetsRoundedCornerFrame=false
+        InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= insetsRoundedCornerFrame=false
+        InsetsSource id=27 type=displayCutout frame=[0,0][1080,91] visible=true flags= insetsRoundedCornerFrame=false
+    Control map:
+      Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}:
+        InsetsSourceControl: {3 mType=ime mSurfacePosition=Point(60, 96) mInsetsHint=Insets{left=0, top=0, right=0, bottom=0}, mLeash=Surface(name=Surface(name=a7ba80e InputMethod)/@0xeb241c5 - animation-leash of insets_animation)/@0x207cdd8}
+        InsetsSourceControl: {fe5c0000 mType=statusBars initiallyVisible mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=96, right=0, bottom=0}, mLeash=Surface(name=Surface(name=fe983a7 StatusBar)/@0x520b343 - animation-leash of insets_animation)/@0xdef990}
+    InsetsSourceProviders:
+      ImeInsetsSourceProvider
+        mSource=InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= insetsRoundedCornerFrame=false
+        mSourceFrame=Rect(60, 2400 - 1020, 2400)
+        mControl=InsetsSourceControl mId=3 mType=ime mLeash=Surface(name=Surface(name=a7ba80e InputMethod)/@0xeb241c5 - animation-leash of insets_animation)/@0x207cdd8 mInitiallyVisible=false mSurfacePosition=Point(60, 96) mInsetsHint=Insets{left=0, top=0, right=0, bottom=0} mSkipAnimationOnce=false
+        mIsLeashReadyForDispatching=true
+        mWindowContainer=Window{com.baidu.input_vivo:a7ba80e u0 InputMethod type=2011}
+        mAdapter=ControlAdapter mCapturedLeash=Surface(name=Surface(name=a7ba80e InputMethod)/@0xeb241c5 - animation-leash of insets_animation)/@0x207cdd8
+        mControlTarget=Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+        mImeShowing=false
+      InsetsSourceProvider
+        mSource=InsetsSource id=fe5c0006 type=tappableElement frame=[0,0][1080,96] visible=true flags= insetsRoundedCornerFrame=false
+        mSourceFrame=Rect(0, 0 - 1080, 96)
+        mIsLeashReadyForDispatching=true
+        mWindowContainer=Window{com.android.systemui:fe983a7 u0 StatusBar type=2000}
+      InsetsSourceProvider
+        mSource=InsetsSource id=fe5c0005 type=mandatorySystemGestures frame=[0,0][1080,127] visible=true flags= insetsRoundedCornerFrame=false
+        mSourceFrame=Rect(0, 0 - 1080, 127)
+        mIsLeashReadyForDispatching=true
+        mWindowContainer=Window{com.android.systemui:fe983a7 u0 StatusBar type=2000}
+      InsetsSourceProvider
+        mSource=InsetsSource id=fe5c0000 type=statusBars frame=[0,0][1080,96] visible=true flags= insetsRoundedCornerFrame=false
+        mSourceFrame=Rect(0, 0 - 1080, 96)
+        mControl=InsetsSourceControl mId=fe5c0000 mType=statusBars mLeash=Surface(name=Surface(name=fe983a7 StatusBar)/@0x520b343 - animation-leash of insets_animation)/@0xdef990 mInitiallyVisible=true mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=96, right=0, bottom=0} mSkipAnimationOnce=false
+        mIsLeashReadyForDispatching=true
+        mWindowContainer=Window{com.android.systemui:fe983a7 u0 StatusBar type=2000}
+        mAdapter=ControlAdapter mCapturedLeash=Surface(name=Surface(name=fe983a7 StatusBar)/@0x520b343 - animation-leash of insets_animation)/@0xdef990
+        mControlTarget=Window{3c41cdb u0 com.android.documentsui/com.android.documentsui.picker.PickActivity type=1}
+
+  Display: mDisplayId=90000 (organized)
+    init=1080x2400 480dpi mMinSizeOfResizeableTaskDp=220 cur=1080x2400 app=1080x2400 rng=1080x1080-2400x2400
+    deferred=false mLayoutNeeded=false mTouchExcludeRegion=SkRegion()
+
+  overrideConfig={0.0 ?mcc0mnc ?localeList ?layoutDir sw360dp w360dp h800dp 480dpi nrml long port ?uimode ?night -touch -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 isEmbedding:false} ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+  mLayoutSeq=1
+  mCurrentFocus=null
+  mFocusedApp=null
+
+  mHoldScreenWindow=null
+  mObscuringWindow=null
+  mLastWakeLockHoldingWindow=null
+  mLastWakeLockObscuringWindow=null
+
+  displayId=90000
+  mWallpaperTarget=null
+  mLastWallpaperX=-1.0 mLastWallpaperY=-1.0
+
+  Display areas in top down Z order:
+    * Leaf:36:36
+    * FullscreenMagnification:33:35
+      * Leaf:33:35
+    * Leaf:32:32
+    * WindowedMagnification:0:31
+      * FullscreenMagnification:29:31
+        * Leaf:29:31
+      * Leaf:28:28
+      * FullscreenMagnification:26:27
+        * Leaf:26:27
+      * Leaf:24:25
+      * FullscreenMagnification:15:23
+        * Leaf:15:23
+      * ImePlaceholder:13:14
+        * ImeContainer
+      * FullscreenMagnification:0:12
+        * Leaf:3:12
+        * DefaultTaskDisplayArea (organized)
+        * Leaf:0:1
+
+  Task display areas in top down Z order:
+    TaskDisplayArea DefaultTaskDisplayArea
+      overrideConfig={0.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined isEmbedding:false} ?fontWeightAdjustment themeId=0 themeParameter=0 nightModeLevel = -1}
+      Application tokens in top down Z order:
+
+  no ScreenRotationAnimation 
+
+
+  PinnedTaskController
+    mIsImeShowing=false
+    mImeHeight=0
+    mMinAspectRatio=0.41841003
+    mMaxAspectRatio=2.39
+
+  DisplayFrames w=1080 h=2400 r=0
+
+  DisplayPolicy
+    mCarDockEnablesAccelerometer=true mDeskDockEnablesAccelerometer=true
+    mDockMode=EXTRA_DOCK_STATE_UNDOCKED mLidState=LID_ABSENT
+    mAwake=true mScreenOnEarly=true mScreenOnFully=true
+    mKeyguardDrawComplete=false mWindowManagerDrawComplete=false
+    mHdmiPlugged=false
+    mShowingDream=false mDreamingLockscreen=false
+    isKeyguardShowing=false
+    mTopIsFullscreen=false
+    mForceShowNavigationBarEnabled=false mAllowLockscreenWhenOn=false
+    mRemoteInsetsControllerControlsSystemBars=false
+    mDecorInsetsInfo:
+      ROTATION_0={nonDecorInsets=[0,0][0,0], configInsets=[0,0][0,0], nonDecorFrame=[0,0][1080,2400], configFrame=[0,0][1080,2400]}
+      ROTATION_90={nonDecorInsets=[0,0][0,0], configInsets=[0,0][0,0], nonDecorFrame=[0,0][2400,1080], configFrame=[0,0][2400,1080]}
+      ROTATION_180={nonDecorInsets=[0,0][0,0], configInsets=[0,0][0,0], nonDecorFrame=[0,0][1080,2400], configFrame=[0,0][1080,2400]}
+      ROTATION_270={nonDecorInsets=[0,0][0,0], configInsets=[0,0][0,0], nonDecorFrame=[0,0][2400,1080], configFrame=[0,0][2400,1080]}
+    SystemGestures:
+      mDisplayCutoutTouchableRegionSize=36
+      mSwipeStartThreshold=Rect(72, 127 - 72, 72)
+      mSwipeDistanceThreshold=72
+    mVivoHasNavBar=false
+    mVivoForceHideNavBar=false
+    Looper state:
+      Looper (android.ui, tid 23) {38439a3}
+        (Total messages: 0, polling=true, quitting=false)
+
+  DisplayRotation
+    mCurrentAppOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+    mLastOrientation=-1
+    mRotation=0 mDeferredRotationPauseCount=0
+    mLandscapeRotation=ROTATION_90 mSeascapeRotation=ROTATION_270
+    mPortraitRotation=ROTATION_0 mUpsideDownRotation=ROTATION_180
+    mSupportAutoRotation=true
+
+    mCarDockRotation=-1 mDeskDockRotation=-1
+    mUserRotationMode=USER_ROTATION_FREE mUserRotation=ROTATION_0 mCameraRotationMode=0 mAllowAllRotations=unknown
+    mDemoHdmiRotation=ROTATION_90 mDemoHdmiRotationLock=false mUndockedHdmiRotation=-1
+    mLidOpenRotation=-1
+    mFixedToUserRotation=false
+
+   mRecentConsumerEnable:false
+
+  WindowInsetsStateController
+    InsetsState
+      mDisplayFrame=Rect(0, 0 - 1080, 2400)
+      mDisplayCutout=DisplayCutout{insets=Rect(0, 0 - 0, 0) waterfall=Insets{left=0, top=0, right=0, bottom=0} boundingRect={Bounds=[Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0)]} cutoutPathParserInfo={CutoutPathParserInfo{displayWidth=0 displayHeight=0 physicalDisplayWidth=0 physicalDisplayHeight=0 density={0.0} cutoutSpec={} rotation={0} scale={0.0} physicalPixelDisplaySizeRatio={0.0}}}}
+      mRoundedCorners=RoundedCorners{[RoundedCorner{position=TopLeft, radius=0, center=Point(0, 0)}, RoundedCorner{position=TopRight, radius=0, center=Point(0, 0)}, RoundedCorner{position=BottomRight, radius=0, center=Point(0, 0)}, RoundedCorner{position=BottomLeft, radius=0, center=Point(0, 0)}]}
+      mRoundedCornerFrame=Rect(0, 0 - 0, 0)
+      mPrivacyIndicatorBounds=PrivacyIndicatorBounds {static bounds=null rotation=0}
+      mDisplayShape=DisplayShape{ spec=-1893857183 displayWidth=1080 displayHeight=2400 physicalPixelDisplaySizeRatio=1.0 rotation=0 offsetX=0 offsetY=0 scale=1.0}
+      mIsCropNavForMultiLand=false
+        InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= insetsRoundedCornerFrame=false
+    Control map:
+      none    InsetsSourceProviders:
+      ImeInsetsSourceProvider
+        mSource=InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= insetsRoundedCornerFrame=false
+        mSourceFrame=Rect(0, 0 - 0, 0)
+        mIsLeashReadyForDispatching=false
+        mImeShowing=false
+
+  KeyguardController:
+    mKeyguardShowing=false
+    mAodShowing=false
+    mKeyguardGoingAway=false
+   KeyguardShowing=false AodShowing=false KeyguardGoingAway=false DismissalRequested=false  Occluded=false DismissingKeyguardActivity=null TurnScreenOnActivity=null at display=0
+   KeyguardShowing=false AodShowing=false KeyguardGoingAway=false DismissalRequested=false  Occluded=false DismissingKeyguardActivity=null TurnScreenOnActivity=null at display=90000
+    mDismissalRequested=false
+
+  LockTaskController:
+    mLockTaskModeState=NONE
+    mStopLockTaskWithKeyguardShow=true
+    mStartLockPid=-1
+    mStartLockUid=-1
+    mLockTaskModeTasks=
+    mLockTaskPackages (userId:packages)=
+    mLockTaskFeatures (userId:features)=
+      u0:10
+
+  mCurTaskIdForUser={0=28}
+  mUserRootTaskInFront={}
+  mVisibilityTransactionDepth=0
+  isHomeRecentsComponent=true
+  mNoHistoryActivities=[]
+
+  TaskOrganizerController:
+      android.window.ITaskOrganizer$Stub$Proxy@b9fed80 uid=10076:
+        (fullscreen) Task{3282b57 #1 type=home} U=0 displayId=0 mode=fullscreen sz=1}
+        (fullscreen) Task{2da9958 #2 type=undefined} U=0 displayId=0 mode=fullscreen sz=2}
+        (multi-window) Task{3dc4ab1 #3 type=undefined} U=0 rootTaskId=2 displayId=0 mode=multi-window sz=0}
+        (multi-window) Task{973eb96 #4 type=undefined} U=0 rootTaskId=2 displayId=0 mode=multi-window sz=0}
+        (fullscreen) Task{f48be03 #23 type=standard A=1000:com.android.settings.root} U=0 displayId=0 mode=fullscreen sz=2}
+        (fullscreen) Task{49111b7 #28 type=standard A=10312:com.lingxia.example.lxapp.dev} U=0 displayId=0 mode=fullscreen sz=3}
+
+  VisibleActivityProcess:[ ProcessRecord{43d9b5e 830:com.android.documentsui/u0a54}]
+  NumNonAppVisibleWindowUidMap:[ 10076:1 1000:3]

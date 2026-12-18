@@ -36,7 +36,7 @@ pub enum SystemCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Outline the app's OS dialog on screen with refs (Android phones on USB)
+    /// Outline the app's OS dialog on screen with refs (Android and HarmonyOS phones on USB)
     Snapshot {
         #[arg(long)]
         json: bool,
@@ -48,7 +48,7 @@ pub enum SystemCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Set a text field of the latest `snapshot` (Android sets it through accessibility)
+    /// Set a text field of the latest `snapshot` (Android only; HarmonyOS input would overwrite the clipboard)
     Fill {
         #[arg(long = "ref", value_name = "eN")]
         reference: String,

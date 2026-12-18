@@ -92,6 +92,14 @@ may cover the point. Permission prompts and share sheets are dismiss-only.
 generation, fingerprint, path, class, id, bounds), refreshes the node, and
 sets the text only if it is still editable and it and its window are focused.
 
+Android fixtures are MediaStore Downloads rows the operator process makes as
+the shell user (`document.*` ops), through the hidden `IContentProvider` the
+`content` tool uses; a ROM whose provider matches none of its calling
+conventions answers `unsupported_api`, and fixtures are `unsupported` there.
+A create stages a pending row under a random name, requires exactly one shell
+row of it, re-checks the name right before publishing and the published name
+after; the CLI refuses a reported row of another name or owner.
+
 ## Refs
 
 Public refs `eN` come from one counter for the whole session, so no number
@@ -118,6 +126,28 @@ See `dev-session.md`, "Dialog operator". A stop during a start wins: what the
 start produced is stopped. `doctor` never starts anything. The operator needs
 the phone on USB, read from `adb devices -l` (a `usb:` field); doctor and the
 backend use the same reading.
+
+## HarmonyOS
+
+`operator/harmony.rs` drives the file pickers over `hdc shell uitest` from the
+`lingxia dev` process. The picker (`FilePickerUIExtAbility`) is accepted only
+while the screen is unlocked, the app's pid shows the window that holds the
+picker's `ModalPage > UIExtensionComponent`, and `aa dump -e` shows exactly one
+foreground picker ability whose root host is the app; all of it is re-read
+around every tap. A drive keeps to the picker instance it started on. Nothing
+is typed: input would overwrite the clipboard.
+
+- Fixtures go into `Download` by `hdc file send`, under a name with an
+  operator-made random token; a document id is the file's inode.
+- As the shell user nothing in `Download` can be created exclusively,
+  renamed, linked or made a directory, so a create is check-absent, send,
+  check that a fresh inode holds the sent bytes, and a write or remove re-checks
+  the inode right before it. The window left is that of a writer that creates
+  the exact random path within the ~0.3 s between check and act; anything else
+  that does not match is reported and left in place.
+- The app's grant cannot unlink, so a verified shown save is removed by the dev
+  session at settle, only when it is the one new file of the confirmed name
+  seen right after the picker closed and the app's grant names that inode.
 
 ## Shown answers (runtime)
 

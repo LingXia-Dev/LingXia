@@ -76,10 +76,12 @@ dialogs) and real OS gestures.
   phone. Pickers take `--file`; `pick.saveFile` takes one, the path the app then
   writes (an existing file is replaced). Refused while a test run holds the operator.
 - `host system snapshot | click --ref eN | fill --ref eN TEXT | dismiss` drive the
-  app's OS dialog on screen: Android phones on USB, API 29+ (verified on 31). A ref
-  is never reused; one from an older snapshot is `stale`. A permission prompt or
-  share sheet only dismisses; with TalkBack on, taps are refused.
-- These verbs hold the phone's one UiAutomation client until 60 s after the last
+  app's OS dialog on screen: Android phones on USB, API 29+ (verified on 31), and
+  HarmonyOS phones on USB (file pickers; `fill` is unsupported, since its input goes
+  through the clipboard). A ref is never reused; one from an older snapshot is
+  `stale`. A permission prompt or share sheet only dismisses; with TalkBack on, taps
+  are refused. A locked phone is `unavailable`.
+- On Android these verbs hold the phone's one UiAutomation client until 60 s after the last
   one: `uiautomator dump` fails meanwhile. `host doctor` row `system` shows it.
 
 ## `lxdev browser`

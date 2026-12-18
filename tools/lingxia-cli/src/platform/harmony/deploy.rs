@@ -440,7 +440,7 @@ pub(super) fn ensure_command(name: &str) -> Result<PathBuf> {
     })
 }
 
-pub(super) fn resolve_command_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn resolve_command_path(name: &str) -> Option<PathBuf> {
     if let Ok(path) = which::which(name) {
         return Some(path);
     }

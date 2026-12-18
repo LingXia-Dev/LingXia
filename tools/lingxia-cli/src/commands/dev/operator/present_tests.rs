@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::dev::operator::{
-    Backend, Connection, DocumentRow, Handle, Placed, Preparation, Started,
+    Backend, Baseline, Connection, DocumentRow, Handle, Pickers, Placed, Preparation, Started,
 };
 use std::sync::atomic::AtomicUsize;
 
@@ -22,10 +22,36 @@ struct Phone {
     stuck: AtomicBool,
     /// Each snapshot takes this long.
     slow: Mutex<Duration>,
+    /// A snapshot is inside its slow wait now.
+    stalled: AtomicBool,
     /// Device calls made.
     calls: AtomicUsize,
     /// Dialogs backed out of.
     backs: AtomicUsize,
+    /// The next press of Save comes too late: the picker redraws into this.
+    redraw: Mutex<Option<Redraw>>,
+    /// Another picker instance than `r1` is up.
+    record: Mutex<Option<&'static str>>,
+    /// The next tap of a route target comes too late: the picker redraws.
+    tap_redraw: Mutex<Option<TapRedraw>>,
+    /// Refs tapped, in order.
+    taps: Mutex<Vec<String>>,
+    /// The store removes the saves the drive made, as HarmonyOS does.
+    removes: AtomicBool,
+}
+
+/// A redraw met by the tap of `at`.
+struct TapRedraw {
+    at: String,
+    record: Option<&'static str>,
+    /// The redraw lands back on Recent, where the target is not.
+    gone: bool,
+}
+
+/// What a picker redraw leaves on screen.
+struct Redraw {
+    record: Option<&'static str>,
+    field: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -78,7 +104,10 @@ impl Connection for Device {
         let phone = &self.0;
         phone.calls.fetch_add(1, Ordering::SeqCst);
         if op == "dialog.snapshot" {
-            std::thread::sleep(*phone.slow.lock().unwrap());
+            let slow = *phone.slow.lock().unwrap();
+            phone.stalled.store(!slow.is_zero(), Ordering::SeqCst);
+            std::thread::sleep(slow);
+            phone.stalled.store(false, Ordering::SeqCst);
         }
         let mut dialog = phone.dialog.lock().unwrap();
         if phone.foreign.load(Ordering::SeqCst) && op != "dialog.back" {
@@ -111,7 +140,7 @@ impl Connection for Device {
                     }
                 }
                 Ok(
-                    json!({ "dialog": { "class": screen.class, "record": "r1", "window": 7, "generation": 1, "snapshot": 1 }, "nodes": nodes }),
+                    json!({ "dialog": { "class": screen.class, "record": phone.record.lock().unwrap().unwrap_or("r1"), "window": 7, "generation": 1, "snapshot": 1 }, "nodes": nodes }),
                 )
             }
             "node.setText" => {
@@ -124,9 +153,33 @@ impl Connection for Device {
                     .pointer("/node/ref")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
+                phone.taps.lock().unwrap().push(reference.to_string());
+                let mut redraw = phone.tap_redraw.lock().unwrap();
+                if redraw.as_ref().is_some_and(|redraw| redraw.at == reference) {
+                    let redraw = redraw.take().unwrap();
+                    *phone.record.lock().unwrap() = redraw.record;
+                    if redraw.gone {
+                        dialog.as_mut().unwrap().folder = "Recent";
+                    }
+                    return Err(OperatorError::new(
+                        "stale",
+                        "the dialog changed since snapshot 1; take a new one",
+                    ));
+                }
+                drop(redraw);
                 if reference == "d2" {
+                    if let Some(redraw) = phone.redraw.lock().unwrap().take() {
+                        *phone.record.lock().unwrap() = redraw.record;
+                        if let Some(field) = redraw.field {
+                            dialog.as_mut().unwrap().field = field.into();
+                        }
+                        return Err(OperatorError::new(
+                            "stale",
+                            "the dialog changed since snapshot 1; take a new one",
+                        ));
+                    }
                     if phone.stuck.load(Ordering::SeqCst) {
-                        return Ok(json!({ "dialog": {} }));
+                        return Ok(json!({ "dialog": { "record": "r1" } }));
                     }
                     let name = dialog.take().unwrap().field;
                     drop(dialog);
@@ -141,7 +194,7 @@ impl Connection for Device {
                     *dialog = None;
                 }
                 if dialog.is_some() {
-                    return Ok(json!({ "dialog": {} }));
+                    return Ok(json!({ "dialog": { "record": "r1" } }));
                 }
                 Ok(json!({ "dialog": null }))
             }
@@ -170,16 +223,17 @@ impl Handle for Quiet {
 struct Fake(Arc<Phone>);
 
 impl Documents for Fake {
-    fn latest(&self) -> Result<u64, OperatorError> {
-        Ok(self
-            .0
-            .rows
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|row| row.id)
-            .max()
-            .unwrap_or(0))
+    fn baseline(&self) -> Result<Baseline, OperatorError> {
+        Ok(Baseline::Below(
+            self.0
+                .rows
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|row| row.id)
+                .max()
+                .unwrap_or(0),
+        ))
     }
     fn named(&self, name: &str) -> Result<Vec<DocumentRow>, OperatorError> {
         Ok(self
@@ -216,7 +270,12 @@ impl Documents for Fake {
     fn grant(&self, id: u64) -> String {
         format!("{GRANT}{id}")
     }
+    fn removes_saves(&self) -> bool {
+        self.0.removes.load(Ordering::SeqCst)
+    }
     fn place(&self, grant: &str) -> Placed {
+        // As the phone's store does: a grant is compared decoded.
+        let grant = &crate::commands::dev::operator::android::percent_decode(grant);
         match grant.strip_prefix(GRANT) {
             Some(id) => id.parse().map_or(Placed::Elsewhere, Placed::Row),
             None if grant.starts_with(OPAQUE) => Placed::Opaque,
@@ -228,6 +287,7 @@ impl Documents for Fake {
 struct Android {
     phone: Arc<Phone>,
     documents: Fake,
+    pickers: crate::commands::dev::operator::android::AndroidPickers,
 }
 
 impl Backend for Android {
@@ -249,6 +309,9 @@ impl Backend for Android {
     fn documents(&self) -> Option<&dyn Documents> {
         Some(&self.documents)
     }
+    fn pickers(&self) -> Option<&dyn Pickers> {
+        Some(&self.pickers)
+    }
     fn start(&self, _secret: &[u8; 32], _deadline: Instant) -> Result<Started, OperatorError> {
         Ok(Started {
             connection: Box::new(Device(Arc::clone(&self.phone))),
@@ -262,6 +325,7 @@ fn session() -> (Arc<Presentations>, Arc<Phone>, Arc<DialogOperator>) {
     let backend = Android {
         phone: Arc::clone(&phone),
         documents: Fake(Arc::clone(&phone)),
+        pickers: Default::default(),
     };
     let operator = Arc::new(DialogOperator::new("android", Some(Arc::new(backend))));
     operator
@@ -397,6 +461,57 @@ fn a_suggested_save_is_driven_and_verified_on_the_saved_name() {
     assert!(settled.failures.is_empty(), "{:?}", settled.failures);
 }
 
+/// A suggested save whose first press of Save meets `redraw`.
+fn save_through(redraw: Redraw) -> (Arc<Phone>, DriveStatus, String) {
+    let (p, phone, _) = session();
+    *phone.redraw.lock().unwrap() = Some(redraw);
+    let token = claim(&p, 1);
+    let request = present(&p, &token, WireShown::Save { name: None }, "r.md").unwrap();
+    phone.open("savePicker", "r.md");
+    let status = wait_status(&p, &token, &request);
+    let step = {
+        let mut book = p.lock();
+        Presentations::drive_mut(&mut book, &token, &request)
+            .unwrap()
+            .step
+            .clone()
+    };
+    if status == DriveStatus::Performed {
+        let id = phone.rows.lock().unwrap()[0].id;
+        let drive = complete(&p, &token, &request, ok("r.md", id)).unwrap();
+        assert_eq!(drive.status, DriveStatus::Performed, "{drive:?}");
+    }
+    (phone, status, step)
+}
+
+#[test]
+fn a_save_pressed_during_a_redraw_is_pressed_once_more_on_the_same_picker() {
+    let (phone, status, _) = save_through(Redraw {
+        record: None,
+        field: None,
+    });
+    assert_eq!(status, DriveStatus::Performed);
+    assert_eq!(phone.names(), ["r.md"]);
+}
+
+#[test]
+fn a_redraw_into_another_picker_or_another_name_is_not_pressed_again() {
+    for redraw in [
+        Redraw {
+            record: Some("r2"),
+            field: None,
+        },
+        Redraw {
+            record: None,
+            field: Some("r (1).md"),
+        },
+    ] {
+        let (phone, status, step) = save_through(redraw);
+        assert_eq!((status, step.as_str()), (DriveStatus::Failed, "confirm"));
+        assert!(phone.names().is_empty(), "nothing was saved");
+    }
+}
+
 #[test]
 fn a_named_save_types_the_name_and_a_wrong_outcome_fails_verification() {
     let (p, phone, _) = session();
@@ -526,6 +641,71 @@ fn a_late_save_is_removed_only_with_the_drives_own_record() {
     assert_eq!(error.code, code::TOKEN_STALE);
     assert!(error.message.contains("removed it"), "{}", error.message);
     assert_eq!(phone.names(), ["other.md"]);
+}
+
+#[test]
+fn a_late_save_on_a_store_that_removes_saves_removes_only_the_row_seen_made() {
+    let (p, phone, _) = session();
+    phone.removes.store(true, Ordering::SeqCst);
+    let token = claim(&p, 1);
+    let request = present(&p, &token, WireShown::Save { name: None }, "late.md").unwrap();
+    phone.open("savePicker", "late.md");
+    wait_closed(&phone);
+    assert_eq!(wait_status(&p, &token, &request), DriveStatus::Performed);
+    let saved = phone.rows.lock().unwrap()[0].id;
+    p.release(
+        RT,
+        TokenParams {
+            token: token.clone(),
+        },
+    )
+    .unwrap();
+    // Another writer's file of the same name, newer than the dialog: never the drive's.
+    let foreign = phone.add("late.md");
+    let error = complete(&p, &token, &request, ok("late.md", foreign)).unwrap_err();
+    assert_eq!(error.code, code::CLEANUP_FAILED);
+    assert!(
+        phone
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|row| row.id == foreign)
+    );
+    let error = complete(&p, &token, &request, ok("late.md", saved)).unwrap_err();
+    assert!(error.message.contains("removed it"), "{}", error.message);
+    assert_eq!(
+        phone
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|row| row.id)
+            .collect::<Vec<_>>(),
+        [foreign]
+    );
+}
+
+#[test]
+fn a_save_no_row_was_seen_made_for_is_not_verified_where_saves_are_removed() {
+    let (p, phone, _) = session();
+    phone.removes.store(true, Ordering::SeqCst);
+    // Two rows of the name after the press: which one the save made is not known.
+    phone.add("dup.md");
+    let token = claim(&p, 1);
+    let request = present(&p, &token, WireShown::Save { name: None }, "dup.md").unwrap();
+    phone.open("savePicker", "dup.md");
+    wait_closed(&phone);
+    assert_eq!(wait_status(&p, &token, &request), DriveStatus::Performed);
+    let newest = phone.rows.lock().unwrap().last().unwrap().id;
+    let drive = complete(&p, &token, &request, ok("dup.md", newest)).unwrap();
+    assert_eq!(drive.error.unwrap().code, OUTCOME_MISMATCH);
+    p.settle(RT, TokenParams { token }).unwrap();
+    assert_eq!(
+        phone.names(),
+        ["dup.md", "dup.md"],
+        "nothing unproven is removed"
+    );
 }
 
 #[test]
@@ -699,6 +879,96 @@ fn an_open_goes_to_downloads_and_takes_exactly_the_fixture() {
     assert!(!phone.names().contains(&left.name));
 }
 
+/// An open of a fresh fixture whose tap of `at` meets `redraw`; `at` of `None` is the
+/// fixture row. Returns the drive's status and step, and the taps after the late one.
+fn open_through(
+    at: Option<&str>,
+    record: Option<&'static str>,
+    gone: bool,
+) -> (DriveStatus, String, Vec<String>) {
+    let (p, phone, _) = session();
+    let token = claim(&p, 1);
+    let created = p
+        .document_create(
+            RT,
+            DocumentCreateParams {
+                token: token.clone(),
+                name: "fixture.md".into(),
+                text: String::new(),
+            },
+        )
+        .unwrap();
+    let row = phone.rows.lock().unwrap()[0].id;
+    let at = at.map_or(format!("t{row}"), str::to_string);
+    *phone.tap_redraw.lock().unwrap() = Some(TapRedraw {
+        at: at.clone(),
+        record,
+        gone,
+    });
+    let request = present(
+        &p,
+        &token,
+        WireShown::Open {
+            document: created.id.clone(),
+        },
+        "",
+    )
+    .unwrap();
+    phone.open("openPicker", "");
+    let status = wait_status(&p, &token, &request);
+    let step = {
+        let mut book = p.lock();
+        Presentations::drive_mut(&mut book, &token, &request)
+            .unwrap()
+            .step
+            .clone()
+    };
+    if status == DriveStatus::Performed {
+        let drive = complete(
+            &p,
+            &token,
+            &request,
+            WireOutcome::Ok {
+                name: "fixture.md".into(),
+                grant: created.grant,
+            },
+        )
+        .unwrap();
+        assert_eq!(drive.status, DriveStatus::Performed, "{drive:?}");
+    } else {
+        assert!(!phone.up(), "a failed drive backs out");
+    }
+    let taps = phone.taps.lock().unwrap().clone();
+    let late = taps.iter().position(|tap| *tap == at).unwrap();
+    (status, step, taps[late + 1..].to_vec())
+}
+
+#[test]
+fn a_route_tap_during_a_redraw_is_tapped_once_more_on_the_same_target() {
+    for at in [Some("o3"), None] {
+        let (status, _, after) = open_through(at, None, false);
+        assert_eq!(status, DriveStatus::Performed, "{at:?}");
+        assert_eq!(after.len(), if at.is_some() { 2 } else { 1 }, "{after:?}");
+    }
+}
+
+#[test]
+fn a_route_tap_redrawn_into_another_picker_is_not_tapped_again() {
+    let (status, step, after) = open_through(Some("o3"), Some("r2"), false);
+    assert_eq!((status, step.as_str()), (DriveStatus::Failed, "navigate"));
+    assert!(after.is_empty(), "{after:?}");
+}
+
+#[test]
+fn a_route_target_gone_after_a_redraw_is_never_guessed() {
+    // On Recent a `fixture.md` from elsewhere is listed: it is not tapped either.
+    for (at, wanted) in [(Some("o3"), "navigate"), (None, "choose")] {
+        let (status, step, after) = open_through(at, None, true);
+        assert_eq!((status, step.as_str()), (DriveStatus::Failed, wanted));
+        assert!(after.is_empty(), "{after:?}");
+    }
+}
+
 #[test]
 fn a_cancel_that_outlasts_its_wait_is_unsettled_and_the_drive_acts_no_more() {
     let (p, phone, _) = session();
@@ -706,7 +976,15 @@ fn a_cancel_that_outlasts_its_wait_is_unsettled_and_the_drive_acts_no_more() {
     let request = present(&p, &token, WireShown::Save { name: None }, "u.md").unwrap();
     // The drive is inside a snapshot that takes longer than cancel waits.
     *phone.slow.lock().unwrap() = Duration::from_millis(3500);
-    std::thread::sleep(Duration::from_millis(100));
+    // Wait for the drive to be inside a slow snapshot, not a fixed time: a loaded machine runs late.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !phone.stalled.load(Ordering::SeqCst) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the drive never took a snapshot"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let state = p
         .cancel(
             RT,

@@ -19,7 +19,7 @@ pub const KINDS: &[&str] = &[
 /// The protocol the Android operator speaks; `Protocol.kt` holds the same number.
 pub const ANDROID_OPERATOR_PROTOCOL: u32 = 1;
 /// Android API levels a phone has passed the operator's device checks on.
-pub const ANDROID_VERIFIED_API: &[u32] = &[31];
+pub const ANDROID_VERIFIED_API: &[u32] = &[31, 34];
 /// MediaStore's `relative_path` and `is_pending` need Android 10.
 pub const ANDROID_MIN_API: u32 = 29;
 
@@ -105,6 +105,9 @@ pub struct SnapshotNode {
     pub id: Option<String>,
     pub editable: bool,
     pub enabled: bool,
+    /// Picked in a list (HarmonyOS reports it; Android leaves it out).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub selected: bool,
     /// `[x, y, width, height]` in screen pixels.
     pub bounds: [i32; 4],
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

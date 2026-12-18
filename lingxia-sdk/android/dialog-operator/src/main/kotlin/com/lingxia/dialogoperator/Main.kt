@@ -23,6 +23,22 @@ object Main {
 
     private class Request(val id: Long, val op: String, val args: JSONObject)
 
+    /** MediaStore, acquired at the first document op; a ROM without the hidden API stays refused. */
+    private var documents: Documents? = null
+    private var documentsRefused: OperatorError? = null
+    private var documentsUser = 0
+
+    private fun documents(): Documents {
+        documents?.let { return it }
+        documentsRefused?.let { throw it }
+        return try {
+            Documents(MediaStoreProvider.connect(documentsUser)).also { documents = it }
+        } catch (error: OperatorError) {
+            if (error.code == "unsupported_api") documentsRefused = error
+            throw error
+        }
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         // `args[0]` is the APK's digest prefix: it only marks this process in `ps` for pruning.
@@ -41,6 +57,7 @@ object Main {
             ?: fail("usage", "the socket name must start with lingxia-op-")
         val appPackage = start.optString("package").takeIf { it.isNotEmpty() } ?: fail("usage", "no package")
         val user = start.optInt("user", -1).takeIf { it >= 0 } ?: fail("usage", "no user")
+        documentsUser = user
 
         val automation = try {
             Automation.connect()
@@ -78,6 +95,9 @@ object Main {
                     put("build", BuildConfig.OPERATOR_BUILD)
                     put("sdk", Build.VERSION.SDK_INT)
                     put("documentsUi", picker.substringBefore('/'))
+                    put("labels", JSONObject().apply {
+                        Labels.picker(picker.substringBefore('/')).forEach { (key, text) -> if (text != null) put(key, text) }
+                    })
                     put("touchExploration", Shell.touchExploration())
                 }))
             }
@@ -215,6 +235,7 @@ object Main {
         "node.setText" -> dialogs.setText(request.args, check)
         "node.click" -> dialogs.click(request.args, check)
         "dialog.back" -> dialogs.back(request.args, check)
+        "document.create", "document.publish", "document.write", "document.remove", "document.rows" -> documents().execute(request.op, request.args)
         else -> throw OperatorError("usage", "unknown op `${request.op}`")
     }
 }

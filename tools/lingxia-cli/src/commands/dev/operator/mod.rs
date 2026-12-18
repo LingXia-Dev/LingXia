@@ -14,12 +14,13 @@
 pub(crate) mod android;
 pub(crate) mod drive;
 pub(crate) mod frame;
+pub(crate) mod harmony;
 pub(crate) mod present;
 
 use lingxia_control_protocol::methods::session::operator::code;
 use lingxia_control_protocol::system_dialog::{OperatorDoctor, OperatorState};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
@@ -31,7 +32,10 @@ const LXDEV_IDLE_RELEASE: Duration = Duration::from_secs(60);
 /// A start an lxdev verb waits for (the artifact is already built).
 const LXDEV_START_WAIT: Duration = Duration::from_secs(20);
 const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(10);
-const ACT_TIMEOUT: Duration = Duration::from_secs(5);
+/// HarmonyOS re-proves ownership with ~1.1 s layout dumps around each act.
+const ACT_TIMEOUT: Duration = Duration::from_secs(10);
+/// A document op: a few provider calls in the operator process.
+const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The longest `ensure` waits, whatever the caller asks.
 pub(crate) const ENSURE_MAX: Duration = Duration::from_secs(60);
 
@@ -102,11 +106,28 @@ pub(crate) struct DocumentRow {
     pub owner: Option<String>,
 }
 
-/// The phone's shared documents (Android: MediaStore Downloads), driven as
-/// the shell user. Every call is bounded.
+/// The documents there were before a dialog: a save is a row not among them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Baseline {
+    /// Ids are allotted in order: a newer row has a larger one.
+    Below(u64),
+    /// The rows there were; an id reused since reads as old.
+    Rows(HashSet<u64>),
+}
+
+impl Baseline {
+    pub(crate) fn is_new(&self, id: u64) -> bool {
+        match self {
+            Self::Below(newest) => id > *newest,
+            Self::Rows(rows) => !rows.contains(&id),
+        }
+    }
+}
+
+/// The phone's shared documents (Android: MediaStore Downloads; HarmonyOS:
+/// the Download folder), driven as the shell user. Every call is bounded.
 pub(crate) trait Documents: Send + Sync {
-    /// The newest row's id, the baseline a later save is found above.
-    fn latest(&self) -> Result<u64, OperatorError>;
+    fn baseline(&self) -> Result<Baseline, OperatorError>;
     fn named(&self, name: &str) -> Result<Vec<DocumentRow>, OperatorError>;
     fn row(&self, id: u64) -> Result<Option<DocumentRow>, OperatorError>;
     /// Pending, written, then published: no reader sees it half written.
@@ -117,6 +138,14 @@ pub(crate) trait Documents: Send + Sync {
     fn grant(&self, id: u64) -> String;
     /// What a grant names among these documents.
     fn place(&self, grant: &str) -> Placed;
+    /// The app cannot delete a document it saved (HarmonyOS grants read and
+    /// write only): the operator removes a verified save at settle.
+    fn removes_saves(&self) -> bool {
+        false
+    }
+    /// Row `id`, named `name`, is the save the drive saw made: where saves are removed, the one
+    /// row besides fixtures that `remove` may take.
+    fn adopt(&self, _id: u64, _name: &str) {}
 }
 
 /// Where a grant the app reports points.
@@ -129,6 +158,54 @@ pub(crate) enum Placed {
     Opaque,
     /// Not one of these documents.
     Elsewhere,
+}
+
+/// Why a route step found no node to tap.
+pub(crate) struct Miss {
+    pub error: OperatorError,
+    /// The screen may still be getting there: look again until the step's deadline.
+    pub retry: bool,
+}
+
+impl Miss {
+    pub(crate) fn absent(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            error: OperatorError::new(code, message),
+            retry: true,
+        }
+    }
+
+    pub(crate) fn wrong(message: impl Into<String>) -> Self {
+        Self {
+            error: OperatorError::new("failed", message),
+            retry: false,
+        }
+    }
+}
+
+/// Finds a step's node in a snapshot: its ref.
+pub(crate) type Locate = Box<dyn Fn(&Value) -> Result<String, Miss> + Send>;
+
+/// One tap on the open picker's way to a fixture.
+pub(crate) struct RouteStep {
+    /// `navigate` or `choose`; the fixture's uniqueness is proven before the first `choose`.
+    pub step: &'static str,
+    pub locate: Locate,
+    /// The tap ends the picker.
+    pub closes: bool,
+}
+
+/// Where a platform's pickers keep their controls.
+pub(crate) trait Pickers: Send + Sync {
+    /// The save picker's button that saves, as a ref of `snapshot`.
+    fn save_button(&self, snapshot: &Value) -> Option<String>;
+    /// The open picker's taps to the fixture document `name`, from its first screen.
+    fn open_route(&self, name: &str) -> Vec<RouteStep>;
+    /// The screen of `snapshot` is provably where step `step` of `open_route(name)` starts:
+    /// the drive may skip the navigation before it. Without proof it navigates.
+    fn proves_start(&self, _name: &str, _step: usize, _snapshot: &Value) -> bool {
+        false
+    }
 }
 
 /// One platform's operator.
@@ -154,6 +231,16 @@ pub(crate) trait Backend: Send + Sync {
     fn documents(&self) -> Option<&dyn Documents> {
         None
     }
+    /// How shown answers find the pickers' controls.
+    fn pickers(&self) -> Option<&dyn Pickers> {
+        None
+    }
+    /// The phone's language, where the pickers' labels depend on it.
+    fn language(&self) -> Option<String> {
+        None
+    }
+    /// The operator this backend runs under, for documents served by its process.
+    fn attach(&self, _operator: std::sync::Weak<DialogOperator>) {}
     /// Returns by `deadline`, started or not.
     fn start(&self, secret: &[u8; 32], deadline: Instant) -> Result<Started, OperatorError>;
 }
@@ -328,7 +415,7 @@ impl DialogOperator {
             return Some(OperatorError::new(
                 code::UNAVAILABLE,
                 format!(
-                    "no dialog operator drives {} (one exists for Android phones on USB)",
+                    "no dialog operator drives {} (one exists for Android and HarmonyOS phones on USB)",
                     self.platform
                 ),
             ));
@@ -380,7 +467,7 @@ impl DialogOperator {
             detail,
             device: backend.and_then(|backend| backend.device()),
             api: backend.and_then(|backend| backend.api()),
-            language: None,
+            language: backend.and_then(|backend| backend.language()),
             build: backend.and_then(|backend| backend.build()),
         }
     }
@@ -879,11 +966,82 @@ impl DialogOperator {
         })
     }
 
+    /// Hands the backend its operator; once, when the operator is shared.
+    pub(crate) fn attach(self: &Arc<Self>) {
+        if let Some(backend) = &self.backend {
+            backend.attach(Arc::downgrade(self));
+        }
+    }
+
+    /// One document op in the operator process, serialized with every act. No hold is
+    /// needed: it touches no dialog, and the run's own cleanup may come after its hold.
+    pub(crate) fn document_call(
+        self: &Arc<Self>,
+        op: &str,
+        args: Value,
+    ) -> Result<Value, OperatorError> {
+        if let Some(error) = self.unavailable() {
+            return Err(error);
+        }
+        let book = self
+            .verbs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (mut inner, live) =
+            self.start_locked(self.lock(), Instant::now() + LXDEV_START_WAIT, &|_| true)?;
+        // Outside a run, a document op holds the operator as lxdev does, so it idles out.
+        if matches!(inner.holder, Holder::None | Holder::Lxdev(_)) {
+            inner.holder = Holder::Lxdev(Instant::now());
+        }
+        inner.in_flight += 1;
+        let watch = matches!(inner.holder, Holder::Lxdev(_))
+            && !std::mem::replace(&mut inner.idle_watch, true);
+        drop(inner);
+        if watch {
+            self.spawn_idle_watch();
+        }
+        let result = live
+            .connection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .call(op, args, DOCUMENT_TIMEOUT);
+        let handle = {
+            let mut inner = self.lock();
+            inner.in_flight -= 1;
+            if matches!(inner.holder, Holder::Lxdev(_)) {
+                inner.holder = Holder::Lxdev(Instant::now());
+            }
+            let current = matches!(&inner.phase, Phase::Ready(now) if now.start == live.start);
+            match &result {
+                Err(error) if error.code == frame::LOST && current => self.fail(
+                    &mut inner,
+                    OperatorError::new(
+                        code::START_FAILED,
+                        format!("the operator connection was lost: {}", error.message),
+                    ),
+                ),
+                _ => None,
+            }
+        };
+        stop_outside(handle);
+        drop(book);
+        result.map_err(|error| match error.code.as_str() {
+            frame::LOST => OperatorError::new(code::START_FAILED, error.message),
+            // The phone's provider API is not the one the operator knows: no documents there.
+            "unsupported_api" => OperatorError::new("unsupported", error.message),
+            _ => error,
+        })
+    }
+
     /// The backend's fixture documents, if it has them.
     pub(crate) fn documents(&self) -> Option<&dyn Documents> {
         self.backend
             .as_ref()
             .and_then(|backend| backend.documents())
+    }
+
+    pub(crate) fn pickers(&self) -> Option<&dyn Pickers> {
+        self.backend.as_ref().and_then(|backend| backend.pickers())
     }
 
     pub(crate) fn platform_id(&self) -> &str {
@@ -941,6 +1099,10 @@ impl DialogOperator {
         self.lxdev(|connection, book, start| {
             let (dialog, device) = book.resolve(reference, start)?;
             let mut after = drive::Ops(connection).click(&dialog, &device)?;
+            // Device refs are the drive's; lxdev takes a snapshot of its own.
+            if let Some(after) = after.as_object_mut() {
+                after.remove("nodes");
+            }
             if let Some(dialog) = after.get_mut("dialog").filter(|dialog| !dialog.is_null()) {
                 drive::public_dialog(dialog);
             }

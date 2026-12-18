@@ -40,6 +40,8 @@ struct Script {
     lose_next: AtomicBool,
     /// The deadline the last start was given.
     deadline: Mutex<Option<Instant>>,
+    /// The operator's answer to a `document.*` op.
+    document: Mutex<Option<Result<Value, OperatorError>>>,
 }
 
 struct Fake(Arc<Script>);
@@ -98,6 +100,14 @@ impl Connection for FakeConnection {
                 .lock()
                 .unwrap()
                 .push(format!("{op} {reference}"));
+            if op.starts_with("document.") {
+                return script
+                    .document
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .unwrap_or_else(|| Ok(json!({})));
+            }
             Ok(match op {
                 "dialog.snapshot" => json!({
                     "dialog": { "class": "savePicker", "package": "p", "generation": 1, "snapshot": 1, "record": "r1", "window": 7 },
@@ -199,7 +209,7 @@ fn doctor_never_starts_the_operator() {
 
 #[test]
 fn a_session_without_a_backend_is_unavailable() {
-    let operator = Arc::new(DialogOperator::new("macos", None));
+    let operator = Arc::new(DialogOperator::new("this platform", None));
     assert_eq!(operator.doctor().state, OperatorState::Unavailable);
     let error = operator.snapshot().unwrap_err();
     assert_eq!(error.code, code::UNAVAILABLE);
@@ -437,6 +447,32 @@ fn lxdev_lets_go_after_its_idle_time_but_not_a_run() {
 
     ensure(&operator, "run-1").unwrap();
     std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(operator.doctor().state, OperatorState::Ready);
+}
+
+#[test]
+fn a_document_op_outside_a_run_idles_out_but_never_ends_a_run() {
+    let script = Arc::new(Script::default());
+    *script.document.lock().unwrap() = Some(Ok(json!({ "rows": [] })));
+    let backend: Arc<dyn Backend> = Arc::new(Fake(Arc::clone(&script)));
+    let operator = Arc::new(
+        DialogOperator::new("android", Some(backend)).with_idle_release(Duration::from_millis(80)),
+    );
+    // A fixture's cleanup after the run ended starts the operator; it lets go when idle.
+    operator
+        .document_call("document.remove", json!({ "id": 1 }))
+        .unwrap();
+    assert_eq!(operator.doctor().state, OperatorState::Ready);
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(operator.doctor().state, OperatorState::Stopped);
+    assert_eq!(stopped(&script), 1);
+
+    ensure(&operator, "run-1").unwrap();
+    operator
+        .document_call("document.rows", json!({ "newest": true }))
+        .unwrap();
+    assert_eq!(operator.doctor().holder.as_deref(), Some("run:run-1"));
+    std::thread::sleep(Duration::from_millis(400));
     assert_eq!(operator.doctor().state, OperatorState::Ready);
 }
 
@@ -887,4 +923,36 @@ fn a_request_over_the_device_cap_is_refused_before_sending() {
         .call("status", json!({}), Duration::from_secs(2))
         .unwrap();
     server.join().unwrap();
+}
+
+#[test]
+fn a_document_op_reaches_the_operator_without_a_hold_and_names_a_missing_api_unsupported() {
+    let (operator, script) = operator();
+    *script.document.lock().unwrap() = Some(Ok(json!({ "rows": [] })));
+    // No run holds the operator: a fixture's cleanup may come after the hold ended.
+    let rows = operator
+        .document_call("document.rows", json!({ "newest": true }))
+        .unwrap();
+    assert_eq!(rows, json!({ "rows": [] }));
+    assert_eq!(started(&script), 1);
+    assert_eq!(*script.calls.lock().unwrap(), ["document.rows -"]);
+
+    *script.document.lock().unwrap() = Some(Err(OperatorError::new(
+        "unsupported_api",
+        "IContentProvider on this Android matches no known calling convention",
+    )));
+    let error = operator
+        .document_call("document.create", json!({ "name": "a.md", "text": "x" }))
+        .unwrap_err();
+    assert_eq!(error.code, "unsupported", "{error}");
+    assert!(error.message.contains("calling convention"));
+    // Any other refusal is the operator's own.
+    *script.document.lock().unwrap() = Some(Err(OperatorError::new("usage", "taken")));
+    assert_eq!(
+        operator
+            .document_call("document.create", json!({}))
+            .unwrap_err()
+            .code,
+        "usage"
+    );
 }

@@ -52,10 +52,11 @@ sealed class Verdict {
  * verdict needs must be found, so a dump this parser does not understand is never owned.
  */
 object Ownership {
-    private val HIST = Regex("""^(\s*)\* Hist #\d+: ActivityRecord\{(\w+) u(\d+) (\S+) t(\d+)\}""")
+    // Some builds pad `Hist` and add the display (` d0`) to a record's name.
+    private val HIST = Regex("""^(\s*)\* Hist\s+#\d+: ActivityRecord\{(\w+) u(\d+) (\S+) t(\d+)(?: d\d+)?\}""")
     private val LAUNCHED_FROM_UID = Regex("""^launchedFromUid=(-?\d+)\b""")
     private val INTENT_ACTION = Regex("""^Intent \{.*?\bact=(\S+)""")
-    private val RESULT_TO = Regex("""^resultTo=(null|ActivityRecord\{(\w+) u(\d+) (\S+) t(\d+)\})""")
+    private val RESULT_TO = Regex("""^resultTo=(null|ActivityRecord\{(\w+) u(\d+) (\S+) t(\d+)(?: d\d+)?\})""")
     private val STATE = Regex("""^state=(\w+)\b""")
 
     const val CREATE_DOCUMENT = "android.intent.action.CREATE_DOCUMENT"
@@ -128,7 +129,7 @@ object Ownership {
         "FINISHING", "DESTROYING", "DESTROYED", "RESTARTING_PROCESS",
     )
 
-    private val RECORD_REF = Regex("""^ActivityRecord\{(\w+) u(\d+) (\S+) t(\d+)\}$""")
+    private val RECORD_REF = Regex("""^ActivityRecord\{(\w+) u(\d+) (\S+) t(\d+)(?: d\d+)?\}$""")
 
     fun classify(record: ActivityRecordInfo, components: DialogComponents): DialogClass? = when (record.component) {
         components.picker -> when (record.action) {

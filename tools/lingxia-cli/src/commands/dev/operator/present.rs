@@ -10,7 +10,7 @@
 //! left behind silently.
 
 use super::drive::{self, Ops, Primitives};
-use super::{DialogOperator, Documents, OperatorError, Placed};
+use super::{Baseline, DialogOperator, Documents, OperatorError, Placed};
 use lingxia_control_protocol::methods::session::operator::code;
 use lingxia_control_protocol::presentation::{
     CancelParams, ClaimParams, ClaimResult, CompleteParams, CompleteResult, DocumentCreateParams,
@@ -29,6 +29,8 @@ use std::time::{Duration, Instant};
 const APPEAR_WITHIN: Duration = Duration::from_secs(10);
 /// One device act, a restart of a dead backend included.
 const ACT_WITHIN: Duration = Duration::from_secs(8);
+/// A route step waits this long for its node after the tap before it.
+const STEP_WITHIN: Duration = Duration::from_secs(8);
 /// `complete` waits this long for its drive; the runtime gives the call 5 s.
 const COMPLETE_WAIT: Duration = Duration::from_secs(4);
 /// `settle`, `cancel` and `release` wait this long for running drives; the
@@ -50,6 +52,67 @@ fn wire(error: OperatorError) -> WireError {
     }
 }
 
+/// Every screen of a drive is the dialog it started on: a backend that names its dialog
+/// (`record`) must name the same one.
+fn same_picker(pinned: &Option<Value>, now: &Value) -> Result<(), OperatorError> {
+    let Some(pinned) = pinned else {
+        return Ok(());
+    };
+    match now.pointer("/dialog/record") {
+        Some(record) if record == pinned => Ok(()),
+        _ => Err(OperatorError::new(
+            "failed",
+            "another picker than the one the drive started on is up",
+        )),
+    }
+}
+
+/// The save button to press again on `fresh`, after a press on `before` came too late:
+/// the name field still reads `saved` and the button is the same control.
+fn recheck_save(
+    before: &Value,
+    pressed: &str,
+    fresh: &Value,
+    saved: &str,
+    save_button: impl Fn(&Value) -> Option<String>,
+) -> Result<String, OperatorError> {
+    let named = find(&fresh["nodes"], &|node| {
+        field(node, "role") == Some("textField")
+    })
+    .and_then(|node| field(node, "text"));
+    if named != Some(saved) {
+        return Err(OperatorError::new(
+            "failed",
+            format!("the name field reads {named:?} after a redraw, not {saved:?}"),
+        ));
+    }
+    let again = save_button(fresh)
+        .ok_or_else(|| OperatorError::new("failed", "the save button is gone after a redraw"))?;
+    same_control(before, pressed, fresh, &again)?;
+    Ok(again)
+}
+
+/// `again` on `fresh` is the control `was` named on `before`: refs are per snapshot, so a
+/// redrawn control is known by its role, id, label and text.
+fn same_control(
+    before: &Value,
+    was: &str,
+    fresh: &Value,
+    again: &str,
+) -> Result<(), OperatorError> {
+    fn control<'a>(snapshot: &'a Value, at: &str) -> Option<[Option<&'a str>; 4]> {
+        find(&snapshot["nodes"], &|node| reference(node) == at)
+            .map(|node| ["role", "id", "label", "text"].map(|name| field(node, name)))
+    }
+    match (control(before, was), control(fresh, again)) {
+        (Some(was), Some(now)) if was == now => Ok(()),
+        _ => Err(OperatorError::new(
+            "failed",
+            "the control to press is another one after a redraw",
+        )),
+    }
+}
+
 fn refuse(code: &str, message: impl Into<String>) -> WireError {
     WireError {
         code: code.to_string(),
@@ -63,8 +126,8 @@ struct Drive {
     kind: String,
     answer: WireShown,
     request: Value,
-    /// The newest Downloads row before the dialog: a save is found above it.
-    baseline: Option<u64>,
+    /// The documents before the dialog: a save is a row not among them.
+    baseline: Option<Baseline>,
     /// `None` while driving.
     status: Option<DriveStatus>,
     step: String,
@@ -76,6 +139,9 @@ struct Drive {
     pressed: bool,
     /// The press took and the picker closed, under this name.
     confirmed: Option<String>,
+    /// The one new document of the confirmed name, seen right after the picker closed: the
+    /// only row the session may remove for this save.
+    made: Option<u64>,
     /// `complete` took the app's outcome.
     completed: bool,
     /// The saved document was removed (or could not be) by this session.
@@ -124,6 +190,8 @@ struct Token {
     runtime: u64,
     drives: Vec<Drive>,
     documents: HashMap<String, Document>,
+    /// Verified saves the app cannot delete itself; settle removes them.
+    saves: Vec<Document>,
     /// Canceled before their `present` arrived: that present is refused.
     canceled_early: HashSet<String>,
     ended: Option<Ended>,
@@ -170,7 +238,7 @@ fn class_of(kind: &str) -> Option<&'static str> {
 }
 
 /// Every node, depth first, that `wanted` accepts.
-fn find_all<'a>(nodes: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Vec<&'a Value> {
+pub(crate) fn find_all<'a>(nodes: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Vec<&'a Value> {
     let mut out = Vec::new();
     for node in nodes.as_array().into_iter().flatten() {
         if wanted(node) {
@@ -184,7 +252,7 @@ fn find_all<'a>(nodes: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Vec<&'a Va
 }
 
 /// The first node, depth first, that `wanted` accepts.
-fn find<'a>(nodes: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+pub(crate) fn find<'a>(nodes: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
     for node in nodes.as_array()? {
         if wanted(node) {
             return Some(node);
@@ -203,7 +271,7 @@ fn field<'a>(node: &'a Value, name: &str) -> Option<&'a str> {
     node.get(name).and_then(Value::as_str)
 }
 
-fn reference(node: &Value) -> String {
+pub(crate) fn reference(node: &Value) -> String {
     field(node, "ref").unwrap_or_default().to_string()
 }
 
@@ -284,7 +352,12 @@ impl Presentations {
         for drive in &held.drives {
             drive.canceled.store(true, Ordering::SeqCst);
         }
-        let documents = held.documents.drain().map(|(_, doc)| doc).collect();
+        let documents = held
+            .documents
+            .drain()
+            .map(|(_, doc)| doc)
+            .chain(held.saves.drain(..))
+            .collect();
         // Keep a bounded number of ended tokens for late completes.
         let mut ended: Vec<(u64, String)> = book
             .tokens
@@ -580,6 +653,8 @@ impl Presentations {
             }
         };
 
+        // Every later act is on the picker the app brought up.
+        let pinned = snapshot.pointer("/dialog/record").cloned();
         match answer {
             WireShown::Cancel(_) => {
                 self.set_step(token, request_id, "dismiss");
@@ -608,6 +683,8 @@ impl Presentations {
                     )
                 })?;
                 let saved = match name {
+                    // Nothing to type: HarmonyOS can save only this way.
+                    Some(name) if name == shown => shown,
                     Some(name) => {
                         self.set_step(token, request_id, "name");
                         check("name")?;
@@ -619,6 +696,7 @@ impl Presentations {
                         snapshot = self
                             .act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
                             .map_err(|error| failed("name", error))?;
+                        same_picker(&pinned, &snapshot).map_err(|error| failed("name", error))?;
                         match text(&snapshot) {
                             Some((_, now)) if now == name => name,
                             other => {
@@ -653,19 +731,16 @@ impl Presentations {
                     }
                 };
                 self.set_step(token, request_id, "confirm");
-                let confirm = find(&snapshot["nodes"], &|node| {
-                    field(node, "role") == Some("button")
-                        && (field(node, "id") == Some("android:id/button1")
-                            || field(node, "text")
-                                .is_some_and(|text| text.eq_ignore_ascii_case("save")))
-                })
-                .map(reference)
-                .ok_or_else(|| {
-                    failed(
-                        "confirm",
-                        OperatorError::new("failed", "the save picker has no save button"),
-                    )
-                })?;
+                let confirm = self
+                    .operator
+                    .pickers()
+                    .and_then(|pickers| pickers.save_button(&snapshot))
+                    .ok_or_else(|| {
+                        failed(
+                            "confirm",
+                            OperatorError::new("failed", "the save picker has no save button"),
+                        )
+                    })?;
                 check("confirm")?;
                 let dialog = snapshot["dialog"].clone();
                 let mark = |confirmed: Option<String>| {
@@ -676,10 +751,30 @@ impl Presentations {
                     }
                 };
                 // From the press on a document may exist, whatever the act answers.
-                let after = self.act_for(&canceled, run_id, runtime, |ops| {
+                let mut after = self.act_for(&canceled, run_id, runtime, |ops| {
                     mark(None);
                     ops.click(&dialog, &confirm)
                 });
+                // A picker still redrawing outdates the snapshot: one retry on a fresh one of
+                // the same picker, still naming `saved`, with the same save button.
+                if matches!(&after, Err(error) if error.code == "stale") {
+                    let fresh = self
+                        .act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
+                        .map_err(|error| failed("confirm", error))?;
+                    same_picker(&pinned, &fresh).map_err(|error| failed("confirm", error))?;
+                    let again = recheck_save(&snapshot, &confirm, &fresh, &saved, |snapshot| {
+                        self.operator
+                            .pickers()
+                            .and_then(|pickers| pickers.save_button(snapshot))
+                    })
+                    .map_err(|error| failed("confirm", error))?;
+                    check("confirm")?;
+                    let dialog = fresh["dialog"].clone();
+                    after = self.act_for(&canceled, run_id, runtime, |ops| {
+                        mark(None);
+                        ops.click(&dialog, &again)
+                    });
+                }
                 let after = after.map_err(|error| failed("confirm", error))?;
                 if !after.get("dialog").is_none_or(Value::is_null) {
                     return Err(failed(
@@ -690,7 +785,14 @@ impl Presentations {
                         ),
                     ));
                 }
+                let made = self.made_by_save(token, request_id, &saved);
                 mark(Some(saved));
+                if let Some(made) = made {
+                    let mut book = self.lock();
+                    if let Some(drive) = Self::drive_mut(&mut book, token, request_id) {
+                        drive.made = Some(made);
+                    }
+                }
                 Ok(())
             }
             WireShown::Open { document } => {
@@ -707,111 +809,150 @@ impl Presentations {
                         OperatorError::new("stale", "the fixture document was removed"),
                     )
                 })?;
-                // The list shows titles, not document ids: the fixture is told apart
-                // by being the one row of its name in Downloads, the folder we open.
-                self.set_step(token, request_id, "navigate");
-                check("navigate")?;
-                let roots = find(&snapshot["nodes"], &|node| {
-                    field(node, "label") == Some("Show roots")
-                })
-                .map(reference)
-                .ok_or_else(|| {
-                    failed(
-                        "navigate",
-                        OperatorError::new("failed", "the picker has no roots button"),
-                    )
+                let pickers = self.operator.pickers().ok_or_else(|| {
+                    failed("navigate", OperatorError::new("unsupported", "no pickers"))
                 })?;
-                let dialog = snapshot["dialog"].clone();
-                self.act_for(&canceled, run_id, runtime, |ops| ops.click(&dialog, &roots))
-                    .map_err(|error| failed("navigate", error))?;
-                snapshot = self
-                    .act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
-                    .map_err(|error| failed("navigate", error))?;
-                let downloads = find_all(&snapshot["nodes"], &|node| {
-                    field(node, "text") == Some("Downloads")
-                        && field(node, "id") == Some("android:id/title")
-                });
-                let [downloads] = downloads.as_slice() else {
-                    return Err(failed(
-                        "navigate",
-                        OperatorError::new(
-                            "failed",
-                            format!("the roots list shows {} Downloads roots", downloads.len()),
-                        ),
-                    ));
-                };
-                let downloads = reference(downloads);
-                let dialog = snapshot["dialog"].clone();
-                self.act_for(&canceled, run_id, runtime, |ops| {
-                    ops.click(&dialog, &downloads)
-                })
-                .map_err(|error| failed("navigate", error))?;
-                snapshot = self
-                    .act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
-                    .map_err(|error| failed("navigate", error))?;
-                let folder = find(&snapshot["nodes"], &|node| {
-                    field(node, "id").is_some_and(|id| id.ends_with(":id/breadcrumb_text"))
-                })
-                .and_then(|node| field(node, "text"));
-                if folder != Some("Downloads") {
-                    return Err(failed(
-                        "navigate",
-                        OperatorError::new(
-                            "failed",
-                            format!("the picker shows {folder:?}, not Downloads"),
-                        ),
-                    ));
-                }
-                self.set_step(token, request_id, "choose");
-                let titled = find_all(&snapshot["nodes"], &|node| {
-                    field(node, "text") == Some(name.as_str())
-                        && field(node, "id") == Some("android:id/title")
-                });
-                let [pick] = titled.as_slice() else {
-                    return Err(failed(
-                        "choose",
-                        OperatorError::new(
-                            "not_found",
-                            format!("Downloads lists {} rows titled {name:?}", titled.len()),
-                        ),
-                    ));
-                };
-                let pick = reference(pick);
-                let store = self.operator.documents().ok_or_else(|| {
-                    failed("choose", OperatorError::new("unsupported", "no documents"))
-                })?;
-                match store.named(&name) {
-                    Ok(rows) if rows.len() == 1 && rows[0].id == row => {}
-                    Ok(rows) => {
-                        return Err(failed(
-                            "choose",
-                            OperatorError::new(
-                                "failed",
-                                format!(
-                                    "Downloads holds {} documents named {name:?}; the fixture is not the only one",
-                                    rows.len()
-                                ),
-                            ),
-                        ));
+                let routes = pickers.open_route(&name);
+                let mut at = 0;
+                while at < routes.len() {
+                    self.set_step(token, request_id, routes[at].step);
+                    let until = Instant::now() + STEP_WITHIN;
+                    let target = loop {
+                        check(routes[at].step)?;
+                        same_picker(&pinned, &snapshot)
+                            .map_err(|error| failed(routes[at].step, error))?;
+                        // The picker reopens where it was last left: navigation is skipped only
+                        // to a step whose starting screen the backend proves is on screen.
+                        let navigations = routes[at..]
+                            .iter()
+                            .take_while(|route| route.step == "navigate")
+                            .count();
+                        let ahead = (at + 1..=at + navigations)
+                            .rev()
+                            .filter(|later| *later < routes.len())
+                            .filter(|later| pickers.proves_start(&name, *later, &snapshot))
+                            .find_map(|later| {
+                                (routes[later].locate)(&snapshot)
+                                    .ok()
+                                    .map(|target| (later, target))
+                            });
+                        if let Some((later, target)) = ahead {
+                            at = later;
+                            self.set_step(token, request_id, routes[at].step);
+                            break target;
+                        }
+                        match (routes[at].locate)(&snapshot) {
+                            Ok(target) => break target,
+                            Err(miss) if miss.retry && Instant::now() < until => {
+                                std::thread::sleep(Duration::from_millis(150));
+                                snapshot = self
+                                    .act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
+                                    .map_err(|error| failed(routes[at].step, error))?;
+                            }
+                            Err(miss) => return Err(failed(routes[at].step, miss.error)),
+                        }
+                    };
+                    let route = &routes[at];
+                    let step = route.step;
+                    // Before every choosing tap, the confirm included: the fixture is still the
+                    // one document of its name.
+                    if step == "choose" {
+                        self.prove_only(&name, row)
+                            .map_err(|error| failed(step, error))?;
                     }
-                    Err(error) => return Err(failed("choose", error)),
+                    check(step)?;
+                    let dialog = snapshot["dialog"].clone();
+                    let mut after = self.act_for(&canceled, run_id, runtime, |ops| {
+                        ops.click(&dialog, &target)
+                    });
+                    // As for the save button: one retry on a fresh snapshot of the same picker,
+                    // the step's target re-resolved there and still the same control.
+                    if matches!(&after, Err(error) if error.code == "stale") {
+                        let fresh = self
+                            .act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
+                            .map_err(|error| failed(step, error))?;
+                        same_picker(&pinned, &fresh).map_err(|error| failed(step, error))?;
+                        let again =
+                            (route.locate)(&fresh).map_err(|miss| failed(step, miss.error))?;
+                        same_control(&snapshot, &target, &fresh, &again)
+                            .map_err(|error| failed(step, error))?;
+                        if step == "choose" {
+                            self.prove_only(&name, row)
+                                .map_err(|error| failed(step, error))?;
+                        }
+                        check(step)?;
+                        let dialog = fresh["dialog"].clone();
+                        after = self
+                            .act_for(&canceled, run_id, runtime, |ops| ops.click(&dialog, &again));
+                    }
+                    let after = after.map_err(|error| failed(step, error))?;
+                    if route.closes {
+                        if !after.get("dialog").is_none_or(Value::is_null) {
+                            return Err(failed(
+                                step,
+                                OperatorError::new(
+                                    "failed",
+                                    "the picker stayed up after choosing the document",
+                                ),
+                            ));
+                        }
+                        return Ok(());
+                    }
+                    same_picker(&pinned, &after).map_err(|error| failed(step, error))?;
+                    snapshot = if after.get("nodes").is_some() {
+                        after
+                    } else {
+                        self.act_for(&canceled, run_id, runtime, |ops| ops.snapshot())
+                            .map_err(|error| failed(step, error))?
+                    };
+                    at += 1;
                 }
-                check("choose")?;
-                let dialog = snapshot["dialog"].clone();
-                let after = self
-                    .act_for(&canceled, run_id, runtime, |ops| ops.click(&dialog, &pick))
-                    .map_err(|error| failed("choose", error))?;
-                if !after.get("dialog").is_none_or(Value::is_null) {
-                    return Err(failed(
-                        "choose",
-                        OperatorError::new(
-                            "failed",
-                            "the picker stayed up after choosing the document",
-                        ),
-                    ));
-                }
-                Ok(())
+                Err(failed(
+                    "choose",
+                    OperatorError::new("failed", "the route ended with the picker still up"),
+                ))
             }
+        }
+    }
+
+    /// For a store whose saves the session removes: the one document of `name` newer than the
+    /// dialog, right after the picker closed. `None` leaves the save for the attempt to report.
+    fn made_by_save(&self, token: &str, request_id: &str, name: &str) -> Option<u64> {
+        let store = self
+            .operator
+            .documents()
+            .filter(|store| store.removes_saves())?;
+        let baseline = {
+            let mut book = self.lock();
+            Self::drive_mut(&mut book, token, request_id)?
+                .baseline
+                .clone()?
+        };
+        let rows = store.named(name).ok()?;
+        match rows.as_slice() {
+            [only] if baseline.is_new(only.id) => {
+                store.adopt(only.id, name);
+                Some(only.id)
+            }
+            _ => None,
+        }
+    }
+
+    /// The fixture is the one document of its name, the row it was created as.
+    fn prove_only(&self, name: &str, row: u64) -> Result<(), OperatorError> {
+        let store = self
+            .operator
+            .documents()
+            .ok_or_else(|| OperatorError::new("unsupported", "no documents"))?;
+        match store.named(name)? {
+            rows if rows.len() == 1 && rows[0].id == row => Ok(()),
+            rows => Err(OperatorError::new(
+                "failed",
+                format!(
+                    "Downloads holds {} documents named {name:?}; the fixture is not the only one",
+                    rows.len()
+                ),
+            )),
         }
     }
 
@@ -822,7 +963,7 @@ impl Presentations {
         runtime: u64,
         answer: &WireShown,
         canceled: &AtomicBool,
-    ) -> Result<Option<u64>, WireError> {
+    ) -> Result<Option<Baseline>, WireError> {
         match self.act_for(canceled, run_id, runtime, |ops| ops.snapshot()) {
             Ok(snapshot) => {
                 return Err(refuse(
@@ -843,7 +984,7 @@ impl Presentations {
             Err(error) => return Err(wire(error)),
         }
         if matches!(answer, WireShown::Save { .. }) {
-            Ok(Some(self.documents()?.latest().map_err(wire)?))
+            Ok(Some(self.documents()?.baseline().map_err(wire)?))
         } else {
             Ok(None)
         }
@@ -892,7 +1033,21 @@ impl Presentations {
                 ),
             ));
         };
-        if drive.baseline.is_none_or(|baseline| id <= baseline) {
+        // Where saves are removed, only the row the drive saw made; elsewhere a row newer than
+        // the dialog.
+        if store.removes_saves() && drive.made != Some(id) {
+            return Err(refuse(
+                code::CLEANUP_FAILED,
+                format!(
+                    "a late save of {name:?} names a document the drive did not see made; nothing was removed"
+                ),
+            ));
+        }
+        if !drive
+            .baseline
+            .as_ref()
+            .is_some_and(|baseline| baseline.is_new(id))
+        {
             return Err(refuse(
                 code::CLEANUP_FAILED,
                 format!(
@@ -980,6 +1135,7 @@ impl OperatorPresentation for Presentations {
                     runtime,
                     drives: Vec::new(),
                     documents: carried,
+                    saves: Vec::new(),
                     canceled_early: HashSet::new(),
                     ended: None,
                     ended_order: 0,
@@ -1085,6 +1241,7 @@ impl OperatorPresentation for Presentations {
                 canceled: Arc::clone(&canceled),
                 pressed: false,
                 confirmed: None,
+                made: None,
                 completed: false,
                 accounted: false,
             });
@@ -1226,14 +1383,17 @@ impl OperatorPresentation for Presentations {
                 .get(id)
                 .and_then(|doc| documents.map(|store| store.grant(doc.row)))
         };
-        let wanted_grant = match held
+        let (wanted_grant, wanted_row) = match held
             .drives
             .iter()
             .find(|d| d.request_id == params.request_id)
             .map(|d| &d.answer)
         {
-            Some(WireShown::Open { document }) => grant_of(document),
-            _ => None,
+            Some(WireShown::Open { document }) => (
+                grant_of(document),
+                held.documents.get(document).map(|doc| doc.row),
+            ),
+            _ => (None, None),
         };
         let drive = held
             .drives
@@ -1253,6 +1413,7 @@ impl OperatorPresentation for Presentations {
                 ),
             });
         }
+        let mut saved = None;
         if drive.status == Some(DriveStatus::Performed) {
             let mismatch = match (&drive.answer, &params.outcome) {
                 (WireShown::Cancel(_), WireOutcome::Canceled) => None,
@@ -1260,10 +1421,23 @@ impl OperatorPresentation for Presentations {
                     let confirmed = drive.confirmed.clone().unwrap_or_default();
                     // A row must be newer than the dialog; a save's download id is the
                     // dialog's own answer to the press this drive made.
+                    let removes = documents.is_some_and(|store| store.removes_saves());
                     let fresh = match documents.map(|store| store.place(grant)) {
-                        Some(Placed::Row(id)) => {
-                            drive.baseline.is_some_and(|baseline| id > baseline)
+                        // A store the session removes saves from: only the row seen made.
+                        Some(Placed::Row(id)) if removes => {
+                            let made = drive.made == Some(id);
+                            if made && *name == confirmed {
+                                saved = Some(Document {
+                                    row: id,
+                                    name: name.clone(),
+                                });
+                            }
+                            made
                         }
+                        Some(Placed::Row(id)) => drive
+                            .baseline
+                            .as_ref()
+                            .is_some_and(|baseline| baseline.is_new(id)),
                         Some(Placed::Opaque) => true,
                         _ => false,
                     };
@@ -1281,8 +1455,14 @@ impl OperatorPresentation for Presentations {
                 }
                 (WireShown::Open { .. }, WireOutcome::Ok { grant, .. }) => {
                     let decode = super::android::percent_decode;
-                    match &wanted_grant {
-                        Some(wanted) if decode(wanted) == decode(grant) => None,
+                    // The grant names the fixture, and it is still the row the fixture was made as.
+                    let placed = documents.map(|store| store.place(grant));
+                    match (&wanted_grant, wanted_row, placed) {
+                        (Some(wanted), Some(row), Some(Placed::Row(id)))
+                            if decode(wanted) == decode(grant) && id == row =>
+                        {
+                            None
+                        }
                         _ => Some("the app's grant is not the fixture document's".into()),
                     }
                 }
@@ -1298,6 +1478,12 @@ impl OperatorPresentation for Presentations {
             }
         }
         let report = drive.report();
+        if report.status == DriveStatus::Performed
+            && let Some(saved) = saved
+            && documents.is_some_and(|store| store.removes_saves())
+        {
+            held.saves.push(saved);
+        }
         self.changed.notify_all();
         Ok(CompleteResult { drive: report })
     }
@@ -1348,6 +1534,23 @@ impl OperatorPresentation for Presentations {
         for drive in &unreported {
             if let Some(why) = self.unreported(drive) {
                 result.failures.push(why);
+            }
+        }
+        let saves = {
+            let mut book = self.lock();
+            book.tokens
+                .get_mut(&params.token)
+                .map(|held| std::mem::take(&mut held.saves))
+                .unwrap_or_default()
+        };
+        if let Some(store) = self.operator.documents() {
+            for save in saves {
+                if let Err(error) = store.remove(save.row) {
+                    result.failures.push(format!(
+                        "the saved document {:?} was not removed: {}",
+                        save.name, error.message
+                    ));
+                }
             }
         }
         Ok(result)

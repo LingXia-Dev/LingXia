@@ -169,9 +169,10 @@ test('saves', { requires: { systemDialogs: true } }, async (t) => {
 });
 ```
 
-- `{ shown: true }` shows the real picker and the dev session answers it; without it the
-  answer is booked and no picker appears. Android and HarmonyOS only (`pick.saveFile`,
-  `pick.file.readwrite`); elsewhere the test skips through `requires.systemDialogs`.
+- `{ shown: true }` drives the real picker on Android and HarmonyOS phones on USB; desktop
+  pickers return plain paths, so tests there use booked answers and `requires.systemDialogs`
+  skips. Without it the answer is booked and no picker appears (`pick.saveFile`,
+  `pick.file.readwrite`).
 - A shown pick takes a `documents.create` document, never a path; documents and saved files
   are removed when the test ends, so a retry creates its own. Use a fresh save name: saving
   over an existing file makes the picker rename it, which fails the test.

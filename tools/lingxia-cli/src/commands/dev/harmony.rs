@@ -49,6 +49,14 @@ pub(super) fn execute_harmony(ctx: DevContext) -> Result<()> {
     }
     // Bind every IPv4 interface so both USB reverse (`127.0.0.1`) and wireless LAN work.
     let (mut server, ports) = start_forwarded_server_lan(&ctx, platform_name)?;
+    // Dialogs are driven over USB only, with `hdc shell uitest`.
+    server.set_operator(super::operator::DialogOperator::new(
+        "harmony",
+        Some(Arc::new(super::operator::harmony::HarmonyBackend::new(
+            super::operator::harmony::usb_serial(ctx.device.as_deref()),
+            bundle_name.clone(),
+        ))),
+    ));
     let host_ws_url = server.ws_url();
     let session = server.session().clone();
 

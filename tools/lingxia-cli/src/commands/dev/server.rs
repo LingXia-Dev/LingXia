@@ -195,7 +195,9 @@ impl DevServerHandle {
 
     /// The session's dialog operator; it stops with the session.
     pub(crate) fn set_operator(&self, operator: super::operator::DialogOperator) {
-        let _ = self.state.operator.set(Arc::new(operator));
+        let operator = Arc::new(operator);
+        operator.attach();
+        let _ = self.state.operator.set(operator);
     }
 
     /// Ends the operator on its own thread, so the caller's other teardown

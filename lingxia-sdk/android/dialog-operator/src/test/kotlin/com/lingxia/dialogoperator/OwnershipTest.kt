@@ -135,4 +135,19 @@ class OwnershipTest {
         val both = dump.substring(0, start) + tree + dump.substring(start)
         assertTrue(reason(verdict(both, Expect(null, app, 10347, null))).contains("does not know"))
     }
+
+    @Test
+    fun an_api_34_dump_with_padded_records_and_display_ids_is_read() {
+        // vivo V2157A, API 34: AOSP DocumentsUI, `* Hist  #2` and `t28 d0}`.
+        val api34 = javaClass.getResource("/save-picker-activities-api34.txt")!!.readText()
+        val aosp = DialogComponents("com.android.documentsui/com.android.documentsui.picker.PickActivity", null, null)
+        val top = Ownership.parse(api34).first()
+        assertEquals("8c9873", top.token)
+        assertEquals(28, top.task)
+        assertEquals(10312, top.launchedFromUid)
+        assertEquals("$app/com.lingxia.lxapp.LxAppActivity", top.resultTo)
+        assertEquals(28, top.resultToTask)
+        val owned = Ownership.verdict(Ownership.parse(api34), Expect(DialogClass.SAVE_PICKER, app, 10312, Ownership.CREATE_DOCUMENT), aosp)
+        assertTrue("$owned", owned is Verdict.Owned)
+    }
 }
