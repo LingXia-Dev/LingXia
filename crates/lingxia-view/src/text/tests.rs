@@ -270,7 +270,14 @@ fn synthetic_italic_leans_right_and_ink_bounds_contain_pixels() {
         let raster = display.rasterize().unwrap();
         let mut sum = 0.0;
         let mut count = 0.0;
-        for (index, pixel) in raster.pixels.data_as_u8_slice().chunks_exact(4).enumerate() {
+        for (index, pixel) in raster
+            .pixels
+            .data_as_u8_slice()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+        {
             if pixel[0] < 128 {
                 let x = (index % 240) as f32;
                 let y = (index / 240) as f32;
@@ -373,7 +380,9 @@ fn font_weight_inherits_and_explicit_children_override_it() {
         frame
             .pixels
             .data_as_u8_slice()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|pixel| (255 - pixel[0]) as u64)
             .sum::<u64>()
     };

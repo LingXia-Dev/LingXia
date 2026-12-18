@@ -351,7 +351,7 @@ pub(crate) fn composite_rgba_surfaces(
 
 #[cfg(any(target_os = "android", test))]
 fn unpremultiply_rgba_in_place(rgba: &mut [u8]) {
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
         if alpha != 0 && alpha != 255 {
             for channel in &mut pixel[..3] {
@@ -434,7 +434,12 @@ fn composite_under_in_place(
     for y in y0..y1 {
         let win_row = &mut win_raw[(y as usize) * win_stride + dst_x0 * 4..][..span * 4];
         let frm_row = &frm_raw[((y - dy) as usize) * frm_stride + src_x0 * 4..][..span * 4];
-        for (top, bot) in win_row.chunks_exact_mut(4).zip(frm_row.chunks_exact(4)) {
+        for (top, bot) in win_row
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(frm_row.as_chunks::<4>().0)
+        {
             let ta = top[3];
             if ta == 255 {
                 continue;

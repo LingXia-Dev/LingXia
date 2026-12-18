@@ -626,7 +626,9 @@ mod tests {
             bitmap
                 .pixels
                 .data_as_u8_slice()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|p| p[3] == 255)
         );
     }
@@ -742,7 +744,9 @@ mod tests {
             bitmap
                 .pixels
                 .data_as_u8_slice()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[3] == 255 && (i16::from(pixel[0]) - 90).abs() < 3)
         );
     }

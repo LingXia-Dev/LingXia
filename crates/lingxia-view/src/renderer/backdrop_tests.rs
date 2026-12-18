@@ -303,7 +303,13 @@ fn gpu_saturation_matches_cpu_and_keeps_batched_parameters_independent() {
     let device = &context.devices[id].device;
     let queue = &context.devices[id].queue;
     let mut input = Pixmap::new(SIZE, SIZE);
-    for (index, pixel) in input.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in input
+        .data_as_u8_slice_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         let x = index % SIZE as usize;
         let y = index / SIZE as usize;
         let alpha = [0, 1, 17, 128, 255][y % 5];
@@ -437,15 +443,24 @@ fn gpu_saturation_matches_cpu_and_keeps_batched_parameters_independent() {
     let mut reference = Pixmap::new(SIZE, SIZE);
     for (destination, source_row) in reference
         .data_as_u8_slice_mut()
-        .chunks_exact_mut(SIZE as usize * 4)
-        .zip(before.chunks_exact(READBACK_STRIDE as usize))
+        .as_chunks_mut::<{ SIZE as usize * 4 }>()
+        .0
+        .iter_mut()
+        .zip(before.as_chunks::<{ READBACK_STRIDE as usize }>().0)
     {
         destination.copy_from_slice(&source_row[..SIZE as usize * 4]);
     }
     amount.apply(&mut reference);
     for (actual, expected) in after
-        .chunks_exact(READBACK_STRIDE as usize)
-        .zip(reference.data_as_u8_slice().chunks_exact(SIZE as usize * 4))
+        .as_chunks::<{ READBACK_STRIDE as usize }>()
+        .0
+        .iter()
+        .zip(
+            reference
+                .data_as_u8_slice()
+                .as_chunks::<{ SIZE as usize * 4 }>()
+                .0,
+        )
     {
         for (actual, expected) in actual[..SIZE as usize * 4].iter().zip(expected) {
             assert!(actual.abs_diff(*expected) <= 1);

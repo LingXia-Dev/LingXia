@@ -2297,7 +2297,7 @@ mod tests {
         crate::scene::webview::set_ready(covered_wv.scope, &covered_wv.web_id, false);
 
         let mut green = vello_gpu::Pixmap::new(20, 20);
-        for pixel in green.data_as_u8_slice_mut().chunks_exact_mut(4) {
+        for pixel in green.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
             pixel.copy_from_slice(&[0, 255, 0, 255]);
         }
         let key = crate::scene::webview::make_key(wv.scope, &wv.web_id);
@@ -2362,7 +2362,13 @@ mod tests {
         let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
         let (width, height, device) = presenter.draw_offscreen(1, &laid_out).unwrap();
         assert_eq!((width, height), (120, 90));
-        assert!(device.chunks_exact(4).any(|p| p[..3] != [255, 255, 255]));
+        assert!(
+            device
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[..3] != [255, 255, 255])
+        );
         for live in [1.0, 1.25, 2.0, 3.0] {
             let mut shown = laid_out.clone();
             shown.raster_at(live);

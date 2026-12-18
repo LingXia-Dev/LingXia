@@ -146,7 +146,7 @@ mod tests {
     fn a_frame_saturated_whole_matches_each_pixel_saturated_alone() {
         let mut pixels = crate::pixmap::Pixmap::new(37, 11);
         let mut seed = 0x9e37_79b9u32;
-        for p in pixels.data_as_u8_slice_mut().chunks_exact_mut(4) {
+        for p in pixels.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let a = (seed >> 24) as u8;
             p[3] = a;
@@ -159,7 +159,7 @@ mod tests {
             let mut whole = pixels.clone();
             saturation.apply(&mut whole);
             let mut alone = pixels.clone();
-            for p in alone.data_as_u8_slice_mut().chunks_exact_mut(4) {
+            for p in alone.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
                 saturation.pixel(p, false);
             }
             assert_eq!(

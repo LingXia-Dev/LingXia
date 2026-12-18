@@ -146,7 +146,13 @@ mod tests {
         let draw = |y0: i32, rows: i32| {
             drawn.fetch_add(1, Ordering::Relaxed);
             let mut strip = Pixmap::new(101, rows as u16);
-            for (i, p) in strip.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+            for (i, p) in strip
+                .data_as_u8_slice_mut()
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .enumerate()
+            {
                 let (x, y) = (i % 101, y0 as usize + i / 101);
                 p.copy_from_slice(&[x as u8, y as u8, 0, 255]);
             }

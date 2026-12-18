@@ -18,7 +18,13 @@ fn display(scale: f32, offset: f32) -> DisplayList {
         .compose(&HashMap::from([(id, offset)]))
         .unwrap();
     let mut photo = Pixmap::new(4, 4);
-    for (index, pixel) in photo.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in photo
+        .data_as_u8_slice_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         pixel.copy_from_slice(if index % 4 < 2 {
             &[200, 0, 0, 200]
         } else {
@@ -303,7 +309,9 @@ fn matches_backdrop_cpu(actual: &[u8], expected: &crate::Frame, scale: f32, what
         ((px - cx).hypot(py - cy) - radius).abs() < 1.0
     };
     for (index, (a, b)) in actual
-        .chunks_exact(512)
+        .as_chunks::<512>()
+        .0
+        .iter()
         .flat_map(|row| row[..96 * 4].iter())
         .zip(expected.pixels.data_as_u8_slice())
         .enumerate()
@@ -331,7 +339,7 @@ fn shared_renderer_preserves_interleaved_page_pixels_and_retained_outputs() {
     let queue = &context.devices[id].queue;
     let mut changed_image = display(1.5, 12.0);
     let mut photo = Pixmap::new(4, 4);
-    for pixel in photo.data_as_u8_slice_mut().chunks_exact_mut(4) {
+    for pixel in photo.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[0, 0, 220, 220]);
     }
     changed_image
@@ -449,7 +457,9 @@ fn sibling_groups_share_one_pass_into_the_surface_they_sit_in() {
         let actual = crate::renderer::backdrop_tests::readback(device, queue, output.texture());
         let expected = display.rasterize().unwrap();
         for (index, (a, b)) in actual
-            .chunks_exact(512)
+            .as_chunks::<512>()
+            .0
+            .iter()
             .flat_map(|row| row[..96 * 4].iter())
             .zip(expected.pixels.data_as_u8_slice())
             .enumerate()
@@ -479,7 +489,9 @@ fn a_fill_that_covers_another_leaves_no_seam_at_a_fractional_scale() {
         let bleed = frame
             .pixels
             .data_as_u8_slice()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .position(|pixel| pixel[0].saturating_sub(pixel[1]) > 4);
         assert_eq!(bleed, None, "the red underlay shows at scale {scale}");
     }
@@ -502,7 +514,9 @@ fn a_clipped_fill_that_covers_its_clip_leaves_no_seam_at_a_fractional_scale() {
         let bleed = frame
             .pixels
             .data_as_u8_slice()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .position(|pixel| pixel[0].saturating_sub(pixel[1]) > 4);
         assert_eq!(bleed, None, "the red clip owner shows at scale {scale}");
     }

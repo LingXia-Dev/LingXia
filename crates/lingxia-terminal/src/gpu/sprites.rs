@@ -548,13 +548,19 @@ mod tests {
     fn blocks_cover_what_they_name() {
         let full = draw(0x2588, 1, 8.0, 16.0, 12.0).expect("full block");
         assert!(
-            full.pixels.chunks_exact(4).all(|texel| texel[3] == 0xff),
+            full.pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|texel| texel[3] == 0xff),
             "the full block leaves no gap"
         );
         let lower = draw(0x2584, 1, 8.0, 16.0, 12.0).expect("lower half");
         let covered = lower
             .pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|texel| texel[3] > 0)
             .count();
         let total = (lower.width * lower.height) as usize;

@@ -2295,7 +2295,7 @@ mod tests {
             .iter()
             .map(|e| e.id.clone())
             .collect();
-        assert_eq!(listed, [kept.id.clone()]);
+        assert_eq!(listed, std::slice::from_ref(&kept.id));
     }
 
     #[test]

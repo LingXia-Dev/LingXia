@@ -185,14 +185,18 @@ fn transparent_text_and_inputs_keep_geometry_without_visible_ink() {
             .unwrap()
             .pixels
             .data_as_u8_slice()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[0] < 200)
     );
     let transparent = transparent.rasterize().unwrap();
     let ink = transparent
         .pixels
         .data_as_u8_slice()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
         .find(|(_, pixel)| pixel.iter().any(|channel| *channel < 254));
     assert!(

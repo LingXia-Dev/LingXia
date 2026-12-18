@@ -15,7 +15,13 @@ fn page(body: &str, scale: f32) -> DisplayList {
         .layout(side, side, scale)
         .unwrap();
     let mut photo = Pixmap::new(8, 8);
-    for (index, pixel) in photo.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in photo
+        .data_as_u8_slice_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         pixel.copy_from_slice(if (index % 8 + index / 8) % 2 == 0 {
             &[200, 0, 0, 255]
         } else {
@@ -368,7 +374,13 @@ fn a_paint_an_opaque_image_covers_is_left_out_and_no_pixel_changes() {
         )
     };
     let mut photo = Pixmap::new(16, 12);
-    for (index, pixel) in photo.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in photo
+        .data_as_u8_slice_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         pixel.copy_from_slice(&[(index * 37 % 256) as u8, (index * 11 % 256) as u8, 90, 255]);
     }
     photo.set_may_have_transparency(false);
@@ -432,7 +444,7 @@ fn a_web_view_on_the_cpu_draws_its_capture_at_its_own_size_inside_its_box() {
         });
         assert!(display.image_sources().any(|src| src == picture));
         let mut capture = Pixmap::new((80.0 * scale) as u16, (20.0 * scale) as u16);
-        for pixel in capture.data_as_u8_slice_mut().chunks_exact_mut(4) {
+        for pixel in capture.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
             pixel.copy_from_slice(&GREEN);
         }
         display

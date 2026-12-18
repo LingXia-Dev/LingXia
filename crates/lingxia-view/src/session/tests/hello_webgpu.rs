@@ -183,7 +183,10 @@ fn shown_rgba(page: &ViewSession) -> Result<(u32, u32, Vec<u8>), String> {
     let mut rgba = Vec::with_capacity((width * height * 4) as usize);
     for y in 0..height {
         let start = (y * row) as usize;
-        for chunk in bytes[start..start + (width * 4) as usize].chunks_exact(4) {
+        for chunk in bytes[start..start + (width * 4) as usize]
+            .as_chunks::<4>()
+            .0
+        {
             if bgra {
                 rgba.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
             } else {
@@ -374,7 +377,9 @@ fn run_every_hello_webgpu_page() {
     let (w, h, rgba) = shown_rgba(&page).expect("Pond's frames reach the compositor");
     assert!(w > 0 && h > 0, "Pond produced a non-empty frame: {w}x{h}");
     let non_water = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| {
             px[0].abs_diff(0x0e) > 10 || px[1].abs_diff(0x3a) > 10 || px[2].abs_diff(0x4a) > 10
         })

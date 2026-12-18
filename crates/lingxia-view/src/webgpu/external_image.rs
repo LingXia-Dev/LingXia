@@ -117,7 +117,9 @@ mod tests {
         let b = bitmap();
         let f = texels(Some(&b), [0, 0], [1, 1], false, false, F::Rgba32Float);
         let v: Vec<f32> = f
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect();
         assert_eq!(v, [1.0, 0.0, 0.0, 128.0 / 255.0]);

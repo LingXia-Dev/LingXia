@@ -344,7 +344,9 @@ mod tests {
         queue.submit([encoder.finish()]);
         let row = reduced(height) as usize / 2 * 512;
         readback(device, queue, &target)[row..row + reduced(width) as usize * 4]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|pixel| pixel[0])
             .collect()
     }

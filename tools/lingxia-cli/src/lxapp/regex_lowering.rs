@@ -366,7 +366,7 @@ mod tests {
         let code = "const p = /\\P{Script=Ogham}/u;";
         assert_eq!(
             lower(code).unwrap(),
-            format!("const p = /[\\u{{0}}-\\u{{167F}}\\u{{169D}}-\\u{{10FFFF}}]/u;")
+            "const p = /[\\u{0}-\\u{167F}\\u{169D}-\\u{10FFFF}]/u;"
         );
         let code = "const p = /[\\p{Cs}]/u;";
         assert_eq!(lower(code).unwrap(), "const p = /[\\u{D800}-\\u{DFFF}]/u;");

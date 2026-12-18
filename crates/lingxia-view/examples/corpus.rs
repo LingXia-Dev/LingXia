@@ -59,9 +59,11 @@ fn compare_composed(
     let mut diff = lingxia_view::pixmap::Pixmap::new(flat.width(), flat.height());
     for ((a, b), out) in flat
         .data_as_u8_slice()
-        .chunks_exact(4)
-        .zip(composed.data_as_u8_slice().chunks_exact(4))
-        .zip(diff.data_as_u8_slice_mut().chunks_exact_mut(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(composed.data_as_u8_slice().as_chunks::<4>().0)
+        .zip(diff.data_as_u8_slice_mut().as_chunks_mut::<4>().0)
     {
         for channel in 0..4 {
             let d = a[channel].abs_diff(b[channel]);

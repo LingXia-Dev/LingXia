@@ -1168,7 +1168,7 @@ mod tests {
                 .unwrap();
             let data = readback(device, queue, &texture);
             let (mut coloured, mut white) = (0, 0);
-            for pixel in data.chunks_exact(4) {
+            for pixel in data.as_chunks::<4>().0 {
                 let [low, high] = [
                     pixel[..3].iter().min().unwrap(),
                     pixel[..3].iter().max().unwrap(),

@@ -20,8 +20,10 @@ fn zero_opacity_contains_input_decorations_without_removing_semantics() {
         frame
             .pixels
             .data_as_u8_slice()
-            .chunks_exact(4)
-            .all(|pixel| pixel == [255, 255, 255, 255])
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [255, 255, 255, 255])
     );
 }
 
@@ -654,8 +656,10 @@ fn blink_hides_only_caret_without_changing_editor_or_rerunning_view() {
     let mut changed = 0;
     for (index, (a, b)) in on
         .data_as_u8_slice()
-        .chunks_exact(4)
-        .zip(off.data_as_u8_slice().chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(off.data_as_u8_slice().as_chunks::<4>().0)
         .enumerate()
     {
         if a == b {

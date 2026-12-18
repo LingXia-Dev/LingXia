@@ -231,7 +231,7 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
     let key = crate::scene::webview::make_key(wv.scope, &wv.web_id);
     crate::scene::webview::set_ready(wv.scope, &wv.web_id, true);
     let mut green = crate::pixmap::Pixmap::new(50, 50);
-    for pixel in green.data_as_u8_slice_mut().chunks_exact_mut(4) {
+    for pixel in green.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[0, 255, 0, 255]);
     }
     assert!(page.bind_web_picture(&key, crate::scene::image::Bitmap::from_pixels(green)));
@@ -319,7 +319,7 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
     let mut before = page.layout(140, 120, 1.0).unwrap();
     before.web_pictures = true;
     let mut red = crate::pixmap::Pixmap::new(50, 50);
-    for pixel in red.data_as_u8_slice_mut().chunks_exact_mut(4) {
+    for pixel in red.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[255, 0, 0, 255]);
     }
     assert!(page.bind_web_picture(&key, crate::scene::image::Bitmap::from_pixels(red)));
