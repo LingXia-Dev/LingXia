@@ -60,9 +60,15 @@ impl DisplayList {
             if ends[cross] <= starts[cross] {
                 return Ok(self);
             }
-            let start = bounds[axis];
-            let end = start + bounds[axis + 2];
-            let delta = if starts[axis] < start || ends[axis] - starts[axis] > bounds[axis + 2] {
+            let mut start = bounds[axis];
+            let mut end = start + bounds[axis + 2];
+            // Over a root scroll, a fixed bar at its top or bottom edge (a toolbar above the
+            // keyboard) covers it as the keyboard does.
+            if scroll.parent.is_none() {
+                [start, end] =
+                    self.clear_of_fixed(identity, axis, [starts[cross], ends[cross]], [start, end]);
+            }
+            let delta = if starts[axis] < start || ends[axis] - starts[axis] > end - start {
                 starts[axis] - start
             } else {
                 (ends[axis] - end).max(0.0)
@@ -95,6 +101,43 @@ impl DisplayList {
             *offsets = candidate;
             Ok(display)
         }
+    }
+
+    /// `visible` (start, end on `axis`) less the fixed boxes across `span` on the cross axis
+    /// that sit at one of its edges, each in the half of it beside that edge; one reaching
+    /// past the middle is an overlay, not a bar, and is left out.
+    fn clear_of_fixed(
+        &self,
+        identity: &str,
+        axis: usize,
+        span: [f32; 2],
+        visible: [f32; 2],
+    ) -> [f32; 2] {
+        let cross = 1 - axis;
+        let [mut start, mut end] = visible;
+        let middle = (start + end) / 2.0;
+        let related = |other: &str| {
+            let within = |a: &str, b: &str| {
+                a.len() > b.len() && a.starts_with(b) && a.as_bytes()[b.len()] == b'/'
+            };
+            other == identity || within(identity, other) || within(other, identity)
+        };
+        for node in self.nodes.iter() {
+            let b = node.visible_bounds;
+            if !node.fixed || b[2] <= 0.0 || b[3] <= 0.0 || related(&node.identity) {
+                continue;
+            }
+            if b[cross] >= span[1] || b[cross] + b[cross + 2] <= span[0] {
+                continue;
+            }
+            let (from, to) = (b[axis], b[axis] + b[axis + 2]);
+            if from > middle && from < end {
+                end = from;
+            } else if to < middle && to > start {
+                start = to;
+            }
+        }
+        [start, end]
     }
 
     /// After a keyboard shrank: brings a revealed field in `scroll` back down until it keeps

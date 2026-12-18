@@ -8287,6 +8287,72 @@ fn a_last_field_clears_a_keyboard_that_arrives_before_or_with_the_focus() {
     }
 }
 
+/// A toolbar fixed above the keyboard covers the page as the keyboard does: a field focused
+/// low on the page ends above the toolbar, not under it.
+#[test]
+fn a_focused_field_clears_a_toolbar_fixed_above_the_keyboard() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const v=useLocal('');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,gap:16}},h('view',{style:{height:466}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Note',style:{height:48}}),h('view',{style:{height:600}}))),h('view',{'data-testid':'bar',style:{position:'fixed',left:0,right:0,bottom:0,height:100}}))}",
+        ),
+        false,
+    );
+    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+        (environment.width, environment.height) = (414 * 2, 896 * 2);
+        environment.value.insets.bottom = 34.0;
+    }
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let rect_of = |host: &ViewHost<Fake>, id: &str| {
+        let rect = host
+            .automation_request(
+                &serde_json::json!({"op": "query", "css": format!("[data-testid=\"{id}\"]")}),
+            )
+            .unwrap()["rect"]
+            .clone();
+        let at = |key: &str| rect[key].as_f64().unwrap() as f32;
+        [at("left"), at("top"), at("width"), at("height")]
+    };
+    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+        environment.value.keyboard.height = 318.0;
+    }
+    host.environment_changed();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    let [_, bar_top, _, _] = rect_of(&host, "bar");
+    let [x, y, w, h] = rect_of(&host, "f");
+    assert!(
+        y + h > bar_top && y + h < 896.0 - 318.0,
+        "starts above the keyboard but under the bar: {y}..{}, bar at {bar_top}",
+        y + h
+    );
+    tap(&host, (x + w / 2.0) * 2.0, (y + h / 2.0) * 2.0);
+    platform.settle(&[&host]);
+    let current: serde_json::Value = serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+    let identity = current["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["testId"] == "f")
+        .unwrap()["identity"]
+        .clone();
+    host.input(
+        serde_json::json!({"op": "focus", "identity": identity, "generation": current["generation"]}).to_string(),
+        |_| {},
+    );
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    let [_, y, _, h] = rect_of(&host, "f");
+    assert!(
+        y + h <= bar_top - 12.0 + 0.5,
+        "the field clears the bar: {y}..{}, bar at {bar_top}",
+        y + h
+    );
+}
+
 /// Gboard's two steps (the keyboard, then its suggestion strip) around a tap's focus: each
 /// presented frame shows the field clear of the keyboard with no redraw or input, and a second
 /// reveal starts from the first, never from the offset before the keyboard.

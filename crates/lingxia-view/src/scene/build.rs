@@ -1702,6 +1702,7 @@ impl Renderer {
                 sticky_insets: stickies[index]
                     .as_ref()
                     .map_or([None; 4], |sticky| sticky.insets),
+                fixed: matches!(record.string(field::POSITION), Some("fixed")),
                 drag: record.get(field::DRAG).and_then(|source| {
                     drag_snapshot(source, record, [bounds[2], bounds[3]], directions[index])
                 }),

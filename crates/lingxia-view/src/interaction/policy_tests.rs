@@ -60,6 +60,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         reorder: None,
         reorder_handle: false,
         reorder_fixed: false,
+        fixed: false,
         cursor: Default::default(),
         cursor_active: None,
         sticky: None,

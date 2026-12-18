@@ -389,6 +389,10 @@ pub struct NodeSnapshot {
     /// stops clear of.
     #[serde(skip)]
     pub sticky_insets: [Option<f32>; 4],
+    /// `position: fixed`: it stays over the page's scrolls, so a reveal stops clear of it at
+    /// the edge it sits on.
+    #[serde(skip)]
+    pub fixed: bool,
     /// `-1` marks a non-interactive element as programmatically focusable outside Tab order.
     #[serde(skip)]
     pub tab_index: Option<i8>,
