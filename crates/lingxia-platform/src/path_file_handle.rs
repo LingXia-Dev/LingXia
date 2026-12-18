@@ -305,6 +305,8 @@ pub fn replace_path(path: &Path, data: &[u8]) -> Result<FileHandleStamp, Error> 
     temp_file
         .sync_all()
         .map_err(|err| map_write_error(err, "sync temp file"))?;
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    let identity = file_identity(&temp_file);
     drop(temp_file);
 
     #[cfg(unix)]
@@ -327,7 +329,15 @@ pub fn replace_path(path: &Path, data: &[u8]) -> Result<FileHandleStamp, Error> 
     guard.disarm();
 
     let new_meta = fs::metadata(&target).map_err(|err| map_io_error(err, "stat after replace"))?;
-    Ok(stamp_from_metadata(path, &new_meta))
+    #[allow(unused_mut)]
+    let mut stamp = stamp_from_metadata(path, &new_meta);
+    // A shown save's identity follows this write; never let it follow a file another writer
+    // put in its place since.
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    if identity != stamp.file_id {
+        stamp.file_id = None;
+    }
+    Ok(stamp)
 }
 
 /// Stages `payload` into a sibling temp file and moves it into `path` (creating or replacing).
@@ -364,6 +374,9 @@ pub fn save_new_path(
     temp_file
         .sync_all()
         .map_err(|err| map_write_error(err, "sync save file"))?;
+    // Capture the published inode from the writer, before a replacement can take its name.
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    let identity = file_identity(&temp_file);
     drop(temp_file);
 
     #[cfg(target_os = "windows")]
@@ -382,17 +395,32 @@ pub fn save_new_path(
     guard.disarm();
 
     let stamp = stat_path(path)?;
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    if identity.is_none() || identity != stamp.file_id {
+        return Err(Error::io("the saved file changed during publication"));
+    }
     Ok((opened_from_path(path), stamp))
+}
+
+/// Reclaim a shown macOS save using the identity captured by its writer.
+#[cfg(all(feature = "dev", target_os = "macos"))]
+pub async fn reclaim_shown_save(path: PathBuf, identity: String) -> Result<(), Error> {
+    crate::rt::blocking(move || {
+        remove_verified(&path, |_, found| found == identity).map_err(Error::io)
+    })
+    .await
 }
 
 /// A file one exclusive save created, as it was right after: what its cleanup checks before it
 /// removes anything.
+#[cfg(any(test, feature = "dev"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreatedFile {
     pub path: PathBuf,
     identity: Option<(String, u64)>,
 }
 
+#[cfg(any(test, feature = "dev"))]
 impl CreatedFile {
     /// The path still names the file this save created, not a link or a replacement. Without a
     /// file identity on this platform, never.
@@ -426,6 +454,7 @@ impl CreatedFile {
 /// directory beside it, atomically, and checked there, so a file swapped in meanwhile is never the
 /// one unlinked; a stranger goes back without replacing anything. Only a same-user process can
 /// still race the private directory, and it could delete the file directly anyway: no boundary.
+#[cfg(any(test, feature = "dev"))]
 fn remove_verified(path: &Path, ours: impl Fn(&Metadata, &str) -> bool) -> Result<(), String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let parent = path
@@ -475,6 +504,7 @@ fn remove_verified(path: &Path, ours: impl Fn(&Metadata, &str) -> bool) -> Resul
 }
 
 /// Moves `held` back to `path` unless something has taken that name.
+#[cfg(any(test, feature = "dev"))]
 fn restore_no_replace(held: &Path, path: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -508,6 +538,7 @@ fn restore_no_replace(held: &Path, path: &Path) -> io::Result<()> {
 }
 
 /// Why a file that is not the save's could not go back under its name.
+#[cfg(any(test, feature = "dev"))]
 fn restore_failure(path: &Path, held: &Path, err: &io::Error) -> String {
     if err.kind() == io::ErrorKind::AlreadyExists {
         format!(
@@ -526,6 +557,7 @@ fn restore_failure(path: &Path, held: &Path, err: &io::Error) -> String {
 
 /// Removes a failed save's partial file when `path` still names it; otherwise leaves whatever is
 /// there and says so in the error.
+#[cfg(any(test, feature = "dev"))]
 fn remove_partial(path: &Path, identity: Option<&str>, error: Error) -> Error {
     let removed = match identity {
         Some(identity) => remove_verified(path, |_, found| found == identity),
@@ -544,6 +576,7 @@ fn remove_partial(path: &Path, identity: Option<&str>, error: Error) -> Error {
 }
 
 /// Opens `path` for reading without following a final link.
+#[cfg(any(test, feature = "dev"))]
 fn open_no_follow(path: &Path) -> Option<File> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -562,6 +595,7 @@ fn open_no_follow(path: &Path) -> Option<File> {
 }
 
 /// Names one file however it is reached: device and inode, or volume and file index.
+#[cfg(any(test, feature = "dev"))]
 fn file_identity(file: &File) -> Option<String> {
     #[cfg(unix)]
     {
@@ -593,6 +627,7 @@ fn file_identity(file: &File) -> Option<String> {
 
 /// Writes `payload` into a new file at `path`. The parent must exist; an existing file or link at
 /// `path` is refused, never followed or replaced.
+#[cfg(any(test, feature = "dev"))]
 pub fn save_exclusive_path(
     path: &Path,
     payload: SavePayload,
@@ -817,6 +852,20 @@ mod tests {
             0o640
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    #[test]
+    fn shown_save_reclaim_preserves_a_replacement() {
+        let dir = temp_dir("shown-replacement");
+        let path = dir.join("file");
+        let (_, saved) = save_new_path(&path, SavePayload::Bytes(vec![1])).unwrap();
+        fs::rename(&path, dir.join("original")).unwrap();
+        fs::write(&path, [2]).unwrap();
+        let identity = saved.file_id.unwrap();
+        assert!(remove_verified(&path, |_, found| found == identity).is_err());
+        assert_eq!(fs::read(&path).unwrap(), [2]);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

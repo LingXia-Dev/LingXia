@@ -4274,7 +4274,8 @@ export interface FileHandle {
   readonly type: string;
   /**
    * Drop this handle and its OS grant; `lx.fs.handle(id)` no longer finds it. The file is
-   * untouched. Never rejects.
+   * untouched.
+   * @throws {E_IO} The handle store could not be written; the handle stays, here and after a restart.
    */
   forget(): Promise<void>;
   /**

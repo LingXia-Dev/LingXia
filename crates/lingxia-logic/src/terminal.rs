@@ -354,12 +354,15 @@ async fn schemes_import_file(
             crate::dialog_scope_kinds::PICK_FILE,
             serde_json::Value::default,
             |result| {
-                crate::dialog_scope_kinds::choice(result, |files: &Vec<lingxia_platform::traits::file::PickedPath>| {
-                    (
-                        crate::dialog_scope_kinds::first_file_name(files),
-                        String::new(),
-                    )
-                })
+                crate::dialog_scope_kinds::choice(
+                    result,
+                    |files: &Vec<lingxia_platform::traits::file::PickedPath>| {
+                        (
+                            crate::dialog_scope_kinds::first_file_name(files),
+                            String::new(),
+                        )
+                    },
+                )
             },
             || lingxia_service::file::pick_files(&*picker.platform, request),
         )

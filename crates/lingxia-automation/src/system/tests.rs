@@ -1027,6 +1027,48 @@ fn an_open_that_chose_anything_but_the_arranged_document_is_refused_and_given_ba
 }
 
 #[test]
+fn a_save_that_fails_verification_is_refused_and_given_back() {
+    run(async {
+        let _lock = LOCK.lock().await;
+        let harness = Harness::prepared("run-refuse-save").await;
+        let scope = Some(&harness.scope);
+        let released = Mutex::new(Vec::<String>::new());
+        let saves = |name: &'static str, grant: &'static str| {
+            lingxia_platform::dialog_scope::presented_refusable(
+                APP,
+                "pick.saveFile",
+                || json!({ "suggestedName": "draft.md" }),
+                |result: &Result<(String, String), lingxia_error::Error>| match result {
+                    Ok((name, grant)) => DialogOutcome::Chosen {
+                        name: name.clone(),
+                        grant: grant.clone(),
+                    },
+                    Err(error) => DialogOutcome::failed(error),
+                },
+                move || async move { Ok((name.to_string(), grant.to_string())) },
+                |(_, grant): (String, String)| {
+                    lock(&released).push(grant);
+                    async {}
+                },
+            )
+        };
+
+        // Saved under another name than the answer's: the app never gets the handle.
+        book(scope, APP, "pick.saveFile", json!({})).await.unwrap();
+        let refused = saves("name (1).md", "content://docs/name%20(1).md").await;
+        assert!(refused.unwrap_err().message().contains("refused"));
+        assert_eq!(*lock(&released), ["content://docs/name%20(1).md"]);
+
+        // The answer's own save reaches the app, and nothing is given back.
+        book(scope, APP, "pick.saveFile", json!({})).await.unwrap();
+        saves("draft.md", "content://docs/draft.md").await.unwrap();
+        assert_eq!(lock(&released).len(), 1);
+        finalize(&harness.scope.run_id, 1).await;
+        harness.end();
+    });
+}
+
+#[test]
 fn a_cancel_the_dev_session_has_not_finished_releases_the_token() {
     run(async {
         let _lock = LOCK.lock().await;

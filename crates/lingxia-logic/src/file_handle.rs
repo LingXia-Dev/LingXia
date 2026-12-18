@@ -27,7 +27,6 @@ use uuid::Uuid;
 use crate::dialog_scope_kinds as kinds;
 use crate::dismissal::canceled;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
-use lingxia_platform::dialog_scope::presented;
 use serde_json::json;
 
 pub(crate) const FILE_HANDLE_MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -92,8 +91,10 @@ struct HandleState {
     racy: Option<RacyObservation>,
     last_used_ms: u64,
     stored_used_ms: u64,
-    /// Retained and recorded in the store; otherwise it lasts this launch.
+    /// Retained and meant for the store; otherwise it lasts this launch.
     durable: bool,
+    /// Its record is in the store file as last written: what a restart finds.
+    stored: bool,
     /// Used this launch: evicted only after every handle that was not.
     live: bool,
     /// Forgotten or evicted: a `FileHandle` still holding it rejects `E_NOT_FOUND`.
@@ -140,6 +141,7 @@ impl RegisteredHandle {
                 last_used_ms: now_ms,
                 stored_used_ms: now_ms,
                 durable: false,
+                stored: false,
                 live: true,
                 gone: false,
                 dirty: false,
@@ -172,6 +174,7 @@ impl RegisteredHandle {
                 last_used_ms: record.last_used_ms,
                 stored_used_ms: record.last_used_ms,
                 durable: true,
+                stored: true,
                 live: false,
                 gone: false,
                 dirty: false,
@@ -188,7 +191,14 @@ impl RegisteredHandle {
         self.state().grant.clone()
     }
 
+    /// Its record is on disk: it survives a restart.
     fn persisted(&self) -> bool {
+        let state = self.state();
+        state.stored && !state.gone
+    }
+
+    /// Counted against the store's bounds: retained for the store, written or not yet.
+    fn kept(&self) -> bool {
         let state = self.state();
         state.durable && !state.gone
     }
@@ -453,6 +463,12 @@ impl Registry {
                 .any(|entry| !entry.state().gone && entry.names(grant))
     }
 
+    /// Puts back a handle whose removal could not be written.
+    fn reinstate(&mut self, entry: &Arc<RegisteredHandle>) {
+        entry.state().gone = false;
+        self.bucket(&entry.scope.store).entries.push(entry.clone());
+    }
+
     fn remove(&mut self, entry: &RegisteredHandle) {
         entry.state().gone = true;
         if let Some(bucket) = self.stores.get_mut(&entry.scope.store) {
@@ -490,8 +506,7 @@ impl Registry {
         host_stores: &[PathBuf],
     ) -> Option<Room> {
         self.load_host(host_stores);
-        let durable =
-            |other: &&Arc<RegisteredHandle>| !Arc::ptr_eq(other, entry) && other.persisted();
+        let durable = |other: &&Arc<RegisteredHandle>| !Arc::ptr_eq(other, entry) && other.kept();
         let by_age = |mut entries: Vec<Arc<RegisteredHandle>>| {
             entries.sort_by_key(|other| {
                 let state = other.state();
@@ -564,7 +579,8 @@ fn registry() -> &'static Mutex<Registry> {
 }
 
 /// Writes a snapshot outside the registry lock; a write older than one already on disk is dropped.
-fn write_store(snapshot: Snapshot) {
+/// Every handle in it is then stored exactly when its record was written.
+fn write_store(snapshot: Snapshot) -> Result<(), Error> {
     static WRITTEN: OnceLock<Mutex<HashMap<PathBuf, u64>>> = OnceLock::new();
     let mut written = WRITTEN
         .get_or_init(Default::default)
@@ -574,26 +590,32 @@ fn write_store(snapshot: Snapshot) {
         .get(&snapshot.path)
         .is_some_and(|&last| last > snapshot.generation)
     {
-        return;
+        return Ok(());
     }
     match store::save(&snapshot.path, &snapshot.records) {
         Ok(()) => {
             written.insert(snapshot.path, snapshot.generation);
+            for entry in &snapshot.entries {
+                entry.state().stored = snapshot.records.iter().any(|record| record.id == entry.id);
+            }
+            Ok(())
         }
         Err(err) => {
             log::warn!("write file handle store failed: {:?}", err.kind());
             for entry in &snapshot.entries {
                 entry.unwritten();
             }
+            Err(Error::io(format!(
+                "the file handle store was not written: {err}"
+            )))
         }
     }
 }
 
-fn persist(registry: &Mutex<Registry>, store_id: &StoreId) {
+/// Writes the store; a failure is logged, and the next write retries what it missed.
+fn persist(registry: &Mutex<Registry>, store_id: &StoreId) -> Result<(), Error> {
     let snapshot = lock(registry).snapshot(store_id);
-    if let Some(snapshot) = snapshot {
-        write_store(snapshot);
-    }
+    snapshot.map_or(Ok(()), write_store)
 }
 
 /// Gives back `grant` unless something else still names it; a failure only costs an OS grant slot.
@@ -612,6 +634,7 @@ async fn release_if_unused<P: FileHandles + ?Sized>(
 }
 
 /// Gives back the grant of a pick the app never saw, under the same check as any release.
+#[cfg(any(test, feature = "dev"))]
 async fn release_refused<P: FileHandles + ?Sized>(
     platform: &P,
     registry: &Mutex<Registry>,
@@ -620,6 +643,18 @@ async fn release_refused<P: FileHandles + ?Sized>(
 ) {
     lock(registry).load_host(host_stores);
     release_if_unused(platform, registry, grant, None).await;
+}
+
+#[cfg(any(test, feature = "dev"))]
+async fn release_refused_save<P: FileHandles + ?Sized>(
+    platform: &P,
+    registry: &Mutex<Registry>,
+    host_stores: &[PathBuf],
+    choice: UserChoice<(OpenedFileHandle, FileHandleStamp)>,
+) {
+    if let UserChoice::Chosen((opened, _)) = choice {
+        release_refused(platform, registry, host_stores, &opened.grant).await;
+    }
 }
 
 /// Releases retained grants no store names, e.g. a crash between retain and the store write, or a
@@ -713,9 +748,10 @@ async fn retain_and_store<P: FileHandles + ?Sized>(
         return;
     };
     for store_id in &room.touched {
-        persist(registry, store_id);
+        let _ = persist(registry, store_id);
     }
-    persist(registry, &entry.scope.store);
+    // Unwritten, the handle reports not persisted until a later write records it.
+    let _ = persist(registry, &entry.scope.store);
     for evicted in room.evicted {
         release_if_unused(platform, registry, &evicted.grant(), None).await;
     }
@@ -779,7 +815,7 @@ fn lookup_in(
 ) -> Option<Arc<RegisteredHandle>> {
     let entry = lock(registry).find(scope, id)?;
     if entry.touch(now_ms) {
-        persist(registry, &scope.store);
+        let _ = persist(registry, &scope.store);
     }
     Some(entry)
 }
@@ -791,23 +827,35 @@ fn list_in(registry: &Mutex<Registry>, scope: &Scope) -> Vec<Arc<RegisteredHandl
     entries
 }
 
+/// Forgets `entry` once the store no longer names it: a store that cannot be written leaves the
+/// handle as it was, so what forget reports is what a restart finds.
 async fn forget<P: FileHandles + ?Sized>(
     platform: &P,
     registry: &Mutex<Registry>,
     entry: &Arc<RegisteredHandle>,
     host_stores: &[PathBuf],
-) {
+) -> Result<(), Error> {
     let was_stored = {
         let mut reg = lock(registry);
         if entry.state().gone {
-            return;
+            return Ok(());
         }
         reg.load_host(host_stores);
-        let was_stored = entry.state().durable;
+        let (was_stored, on_disk) = {
+            let state = entry.state();
+            (state.durable, state.durable || state.stored)
+        };
         reg.remove(entry);
+        // Written under the lock, so no other write lands between the removal and its undoing.
+        if on_disk
+            && let Some(snapshot) = reg.snapshot(&entry.scope.store)
+            && let Err(error) = write_store(snapshot)
+        {
+            reg.reinstate(entry);
+            return Err(error);
+        }
         was_stored
     };
-    persist(registry, &entry.scope.store);
     if was_stored {
         // A refused re-pick leaves the store naming the grant it retained before.
         let pending = entry.state().stored_grant.clone();
@@ -816,12 +864,20 @@ async fn forget<P: FileHandles + ?Sized>(
             release_if_unused(platform, registry, &stored, None).await;
         }
     }
+    Ok(())
+}
+
+#[cfg(feature = "dev")]
+struct FreshSave {
+    handle: String,
+    #[cfg(target_os = "macos")]
+    identity: Option<String>,
 }
 
 /// Dev builds: documents shown saves created, by `(appid, grant)`, with the handle each made. Only
 /// these may be deleted at a test's end.
 #[cfg(feature = "dev")]
-static FRESH_SAVES: std::sync::LazyLock<Mutex<HashMap<(String, String), String>>> =
+static FRESH_SAVES: std::sync::LazyLock<Mutex<HashMap<(String, String), FreshSave>>> =
     std::sync::LazyLock::new(Default::default);
 
 /// Whether any handle this process knows names `grant`; an unreadable store counts as yes.
@@ -842,11 +898,43 @@ fn knows_grant(
 
 /// A save made a handle for a grant no handle named before: the document is the save's own.
 #[cfg(feature = "dev")]
-fn note_fresh_save(appid: &str, grant: &FileHandleGrant, handle: &RegisteredHandle) {
+fn note_fresh_save(
+    appid: &str,
+    grant: &FileHandleGrant,
+    handle: &RegisteredHandle,
+    #[cfg(target_os = "macos")] identity: Option<String>,
+) {
     FRESH_SAVES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert((appid.to_string(), grant.0.clone()), handle.id.clone());
+        .insert(
+            (appid.to_string(), grant.0.clone()),
+            FreshSave {
+                handle: handle.id.clone(),
+                #[cfg(target_os = "macos")]
+                identity,
+            },
+        );
+}
+
+/// A write replaces the file: a shown save's identity moves to the written file, but only for the
+/// save's own handle and only if the file replaced was still the save's.
+#[cfg(all(feature = "dev", target_os = "macos"))]
+fn fresh_save_replaced(
+    grant: &FileHandleGrant,
+    handle: &str,
+    before: Option<String>,
+    after: Option<String>,
+) {
+    let (Some(before), Some(after)) = (before, after) else {
+        return;
+    };
+    let mut saves = FRESH_SAVES.lock().unwrap_or_else(|e| e.into_inner());
+    for ((_, saved), save) in saves.iter_mut() {
+        if *saved == grant.0 && save.handle == handle && save.identity.as_ref() == Some(&before) {
+            save.identity = Some(after.clone());
+        }
+    }
 }
 
 /// Delete the document a shown save created and forget the one handle it made. Anything that
@@ -861,7 +949,7 @@ async fn reclaim_saved<P: FileHandles + ?Sized>(
 ) -> Result<(), Error> {
     let uncertain =
         |why: &str| Error::invalid_state(format!("the saved document was left in place: {why}"));
-    let Some(id) = FRESH_SAVES
+    let Some(save) = FRESH_SAVES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&(appid.to_string(), grant.0.clone()))
@@ -884,14 +972,24 @@ async fn reclaim_saved<P: FileHandles + ?Sized>(
             .cloned()
             .collect();
         match naming.as_slice() {
-            [only] if only.id == id => only.clone(),
+            [only] if only.id == save.handle => only.clone(),
             [] => return Err(uncertain("its handle is gone")),
             _ => return Err(uncertain("another handle names it")),
         }
     };
+    #[cfg(target_os = "macos")]
+    if Path::new(&grant.0).is_absolute() {
+        let identity = save
+            .identity
+            .ok_or_else(|| uncertain("missing save identity"))?;
+        lingxia_platform::path_file_handle::reclaim_shown_save(PathBuf::from(&grant.0), identity)
+            .await?;
+    } else {
+        platform.delete_file_handle_document(grant).await?;
+    }
+    #[cfg(not(target_os = "macos"))]
     platform.delete_file_handle_document(grant).await?;
-    forget(platform, registry, &entry, host_stores).await;
-    Ok(())
+    forget(platform, registry, &entry, host_stores).await
 }
 
 /// Dev builds: the attempt finalizer removes a document a test's shown save
@@ -946,7 +1044,7 @@ async fn activate<P: FileHandles + ?Sized>(platform: &P, entry: &RegisteredHandl
 /// After an I/O call: marks the use and writes what changed.
 fn commit(registry: &Mutex<Registry>, entry: &RegisteredHandle, now_ms: u64) {
     if entry.touch(now_ms) && !entry.state().gone {
-        persist(registry, &entry.scope.store);
+        let _ = persist(registry, &entry.scope.store);
     }
 }
 
@@ -1096,7 +1194,15 @@ async fn write_checked<P: FileHandles + ?Sized>(
     }
     let digest = sha256_hex(&bytes);
     let grant = entry.grant();
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    let before = Path::new(&grant.0)
+        .is_absolute()
+        .then(|| lingxia_platform::path_file_handle::stat_path(Path::new(&grant.0)).ok())
+        .flatten()
+        .and_then(|stamp| stamp.file_id);
     let stamp = lingxia_service::file::replace_file_handle(platform, &grant, bytes).await?;
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    fresh_save_replaced(&grant, &entry.id, before, stamp.file_id.clone());
     entry.take_refreshed(&grant, &stamp);
     Ok(WriteOutcome::Saved(
         entry.observe(&stamp, now_ns, || Some(digest)),
@@ -1233,7 +1339,9 @@ impl JSFileHandle {
     }
 
     /// Drop this handle and its OS grant; `lx.fs.handle(id)` no longer finds it. The file is
-    /// untouched. Never rejects.
+    /// untouched.
+    ///
+    /// @throws {E_IO} The handle store could not be written; the handle stays, here and after a restart.
     #[js_method(ts_return = "Promise<void>")]
     async fn forget(&self) -> JSResult<()> {
         // The runtime outlives every call made from its context.
@@ -1244,7 +1352,8 @@ impl JSFileHandle {
                 &self.entry,
                 &host_stores(&lxapp),
             )
-            .await;
+            .await
+            .map_err(js_error)?;
         }
         Ok(())
     }
@@ -1527,7 +1636,8 @@ pub(crate) async fn pick_editable_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
-    let described = kinds::filters_json(&request.filters);
+    let described =
+        kinds::described(|| json!({ "filters": kinds::filters_json(&request.filters) }));
     let work = async move {
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
@@ -1535,6 +1645,7 @@ pub(crate) async fn pick_editable_file_scoped(
         let call = || lingxia_service::file::open_file_handle(&*app.platform, request);
         // A shown answer the dev session refuses gives its grant back, unseen by the app, unless
         // a live handle still names it: grants are per document, not per pick.
+        #[cfg(feature = "dev")]
         let release = |choice: UserChoice<OpenedFileHandle>| async {
             if let UserChoice::Chosen(opened) = choice {
                 release_refused(
@@ -1546,10 +1657,12 @@ pub(crate) async fn pick_editable_file_scoped(
                 .await;
             }
         };
+        #[cfg(not(feature = "dev"))]
+        let release = |_: UserChoice<OpenedFileHandle>| async {};
         lingxia_platform::dialog_scope::presented_refusable(
             &app.appid,
             kinds::PICK_FILE_READWRITE,
-            || json!({ "filters": described }),
+            move || described,
             |result| {
                 kinds::choice(result, |opened| {
                     (opened.name.clone(), opened.grant.0.clone())
@@ -1692,25 +1805,35 @@ pub(crate) async fn pick_save_file_scoped(
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
-    let described = json!({
-        "suggestedName": request.suggested_name,
-        "filters": kinds::filters_json(&request.filters),
+    let described = kinds::described(|| {
+        json!({
+            "suggestedName": request.suggested_name,
+            "filters": kinds::filters_json(&request.filters),
+        })
     });
     let work = async move {
         // The picker's own future holds the gate: after an abort it runs on until the person
         // closes the picker.
         let call = || lingxia_service::file::save_file_handle(&*app.platform, request);
+        // As for an open: a shown save the dev session refuses gives its grant back unseen.
+        #[cfg(feature = "dev")]
+        let release = |choice| async {
+            release_refused_save(&*app.platform, registry(), &host_stores(&app), choice).await;
+        };
+        #[cfg(not(feature = "dev"))]
+        let release = |_: UserChoice<(OpenedFileHandle, FileHandleStamp)>| async {};
         let saved = match app.begin_modal_picker() {
-            Ok(_picker) => presented(
+            Ok(_picker) => lingxia_platform::dialog_scope::presented_refusable(
                 &app.appid,
                 kinds::PICK_SAVE_FILE,
-                || described,
+                move || described,
                 |result| {
                     kinds::choice(result, |(opened, _)| {
                         (opened.name.clone(), opened.grant.0.clone())
                     })
                 },
                 call,
+                release,
             )
             .await
             .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error)),
@@ -1747,7 +1870,13 @@ pub(crate) async fn pick_save_file_scoped(
     .await;
     #[cfg(feature = "dev")]
     if let Some(grant) = saved_grant {
-        note_fresh_save(&lxapp.appid, &grant, &entry);
+        note_fresh_save(
+            &lxapp.appid,
+            &grant,
+            &entry,
+            #[cfg(target_os = "macos")]
+            stamp.file_id.clone(),
+        );
     }
     let version = entry.observe(&stamp, now_ns, || digest);
     commit(registry(), &entry, wall_now_ms());
@@ -2149,7 +2278,7 @@ mod tests {
         let picked = reg(&platform, &registry, &scope, "content://docs/gone", 2);
         let host = vec![dir.path().join("app.file-handles.json")];
 
-        block_on(forget(&platform, &registry, &picked, &host));
+        block_on(forget(&platform, &registry, &picked, &host)).unwrap();
 
         assert!(lookup_in(&registry, &scope, &picked.id, 3).is_none());
         assert_eq!(
@@ -2202,6 +2331,103 @@ mod tests {
         assert!(lookup_in(&registry, &scope, &held.id, 2).is_some());
     }
 
+    #[test]
+    fn a_refused_save_releases_only_an_unshared_grant() {
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = memory();
+        for g in ["held", "new"] {
+            put(&platform, g, "notes.md", b"x", T);
+            let opened = opened(g);
+            block_on(platform.retain_file_handle(&opened.grant)).unwrap();
+            if g == "held" {
+                reg(&platform, &registry, &scope, g, 1);
+            }
+            let stamp = block_on(platform.stat_file_handle(&opened.grant)).unwrap();
+            block_on(release_refused_save(
+                &platform,
+                &registry,
+                &[],
+                UserChoice::Chosen((opened, stamp)),
+            ));
+        }
+        assert_eq!(platform.retained_file_handle_grants(), ["held"]);
+    }
+
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    #[test]
+    fn macos_reclaims_a_shown_save_once_and_preserves_a_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = app(dir.path(), None);
+        for replace in [false, true] {
+            let path = dir.path().join(if replace { "swapped" } else { "saved" });
+            let (opened, stamp) = lingxia_platform::path_file_handle::save_new_path(
+                &path,
+                SavePayload::Bytes(vec![1]),
+            )
+            .unwrap();
+            let grant = opened.grant;
+            put(&platform, &grant.0, "notes.md", &[1], T);
+            let handle = reg(&platform, &registry, &scope, &grant.0, 1);
+            note_fresh_save("app.mac", &grant, &handle, stamp.file_id);
+            if replace {
+                std::fs::rename(&path, dir.path().join("original")).unwrap();
+                std::fs::write(&path, [2]).unwrap();
+            }
+            let reclaim = || block_on(reclaim_saved(&platform, &registry, "app.mac", &grant, &[]));
+            if replace {
+                assert!(reclaim().is_err());
+            } else {
+                reclaim().unwrap();
+                assert!(!path.exists());
+                std::fs::write(&path, [2]).unwrap();
+            }
+            assert!(reclaim().is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), [2]);
+        }
+    }
+
+    #[cfg(all(feature = "dev", target_os = "macos"))]
+    #[test]
+    fn macos_reclaims_a_shown_save_its_handle_rewrote_but_not_a_file_put_in_its_place() {
+        use lingxia_platform::path_file_handle::{replace_path, save_new_path, stat_path};
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let registry = Mutex::new(Registry::default());
+        let scope = app(dir.path(), None);
+        for case in ["own", "foreign", "other handle"] {
+            let path = dir.path().join(case);
+            let (opened, stamp) = save_new_path(&path, SavePayload::Bytes(vec![1])).unwrap();
+            let grant = opened.grant;
+            put(&platform, &grant.0, "notes.md", &[1], T);
+            let handle = reg(&platform, &registry, &scope, &grant.0, 1);
+            note_fresh_save("app.mac", &grant, &handle, stamp.file_id);
+            if case == "foreign" {
+                std::fs::remove_file(&path).unwrap();
+                std::fs::write(&path, [9]).unwrap();
+            }
+            let before = stat_path(&path).unwrap().file_id;
+            let after = replace_path(&path, &[2]).unwrap().file_id;
+            assert!(after.is_some() && after != before);
+            let writer = if case == "other handle" {
+                "h-other"
+            } else {
+                handle.id.as_str()
+            };
+            fresh_save_replaced(&grant, writer, before, after);
+            let reclaimed = block_on(reclaim_saved(&platform, &registry, "app.mac", &grant, &[]));
+            if case == "own" {
+                reclaimed.unwrap();
+                assert!(!path.exists());
+            } else {
+                assert!(reclaimed.is_err());
+                assert_eq!(std::fs::read(&path).unwrap(), [2]);
+            }
+        }
+    }
+
     #[cfg(feature = "dev")]
     #[test]
     fn only_a_document_a_save_proved_its_own_is_deleted_and_only_its_handle_forgotten() {
@@ -2219,7 +2445,13 @@ mod tests {
         put(&platform, "content://docs/new", "new.md", b"x", T);
         assert!(!knows_grant(&registry, &grant("content://docs/new"), &host));
         let fresh = reg(&platform, &registry, &scope, "content://docs/new", 1);
-        note_fresh_save("app.reclaim", &grant("content://docs/new"), &fresh);
+        note_fresh_save(
+            "app.reclaim",
+            &grant("content://docs/new"),
+            &fresh,
+            #[cfg(target_os = "macos")]
+            None,
+        );
         block_on(reclaim_saved(
             &platform,
             &registry,
@@ -2250,7 +2482,13 @@ mod tests {
         // A handle that appeared for the document after the save makes it uncertain too.
         put(&platform, "content://docs/shared", "s.md", b"x", T);
         let saved = reg(&platform, &registry, &scope, "content://docs/shared", 5);
-        note_fresh_save("app.reclaim", &grant("content://docs/shared"), &saved);
+        note_fresh_save(
+            "app.reclaim",
+            &grant("content://docs/shared"),
+            &saved,
+            #[cfg(target_os = "macos")]
+            None,
+        );
         let later = reg(&platform, &registry, &plugin, "content://docs/shared", 6);
         assert!(
             block_on(reclaim_saved(
@@ -2644,6 +2882,72 @@ mod tests {
         FileHandleGrant(format!("bookmark:{name}"))
     }
 
+    /// The store file cannot be replaced while its staging path is taken.
+    fn break_store(scope: &Scope, broken: bool) {
+        let StoreId::File(path) = &scope.store else {
+            unreachable!()
+        };
+        let staging = path.with_extension("json.tmp");
+        if broken {
+            std::fs::create_dir_all(&staging).unwrap();
+        } else {
+            std::fs::remove_dir_all(&staging).unwrap();
+        }
+    }
+
+    fn on_disk(scope: &Scope, id: &str) -> bool {
+        lookup_in(&Mutex::new(Registry::default()), scope, id, 0).is_some()
+    }
+
+    #[test]
+    fn a_forget_the_store_cannot_record_rejects_and_the_handle_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        let kept = reg(&platform, &registry, &scope, "bookmark:a", 1);
+        let other = reg(&platform, &registry, &scope, "bookmark:b", 2);
+        assert!(kept.persisted() && other.persisted());
+
+        break_store(&scope, true);
+        let error = block_on(forget(&platform, &registry, &kept, &host_of(&scope))).unwrap_err();
+        assert_eq!(error.code(), lingxia_error::code::IO);
+        // Here and after a restart alike: the handle, its grant and its record stay.
+        assert!(kept.persisted());
+        assert!(lookup_in(&registry, &scope, &kept.id, 3).is_some());
+        assert!(on_disk(&scope, &kept.id));
+        assert!(
+            platform
+                .retained_file_handle_grants()
+                .contains(&"bookmark:a".to_string())
+        );
+
+        break_store(&scope, false);
+        block_on(forget(&platform, &registry, &kept, &host_of(&scope))).unwrap();
+        assert!(lookup_in(&registry, &scope, &kept.id, 4).is_none());
+        assert!(!on_disk(&scope, &kept.id));
+        assert!(on_disk(&scope, &other.id));
+    }
+
+    #[test]
+    fn a_handle_is_persisted_only_once_its_record_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let registry = Mutex::new(Registry::default());
+        reg(&platform, &registry, &scope, "bookmark:a", 1);
+        break_store(&scope, true);
+        let picked = reg(&platform, &registry, &scope, "bookmark:b", 2);
+        assert!(!picked.persisted(), "nothing on disk names it");
+        assert!(!on_disk(&scope, &picked.id));
+
+        // The store recovers: the next write records it.
+        break_store(&scope, false);
+        commit(&registry, &picked, 3);
+        assert!(picked.persisted());
+        assert!(on_disk(&scope, &picked.id));
+    }
+
     #[test]
     fn a_rename_reaches_the_handle_by_stat_and_by_a_repick() {
         let dir = tempfile::tempdir().unwrap();
@@ -2857,7 +3161,7 @@ mod tests {
         commit(&registry, &again, LAST_USED_WRITE_MS * 2);
         assert_eq!(stored_grant(&scope, &first.id), bookmark("a"));
 
-        block_on(forget(&platform, &registry, &again, &host_of(&scope)));
+        block_on(forget(&platform, &registry, &again, &host_of(&scope))).unwrap();
         assert!(
             platform.retained_file_handle_grants().is_empty(),
             "forget releases the grant the store named"

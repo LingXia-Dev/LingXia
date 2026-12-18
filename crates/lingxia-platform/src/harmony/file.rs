@@ -291,6 +291,13 @@ impl crate::traits::file_handle::FileHandles for Platform {
         if grant.0.starts_with('/') {
             return crate::traits::file_handle::delete_path_document(grant).await;
         }
+        // A picker grant reads and writes but cannot unlink, so the dev session
+        // removes a test's save first; gone is what a delete wants.
+        if let Err(err) = self.stat_file_handle(grant).await
+            && err.code() == lingxia_error::code::NOT_FOUND
+        {
+            return Ok(());
+        }
         let uri = grant.0.clone();
         crate::rt::blocking(move || {
             let path = path_of_uri(&uri)?;
