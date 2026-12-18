@@ -2377,8 +2377,12 @@ mod worker_assignment_tests {
                     // The registry's shared native root must survive a GC
                     // even when JavaScript itself holds no page reference.
                     runtime.run_gc();
+                    let svc = super::with_page_svc_map(&ctx, |pages| {
+                        Ok(pages.borrow().get(&id).and_then(|page| page.js_object()).unwrap())
+                    }).unwrap();
                     let ballast: usize = ctx
-                        .eval(Source::from_bytes(format!("__lxGetPage({id:?}).ballast.length")))
+                        .eval::<rong::JSFunc>(Source::from_bytes("(svc) => svc.ballast.length"))
+                        .and_then(|read| read.call(None, (svc,)))
                         .unwrap();
                     assert_eq!(ballast, 20000, "GC must not collect a live page service");
                     let replaced = super::with_page_svc_map(&ctx, |pages| {

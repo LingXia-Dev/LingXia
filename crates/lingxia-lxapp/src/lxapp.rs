@@ -216,7 +216,7 @@ static NUM_WORKERS: OnceLock<usize> = OnceLock::new();
 const WARM_SESSION_TTL: Duration = Duration::from_secs(1800);
 static LXAPP_SOURCE_OVERRIDES: OnceLock<Mutex<HashMap<String, LxAppBundleSource>>> =
     OnceLock::new();
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 static DEV_BUNDLE_PREPARER: OnceLock<fn(&str)> = OnceLock::new();
 type TransientGrantKey = (String, LxAppSessionId, String);
 static TRANSIENT_FILE_GRANTS: OnceLock<DashMap<TransientGrantKey, (PathBuf, TransientPathKind)>> =
@@ -405,7 +405,7 @@ fn register_embedded_dev_plugins(appid: &str, root: &Path) -> Vec<String> {
 /// Called once from the dev host, before the first lxapp is created. `prepare`
 /// may register a dev bundle source for `appid` so the instance is born reading
 /// the synced directory instead of the host asset snapshot.
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 pub fn set_dev_bundle_preparer(prepare: fn(&str)) {
     let _ = DEV_BUNDLE_PREPARER.set(prepare);
 }
@@ -413,7 +413,7 @@ pub fn set_dev_bundle_preparer(prepare: fn(&str)) {
 /// Pull the dev-served bundle of an app id with no live instance, so the
 /// install check and the instance born next both read it. A live instance is
 /// retargeted on restart instead.
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 pub(crate) fn prepare_dev_bundle_source(appid: &str) {
     if try_get(appid).is_some() {
         return;
@@ -423,7 +423,7 @@ pub(crate) fn prepare_dev_bundle_source(appid: &str) {
     }
 }
 
-#[cfg(not(feature = "dev-bundles"))]
+#[cfg(not(feature = "dev"))]
 #[inline(always)]
 pub(crate) fn prepare_dev_bundle_source(_appid: &str) {}
 
@@ -1537,7 +1537,7 @@ pub struct LxApp {
     pub(crate) bundle_source: LxAppBundleSource,
     /// Set when a guest opened from host assets is retargeted at the synced
     /// dev directory. The surface stays; later reads use this path.
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     dev_content_root: Mutex<Option<PathBuf>>,
     pub storage_file_path: PathBuf,
     pub user_data_dir: PathBuf,
@@ -2354,7 +2354,7 @@ impl LxApp {
     /// A guest opened from host assets captured that snapshot. Registering a
     /// dev source afterwards only affects the next instance; this is what the
     /// current surface reads on reload.
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     pub fn adopt_dev_bundle(&self, root: impl Into<PathBuf>) {
         let root = root.into();
         let plugin_ids = register_embedded_dev_plugins(&self.appid, &root);
@@ -2366,7 +2366,7 @@ impl LxApp {
         }
     }
 
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     fn synced_dev_root(&self) -> Option<PathBuf> {
         self.dev_content_root
             .lock()
@@ -2374,7 +2374,7 @@ impl LxApp {
             .and_then(|root| root.clone())
     }
 
-    #[cfg(not(feature = "dev-bundles"))]
+    #[cfg(not(feature = "dev"))]
     #[inline(always)]
     fn synced_dev_root(&self) -> Option<PathBuf> {
         None
@@ -2803,7 +2803,7 @@ impl LxApp {
             platform: runtime,
             lxapp_dir: PathBuf::new(),
             bundle_source,
-            #[cfg(feature = "dev-bundles")]
+            #[cfg(feature = "dev")]
             dev_content_root: Mutex::new(None),
             storage_file_path: PathBuf::new(),
             user_data_dir: PathBuf::new(),

@@ -476,7 +476,7 @@ pub async fn ensure_first_install(
     // A dev-served app id is installed once its source is registered. Instance
     // creation registers it too, but after this check would have refused it.
     // The fetch blocks, so it runs off the opener's thread.
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     {
         let appid = target_appid.to_string();
         let _ =

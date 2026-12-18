@@ -216,6 +216,8 @@ mod tests {
     /// the answer covers all platforms at once.
     struct Graph {
         manifests: std::collections::HashMap<String, toml::Table>,
+        /// A workspace dependency key to the package it names (`lxapp` is `lingxia-lxapp`).
+        packages: std::collections::HashMap<String, String>,
     }
 
     impl Graph {
@@ -224,14 +226,41 @@ mod tests {
             let workspace: toml::Table =
                 toml::from_str(&fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
             let mut manifests = std::collections::HashMap::new();
+            let mut packages = std::collections::HashMap::new();
             for (name, dep) in workspace["workspace"]["dependencies"].as_table().unwrap() {
                 let Some(path) = dep.get("path").and_then(|p| p.as_str()) else {
                     continue;
                 };
                 let text = fs::read_to_string(root.join(path).join("Cargo.toml")).unwrap();
+                let package = dep.get("package").and_then(|p| p.as_str()).unwrap_or(name);
+                packages.insert(name.clone(), package.to_string());
                 manifests.insert(name.clone(), toml::from_str(&text).unwrap());
             }
-            Self { manifests }
+            Self {
+                manifests,
+                packages,
+            }
+        }
+
+        /// `key/feature` as `package/feature`.
+        fn by_package(&self, feature: &str) -> String {
+            let (key, rest) = feature.split_once('/').unwrap_or((feature, ""));
+            let package = self.packages.get(key).map_or(key, String::as_str);
+            format!("{package}/{rest}")
+        }
+
+        /// Whether `package/feature` names a feature some workspace crate declares.
+        fn declares(&self, feature: &str) -> bool {
+            let Some((package, name)) = feature.split_once('/') else {
+                return false;
+            };
+            self.packages.iter().any(|(key, p)| {
+                p == package
+                    && self.manifests[key]
+                        .get("features")
+                        .and_then(|f| f.as_table())
+                        .is_some_and(|f| f.contains_key(name))
+            })
         }
 
         /// Every dependency line of `krate`: (name, optional, features, default).
@@ -353,6 +382,7 @@ mod tests {
             "lingxia-automation/system-answer",
             "lingxia-platform/dev",
             "lingxia-logic/dev",
+            "lingxia-lxapp/dev",
         ];
         const PRODUCT: &[&str] = &[
             "standard",
@@ -374,6 +404,10 @@ mod tests {
             "harmony-capture",
         ];
         let graph = Graph::load();
+        // A name the graph cannot see would make the check pass without looking.
+        for feature in DEVELOPMENT {
+            assert!(graph.declares(feature), "{feature} is a declared feature");
+        }
         let base = [
             "lingxia/default".to_string(),
             "lingxia-control-runtime".to_string(),
@@ -383,7 +417,11 @@ mod tests {
             for feature in PRODUCT {
                 roots.extend(expand(feature, platform));
             }
-            let on = graph.resolve(&roots);
+            let on: std::collections::BTreeSet<String> = graph
+                .resolve(&roots)
+                .iter()
+                .map(|f| graph.by_package(f))
+                .collect();
             assert!(
                 on.contains("lingxia/product-cli"),
                 "{platform}: the check reaches the product CLI"
@@ -396,10 +434,15 @@ mod tests {
 
             // The resolver is not vacuous: `devtools` reaches all of it.
             roots.extend(expand("devtools", platform));
-            let dev = graph.resolve(&roots);
+            let dev: std::collections::BTreeSet<String> = graph
+                .resolve(&roots)
+                .iter()
+                .map(|f| graph.by_package(f))
+                .collect();
             for feature in [
                 "lingxia-control-runtime/test-runtime",
                 "lingxia-automation/system-answer",
+                "lingxia-lxapp/dev",
             ] {
                 assert!(
                     dev.contains(feature),

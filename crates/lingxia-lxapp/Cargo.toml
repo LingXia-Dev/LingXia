@@ -17,9 +17,9 @@ webview = ["dep:lingxia-webview"]
 # Shared automation lower half (target resolution, nav, DOM query script)
 # consumed by the devtool handlers and the lx.automation() JS API.
 automation = []
-# Dev-session bundle sync: pull an lxapp from `lingxia dev` and retarget a
-# live instance at it. Enabled by `lingxia/devtool`; product builds omit it.
-dev-bundles = []
+# The dev session: pull an lxapp from `lingxia dev` and retarget a live instance at it, and the
+# globals `lxdev test` reads. Only `lingxia/devtool` turns it on; product builds omit it.
+dev = []
 # The JSON schema of lxapp.json, generated into packages/schemas by this crate's tests.
 schema = ["dep:schemars", "lingxia-host-config/schema"]
 # Test-only constructors for exercising native caller matrices across crates.

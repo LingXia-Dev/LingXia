@@ -719,3 +719,42 @@ fn page_startup_same_page_replace_respects_nav_queue_order() {
     );
     drop(replace_ticket);
 }
+
+/// `lxdev test` reaches pages through `__lxPageStack`/`__lxGetPage` and calls their actions
+/// through `svc.actions`; a product build has none of them.
+#[test]
+fn page_test_hooks_exist_only_in_dev_builds() {
+    let _host = crate::headless_webviews();
+    let f = Fixture::with_script(format!(
+        "globalThis.__testLog = []; \
+         __registerPage({PATH:?}, {{ \
+           data: {{}}, \
+           actions: {{ ping() {{ return 'pong'; }} }}, \
+           onLoad() {{ \
+             const actions = this.actions; \
+             globalThis.__testLog.push([typeof globalThis.__lxPageStack, typeof globalThis.__lxGetPage]); \
+             globalThis.__testLog.push(actions === undefined ? 'none' : {{ \
+               ping: actions.ping(), \
+               frozen: Object.isFrozen(actions), \
+               enumerable: Object.keys(this).includes('actions') \
+             }}); \
+           }} \
+         }}); \
+         __registerPage({OTHER:?}, {{ data: {{}} }});"
+    ));
+    let page = f.app.create_page_for_entry(PATH);
+    f.app.push_to_page_stack(&page).unwrap();
+    page.dispatch_lifecycle_event(crate::PageLifecycleEvent::OnLoad);
+    page.complete_test_document_load();
+    let (_, log) = f.observe();
+    let expected = if cfg!(feature = "dev") {
+        json!([
+            ["function", "function"],
+            { "ping": "pong", "frozen": true, "enumerable": false }
+        ])
+    } else {
+        json!([["undefined", "undefined"], "none"])
+    };
+    assert_eq!(log, expected);
+    assert!(!include_str!("scripts/Page.js").contains(r#"(pageSvc, "actions""#));
+}

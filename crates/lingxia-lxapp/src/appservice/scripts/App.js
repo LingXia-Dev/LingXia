@@ -255,8 +255,3 @@ globalThis.__registerDefinedApp = function (definition) {
   }
   return registerApp(definition);
 };
-// For `lxdev test` only; app code shares state through modules.
-Object.defineProperty(globalThis, "__lxAppInstance", {
-  value: () => __APP_INSTANCE__,
-  configurable: true,
-});

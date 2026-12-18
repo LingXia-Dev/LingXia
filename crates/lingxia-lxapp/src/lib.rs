@@ -110,7 +110,7 @@ pub use lxapp::device_region::{
     DeviceRegion, device_region, device_region_snapshot, update_device_region,
     weekday_from_sunday_first,
 };
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 pub use lxapp::set_dev_bundle_preparer;
 pub use lxapp::set_num_workers;
 pub use lxapp::theme;

@@ -41,7 +41,7 @@ Build tooling sits outside the layers and may be used from anywhere:
    `automation`, `control-runtime`'s `dev-bridge`, `devtool` and `test-runtime`), or in a
    crate only those features pull in (`automation`, `network-dev`). A lower
    crate may expose a hook for it behind such a feature (`lxapp`'s
-   `automation` and `dev-bundles` features), not the feature itself.
+   `automation` and `dev` features), not the feature itself.
 4. **A description is a claim.** Each crate's `Cargo.toml` `description` says
    what it owns. When the contents drift from it, move the code or fix the
    description in the same change.

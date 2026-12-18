@@ -108,6 +108,11 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.global().set("__LX_SESSION_ENDED__", ended)?;
     let app_js = Source::from_bytes(include_str!("scripts/App.js"));
     ctx.eval::<()>(app_js)?;
+    // For `lxdev test` only; app code shares state through modules.
+    #[cfg(feature = "dev")]
+    ctx.eval::<()>(Source::from_bytes(
+        "Object.defineProperty(globalThis, '__lxAppInstance', { value: () => __APP_INSTANCE__, configurable: true });",
+    ))?;
     #[cfg(feature = "rejection-tracking")]
     track_unhandled_rejections(ctx)?;
 
@@ -355,5 +360,31 @@ mod launch_destination_tests {
              __LX_REPORT_FAILURE__({ error: new Error('after'), source: { kind: 'hook', hook: 'onLoad' } }, null);",
         );
         assert_eq!(log, r#"[["onError","before"]]"#);
+    }
+}
+
+#[cfg(all(test, feature = "js-appservice"))]
+mod dev_hook_tests {
+    use rong::{JSEngine, Source};
+
+    /// `lxdev test` reads the app instance through `__lxAppInstance`; a product build has no such global.
+    #[test]
+    fn the_app_instance_hook_exists_only_in_dev_builds() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        super::init(&ctx).unwrap();
+        let seen: String = ctx
+            .eval(Source::from_bytes(
+                "typeof __lxAppInstance === 'function' ? String(__lxAppInstance()) : typeof globalThis.__lxAppInstance",
+            ))
+            .unwrap();
+        // Before registration the hook reads App.js's own `__APP_INSTANCE__`, which is null.
+        let expected = if cfg!(feature = "dev") {
+            "null"
+        } else {
+            "undefined"
+        };
+        assert_eq!(seen, expected);
+        assert!(!include_str!("scripts/App.js").contains("__lxAppInstance"));
     }
 }

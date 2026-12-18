@@ -1305,6 +1305,13 @@ impl PageSvc {
     }
 }
 
+#[cfg(test)]
+impl PageSvc {
+    pub(crate) fn js_object(&self) -> Option<JSObject> {
+        self.this.get()
+    }
+}
+
 #[js_class]
 impl PageSvc {
     #[js_method(constructor)]
@@ -1364,6 +1371,8 @@ impl PageSvc {
 
         let class = Class::lookup::<PageSvc>(&ctx).unwrap();
         let instance = class.instance(page_svc);
+        #[cfg(feature = "dev")]
+        expose_actions(&ctx, &instance, &config)?;
 
         let binding = instance.clone();
         let page_svc = binding.borrow_mut::<PageSvc>().unwrap();
@@ -2169,7 +2178,7 @@ impl PageSvc {
             "pluginId": crate::plugin::parse_plugin_page_path(path).map(|(id, _)| id),
             "params": instance.as_ref().map(|page| page.automation_state().query),
             "visible": instance.as_ref().is_none_or(|page| page.opens_visible()),
-            "dev": cfg!(feature = "dev-bundles"),
+            "dev": cfg!(feature = "dev"),
             "pullToRefresh": instance.as_ref().map(|page| page.is_pull_down_refresh_enabled()),
         })
         .to_string();
@@ -2337,6 +2346,7 @@ impl LxApp {
     }
 }
 
+#[cfg(feature = "dev")]
 fn get_current_pages(ctx: JSContext) -> JSResult<Vec<JSObject>> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     // Stack entries are instance ids, and every PageSvc registers under its
@@ -2356,14 +2366,31 @@ fn get_current_pages(ctx: JSContext) -> JSResult<Vec<JSObject>> {
     Ok(pages)
 }
 
+/// For `lxdev test`: a spec calls an action the way the View does, by name.
+#[cfg(feature = "dev")]
+fn expose_actions(ctx: &JSContext, svc: &JSObject, config: &JSObject) -> JSResult<()> {
+    const EXPOSE: &str = "(svc, actions) => { Object.defineProperty(svc, 'actions', \
+        { value: Object.freeze({ ...actions }), enumerable: false }); }";
+    let expose = ctx.eval::<JSFunc>(Source::from_bytes(EXPOSE))?;
+    let actions: rong::JSValue = config.get("actions")?;
+    expose.call::<_, ()>(None, (svc.clone(), actions))
+}
+
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.register_class::<PageSvc>()?;
 
     let page_js = Source::from_bytes(include_str!("scripts/Page.js"));
     ctx.eval::<()>(page_js)?;
 
+    #[cfg(feature = "dev")]
+    expose_pages(ctx)?;
+    Ok(())
+}
+
+// For `lxdev test` only; app code reaches a page through its closure.
+#[cfg(feature = "dev")]
+fn expose_pages(ctx: &JSContext) -> JSResult<()> {
     let get_current_pages = rong::JSFunc::new(ctx, get_current_pages)?;
-    // For `lxdev test` only; app code reaches a page through its closure.
     ctx.global().set("__lxPageStack", get_current_pages)?;
     ctx.global().set(
         "__lxGetPage",

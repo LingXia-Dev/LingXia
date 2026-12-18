@@ -102,8 +102,11 @@ fn get_or_create_plugin_lx(
         return Err(err);
     }
     // A no-op unless a dev playground set grants for this plugin.
-    let apply_grants: JSFunc = ctx.global().get("__LX_APPLY_PLUGIN_GRANTS__")?;
-    apply_grants.call::<_, ()>(None, (plugin_id.to_string(), plugin_lx.clone()))?;
+    #[cfg(feature = "dev")]
+    {
+        let apply_grants: JSFunc = ctx.global().get("__LX_APPLY_PLUGIN_GRANTS__")?;
+        apply_grants.call::<_, ()>(None, (plugin_id.to_string(), plugin_lx.clone()))?;
+    }
 
     if let Ok(scopes) = ctx.global().get::<_, JSObject>("__LX_PLUGIN_SCOPES__") {
         let _ = scopes.set(plugin_id, plugin_lx.clone());
@@ -230,6 +233,8 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
     let plugin_js = Source::from_bytes(include_str!("scripts/Plugin.js"));
     ctx.eval::<()>(plugin_js)?;
+    #[cfg(feature = "dev")]
+    ctx.eval::<()>(Source::from_bytes(include_str!("scripts/dev/Plugin.js")))?;
 
     Ok(())
 }
@@ -268,6 +273,7 @@ mod tests {
         serde_json::from_str(&json).unwrap()
     }
 
+    #[cfg(feature = "dev")]
     #[test]
     fn grants_layer_over_the_host_lx_without_hiding_its_other_members() {
         let seen = eval_after_plugin_js(
@@ -310,6 +316,7 @@ mod tests {
 
     /// A granted layer over a class-backed member still calls its methods and getters on the
     /// instance, whose private state the layer does not have.
+    #[cfg(feature = "dev")]
     #[test]
     fn grants_over_a_class_backed_member_keep_its_this() {
         let seen = eval_after_plugin_js(
@@ -348,6 +355,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "dev")]
     #[test]
     fn grants_set_later_reach_a_loaded_plugin_and_replace_the_previous_ones() {
         let seen = eval_after_plugin_js(
@@ -373,5 +381,21 @@ mod tests {
                 "cleared": { "auth": true, "own": [] },
             })
         );
+    }
+
+    /// Mocks and grants are dev hooks: a product build's Logic has neither.
+    #[test]
+    fn plugin_dev_hooks_exist_only_in_dev_builds() {
+        let seen = eval_after_plugin_js(
+            r#"JSON.stringify([typeof __LX_SET_PLUGIN_MOCK__, typeof __LX_SET_PLUGIN_GRANTS__, typeof __LX_APPLY_PLUGIN_GRANTS__])"#,
+        );
+        let kind = if cfg!(feature = "dev") {
+            "function"
+        } else {
+            "undefined"
+        };
+        assert_eq!(seen, serde_json::json!([kind, kind, kind]));
+        assert!(!include_str!("scripts/Plugin.js").contains("MOCK"));
+        assert!(!include_str!("scripts/Plugin.js").contains("GRANT"));
     }
 }
