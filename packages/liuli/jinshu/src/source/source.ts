@@ -71,7 +71,7 @@ import { blockFields } from '../schema/fields.ts';
 import { remintedIds } from '../schema/sidecar.ts';
 import { documentDelta } from './delta.ts';
 import { reduceObservations } from '../schema/observe.ts';
-import { attachInternals } from './internal.ts';
+import { attachInternals, draftStorageKeyOf } from './internal.ts';
 import { timeoutSignal, type AbortSignalLike } from './signal.ts';
 
 interface LogRecord {
@@ -458,7 +458,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   /** A flush was asked of an editor; its batch saves at once, the pause already waited for. */
   let flushAsked = false;
   let closing = false;
-  const draftStorageKey = `jinshu:draft:${options.key}`;
+  const draftStorageKey = draftStorageKeyOf(options.key);
 
   // Storage calls may settle out of order: chained, a draft written while typing can never land
   // after the delete that followed its save and outlive the save with a stale `baseVersion`.

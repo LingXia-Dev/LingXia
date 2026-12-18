@@ -1,5 +1,5 @@
 import { createJinshuSource } from './source.ts';
-import { internals } from './internal.ts';
+import { draftStorageKeyOf, internals } from './internal.ts';
 import { missingReasonOf } from './file.ts';
 import { pageStateOf, type JinshuPageState } from './page.ts';
 import type { ChannelParams, JinshuChannel, JinshuSource, JinshuSourceOptions, JinshuSourceState } from './types.ts';
@@ -21,6 +21,11 @@ export interface JinshuSources {
   open(key: string): Promise<JinshuSource | null>;
   /** The source for `key` if something already opened it, without loading anything. */
   peek(key: string): JinshuSource | undefined;
+  /**
+   * Moves the unsaved draft kept for `fromKey` to `toKey`, as when a reopened file comes back under a
+   * new key; call it before `toKey` opens. Never replaces a draft `toKey` has; true when one moved.
+   */
+  moveDraft(fromKey: string, toKey: string): Promise<boolean>;
   /**
    * A page's `syncDoc` action as it is: serves the document the component asked for (`docKey`). An
    * unknown key closes the channel with `NOT_FOUND`.
@@ -93,9 +98,24 @@ export function createJinshuSources(
     );
   };
 
+  const moveDraft = async (fromKey: string, toKey: string): Promise<boolean> => {
+    if (fromKey === toKey) return false;
+    const from = optionsFor(fromKey)?.storage;
+    const to = optionsFor(toKey)?.storage;
+    if (!from || !to) return false;
+    const draft = await from.get(draftStorageKeyOf(fromKey));
+    if (draft === undefined || draft === null) return false;
+    const existing = await to.get(draftStorageKeyOf(toKey));
+    if (existing !== undefined && existing !== null) return false;
+    await to.set(draftStorageKeyOf(toKey), draft);
+    await from.delete(draftStorageKeyOf(fromKey));
+    return true;
+  };
+
   return {
     open,
     peek: key => sources.get(key),
+    moveDraft,
     serve,
     bind(page, write) {
       let stop = () => {};

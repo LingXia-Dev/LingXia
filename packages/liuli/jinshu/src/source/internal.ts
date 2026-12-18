@@ -15,6 +15,9 @@ export interface SourceInternals {
   setFocus(blockIds: readonly string[]): void;
 }
 
+/** Where a source keeps the unsaved draft of document `key` in its `storage`. */
+export const draftStorageKeyOf = (key: string) => `jinshu:draft:${key}`;
+
 const table = new WeakMap<JinshuSource, SourceInternals>();
 
 export function attachInternals(source: JinshuSource, internals: SourceInternals): void {

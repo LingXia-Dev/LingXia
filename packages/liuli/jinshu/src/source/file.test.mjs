@@ -183,6 +183,27 @@ describe('fileSourceOptions across a restart', () => {
     assert.equal(storage.map.size, 0);
   });
 
+  it('moveDraft carries a draft to a new key, never over one the new key has', async () => {
+    const storage = memoryStorage();
+    const options = () => ({ storage, ...fileSourceOptions(memoryFile('# Hello\n\nBody.\n'), { saveMode: 'manual' }) });
+    const before = createJinshuSource({ key: 'old', ...options() });
+    await before.reload();
+    editParagraph(before, 'Body.', 'Mine.');
+    await settle();
+    const sources = createJinshuSources(() => options());
+    assert.equal(await sources.moveDraft('old', 'new'), true);
+    assert.equal(await sources.moveDraft('old', 'new'), false, 'nothing left to move');
+    const after = await sources.open('new');
+    assert.match(after.file().text, /Mine\./, 'the draft opens under the new key');
+
+    const other = createJinshuSource({ key: 'other', ...options() });
+    await other.reload();
+    editParagraph(other, 'Body.', 'Theirs.');
+    await settle();
+    assert.equal(await sources.moveDraft('other', 'new'), false, "the new key's own draft stays");
+    assert.equal(await sources.moveDraft('other', 'other'), false);
+  });
+
   it('a restored draft saves over its unchanged base under a new version', async () => {
     const file = memoryFile('# Hello\n\nBody.\n');
     const storage = memoryStorage();

@@ -120,6 +120,8 @@ wholesale: the history starts again there, and a batch based before it is stale.
 
 With `storage`, the draft, its base version, pending suggestions and, for Markdown, the base file's bytes
 are written locally after each change and offered back after a crash. A stored draft that no longer validates is discarded.
+When a document comes back under a new key (a file reopened through a new handle), `documents.moveDraft(fromKey, toKey)`
+moves its draft there before the new key opens; it never replaces a draft the new key already has.
 
 With `saveMode: 'auto'`, the source saves 1.5 s after the person's last edit or accepted suggestion. It
 never saves while a conflict is open, waits for a running upload to finish, and does not save after an
