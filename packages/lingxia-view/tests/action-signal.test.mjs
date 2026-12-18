@@ -175,3 +175,20 @@ test('run preserves empty business objects and returns an outcome for misplaced 
   controller.abort();
   assert.equal((await pending).error.code, 'E_ABORT');
 });
+
+test('invalid run options leave the pending call and its eventual result intact', async () => {
+  const view = setup();
+  let save;
+  describe(() => { save = useAction(view.actions.save); return h('text'); }, view);
+  const valid = save.run({ id: 1 });
+  const [sent] = frames();
+  for (const args of [[{ signal: new AbortController().signal }], [2, { signal: 'bad' }], [2, {}, 3]]) {
+    assert.equal((await save.run(...args)).ok, false);
+    assert.equal(save.status, 'pending');
+    assert.deepEqual(frames(), []);
+  }
+  reply(sent.id, 'saved');
+  assert.deepEqual(await valid, { ok: true, value: 'saved' });
+  assert.equal(save.status, 'done');
+  assert.equal(save.value, 'saved');
+});

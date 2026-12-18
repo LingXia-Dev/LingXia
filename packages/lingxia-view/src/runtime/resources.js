@@ -145,16 +145,16 @@ export function actionResource(state, report) {
     get state() { return snapshot; },
     async run(...args) {
       if (!mounted || !definition.action) return unmounted(report);
-      stop();
-      const current = ++ticket;
+      // Invalid arguments never start a run or supersede the current one.
       let input;
       try {
         input = callArguments(args);
       } catch (cause) {
         const error = resourceError(cause, report);
-        update({ status: 'failed', error });
         return Object.freeze({ ok: false, error });
       }
+      stop();
+      const current = ++ticket;
       const { params, signal: given } = input;
       const controller = new AbortController();
       const signal = controller.signal;
