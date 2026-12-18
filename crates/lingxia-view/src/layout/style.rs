@@ -663,6 +663,7 @@ pub(crate) fn node_style(
     let scroll_y = scrolls_along(record, 1);
     let in_scroll = parent.is_some_and(|p| scrolls(&records[p]));
     let in_scroll_y = parent.is_some_and(|p| scrolls_along(&records[p], 1));
+    let grows = record.number(field::GROW).unwrap_or(0.0) > 0.0;
     let asked = record.number(field::ALIGN_SAFE).unwrap_or(0.0) as u64;
     let safe_for = |bit: u64, scrolling: bool| scrolling || asked & bit != 0;
     // A replaced element keeps its own size unless it asks to stretch across its line
@@ -825,10 +826,12 @@ pub(crate) fn node_style(
         },
         // In a row an item shrinks as in CSS, down to its automatic minimum size. A column stands
         // for block flow, where stacked boxes never shrink: only vertical scrolls (outside another
-        // vertical scroll) and growing boxes do.
+        // vertical scroll) and growing boxes do. A growing box a vertical scroll holds fills its
+        // viewport but keeps its content: a shorter viewport scrolls it, never squeezes it.
         flex_shrink: record.number(field::SHRINK).unwrap_or(
             if in_row
-                || (((scroll_y && !in_scroll_y) || record.number(field::GROW).unwrap_or(0.0) > 0.0)
+                || ((scroll_y || grows)
+                    && !in_scroll_y
                     && dimension::<Dimension>(record, field::HEIGHT).is_none())
             {
                 1.0
@@ -925,9 +928,7 @@ pub(crate) fn node_style(
                         length(120.0)
                     } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::SLIDER) {
                         length(44.0)
-                    } else if (scroll_y && !in_scroll_y)
-                        || record.number(field::GROW).unwrap_or(0.0) > 0.0
-                    {
+                    } else if (scroll_y || grows) && !in_scroll_y {
                         length(0.0)
                     } else if let Some(height) = replaced_size(record, field::HEIGHT) {
                         height

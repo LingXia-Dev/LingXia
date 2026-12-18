@@ -623,6 +623,56 @@ fn keyed_scroll_identity_survives_sibling_insertion_and_content_shrink() {
 }
 
 #[test]
+fn a_growing_scroll_child_keeps_its_content_and_scrolls_instead_of_squeezing() {
+    // A form page: the content fills the scroll, its centred block grows, a card follows. A
+    // viewport shorter than the content (a soft keyboard up) scrolls it; nothing overlaps.
+    let module = crate::session::tests::source(
+        "function render(){return h('scroll',{style:{height:100}},h('view',{style:{flexGrow:1}},h('view',{style:{flexGrow:1,justifyContent:'center'}},h('view',{style:{height:120}})),h('view',{style:{height:40}})))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    let frame = page.layout(100, 100, 1.0).unwrap();
+    assert_eq!(
+        frame.nodes[1].bounds,
+        [0.0, 0.0, 100.0, 160.0],
+        "content keeps its height"
+    );
+    assert_eq!(
+        frame.nodes[2].bounds,
+        [0.0, 0.0, 100.0, 120.0],
+        "the block keeps its own"
+    );
+    assert_eq!(
+        frame.nodes[4].bounds,
+        [0.0, 120.0, 100.0, 40.0],
+        "the card follows it"
+    );
+    assert_eq!(frame.nodes[0].scroll.as_ref().unwrap().max_offset, 60.0);
+    // Short content still fills the viewport and centres in it.
+    let module = crate::session::tests::source(
+        "function render(){return h('scroll',{style:{height:100}},h('view',{style:{flexGrow:1}},h('view',{style:{flexGrow:1,justifyContent:'center'}},h('view',{style:{height:20}})),h('view',{style:{height:10}})))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    let frame = page.layout(100, 100, 1.0).unwrap();
+    assert_eq!(frame.nodes[1].bounds, [0.0, 0.0, 100.0, 100.0]);
+    assert_eq!(frame.nodes[3].bounds, [0.0, 35.0, 100.0, 20.0]);
+    // A scroll inside that growing box runs to its content too, and the outer scroll scrolls;
+    // `shrink min-h-0` on the box bounds it to the viewport again, and the inner one scrolls.
+    let nested = |bounded: &str| {
+        crate::session::tests::source(&format!(
+            "function render(){{return h('scroll',{{style:{{height:100}}}},h('view',{{style:{{flexGrow:1{bounded}}}}},h('scroll',{{style:{{flexGrow:1}}}},h('view',{{style:{{height:1000}}}}))))}}"
+        ))
+    };
+    let mut page = crate::ViewSession::new(&nested("")).unwrap();
+    let frame = page.layout(100, 100, 1.0).unwrap();
+    assert_eq!(frame.nodes[2].bounds[3], 1000.0);
+    assert_eq!(frame.nodes[0].scroll.as_ref().unwrap().max_offset, 900.0);
+    let mut page = crate::ViewSession::new(&nested(",flexShrink:1,minHeight:0")).unwrap();
+    let frame = page.layout(100, 100, 1.0).unwrap();
+    assert_eq!(frame.nodes[2].bounds[3], 100.0);
+    assert_eq!(frame.nodes[2].scroll.as_ref().unwrap().max_offset, 900.0);
+}
+
+#[test]
 fn growing_ancestors_reserve_a_bounded_scroll_viewport() {
     let records = vec![
         node(0, None, "root", &[]),

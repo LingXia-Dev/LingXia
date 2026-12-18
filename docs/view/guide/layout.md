@@ -57,6 +57,8 @@ empty `<view className="grow" />` is a spacer.
   its width and a line too narrow overflows. `min-w-0` lets an item shrink past its content (to truncate);
   a fixed-size box beside long content needs `shrink-0`, as on the web. Images keep their set size.
 - `grow` also sets a zero minimum height, so a growing box in a column never pushes past its parent.
+  Directly in a vertical `<scroll>` it keeps its content height instead: it fills the viewport, and
+  content taller than that scrolls. `shrink min-h-0` bounds it to the viewport.
   `grow` alone means `flex-grow: 1` with an `auto` basis; write `grow basis-0` (or `flex-1`) for equal columns.
 - A `<scroll>` or `<List>` directly in `<page>` fills the remaining height unless it has a height, `grow` or a basis.
 - A `<button>` is unstyled, as HTML's after Tailwind's preflight: no fill, padding or radius; its text
