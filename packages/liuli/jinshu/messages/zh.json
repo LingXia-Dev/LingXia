@@ -335,9 +335,6 @@
   "@jinshu.editor.conflict.theirs": {
     "defaultMessage": "采用对方"
   },
-  "@jinshu.editor.docTools": {
-    "defaultMessage": "文档工具"
-  },
   "@jinshu.editor.done": {
     "defaultMessage": "完成"
   },
@@ -784,9 +781,6 @@
   },
   "@jinshu.editor.source.warnings": {
     "defaultMessage": "{count} 处内容无法原样保留："
-  },
-  "@jinshu.editor.spaceCjk": {
-    "defaultMessage": "中英文之间加空格"
   },
   "@jinshu.editor.suggestion.accept": {
     "defaultMessage": "接受"

@@ -118,7 +118,8 @@ import {
   type InlineFieldHandle,
 } from './BlockEditors';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
-import { cjkSpaceInserts, findMatches, findPattern, replacementFor, spaceCjkShorthand, type FindPattern } from './textTools';
+import { findMatches, findPattern, replacementFor, type FindPattern } from './textTools';
+import { textFields, type TextField } from '../schema/textFields';
 import { stableCallbacks } from '../internal/stable';
 import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
 import {
@@ -338,64 +339,6 @@ function topIdsOf(doc: JinshuDocument | null, ops: readonly AnyJinshuOp[]): stri
     .map(top => top.id);
 }
 
-/** A field the reader sees, with the text op target that edits it. */
-interface TextField {
-  readonly target: TextTarget;
-  readonly text: string;
-  /** Absent for code and math, whose text carries no marks. */
-  readonly runs?: readonly Inline[];
-  /** Present on a display math block, whose LaTeX updates through `op: 'update'`. */
-  readonly mathId?: string;
-  readonly singleLine?: boolean;
-  readonly tableCell?: boolean;
-}
-const textFieldCache = new WeakMap<JinshuBlock, readonly TextField[]>();
-
-/** Every piece of text the reader sees in `block` and the blocks inside it, as Find searches it. */
-function textFields(block: JinshuBlock): readonly TextField[] {
-  const hit = textFieldCache.get(block);
-  if (hit) return hit;
-  const out: TextField[] = [];
-  const runs = (target: TextTarget, inlines: readonly Inline[] | undefined, extra?: { readonly singleLine?: boolean; readonly tableCell?: boolean }) => {
-    if (inlines && inlines.length > 0) out.push({ target, text: inlinePlainProjection(inlines), runs: inlines, ...extra });
-  };
-  const visit = (blk: JinshuBlock) => {
-    if (blk.type === 'paragraph' || blk.type === 'heading') runs({ blockId: blk.id }, blk.runs, blk.type === 'heading' ? { singleLine: true } : undefined);
-    else if (blk.type === 'list') {
-      for (const item of blk.items) {
-        runs({ blockId: item.id }, item.runs);
-        for (const child of item.blocks ?? []) visit(child);
-      }
-    } else if (blk.type === 'table') {
-      for (const row of blk.rows) row.cells.forEach((cell, col) => runs({ blockId: blk.id, field: { cell: [row.id, col] } }, cell.runs, { tableCell: true }));
-    } else if (blk.type === 'callout') {
-      runs({ blockId: blk.id, field: 'title' }, blk.title, { singleLine: true });
-      for (const child of blk.blocks) visit(child);
-    } else if (blk.type === 'quote') {
-      for (const child of blk.blocks) visit(child);
-    } else if (blk.type === 'details') {
-      runs({ blockId: blk.id, field: 'summary' }, blk.summary, { singleLine: true });
-      for (const child of blk.blocks) visit(child);
-    } else if (blk.type === 'columns') {
-      for (const col of blk.columns) for (const child of col.blocks) visit(child);
-    } else if (blk.type === 'image' || blk.type === 'video') {
-      runs({ blockId: blk.id, field: 'caption' }, blk.caption);
-    } else if (blk.type === 'audio') {
-      for (const child of blk.transcript ?? []) visit(child);
-    } else if (blk.type === 'code') {
-      out.push({ target: { blockId: blk.id, field: 'code' }, text: blk.code });
-    } else if (blk.type === 'math') {
-      if (blk.latex) out.push({ target: { blockId: blk.id }, text: blk.latex, mathId: blk.id });
-    } else if (blk.type.startsWith('x-')) {
-      const ext = blk as { id: string; runs?: readonly Inline[]; blocks?: readonly JinshuBlock[] };
-      if (ext.runs) runs({ blockId: ext.id }, ext.runs);
-      for (const child of ext.blocks ?? []) visit(child);
-    }
-  };
-  visit(block);
-  textFieldCache.set(block, out);
-  return out;
-}
 
 /** Non-text blocks the wide bottom pill offers in one tap; text block types live in `Paragraph ▾`, and all blocks in `+`. */
 const QUICK_INSERTS: readonly { readonly id: string; readonly icon: IconButtonProps['icon'] }[] = [
@@ -2573,30 +2516,6 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
    * Adds a space between CJK and Latin text: in the open field's selection, in the selected block,
    * or else in the whole document, as one undo step. Code, inline code and link targets stay as they are.
    */
-  const runSpaceCjk = () => {
-    const blk = activeTextBlock();
-    const range = blk ? caretRange() : null;
-    if (blk && range && range.start < range.end) {
-      const next = spaceCjkShorthand(draftText.value, range.start, range.end);
-      if (next.count > 0) placeDraft(blk, next.text, next);
-      return;
-    }
-    const open = saveOpenFields();
-    const cur = currentDoc();
-    if (!cur) return;
-    const blocks = selectedNonTextId.value ? cur.blocks.filter(b => b.id === selectedNonTextId.value) : cur.blocks;
-    const noteWord = note('@jinshu.note.spaceCjk');
-    const ops: AnyJinshuOp[] = [];
-    for (const top of blocks) {
-      for (const field of textFields(top)) {
-        if (!field.runs) continue;
-        for (const { at, marks } of cjkSpaceInserts(field.runs).reverse()) ops.push({ op: 'text', target: field.target, from: at, to: at, insert: [{ ...marks, text: ' ' }], noteWord });
-      }
-    }
-    if (ops.length > 0) dispatchOps(ops);
-    refreshOpenField(open);
-  };
-
   const renderCtxMemo = useRef<BlockRenderContext | null>(null);
   const coarseViewCtxMemo = useRef<BlockRenderContext | null>(null);
   const pressCtxMemo = useRef<BlockRenderContext | null>(null);
@@ -4611,16 +4530,6 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
                     onClick={() => (sourceState ? leaveSource() : enterSource())}
                     data-testid={props['data-testid'] && `${props['data-testid']}-source`}
                   /></Tooltip>
-                )}
-                {floatsDock && doc && !sourceState && (
-                  <Menu
-                    label={jinshuText('@jinshu.editor.docTools')}
-                    placement="top"
-                    size="sm"
-                    items={[{ id: 'space-cjk', label: jinshuText('@jinshu.editor.spaceCjk'), onClick: runSpaceCjk }]}
-                  >
-                    <Tooltip content={jinshuText('@jinshu.editor.docTools')} placement="top"><IconButton label={jinshuText('@jinshu.editor.docTools')} icon="more" size="sm" /></Tooltip>
-                  </Menu>
                 )}
                 {floatsDock && tools.has('find') && (
                   <Tooltip content={`${jinshuText('@jinshu.editor.find.toggle')} ${chordText('Mod+F')}`} placement="top"><IconButton label={jinshuText('@jinshu.editor.find.toggle')} icon="search" size="sm" variant={showFind.value ? 'tonal' : 'ghost'} onClick={() => (showFind.value ? showFind.set(false) : openFind(false))} /></Tooltip>

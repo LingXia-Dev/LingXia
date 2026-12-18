@@ -13,4 +13,5 @@ export type { FormatMark } from './profile.ts';
 export { documentToMarkdown, markdownToBlocks, markdownToDocument } from './markdown.ts';
 export type { MarkdownSource, MarkdownSourceSegment } from './markdown.ts';
 export { htmlToBlocks } from './html.ts';
+export { spaceCjkOps } from './cjkSpacing.ts';
 export type { FieldSpec, FieldType } from './fields.ts';

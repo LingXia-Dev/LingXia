@@ -1463,51 +1463,6 @@ test('find: the count stops at 999+, and Replace all still replaces every match'
   assert.equal(plainText(source.getState().doc.blocks[0].runs), 'y '.repeat(1200).trim());
 });
 
-test('space CJK and Latin: the whole document in one step, leaving code, inline code and link targets alone', async () => {
-  const doc = createDocument({
-    blocks: [
-      { ...paragraph('', { id: 'p1' }), runs: [{ text: '用' }, { text: 'React', bold: true }, { text: '写App和3个' }, { text: 'npm包', code: true }] },
-      codeBlock('const 中a = 1;', { language: 'js', id: 'k' }),
-      { ...paragraph('', { id: 'p2' }), runs: [{ text: '看docs', link: 'https://example.com/a中b' }] },
-      heading(2, '第2章', { id: 'h' }),
-      table(['名称Name'], [['值1']], { id: 't' }),
-    ],
-  });
-  const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
-  const { screen, settle } = await mountLive(source);
-  const steps = source.getState().history.length;
-  screen.press(byLabel(screen, 'Document tools'));
-  await settle();
-  pressText(screen, 'Space Chinese and Latin text');
-  await settle();
-  const [p1, k, p2, h, t] = source.getState().doc.blocks;
-  assert.equal(plainText(p1.runs), '用 React 写 App 和 3 个npm包');
-  assert.ok(p1.runs.some(r => r.text === 'npm包' && r.code), 'inline code untouched');
-  assert.ok(p1.runs.some(r => r.text === 'React' && r.bold));
-  assert.equal(k.code, 'const 中a = 1;');
-  assert.deepEqual(p2.runs, [{ text: '看 docs', link: 'https://example.com/a中b' }]);
-  assert.equal(plainText(h.runs), '第 2 章');
-  assert.deepEqual(t.rows.map(row => plainText(row.cells[0].runs)), ['名称 Name', '值 1']);
-  assert.equal(source.getState().history.length, steps + 1, 'one step');
-});
-
-test('space CJK and Latin: with text selected in the open field, only the selection', async () => {
-  const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ blocks: [paragraph('中文abc中文abc', { id: 'p1' }), paragraph('其他text', { id: 'p2' })] }) });
-  const { screen, settle } = await mountLive(source);
-  screen.press(byLabel(screen, 'Edit block p1'));
-  await settle();
-  screen.selectText(byLabel(screen, 'Edit paragraph'), 3, 10);
-  await settle();
-  screen.press(byLabel(screen, 'Document tools'));
-  await settle();
-  pressText(screen, 'Space Chinese and Latin text');
-  await settle();
-  assert.equal(byLabel(screen, 'Edit paragraph').props.inputValue, '中文abc 中文 abc');
-  screen.blur(byLabel(screen, 'Edit paragraph'));
-  await settle();
-  assert.deepEqual(source.getState().doc.blocks.map(b => plainText(b.runs)), ['中文abc 中文 abc', '其他text']);
-});
-
 test('columns: Enter starts a paragraph below, the bar switches 2 and 3 columns without losing blocks, and a formula edits in place', async () => {
   const doc = createDocument({
     blocks: [columns([{ id: 'c1', blocks: [paragraph('Left side', { id: 'l' })] }, { id: 'c2', blocks: [paragraph('Right', { id: 'r' }), mathBlock('x^2', { id: 'm' })] }], { id: 'cols' })],
@@ -2403,7 +2358,6 @@ test('draft lifecycle: kept container children, atomic Enter split with atoms, U
 
 test('inline markdown, regex atom preservation, URL auto-linking, duplicate atom IDs, and CJK spacing', async () => {
   const { toggleMarkAt, splitAt, linkAt, urlEndingAt, SHORTHAND_MARKS } = await import('./inlineMarkdown.ts');
-  const { spaceCjkShorthand, cjkSpaceInserts } = await import('./textTools.ts');
   const { applyOps } = await import('../schema/ops.ts');
 
   // J-06 & J-07: toggleMarkAt ignores operators & code spans, trims whitespace before checking, handles surrogate pairs, and wraps multiline cleanly.
@@ -2489,10 +2443,6 @@ test('inline markdown, regex atom preservation, URL auto-linking, duplicate atom
   assert.notEqual(copyAtomId, 'at-keep', 'inserted copy gets a fresh atom ID');
   assert.equal(dupRes.ops[0].blocks[0].runs.find(r => 'inline' in r).id, copyAtomId, 'resolvedOps carries the exact minted atom ID for replay');
 
-  // J-15: CJK spacing leaves inline code & math boundaries untouched per spec, respects backslash paths, and supports Hangul.
-  assert.equal(spaceCjkShorthand('使用`WebGPU`渲染').text, '使用`WebGPU`渲染');
-  assert.equal(spaceCjkShorthand('目录\\file.txt').text, '目录\\file.txt');
-  assert.equal(spaceCjkShorthand('한국어WebGPU지원').text, '한국어 WebGPU 지원');
 });
 
 test('navigation anchors, outline active heading, focusMode blur & columns formatting, and nested list blocks', async () => {

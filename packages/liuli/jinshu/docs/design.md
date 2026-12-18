@@ -154,6 +154,10 @@ batch:
 An agent batch that rewrites the document or deletes more than 30% of it becomes a suggestion unless
 `guardLargeAgentEdits` is false.
 
+Typesetting policy is the app's, applied through the same pipeline: `spaceCjkOps(doc, { blockIds? })` from
+`@liulidesign/jinshu/schema` returns one op per place a space belongs between CJK and Latin text (inline code, math
+and link targets untouched); the app sends them as one batch, or none when the list is empty.
+
 ### People and agents at once
 
 - **Per-block rebase.** Ops address blocks by id. If a target block has not changed since the batch's

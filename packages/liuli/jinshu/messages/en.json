@@ -447,10 +447,6 @@
     "defaultMessage": "Use theirs",
     "description": "Resolves a save conflict by taking the server's version."
   },
-  "@jinshu.editor.docTools": {
-    "defaultMessage": "Document tools",
-    "description": "Toolbar menu of commands over the whole document."
-  },
   "@jinshu.editor.done": {
     "defaultMessage": "Done",
     "description": "Ends editing a block."
@@ -1046,10 +1042,6 @@
   "@jinshu.editor.source.warnings": {
     "defaultMessage": "{count, plural, one {# thing} other {# things}} will not come through exactly:",
     "description": "Heading of the warnings shown before Markdown text is applied."
-  },
-  "@jinshu.editor.spaceCjk": {
-    "defaultMessage": "Space Chinese and Latin text",
-    "description": "Command: adds a space between Chinese or Japanese text and Latin letters or digits, in the selection or the whole document."
   },
   "@jinshu.editor.suggestion.accept": {
     "defaultMessage": "Accept",
