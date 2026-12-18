@@ -123,6 +123,7 @@ import { superscriptIcon } from './icons/superscript';
 import { subscriptIcon } from './icons/subscript';
 import { headingIcon } from './icons/heading';
 import { tableIcon } from './icons/table';
+import { columnsIcon } from './icons/columns';
 import { formulaIcon } from './icons/formula';
 import { alignStartIcon } from './icons/align-start';
 import { alignCenterIcon } from './icons/align-center';
@@ -138,7 +139,7 @@ import { noteIcon } from './icons/note';
 import { boltIcon } from './icons/bolt';
 import { circleIcon } from './icons/circle';
 
-/** The default set: 137 icons from Lucide. */
+/** The default set: 138 icons from Lucide. */
 export const lucide: IconSet = {
   'add': addIcon,
   'remove': removeIcon,
@@ -263,6 +264,7 @@ export const lucide: IconSet = {
   'subscript': subscriptIcon,
   'heading': headingIcon,
   'table': tableIcon,
+  'columns': columnsIcon,
   'formula': formulaIcon,
   'align-start': alignStartIcon,
   'align-center': alignCenterIcon,

@@ -567,6 +567,15 @@
     "table": {
       "lucide": "table"
     },
+    "columns": {
+      "lucide": "columns-2",
+      "keywords": [
+        "columns",
+        "split",
+        "side by side",
+        "layout"
+      ]
+    },
     "formula": {
       "lucide": "sigma",
       "keywords": [
