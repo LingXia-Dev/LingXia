@@ -2302,6 +2302,9 @@ impl QuietPolls {
     }
 }
 
+/// How a run the hang watchdog stopped is reported: no event came, which is not the budget.
+const HANG_WATCHDOG_STOP: &str = "No test event before the lxdev hang watchdog fired";
+
 fn finish_poll_deadline(
     stop: PollDeadlineStop,
     quiet: Option<String>,
@@ -2324,10 +2327,7 @@ fn finish_poll_deadline(
         ),
         PollDeadlineStop::Watchdog => (
             TestRunState::TimedOut,
-            format!(
-                "No test event before the lxdev hang watchdog fired: {}",
-                quiet.unwrap_or_default()
-            ),
+            format!("{HANG_WATCHDOG_STOP}: {}", quiet.unwrap_or_default()),
             Some("hang_watchdog"),
         ),
     };
@@ -3332,6 +3332,14 @@ fn budget_exhaustion(outcome: &Outcome) -> Option<String> {
         ));
     }
     if outcome.state != TestRunState::TimedOut || outcome.streamed.is_empty() {
+        return None;
+    }
+    let watchdog = outcome
+        .result
+        .as_ref()
+        .and_then(|result| result.error.as_ref())
+        .is_some_and(|error| error.message.starts_with(HANG_WATCHDOG_STOP));
+    if watchdog {
         return None;
     }
     let finished = outcome
@@ -5609,6 +5617,22 @@ mod lifecycle_tests {
         };
         let line = budget_exhaustion(&cut).unwrap();
         assert!(line.contains("exhausted after 2/4 tests"), "{line}");
+        let watchdog = Outcome {
+            streamed: vec![case(Some(TestCaseStatus::Passed)), case(None)],
+            ..interrupted_outcome(
+                TestRunState::TimedOut,
+                format!("{HANG_WATCHDOG_STOP}: the app last answered a poll 62251 ms ago"),
+                Duration::from_secs(1435),
+                vec![],
+                vec![],
+                vec![],
+            )
+        };
+        assert_eq!(
+            budget_exhaustion(&watchdog),
+            None,
+            "a run no event came from is not out of budget"
+        );
         let passed = Outcome {
             state: TestRunState::Passed,
             ..cut
