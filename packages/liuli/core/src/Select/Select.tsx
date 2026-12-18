@@ -25,14 +25,14 @@ export interface SelectOption<V extends string = string> {
 export type SelectBinding<V extends string = string> =
   | {
       /** A View-local cell the select reads and writes. */
-      bind: Local<V | null>;
+      bind: Local<NoInfer<V> | null>;
       /** Show a clear button when a choice is selected. Clearing writes `null`. @default false */
       hasClear?: boolean;
       value?: never;
       onChange?: (value: V | null) => void;
     }
   | {
-      bind: Local<V>;
+      bind: Local<NoInfer<V>>;
       hasClear?: false;
       value?: never;
       onChange?: (value: V) => void;
@@ -48,6 +48,7 @@ export type SelectBinding<V extends string = string> =
     };
 
 export type SelectProps<V extends string = string> = FieldOwnProps & SelectBinding<V> & {
+  bind?: { readonly value: V | null };
   /** A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
   /** The choices in order. Their values infer the union passed to `onChange`. */
@@ -82,11 +83,11 @@ export function Select<const V extends string = string>(props: SelectProps<V>) {
   const set = (next: V | null) => {
     if (next === null) {
       if (!props.hasClear) return;
-      props.bind?.set(null);
+      (props.bind?.set as unknown as ((value: null) => void) | undefined)?.(null);
       props.onChange?.(null);
       return;
     }
-    if (props.bind) (props.bind.set as (value: V) => void)(next);
+    if (props.bind) (props.bind.set as unknown as (value: V) => void)(next);
     props.onChange?.(next);
   };
   const showClear = hasClear && current !== null && !disabled;

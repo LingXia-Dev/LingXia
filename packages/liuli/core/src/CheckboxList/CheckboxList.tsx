@@ -78,7 +78,7 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
   const elsewhere = [...new Set(chosen.filter(value => !items.some(option => option.value === value)))] as V[];
   const emit = (next: V[]) => {
     const all = [...next, ...elsewhere];
-    if (bound) (bound.set as (next: readonly V[]) => void)(all);
+    if (bound) (bound.set as unknown as (next: readonly V[]) => void)(all);
     props.onChange?.(all);
   };
   const toggle = (value: V, isOn: boolean) => {

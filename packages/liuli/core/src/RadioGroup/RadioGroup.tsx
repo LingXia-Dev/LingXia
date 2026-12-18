@@ -25,7 +25,7 @@ export interface RadioOption<V extends string = string> {
 export type RadioGroupBinding<V extends string = string> =
   | {
       /** A View-local cell the group reads and writes. */
-      bind: Local<V> | Local<V | null>;
+      bind: Local<NoInfer<V>> | Local<NoInfer<V> | null>;
       value?: never;
       onChange?: (value: V) => void;
     }
@@ -40,6 +40,7 @@ export type RadioGroupBinding<V extends string = string> =
 export type RadioGroupOrientation = 'vertical' | 'horizontal';
 
 export type RadioGroupProps<V extends string = string> = FieldOwnProps & RadioGroupBinding<V> & {
+  bind?: { readonly value: V | null };
   /** A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
   /** The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. */
@@ -71,7 +72,7 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
   const choose = (value: V) => {
     if (value === chosen) return;
     // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
-    if (props.bind) (props.bind.set as (next: V) => void)(value);
+    if (props.bind) (props.bind.set as unknown as (next: V) => void)(value);
     props.onChange?.(value);
   };
   return (

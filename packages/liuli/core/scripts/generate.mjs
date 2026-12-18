@@ -129,7 +129,9 @@ function typeText(type) {
   }
   // `NoInfer<V>` steers inference only; a reader sees `V`.
   const text = checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope)
-    .replace(/ \| undefined$/, '').replace(/NoInfer<(\w+)>/g, '$1');
+    .replace(/ \| undefined$/, '').replace(/NoInfer<(\w+)>/g, '$1')
+    // The value projection infers the string union before checking the writable cell.
+    .replace(/\((Local<V(?: \| null)?>) & \{ readonly value: V \| null; \}\)/g, '$1');
   return /^"[^"|]*"( \| "[^"|]*")+$/.test(text) ? text.split(' | ').sort().join(' | ') : text;
 }
 
