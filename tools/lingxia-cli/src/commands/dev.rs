@@ -624,12 +624,15 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         runner_requested,
         runner_target.as_ref(),
     )?;
-    let launch_key = launch_key(&options, listen.as_ref())?;
+    let runs_runner = runner_requested || runner_target.is_some();
+    let mut launch_key = launch_key(&options, listen.as_ref())?;
+    if runs_runner {
+        launch_key.runner = crate::runner_cache::installed_identity();
+    }
     log_store::set_launch_key(launch_key.clone());
 
     let background_start = options.background && env::var_os(BACKGROUND_CHILD_ENV).is_none();
     let background_target = if background_start {
-        let runs_runner = runner_requested || runner_target.is_some();
         background_session_target(runs_runner, options.platform_arg.as_deref())?
     } else {
         None
@@ -1027,6 +1030,7 @@ fn launch_key(
         listen: listen.map(|(session, open)| {
             format!("session={} open={open}", session.as_deref().unwrap_or(""))
         }),
+        runner: None,
     })
 }
 

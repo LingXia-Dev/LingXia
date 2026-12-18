@@ -168,6 +168,30 @@ fn short(commit: &str) -> &str {
     &commit[..commit.len().min(9)]
 }
 
+/// Which install of this CLI's Runner is in place: its stamp and when it was written, which
+/// every install rewrites, so a reinstall from the same commit still differs. `None` when none
+/// is installed.
+pub fn installed_identity() -> Option<String> {
+    identity_of(&runner_root().ok()?.join(CliBuild::current().version))
+}
+
+fn identity_of(dir: &Path) -> Option<String> {
+    let stamp = dir.join(BUILD_STAMP);
+    let text = fs::read_to_string(&stamp).ok()?;
+    let written = fs::metadata(&stamp)
+        .and_then(|meta| meta.modified())
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    let build: RunnerBuild = serde_json::from_str(&text).ok()?;
+    Some(format!(
+        "{} {} @{written}",
+        build.describe(),
+        build.profile().unwrap_or("unknown")
+    ))
+}
+
 /// The stamp of the Runner installed in `dir`.
 pub fn installed_build(dir: &Path) -> Option<RunnerBuild> {
     read_stamp(dir)
@@ -689,6 +713,27 @@ mod tests {
             protocol: None,
             profile: None,
         }
+    }
+
+    #[test]
+    fn a_reinstall_from_the_same_commit_is_another_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(identity_of(dir.path()), None, "nothing installed");
+        let at = |secs| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let install = |secs| {
+            write_stamp(dir.path(), &local("abc123")).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(dir.path().join(BUILD_STAMP))
+                .unwrap()
+                .set_modified(at(secs))
+                .unwrap();
+            identity_of(dir.path()).unwrap()
+        };
+        let first = install(1_000);
+        assert!(first.starts_with("0.19.0 built from abc123"), "{first}");
+        assert_eq!(install(1_000), first, "the same install reads the same");
+        assert_ne!(install(2_000), first);
     }
 
     fn speaking(mut build: RunnerBuild, protocol: u32) -> RunnerBuild {

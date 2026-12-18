@@ -177,6 +177,10 @@ pub struct LaunchKey {
     /// `lingxia dev listen` and its arguments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listen: Option<String>,
+    /// The installed Runner a Runner session launches, so a reinstall starts a new session
+    /// rather than handing back one that runs the old binary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<String>,
 }
 
 /// The registration field that carries a session's [`LaunchKey`]; a broker passes it through.
