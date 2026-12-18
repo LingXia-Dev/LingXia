@@ -37,7 +37,7 @@ import { Lightbox } from '@liulidesign/core/Lightbox';
 import { Menu, type MenuEntry } from '@liulidesign/core/Menu';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { ToggleButton } from '@liulidesign/core/ToggleButton';
-import { Icon, type IconDefinition } from '@liulidesign/core/Icon';
+import { Icon, type IconDefinition, type IconName } from '@liulidesign/core/Icon';
 import { IconButton, type IconButtonProps } from '@liulidesign/core/IconButton';
 import { Popover } from '@liulidesign/core/Popover';
 import { Progress } from '@liulidesign/core/Progress';
@@ -259,13 +259,15 @@ interface UploadShown {
   readonly failed?: boolean;
 }
 
-interface SlashItem {
+/** How a block type is marked in the menus: an icon, or text where the text is the point (H1, 1., T). */
+type TypeMark = { readonly icon: IconName; readonly badge?: never } | { readonly badge: string; readonly icon?: never };
+
+type SlashItem = TypeMark & {
   readonly id: string;
   readonly keywords: string;
-  readonly badge: string;
   /** Inserted through the app's `media.pick`; offered only when the source has one. */
   readonly media?: MediaKind;
-}
+};
 
 type MediaKind = 'image' | 'video' | 'audio' | 'file';
 
@@ -274,20 +276,20 @@ const SLASH_ITEMS: readonly SlashItem[] = [
   { id: 'h1', keywords: 'h1 heading title 标题 一级 bt', badge: 'H1' },
   { id: 'h2', keywords: 'h2 heading 标题 二级 bt', badge: 'H2' },
   { id: 'h3', keywords: 'h3 heading 标题 三级 bt', badge: 'H3' },
-  { id: 'bullet', keywords: 'ul bullet list 列表 无序 lb', badge: '•' },
+  { id: 'bullet', keywords: 'ul bullet list 列表 无序 lb', icon: 'list' },
   { id: 'ordered', keywords: 'ol ordered list 列表 有序 lb', badge: '1.' },
-  { id: 'task', keywords: 'todo task check 任务 待办 rw', badge: '☑' },
+  { id: 'task', keywords: 'todo task check 任务 待办 rw', icon: 'checklist' },
   { id: 'quote', keywords: 'quote blockquote 引用 yy', badge: '“' },
-  { id: 'callout', keywords: 'callout tip info 提示 高亮 ts', badge: '!' },
-  { id: 'details', keywords: 'details fold toggle 折叠 zd', badge: '▸' },
-  { id: 'image', keywords: 'image img picture photo 图片 照片 tp', badge: '▣', media: 'image' },
-  { id: 'video', keywords: 'video movie 视频 sp', badge: '▶', media: 'video' },
-  { id: 'audio', keywords: 'audio sound voice 音频 语音 yp', badge: '♪', media: 'audio' },
-  { id: 'file', keywords: 'file attachment pdf 附件 文件 fj', badge: '⎘', media: 'file' },
-  { id: 'table', keywords: 'table grid 表格 bg', badge: '⊞' },
-  { id: 'code', keywords: 'code ts js 代码 dm', badge: '</>' },
-  { id: 'math', keywords: 'math latex formula 公式 gs', badge: '∑' },
-  { id: 'columns', keywords: 'columns grid 双栏 分栏 fl', badge: '▥' },
+  { id: 'callout', keywords: 'callout tip info 提示 高亮 ts', icon: 'info' },
+  { id: 'details', keywords: 'details fold toggle 折叠 zd', icon: 'chevron-end' },
+  { id: 'image', keywords: 'image img picture photo 图片 照片 tp', icon: 'image', media: 'image' },
+  { id: 'video', keywords: 'video movie 视频 sp', icon: 'video', media: 'video' },
+  { id: 'audio', keywords: 'audio sound voice 音频 语音 yp', icon: 'volume', media: 'audio' },
+  { id: 'file', keywords: 'file attachment pdf 附件 文件 fj', icon: 'file', media: 'file' },
+  { id: 'table', keywords: 'table grid 表格 bg', icon: 'table' },
+  { id: 'code', keywords: 'code ts js 代码 dm', icon: 'code' },
+  { id: 'math', keywords: 'math latex formula 公式 gs', icon: 'formula' },
+  { id: 'columns', keywords: 'columns grid 双栏 分栏 fl', icon: 'columns' },
   { id: 'divider', keywords: 'hr divider line 分割线 fgx', badge: '—' },
 ];
 
@@ -449,18 +451,18 @@ interface SourceState {
 const OPTIONAL_FIELDS = ['title', 'caption', 'filename', 'size', 'width', 'height'] as const;
 
 /** Every type a text block can turn into, in one place for the format bar and the block handle. */
-const TURN_INTO: readonly { readonly id: string; readonly badge: string }[] = [
+const TURN_INTO: readonly (TypeMark & { readonly id: string })[] = [
   { id: 'paragraph', badge: 'T' },
   { id: 'h1', badge: 'H1' },
   { id: 'h2', badge: 'H2' },
   { id: 'h3', badge: 'H3' },
   { id: 'h4', badge: 'H4' },
-  { id: 'bullet', badge: '•' },
+  { id: 'bullet', icon: 'list' },
   { id: 'ordered', badge: '1.' },
-  { id: 'task', badge: '☑' },
+  { id: 'task', icon: 'checklist' },
   { id: 'quote', badge: '“' },
-  { id: 'callout', badge: '!' },
-  { id: 'code', badge: '</>' },
+  { id: 'callout', icon: 'info' },
+  { id: 'code', icon: 'code' },
 ];
 
 /** A block type's name, as the slash menu, insert panel and turn-into menu show it. During render only. */
@@ -784,11 +786,22 @@ function ToolbarSep() {
   return <view aria-hidden className={e.toolbarSep.base} />;
 }
 
+/** A block type's icon, or its text badge; system fonts lack most box-drawing symbols, so symbols are icons. */
+function TypeMarkView({ mark, look }: { readonly mark: TypeMark; readonly look: { readonly badge: string; readonly iconBox: string; readonly icon: string } }) {
+  return mark.icon ? (
+    <view aria-hidden className={look.iconBox}>
+      <Icon name={mark.icon} size="sm" className={look.icon} />
+    </view>
+  ) : (
+    <text aria-hidden className={look.badge}>{mark.badge}</text>
+  );
+}
+
 /** Crisp 32×32 typographic mark button matching icon buttons in the sticky ribbon. */
-function PaletteButton({ badge, label, onClick }: { readonly badge: string; readonly label: string; readonly onClick: () => void }) {
+function PaletteButton({ mark, label, onClick }: { readonly mark: TypeMark; readonly label: string; readonly onClick: () => void }) {
   return (
     <button onClick={onClick} className={e.insertPanel.item}>
-      <text aria-hidden className={e.insertPanel.badge}>{badge}</text>
+      <TypeMarkView mark={mark} look={e.insertPanel} />
       <text className={e.insertPanel.label}>{label}</text>
     </button>
   );
@@ -917,14 +930,14 @@ function InsertBlockPanel({
       <view className={e.insertPanel.section}>
         <text className={e.insertPanel.heading}>{jinshuText('@jinshu.editor.insert.blocks')}</text>
         <view className={e.insertPanel.grid}>
-          {blocks.map(item => <PaletteButton key={item.id} badge={item.badge} label={blockTypeLabel(item.id)} onClick={() => onPickBlock(item.id)} />)}
+          {blocks.map(item => <PaletteButton key={item.id} mark={item} label={blockTypeLabel(item.id)} onClick={() => onPickBlock(item.id)} />)}
         </view>
       </view>
       {hasMedia && media.length > 0 && (
         <view className={e.insertPanel.section}>
           <text className={e.insertPanel.heading}>{jinshuText('@jinshu.editor.insert.media')}</text>
           <view className={e.insertPanel.grid}>
-            {media.map(item => <PaletteButton key={item.id} badge={item.badge} label={blockTypeLabel(item.id)} onClick={() => onPickMedia(item.media!)} />)}
+            {media.map(item => <PaletteButton key={item.id} mark={item} label={blockTypeLabel(item.id)} onClick={() => onPickMedia(item.media!)} />)}
           </view>
         </view>
       )}
@@ -1174,6 +1187,13 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
   // Whether text is selected, and the marks around the caret: written only when they change.
   const caretMarks = useLocal('');
   const fieldId = useId();
+  const slashOptionId = (itemId: string) => `${fieldId}-slash-${itemId}`;
+  /** Steps the slash menu's choice, keeping it in view when the menu scrolls. */
+  const moveSlash = (items: readonly SlashItem[], step: 1 | -1) => {
+    const next = (Math.min(slashIndex.value, items.length - 1) + step + items.length) % items.length;
+    slashIndex.set(next);
+    reveal(slashOptionId(items[next].id));
+  };
   const opening = useLocal<{ readonly id: string; readonly text: string; readonly item?: string } | null>(null);
   const linkOpen = useLocal(false);
   // Which link button the panel opens from: the bottom bar's, or the one beside the selection.
@@ -3742,27 +3762,38 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
         if (!allows({ block: blockOfKind(item.id) })) return false;
         return q === '' || blockTypeLabel(item.id).toLowerCase().includes(q) || item.keywords.includes(q);
       });
+      const selected = Math.min(curSlashIdx, Math.max(0, curSlashItems.length - 1));
+      // Anchored to the caret it follows the typing; the View places it below or above, whichever
+      // side has room between the keyboard bar or dock and the top, and caps it to scroll there.
       return (
-        <view className={cx(hasGutter && e.gutter.indent, e.slashMenu.base)}>
+        <popover
+          id={`${fieldId}-slash`}
+          mode="manual"
+          open
+          anchor={isActive ? `${fieldId}:caret` : blockElementId(scope, block.id)}
+          autoFocus={false}
+          style={{ positionArea: 'bottom span-inline-end' }}
+          className={e.slashMenu.base}
+        >
           <text className={e.slashMenu.hint}>
             {curQuery ? jinshuText('@jinshu.editor.slash.matching', { query: curQuery }) : jinshuText('@jinshu.editor.slash.hint')}
           </text>
-          <view className={e.slashMenu.grid}>
-            {curSlashItems.map((item, sIdx) => {
-              const isSelectedSlash = sIdx === Math.min(curSlashIdx, Math.max(0, curSlashItems.length - 1));
-              return (
+          <scroll className={e.slashMenu.scroll}>
+            <view className={e.slashMenu.grid}>
+              {curSlashItems.map((item, sIdx) => (
                 <button
                   key={item.id}
+                  id={slashOptionId(item.id)}
                   onClick={() => applySlashChoice(block.id, item.id, isActive && draftText.value.startsWith('/'))}
-                  className={cx(e.slashMenu.item, isSelectedSlash ? e.slashMenu.itemSelected : e.slashMenu.itemIdle)}
+                  className={cx(e.slashMenu.item, sIdx === selected ? e.slashMenu.itemSelected : e.slashMenu.itemIdle)}
                 >
-                  <text className={e.slashMenu.badge}>{item.badge}</text>
+                  <TypeMarkView mark={item} look={e.slashMenu} />
                   <text className={e.slashMenu.label}>{blockTypeLabel(item.id)}</text>
                 </button>
-              );
-            })}
-          </view>
-        </view>
+              ))}
+            </view>
+          </scroll>
+        </popover>
       );
     },
     renderActiveInlineOrMath: (block, idx, isSlashOpen) => {
@@ -3818,6 +3849,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
             key="text-field"
             id={fieldId}
             aria-label={jinshuText('@jinshu.editor.edit.source', { type: block.type })}
+            aria-activedescendant={isSlashOpen && filteredSlash.length > 0 ? slashOptionId(filteredSlash[Math.min(slashIndex.value, filteredSlash.length - 1)].id) : undefined}
             bind={draftText}
             ref={draftEditor}
             autoFocus
@@ -3877,7 +3909,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
               },
               ArrowUp: event => {
                 if (isSlashOpen && filteredSlash.length > 0) {
-                  slashIndex.set((slashIndex.value - 1 + filteredSlash.length) % filteredSlash.length);
+                  moveSlash(filteredSlash, -1);
                   event.preventDefault();
                   return;
                 }
@@ -3890,7 +3922,7 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
               },
               ArrowDown: event => {
                 if (isSlashOpen && filteredSlash.length > 0) {
-                  slashIndex.set((slashIndex.value + 1) % filteredSlash.length);
+                  moveSlash(filteredSlash, 1);
                   event.preventDefault();
                   return;
                 }

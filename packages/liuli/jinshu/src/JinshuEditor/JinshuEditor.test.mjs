@@ -3419,3 +3419,52 @@ test('JinshuEditor, no document for another reason: one line, no editing dock', 
   assert.ok(hasText(screen, "This document isn't available"));
   assert.ok(!hasLabel(screen, 'Document toolbar'));
 });
+
+test('block types are marked by icons in the insert panel and the slash menu; text marks only where the text is the point', async () => {
+  const textMarks = new Set(['T', 'H1', 'H2', 'H3', '1.', '“', '—']);
+  // A menu row is a button of its mark and its label.
+  const marks = screen => {
+    const hidden = screen.queryAll(n => n.tag === 'text' && (n.props['aria-hidden'] ?? n.props.ariaHidden) && n.parent?.tag === 'button' && n.parent.children?.length === 2 && n.parent.children[0] === n);
+    return hidden.map(n => n.props.text ?? n.text ?? (n.children ?? []).filter(c => typeof c === 'string').join(''));
+  };
+  const icons = screen => screen.queryAll(n => n.tag === 'vector' || n.tag === 'path').length;
+  const { screen, settle } = await mountLive(withMedia());
+  screen.press(byLabel(screen, 'Insert'));
+  await settle();
+  assert.ok(hasText(screen, 'Media'));
+  const inPanel = marks(screen);
+  assert.ok(inPanel.length > 0);
+  for (const mark of inPanel) assert.ok(textMarks.has(mark), `insert panel draws "${mark}" as text`);
+  assert.ok(icons(screen) >= 14, 'image, video, audio, file, task, table, columns and the rest draw icons');
+  screen.press(byLabel(screen, 'Edit block p'));
+  await settle();
+  screen.type(byLabel(screen, 'Edit paragraph'), '/');
+  await settle();
+  assert.ok(hasText(screen, 'Table'));
+  for (const mark of marks(screen)) assert.ok(textMarks.has(mark), `slash menu draws "${mark}" as text`);
+});
+
+test('the slash menu floats at the caret, scrolls inside, and arrows keep the chosen row named and in view', async () => {
+  const doc = createDocument({ blocks: [paragraph('', { id: 'e' })] });
+  const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', defaultDoc: doc }));
+  screen.press(byLabel(screen, 'Edit block e'));
+  await settle();
+  const field = () => byLabel(screen, 'Edit paragraph');
+  screen.type(field(), '/');
+  await settle();
+  const menu = screen.queryAll(n => String(n.props.elementId ?? '').endsWith('-slash'))[0];
+  assert.ok(menu, 'a popover, not a row in the document');
+  assert.match(menu.props.anchorTo, /:caret$/, "it follows the caret");
+  assert.ok(menu.props.noAutoFocus, 'the text keeps the keys');
+  assert.ok(screen.queryAll(n => n.tag === 'scroll' && n.parent === menu).length === 1, 'its rows scroll when capped');
+  const chosen = () => field().props.ariaActiveDescendant;
+  const first = chosen();
+  assert.ok(first?.endsWith('-slash-paragraph'));
+  screen.key(field(), 'ArrowDown');
+  await settle();
+  assert.ok(chosen().endsWith('-slash-h1'));
+  screen.key(field(), 'ArrowUp');
+  screen.key(field(), 'ArrowUp');
+  await settle();
+  assert.ok(chosen().endsWith('-slash-divider'), 'up from the first wraps to the last');
+});

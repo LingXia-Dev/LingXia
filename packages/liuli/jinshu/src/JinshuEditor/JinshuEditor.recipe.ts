@@ -322,13 +322,17 @@ export const jinshuEditorRecipe = {
     added: 'bg-success-soft font-medium text-success',
   },
   slashMenu: {
-    base: 'rounded-container border border-line bg-surface p-2 gap-1 shadow-raised',
+    base: 'w-96 max-w-[92vw] rounded-container border border-line bg-surface-overlay p-2 gap-1 shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
+    // Shrinks when the View caps the menu to the room it has, and scrolls inside.
+    scroll: 'max-h-80 shrink min-h-0 overscroll-contain',
     hint: 'text-caption text-muted px-2 py-0.5',
     grid: 'grid grid-cols-2 md:grid-cols-3 gap-1',
     item: 'flex-row items-center gap-2 rounded-control px-2.5 py-1.5 transition-colors duration-fast',
     itemSelected: 'bg-accent-soft',
     itemIdle: 'hover:bg-text/5',
     badge: 'w-6 text-center text-caption font-mono font-semibold text-accent',
+    iconBox: 'w-6 items-center',
+    icon: 'text-accent',
     label: 'text-footnote text-text',
   },
   insertPanel: {
@@ -340,6 +344,8 @@ export const jinshuEditorRecipe = {
     grid: 'grid grid-cols-2 gap-0.5',
     item: 'flex-row items-center gap-2 rounded-control px-2.5 py-1.5 text-start hover:bg-text/5 active:bg-text/8',
     badge: 'w-6 shrink-0 text-center text-caption font-mono font-semibold text-muted',
+    iconBox: 'w-6 shrink-0 items-center',
+    icon: 'text-muted',
     label: 'text-footnote text-text',
   },
   tablePicker: {
