@@ -44,14 +44,6 @@ const SHORT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// the read loop, so this only decides how often that deadline is rechecked.
 const READ_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Longest a status poll should sit on one socket. The dev server abandons a
-/// forward at [`DEFAULT_COMMAND_TIMEOUT`]; returning slightly earlier lets the
-/// caller decide on its own clock instead of opening another connection while
-/// that forward still holds the command lock.
-pub(crate) fn max_poll_wait() -> Duration {
-    DEFAULT_COMMAND_TIMEOUT.saturating_sub(COMMAND_TIMEOUT_BUFFER)
-}
-
 /// A request the host answered with an error. Displays as the host's message,
 /// as a plain error did; callers that need the code or data downcast to it.
 #[derive(Debug)]

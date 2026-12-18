@@ -92,6 +92,10 @@ with a 30 s grace window (instead of 1 s). Polls during that window receive `run
 journaled by `lxdev` as a pause; a reconnect resumes the run, whereas grace expiry ends the session
 and produces a client-side partial report.
 
+The host answers a poll at once, so `lxdev` gives each one 10 s and asks again with the same
+`after_seq` when none comes (journaled as `poll_unanswered`): one lost request costs a poll, not
+the run. Only the hang watchdog, which waits on events and not on any single poll, ends a quiet run.
+
 ---
 
 ## 3. Isolation, Deadlines, and Grading

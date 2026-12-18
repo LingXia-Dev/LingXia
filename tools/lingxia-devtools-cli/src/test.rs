@@ -3,7 +3,7 @@
 //! artifacts, and report one terminal summary.
 
 use crate::client::CommandError;
-use crate::client::{CommandTimeout, execute_command, execute_command_until, max_poll_wait};
+use crate::client::{CommandTimeout, execute_command, execute_command_until};
 use crate::project::SessionInfo;
 use crate::test_bundle::{MappedPosition, Purpose, TestBundle, bundle_test_files};
 use crate::test_secrets::{ArgSources, RunSecrets, SECRET_ARGS_KEY};
@@ -2234,13 +2234,15 @@ fn soonest_poll_deadline(
     cancel_deadline.map_or(until, |deadline| until.min(deadline))
 }
 
-/// One status read waits until the next deadline, capped so it returns before
-/// the dev server abandons the forward and a second connection piles up
-/// behind that lock.
+/// The host answers a poll at once, so one still unanswered after this was
+/// lost on the way and is asked again: a poll only re-reads after its seq.
+const POLL_ANSWER_WAIT: Duration = Duration::from_secs(10);
+
+/// One status read waits until the next deadline, at most [`POLL_ANSWER_WAIT`].
 fn poll_wait(now: Instant, until: Instant) -> Duration {
     until
         .saturating_duration_since(now)
-        .min(max_poll_wait())
+        .min(POLL_ANSWER_WAIT)
         .max(Duration::from_millis(1))
 }
 
@@ -2487,13 +2489,12 @@ fn poll_until_terminal(
                 ));
             }
             Err(err) => {
-                /* A poll that times out has not told us the session is gone:
-                 * the runtime answers it between spec steps, so a spec doing
-                 * real network work keeps it quiet for as long as that work
-                 * takes. Only a transport error counts toward giving up. A
-                 * quiet poll that has reached a deadline stops as that
-                 * deadline — timeout or cancellation — and cancels the run,
-                 * so the next `lxdev test` is not stranded on the lock. */
+                /* An unanswered poll has not told us the session is gone, so
+                 * it is asked again; only the watchdog's missing events and
+                 * transport errors give up. A quiet poll that has reached a
+                 * deadline stops as that deadline — timeout or cancellation —
+                 * and cancels the run, so the next `lxdev test` is not
+                 * stranded on the lock. */
                 let quiet = err.downcast_ref::<CommandTimeout>().is_some();
                 if quiet {
                     quiet_polls.timed_out += 1;
@@ -2518,7 +2519,31 @@ fn poll_until_terminal(
                     ));
                 }
                 if quiet || poll_failures < 3 {
-                    if !quiet {
+                    if quiet {
+                        let message = format!(
+                            "a status poll after seq {after_seq} got no answer in {}s; asking again",
+                            POLL_ANSWER_WAIT.as_secs()
+                        );
+                        if let Err(err) = journal_client_event(
+                            &mut journal,
+                            jsonl,
+                            run_id,
+                            "poll_unanswered",
+                            &message,
+                        ) {
+                            return Ok(interrupted_outcome(
+                                TestRunState::InternalError,
+                                format!("Cannot write the event journal: {err:#}"),
+                                run_started.elapsed(),
+                                console,
+                                artifacts,
+                                streamed,
+                            ));
+                        }
+                        if !machine {
+                            eprintln!("warning (runtime): {message}");
+                        }
+                    } else {
                         if !machine && verbose {
                             eprintln!("Retrying test status request: {err:#}");
                         }
@@ -3904,7 +3929,7 @@ mod tests {
     }
 
     #[test]
-    fn a_poll_waits_until_the_next_deadline_on_one_socket() {
+    fn a_poll_waits_for_its_answer_or_the_next_deadline() {
         let now = Instant::now();
         let soon = now + Duration::from_secs(20);
         let later = now + Duration::from_secs(600);
@@ -3912,8 +3937,9 @@ mod tests {
             soonest_poll_deadline(None, later, soon).saturating_duration_since(now),
             Duration::from_secs(20)
         );
-        assert_eq!(poll_wait(now, later), max_poll_wait());
-        assert!(poll_wait(now, soon) < max_poll_wait());
+        assert_eq!(poll_wait(now, later), POLL_ANSWER_WAIT);
+        let close = now + Duration::from_secs(3);
+        assert_eq!(poll_wait(now, close), Duration::from_secs(3));
     }
 
     #[test]
@@ -4730,6 +4756,79 @@ mod recovery_tests {
         assert_eq!(event["schema_version"], 1);
         assert_eq!(event["kind"], "case_started");
     }
+
+    #[test]
+    fn a_poll_that_gets_no_answer_is_asked_again_and_the_run_goes_on() {
+        use lingxia_control_protocol::{ControlResponse, dev_session::DevSessionMessage};
+        fn next_request(
+            socket: &mut tungstenite::WebSocket<std::net::TcpStream>,
+        ) -> lingxia_control_protocol::ControlRequest {
+            loop {
+                let message = socket.read().unwrap();
+                if let Ok(DevSessionMessage::Request(request)) =
+                    serde_json::from_str(message.to_text().unwrap())
+                {
+                    return request;
+                }
+            }
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            // The first poll is taken and never answered; the socket stays open.
+            let (stream, _) = listener.accept().unwrap();
+            let mut silent = tungstenite::accept(stream).unwrap();
+            assert_eq!(next_request(&mut silent).params.unwrap()["after_seq"], 0);
+            let (stream, _) = listener.accept().unwrap();
+            let mut socket = tungstenite::accept(stream).unwrap();
+            let request = next_request(&mut socket);
+            assert_eq!(request.params.as_ref().unwrap()["after_seq"], 0);
+            let response = DevSessionMessage::Response(ControlResponse::success(
+                request.id,
+                Some(json!({
+                    "run_id":"r", "state":"passed", "next_seq":2,
+                    "events":[{"seq":1,"kind":"case_started","name":"a","full_name":"a","timeout_ms":100}],
+                    "result":{"duration_ms":300}
+                })),
+            ));
+            socket
+                .send(tungstenite::Message::Text(
+                    serde_json::to_string(&response).unwrap().into(),
+                ))
+                .unwrap();
+            drop(silent);
+        });
+        let session: SessionInfo = serde_json::from_value(json!({"session_id":"test","project_root":".","target":"windows", "pid":1,"ws_url":format!("ws://{address}"),"log_file":""})).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let run = ActiveRun::new(&session.ws_url, "r");
+        let started = Instant::now();
+        let outcome = poll_until_terminal(
+            &session,
+            &run,
+            dir.path(),
+            true,
+            false,
+            false,
+            &AtomicUsize::new(0),
+            Duration::from_secs(120),
+            &RunSecrets::new(&[], &[]),
+        )
+        .unwrap();
+        server.join().unwrap();
+        assert_eq!(outcome.state, TestRunState::Passed);
+        assert!(
+            started.elapsed() < POLL_ANSWER_WAIT + Duration::from_secs(5),
+            "re-asked after {:?}, not at the watchdog",
+            started.elapsed()
+        );
+        let journal = std::fs::read_to_string(dir.path().join("events.jsonl")).unwrap();
+        let lines: Vec<serde_json::Value> = journal
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines[0]["type"], "poll_unanswered");
+        assert_eq!(lines[1]["kind"], "case_started");
+    }
 }
 
 #[cfg(test)]
@@ -5212,7 +5311,7 @@ mod lifecycle_tests {
         );
         assert_eq!(seen[0].1["lease"], lease.as_str());
         assert!(seen[0].1.get("run_id").is_none());
-        assert!(seen[0].1["ttl_ms"].as_u64().unwrap() > max_poll_wait().as_millis() as u64);
+        assert!(seen[0].1["ttl_ms"].as_u64().unwrap() > POLL_ANSWER_WAIT.as_millis() as u64);
         assert_eq!(seen[1].1["run_id"], "run-9");
         assert_eq!(seen[2].1["lease"], lease.as_str());
     }
