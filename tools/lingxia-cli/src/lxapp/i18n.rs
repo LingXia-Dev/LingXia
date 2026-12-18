@@ -189,7 +189,7 @@ mod generated {
             let temp = mode.join(format!(".{POINTER}-{}", unique()));
             std::fs::write(&temp, &name)?;
             replace(&temp, &mode.join(POINTER))?;
-            prune(mode, &name, previous.as_deref().map(str::trim));
+            prune(mode, Some((&name, previous.as_deref().map(str::trim))));
             // Another writer's prune may have taken the copy before the pointer named it.
             write(mode, &published, files)?;
         }
@@ -215,25 +215,58 @@ mod generated {
         Ok(())
     }
 
-    /// Without catalogues there is nothing to bundle in this mode.
+    /// Without catalogues there is nothing to bundle in this mode: the pointer goes, and each
+    /// copy once no build can still be reading it.
     pub(super) fn clear(mode: &Path) -> Result<()> {
         match std::fs::remove_file(mode.join(POINTER)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
-            _ => Ok(()),
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
         }
+        prune(mode, None);
+        Ok(())
     }
 
-    /// A build that resolved the last pointer may still be reading its copy; older ones go.
-    fn prune(mode: &Path, keep: &str, previous: Option<&str>) {
+    /// `kept` names the copy just published and the one it replaced, which a build that read the
+    /// old pointer may still be reading; every other copy goes. Without it, a copy goes only once
+    /// it is old: another build may have published it a moment ago. Scratch entries a crashed
+    /// writer left behind go once old.
+    fn prune(mode: &Path, kept: Option<(&str, Option<&str>)>) {
+        const TTL: std::time::Duration = std::time::Duration::from_secs(300);
+        let now = std::time::SystemTime::now();
+        let old = |entry: &std::fs::DirEntry| {
+            entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|mtime| now.duration_since(mtime).ok())
+                .is_some_and(|age| age > TTL)
+        };
         let Ok(entries) = std::fs::read_dir(mode) else {
             return;
         };
         for entry in entries.flatten() {
+            let path = entry.path();
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let stale = name != keep && Some(&*name) != previous && !name.starts_with('.');
-            if stale && entry.path().is_dir() {
-                let _ = std::fs::remove_dir_all(entry.path());
+            if name == POINTER {
+                continue;
+            }
+            if name.starts_with('.') {
+                if old(&entry) {
+                    if path.is_dir() {
+                        let _ = std::fs::remove_dir_all(&path);
+                    } else {
+                        let _ = std::fs::remove_file(&path);
+                    }
+                }
+                continue;
+            }
+            let stale = match kept {
+                Some((keep, previous)) => name != keep && Some(&*name) != previous,
+                None => old(&entry),
+            };
+            if stale && path.is_dir() {
+                let _ = std::fs::remove_dir_all(&path);
             }
         }
     }
@@ -1280,5 +1313,29 @@ const t = useText(); t('web.key')"
             module.contains("Empty") && !module.contains("Alt"),
             "{module}"
         );
+    }
+
+    #[test]
+    fn clearing_a_mode_keeps_a_fresh_copy_and_prunes_old_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let mode = dir.path().join("build");
+        let first =
+            generated::publish(&mode, &[("index.js".into(), "export default 1;".into())]).unwrap();
+        let second =
+            generated::publish(&mode, &[("index.js".into(), "export default 2;".into())]).unwrap();
+        let old = filetime::FileTime::from_system_time(
+            std::time::SystemTime::now() - std::time::Duration::from_secs(600),
+        );
+        filetime::set_file_mtime(&first, old).unwrap();
+
+        // `second` may be another build's copy, published a moment ago.
+        generated::clear(&mode).unwrap();
+        assert!(generated::current(&mode).is_none());
+        assert!(!first.exists());
+        assert!(second.is_dir());
+
+        filetime::set_file_mtime(&second, old).unwrap();
+        generated::clear(&mode).unwrap();
+        assert!(!second.exists());
     }
 }
