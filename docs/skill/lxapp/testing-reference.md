@@ -222,9 +222,9 @@ lxdev test tests/ --profile auth --profile-save   # reuse, refresh on pass
   `t.app.profile.checkpoint()` / `restore(cp)` do it by hand. Both need
   `--profile` and reopen the app.
 - A test that relaunches (`start`, `restoreProfile`) begins once the app's own
-  start-up `fetch`es are done (up to 3 s; SSE is not waited for), so its routes
-  meet every read after them. After a manual `checkpoint()`/`restore()`, call
-  `await t.app.network.idle()` before routing.
+  start-up `fetch`es are done (up to 10 s, within the test's timeout; SSE is not
+  waited for), so its routes meet every read after them. After a manual
+  `checkpoint()`/`restore()`, call `await t.app.network.idle()` before routing.
 
 ## Secrets
 

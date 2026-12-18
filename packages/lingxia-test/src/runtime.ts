@@ -722,12 +722,12 @@ const START_READY_TIMEOUT_MS = 45_000;
  * opens next may share it. Bounded; a host without `network.idle` is not
  * waited for. Resolves what was still running, or `undefined` when quiet.
  */
-async function settleNetwork(app: LxAppDriver): Promise<string | undefined> {
+async function settleNetwork(app: LxAppDriver, timeoutMs: number): Promise<string | undefined> {
   // An older host has no `idle`, a test host maybe no `network` at all.
   if (typeof (app.network as Partial<typeof app.network> | undefined)?.idle !== "function") return undefined;
   let result;
   try {
-    result = await app.network.idle({ timeoutMs: SETTLE_NETWORK_MS });
+    result = await app.network.idle({ timeoutMs });
   } catch (error) {
     if ((error as { code?: unknown })?.code === "E_NOT_SUPPORTED") return undefined;
     return `could not wait for the relaunched app's reads: ${String((error as Error)?.message ?? error)}`;
@@ -1274,7 +1274,9 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         // the cleanup after a timeout would queue behind it past the run's hang watchdog.
         const left = timeout - (Date.now() - caseStarted);
         await relaunchHome(fixture.raw, item.start, Math.max(1_000, Math.min(START_READY_TIMEOUT_MS, left)));
-        const busy = await settleNetwork(fixture.raw);
+        // Inside the spec's time too, leaving it a second for its own work.
+        const settle = timeout - (Date.now() - caseStarted) - 1_000;
+        const busy = await settleNetwork(fixture.raw, Math.max(0, Math.min(SETTLE_NETWORK_MS, settle)));
         if (busy) await fixture.diagnostic("network", busy);
       }
       phase = "beforeEach";
