@@ -76,7 +76,96 @@ fn unlisted(line: &str) -> Option<(&str, &str)> {
     Some((place, file))
 }
 
+/// The `@lingxia` type packages the project resolves: each one's name, version and every
+/// `.d.ts` in it, hashed. Outside the project's own inputs, so `tsc -b` would not notice them.
+fn framework_fingerprint(root: &Path) -> String {
+    use sha2::Digest;
+    fn declarations(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            if path.is_dir() {
+                if name != "node_modules" {
+                    declarations(&path, out);
+                }
+            } else if name.to_string_lossy().ends_with(".d.ts") {
+                out.push(path);
+            }
+        }
+    }
+    let mut hash = sha2::Sha256::new();
+    let Some(scope) = root
+        .ancestors()
+        .map(|dir| dir.join("node_modules/@lingxia"))
+        .find(|scope| scope.is_dir())
+    else {
+        return String::new();
+    };
+    let mut packages: Vec<_> = std::fs::read_dir(&scope)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    packages.sort();
+    for package in packages {
+        let Ok(dir) = std::fs::canonicalize(&package) else {
+            continue;
+        };
+        let mut files = Vec::new();
+        declarations(&dir, &mut files);
+        files.sort();
+        hash.update(package.file_name().unwrap_or_default().as_encoded_bytes());
+        hash.update([0]);
+        hash.update(package_version(&dir).as_bytes());
+        for file in files {
+            hash.update([0]);
+            hash.update(
+                file.strip_prefix(&dir)
+                    .unwrap_or(&file)
+                    .as_os_str()
+                    .as_encoded_bytes(),
+            );
+            hash.update([0]);
+            hash.update(std::fs::read(&file).unwrap_or_default());
+        }
+        hash.update([1]);
+    }
+    hash.finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Drops the incremental state when the framework's types changed since it was written: a
+/// warm check of unchanged types stays up to date.
+fn invalidate_on_framework_change(root: &Path) -> Result<()> {
+    let dir = root.join(".lingxia").join("typecheck");
+    let stamp = dir.join("framework.fingerprint");
+    let now = framework_fingerprint(root);
+    if std::fs::read_to_string(&stamp).ok().as_deref() == Some(now.as_str()) {
+        return Ok(());
+    }
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tsbuildinfo")
+            {
+                std::fs::remove_file(entry.path())
+                    .with_context(|| format!("remove {}", entry.path().display()))?;
+            }
+        }
+    }
+    write_if_changed(&stamp, &now)
+}
+
 fn run_checker(root: &Path) -> Result<Vec<String>> {
+    invalidate_on_framework_change(root)?;
     if let Some(tsgo) = resolve_tsgo(root) {
         announce(&tsgo, "tsgo", || {
             Command::new(&tsgo)
@@ -514,6 +603,86 @@ Found 3 errors.\n";
         for version in ["5.9.2", "5.8.3", "6.0.0", "7.0.2", "", "5.9"] {
             assert!(!super::in_range(version), "{version}");
         }
+    }
+
+    /// An lxapp whose Logic calls a framework function; TypeScript is the repo's own.
+    fn framework_fixture() -> Option<tempfile::TempDir> {
+        let typescript =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/node_modules/typescript");
+        if !typescript.join("bin/tsc").is_file() {
+            eprintln!("skipped: no TypeScript at {}", typescript.display());
+            return None;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let modules = root.join("node_modules");
+        std::fs::create_dir_all(modules.join("@lingxia/logic")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            std::fs::canonicalize(&typescript).unwrap(),
+            modules.join("typescript"),
+        )
+        .unwrap();
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(
+            std::fs::canonicalize(&typescript).unwrap(),
+            modules.join("typescript"),
+        )
+        .unwrap();
+        std::fs::write(
+            modules.join("@lingxia/logic/package.json"),
+            r#"{"name":"@lingxia/logic","version":"1.0.0","types":"index.d.ts"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            modules.join("@lingxia/logic/index.d.ts"),
+            "declare function want(value: string): void;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("tsconfig.json"),
+            r#"{"files":[],"references":[{"path":"./tsconfig.logic.json"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("tsconfig.logic.json"),
+            r#"{"compilerOptions":{"composite":true,"strict":true,"types":["@lingxia/logic"],"emitDeclarationOnly":true,"declarationDir":"./decl"},"include":["page.ts"]}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("page.ts"), "want('x');\nexport {};\n").unwrap();
+        Some(temp)
+    }
+
+    #[test]
+    fn a_framework_type_change_is_checked_again_and_unchanged_types_stay_cached() {
+        let Some(temp) = framework_fixture() else {
+            return;
+        };
+        let root = temp.path();
+        assert!(run_checker(root).unwrap().is_empty());
+        let info = root.join(".lingxia/typecheck/1-tsconfig.logic.tsbuildinfo");
+        let written = std::fs::metadata(&info).unwrap().modified().unwrap();
+
+        // Unchanged types: the next check is up to date and rewrites nothing.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(run_checker(root).unwrap().is_empty());
+        assert_eq!(
+            std::fs::metadata(&info).unwrap().modified().unwrap(),
+            written
+        );
+
+        // The framework's types change, and nothing of the lxapp's: the check sees it.
+        std::fs::write(
+            root.join("node_modules/@lingxia/logic/index.d.ts"),
+            "declare function want(value: number): void;\n",
+        )
+        .unwrap();
+        let problems = run_checker(root).unwrap();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].starts_with("page.ts:1:6: TS2345:"),
+            "{problems:?}"
+        );
     }
 
     #[test]
