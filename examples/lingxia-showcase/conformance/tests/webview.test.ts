@@ -60,7 +60,7 @@ test('embedded webview loads packaged HTML, syncs #hash without reload, enforces
   await expect(view.testId('wv-state-err')).toContainText('err=sourceNotGranted', { timeout: 5_000 });
 });
 
-test('embedded webview composites beneath View overlays, suppresses semantics under modal dialog, and hands off to a 70% dialog sheet without reload', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false } }, async (t) => {
+test('embedded webview composites beneath View overlays, suppresses semantics under modal dialog, and hands off to a 70% dialog sheet without reload', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
 
   await expect(view.testId('wv-state-load')).toContainText('title=Embed Demo|origin=lxapp|iframeClean=true', { timeout: 8_000 });
@@ -71,6 +71,8 @@ test('embedded webview composites beneath View overlays, suppresses semantics un
   const wvBox = await onScreen(t, view.testId('spec-webview-frame'));
   const fabBox = await onScreen(t, view.testId('spec-webview-fab'));
   const vp = await view.viewport();
+  // WARP can wait 12 s for the WebView to draw before the screenshot readback and PNG decode.
+  const windows = globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLowerCase() === 'windows';
   await expect.poll(async () => {
     const raw = await view.screenshot();
     const scale = raw.width / vp.width;
@@ -86,7 +88,7 @@ test('embedded webview composites beneath View overlays, suppresses semantics un
     const htmlPx = shot.at(pts[0][0], pts[0][1]);
     const fabPx = shot.at(pts[1][0], pts[1][1]);
     return htmlPx[1] > htmlPx[0] + 40 && htmlPx[1] > 100 && fabPx[0] > fabPx[1] + 40;
-  }, { timeout: 5_000 }).toBe(true);
+  }, { timeout: windows ? 45_000 : 5_000 }).toBe(true);
 
   // Tapping the View FAB over `<webview>` hits View, never the HTML page underneath.
   await view.swipe({
