@@ -470,27 +470,38 @@ moves to the next item whose name starts with it. Specs check focus with `toBeFo
 ### Key commands
 
 `useKeyCommand(key, run, { enabled?, repeat? })` binds a key for as long as its component is
-mounted: `Mod+K` (`Mod` is ⌘ on Apple, Ctrl elsewhere), `Mod+Shift+…` or an `Alt+Arrow…` chord, or a
-plain `ArrowLeft` or `ArrowRight` (a viewer's previous and next), which runs only when the focused
-element does not use it — an editor, a slider, a menu or list does. `run(key)` runs once per press,
-held or not, unless `repeat` runs it again at the key-repeat rate; the latest mounted binding of a key
-wins, and a list binds several keys to one `run`. A focused editor whose `keys` list the chord hears
-it first. Nothing runs while an input method composes or the picker is open, and no chord or plain
-arrow while a full-screen player covers the page; your own modal dialog does not stop it, so pass
-`enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own shortcuts (⌘Q).
+mounted, and a list binds several keys to one `run`. `run(key, details)` runs once per press, held or
+not, unless `repeat` runs it again at the key-repeat rate with `details.repeat` true; there is no
+key-up, as a command is a press. The latest mounted binding of a key wins. Two rules decide who hears
+a key first:
 
-A TV remote's keys bind alone, by their web names: `ContextMenu` (the Menu key, when no
-`onContextMenu` at or around the focus takes it), a digit (not while an editor is focused, where it
-is text), `ColorF0Red` … `ColorF3Blue`, `ChannelUp`, `ChannelDown`, `Info`, `Guide` and `Subtitle`.
-The D-pad moves focus and Enter presses as a keyboard's arrows do; Back stays with `useBackHandler`.
-Media keys (`MediaPlayPause`, `MediaPlay`, `MediaPause`, `MediaStop`, `MediaTrackNext`,
-`MediaTrackPrevious`, `MediaFastForward`, `MediaRewind`, `MediaRecord`) run even over an editor, the
-picker or full screen, from a remote, a keyboard or a headset while the page is in front. Android,
-HarmonyOS and Windows deliver them; Apple platforms give them only to a Now Playing session, so there
-they never arrive. A media key no binding takes goes to the page's `useVideo()` player — the one full
-screen, else one playing with sound, else the last that did: play/pause (from the start once ended),
-play, pause, stop pauses, and fast forward and rewind seek 10 s, again while held. With no such player the key
-stays the system's.
+- **Keyboard keys go to the focus first.** A chord (`Mod+K`, where `Mod` is ⌘ on Apple and Ctrl
+  elsewhere, `Mod+Shift+…`, an `Alt+Arrow…` chord), a plain `ArrowLeft` or `ArrowRight` (a viewer's
+  previous and next), a digit and `ContextMenu` (the Menu key or Shift+F10). An editor whose `keys`
+  list a chord hears it first, and an editor keeps digits and the Menu key as its own; a slider, menu,
+  list or tree keeps its arrows, and a menu, list or tree takes a digit as type-ahead; `ContextMenu`
+  opens an `onContextMenu` at or around the focus first. The page gets what focus leaves. Nothing
+  runs while an input method composes or the picker is open; your own modal dialog does not stop
+  it, so pass `enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own
+  shortcuts (⌘Q).
+- **Remote and media keys always reach the page**, as they mean nothing to focus: `ColorF0Red` …
+  `ColorF3Blue`, `ChannelUp`, `ChannelDown`, `Info`, `Guide`, `Subtitle`, and `MediaPlayPause`,
+  `MediaPlay`, `MediaPause`, `MediaStop`, `MediaTrackNext`, `MediaTrackPrevious`,
+  `MediaFastForward`, `MediaRewind`, `MediaRecord`. Android, HarmonyOS and Windows deliver them while
+  the page is in front, from a remote, a keyboard or a wired headset button; Apple platforms give
+  media keys only to a Now Playing session, so there they never arrive.
+
+A media key no binding takes goes to the full-screen video, else to whichever video or `lx.audio`
+player is playing with sound, else to the one that last did: play/pause (from the start once
+ended), play, pause, stop, and fast forward and rewind seek 10 s, stepping again while held (a live
+stream does not seek). An `lx.audio` player also takes next and previous track. With no such player
+the key stays the system's. A wired headset's button on Android is `MediaPlayPause` only where the
+page binds it; otherwise its double and long press stay the system's.
+
+On a TV remote only Up and Down move focus between controls; Left and Right do so inside a list,
+grid or menu and are otherwise the page's `ArrowLeft` and `ArrowRight`. OK presses the focused
+control, and held where an `onContextMenu` is at or around the focus it opens that menu, for remotes
+without a Menu key. Back stays with `useBackHandler`.
 
 ```tsx
 import { DIGIT_KEYS, useKeyCommand, useLocal } from '@lingxia/view';
@@ -509,8 +520,8 @@ export function render() {
 }
 ```
 
-`keyCaps(chord)` is how this platform writes the chord, to show it beside the command: `keys`
-(`["⌘", "K"]` or `["Ctrl", "K"]`) and a spoken `label` ("Command K").
+`keyCaps(key)` is how this platform writes the key, to show it beside the command: `keys`
+(`["⌘", "K"]` or `["Ctrl", "K"]`, a remote's `["CH+"]`) and a spoken `label` ("Command K").
 
 ```tsx
 import { keyCaps, useKeyCommand, useLocal } from '@lingxia/view';

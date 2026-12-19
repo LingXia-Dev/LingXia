@@ -1065,6 +1065,24 @@ pub(crate) fn wire_video_audio_focus() {
 
         video::set_audibility_observer(on_video_audible);
         lingxia_platform::traits::audio::set_gpu_video_pauser(video::pause_for_focus);
+        video::set_media_key_router(route_media_key);
+
+        // An unbound media key goes to the `lx.audio` player or GPU `<video>` that sounds, else
+        // to the one that last did.
+        fn route_media_key(name: &str, repeat: bool) -> bool {
+            let Some(audio) = lingxia_media::audio::get() else {
+                return false;
+            };
+            match audio.media_owner() {
+                Some(lingxia_media::audio::MediaOwner::Player(_)) => {
+                    audio.player_media_key(name, repeat)
+                }
+                Some(lingxia_media::audio::MediaOwner::Video(key)) => {
+                    video::media_key(&key, name, repeat)
+                }
+                None => false,
+            }
+        }
 
         fn on_web_audio(key: &str, focus: &str, playing: bool) {
             let _ = lingxia_platform::traits::audio::notify_web_audio(

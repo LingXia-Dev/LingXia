@@ -1,20 +1,24 @@
 //! The coordinator's worker thread and its handles.
 
 use super::coordinator::{
-    Coordinator, HostEvent, Input, OwnerId, PlayerCommand, PlayerEvent, PlayerOptions,
-    PlayerSnapshot, SoundEvent, SoundOptions, VoiceParams,
+    Coordinator, HostEvent, Input, MediaOwner, MediaTarget, OwnerId, PlayerCommand, PlayerEvent,
+    PlayerOptions, PlayerSnapshot, SoundEvent, SoundOptions, VoiceParams,
 };
-use super::types::{AudioError, AudioErrorCode, Route};
+use super::types::{AudioError, AudioErrorCode, PlayerStatus, Route};
 use lingxia_platform::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::oneshot;
 
 pub struct AudioRuntime {
     tx: Sender<Input>,
     route: Arc<Mutex<Route>>,
+    media_owner: Arc<Mutex<Option<MediaTarget>>>,
+    /// A held seek key's target: (player, position ms, when last sent).
+    media_seek: Mutex<Option<(u64, i64, Instant)>>,
     capabilities: AudioDeviceCapabilities,
     next_id: AtomicU64,
 }
@@ -46,6 +50,10 @@ pub fn get() -> Option<&'static AudioRuntime> {
     RUNTIME.get().and_then(|runtime| runtime.as_ref().ok())
 }
 
+/// What one press of fast-forward or rewind moves, and how often a held one steps.
+const MEDIA_SEEK_MS: i64 = 10_000;
+const MEDIA_SEEK_INTERVAL: Duration = Duration::from_millis(200);
+
 impl AudioRuntime {
     fn spawn(backend: Arc<dyn AudioBackend>) -> Result<Self, AudioError> {
         let capabilities = backend.audio_capabilities();
@@ -72,6 +80,7 @@ impl AudioRuntime {
             }
         });
         let mut coordinator = Coordinator::new(sink, capabilities, route.clone());
+        let media_owner = coordinator.media_owner();
         std::thread::Builder::new()
             .name("lx-audio".into())
             .spawn(move || {
@@ -113,6 +122,8 @@ impl AudioRuntime {
         Ok(Self {
             tx,
             route,
+            media_owner,
+            media_seek: Mutex::new(None),
             capabilities,
             next_id: AtomicU64::new(1),
         })
@@ -167,6 +178,71 @@ impl AudioRuntime {
 
     pub fn player_command(&self, id: u64, req: u64, command: PlayerCommand) {
         self.post(Input::Player { id, req, command });
+    }
+
+    /// The player or GPU `<video>` an unbound media key commands now.
+    pub fn media_owner(&self) -> Option<MediaOwner> {
+        Some(self.media_owner.lock().ok()?.as_ref()?.owner.clone())
+    }
+
+    /// Sends media key `name` (`MediaPlayPause`…) to the `lx.audio` player that owns media keys;
+    /// false when that is not a player or the player has no such command.
+    pub fn player_media_key(&self, name: &str, repeat: bool) -> bool {
+        let Some(MediaTarget {
+            owner: MediaOwner::Player(id),
+            snapshot: Some(shared),
+        }) = self.media_owner.lock().ok().and_then(|owner| owner.clone())
+        else {
+            return false;
+        };
+        let snapshot = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let playing = snapshot.status == PlayerStatus::Playing;
+        let command = match name {
+            "MediaPlayPause" if playing => PlayerCommand::Pause,
+            "MediaPlayPause" | "MediaPlay" => PlayerCommand::Play,
+            "MediaPause" => PlayerCommand::Pause,
+            "MediaStop" => PlayerCommand::Stop,
+            "MediaTrackNext" if !repeat => PlayerCommand::Next,
+            "MediaTrackPrevious" if !repeat => PlayerCommand::Previous,
+            "MediaTrackNext" | "MediaTrackPrevious" => return true,
+            "MediaFastForward" | "MediaRewind" => {
+                let Some(duration) = snapshot.duration_ms else {
+                    return false;
+                };
+                let step = if name == "MediaRewind" {
+                    -MEDIA_SEEK_MS
+                } else {
+                    MEDIA_SEEK_MS
+                };
+                let mut seek = self.media_seek.lock().unwrap_or_else(|e| e.into_inner());
+                let now = Instant::now();
+                // A held key steps from where the last step went, not from the position, which
+                // moves only once the seek lands; one step per interval.
+                let base = match *seek {
+                    Some((player, target, at)) if repeat && player == id => {
+                        if now.duration_since(at) < MEDIA_SEEK_INTERVAL {
+                            return true;
+                        }
+                        target
+                    }
+                    _ => snapshot.position_ms as i64,
+                };
+                let target = (base + step).clamp(0, duration as i64);
+                *seek = Some((id, target, now));
+                PlayerCommand::Seek(target as u64)
+            }
+            _ => return false,
+        };
+        if repeat
+            && matches!(
+                command,
+                PlayerCommand::Play | PlayerCommand::Pause | PlayerCommand::Stop
+            )
+        {
+            return true;
+        }
+        self.player_command(id, self.next_id(), command);
+        true
     }
 
     pub fn load_sound(&self, owner: OwnerId, options: SoundOptions, path: String) -> SoundHandle {

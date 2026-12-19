@@ -6,6 +6,7 @@ use crate::protocol::{field, tag};
 use crate::scene::video::{Status, VideoOp};
 
 /// `__lingxiaVideoCommand(player, op, value)`: `""` once applied, else the error message.
+/// `__lingxiaVideoMediaKey(player, name, repeat)`: a media key on the full-screen player.
 /// `__lingxiaVideoOrientation(orientation)`: what the full-screen layer asks of the window:
 /// `""` for nothing, `"free"` for full screen without a lock.
 pub(super) fn install(
@@ -49,6 +50,21 @@ pub(super) fn install(
     context
         .global()
         .set("__lingxiaVideoCommand", command)
+        .map_err(|e| e.to_string())?;
+    let media_key = JSFunc::new(
+        context,
+        move |player: String, name: String, repeat: bool| {
+            crate::renderer::video::media_key(
+                &crate::scene::video::key(scope, &player),
+                &name,
+                repeat,
+            )
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    context
+        .global()
+        .set("__lingxiaVideoMediaKey", media_key)
         .map(|_| ())
         .map_err(|e| e.to_string())
 }

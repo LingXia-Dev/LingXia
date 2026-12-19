@@ -92,7 +92,7 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | `useReducer` | a `useLocal` cell and plain functions |
 | `beforeunload` / router blockers | `useConfirmLeave` |
 | `Date.now()` in render | `useNow('second')` or `useNow('minute')`, which re-renders when it steps |
-| a `keydown` listener for shortcuts | `useKeyCommand('Mod+K', run)`; `keyCaps(chord)` to show it |
+| a `keydown` listener for shortcuts | `useKeyCommand('Mod+K', run)`; `keyCaps(key)` to show it |
 | `AbortController` aborted in an effect's cleanup | `useAbortSignal()`, aborted when the component unmounts |
 | `videoRef.current.play()` | `const player = useVideo()`, `<video player={player}>`, then `player.play()` |
 | `navigator.vibrate` | `haptics(kind)` from a handler |

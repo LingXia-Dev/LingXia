@@ -815,7 +815,7 @@ export interface PointerLeaveEvent extends TimeStamped {}
  * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.
  */
-export type EditorKeyName = EditingKeyName | Exclude<KeyCommandName, PlainArrowKey | RemoteKeyName | MediaKeyName>;
+export type EditorKeyName = EditingKeyName | KeyChordName;
 /**
  * A key an editor's `keys` take besides every `useKeyCommand` chord. Left out, Shift+Enter breaks a
  * line in a `<textarea>` even when `Enter` is listed: list it only to take it.
@@ -1054,56 +1054,50 @@ export declare function SizeClassScope(props: { value: "compact" | "regular"; ke
 export declare function useBackHandler(onBack: () => void, options?: { enabled?: boolean }): void;
 
 /** A digit key: a keyboard's top row or numpad, or a remote's number pad. */
-export type DigitKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+export type KeyDigit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 /** The ten digit keys, to bind all of them in one `useKeyCommand`. */
-export declare const DIGIT_KEYS: readonly DigitKey[];
+export declare const DIGIT_KEYS: readonly KeyDigit[];
 /** A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing. */
 export type KeyCommandKey =
   | "Enter" | "B" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "W"
-  | DigitKey | "/" | "," | ".";
+  | KeyDigit | "/" | "," | ".";
 /**
- * A key `useKeyCommand` binds alone: the Menu key (`ContextMenu`), a digit, or a TV remote's color,
- * channel, info, guide or subtitle key. Remote keys arrive on Android and HarmonyOS; Menu wherever a
- * keyboard has one.
+ * A chord `useKeyCommand` binds and an editor's `keys` may list: `Mod` is ⌘ on Apple and Ctrl elsewhere,
+ * `Alt` is ⌥ on Apple; with Shift, C and V bind too (plain ⌘C and ⌘V stay with editing).
  */
+export type KeyChordName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord;
+/** A TV remote's color, channel, info, guide or subtitle key; Android and HarmonyOS deliver them. */
 export type RemoteKeyName =
-  | "ContextMenu" | DigitKey | "ColorF0Red" | "ColorF1Green" | "ColorF2Yellow" | "ColorF3Blue"
+  | "ColorF0Red" | "ColorF1Green" | "ColorF2Yellow" | "ColorF3Blue"
   | "ChannelUp" | "ChannelDown" | "Info" | "Guide" | "Subtitle";
 /**
- * A media key `useKeyCommand` binds alone, from a remote, a keyboard or a headset, while the page is
- * in front. Android, HarmonyOS and Windows deliver them; Apple platforms give media keys only to a
- * Now Playing session, so a binding there never runs.
+ * A media key, from a remote, a keyboard or a wired headset button, while the page is in front.
+ * Android, HarmonyOS and Windows deliver them; Apple platforms give media keys only to a Now Playing
+ * session, so a binding there never runs.
  */
 export type MediaKeyName =
   | "MediaPlayPause" | "MediaPlay" | "MediaPause" | "MediaStop" | "MediaTrackNext" | "MediaTrackPrevious"
   | "MediaFastForward" | "MediaRewind" | "MediaRecord";
-/**
- * A page key command: a chord, where `Mod` is ⌘ on Apple and Ctrl elsewhere and `Alt` is ⌥ on Apple
- * (with Shift, C and V bind too: plain ⌘C and ⌘V stay with editing), or a key bound alone.
- */
-export type KeyCommandName =
-  | `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord | PlainArrowKey
-  | RemoteKeyName | MediaKeyName;
+/** A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`). */
+export type KeyCommandName = KeyChordName | PlainArrowKey | "ContextMenu" | KeyDigit | RemoteKeyName | MediaKeyName;
 /** A key as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow"; a remote key `["CH+"]`, "Channel Up". */
 export interface KeyCaps { readonly keys: readonly string[]; readonly label: string }
 /**
- * While mounted and `enabled` (by default), pressing `key`, or any of the keys listed, calls
- * `run(key)` once, held or not, unless `repeat` runs it again at the key-repeat rate. The newest
- * mounted binding of a key wins. Keys come from a hardware keyboard, a TV remote or a media key;
- * touch alone never runs a command. A focused editor's `keys` that list a chord come first; nothing
- * runs while an input method composes or the View's picker is open, and a chord or plain arrow
- * neither while a full screen player covers the page; a page's own modal dialog does not stop it,
- * so pass `enabled`. The host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords.
- * A plain `ArrowLeft` or `ArrowRight` runs only when the focused element does not use it (an editor,
- * a slider, a menu or list does), a digit only when no editor is focused, `ContextMenu` only when no
- * `onContextMenu` at or around the focus takes it. A media key runs even over an editor, the picker
- * or full screen; one no binding takes goes to the page's `useVideo` player. Its caps are `keyCaps(key)`'s.
+ * While mounted and `enabled` (by default), a press of `key`, or of any key listed, calls `run` once;
+ * with `repeat`, a held key calls it again at the key-repeat rate, `details.repeat` true. There is no
+ * key-up: a command is a press. The newest mounted binding of a key wins.
+ * - A keyboard key (a chord, `ArrowLeft`/`ArrowRight`, a digit, `ContextMenu`) goes to the focus first:
+ *   an editor, a slider, a menu, list or tree, an `onContextMenu`. The page gets what focus leaves.
+ * - A remote or media key means nothing to focus and always reaches the page. A media key no binding
+ *   takes goes to the full-screen video, else to the video or `lx.audio` player playing with sound,
+ *   else to the one that last did.
  * @example
  * useKeyCommand("ChannelUp", () => tune(1));
  * useKeyCommand(DIGIT_KEYS, digit => enterChannel(digit));
  */
 export declare function useKeyCommand<K extends KeyCommandName>(
-  key: K | readonly K[], run: (key: K) => void, options?: { enabled?: boolean; repeat?: boolean },
+  key: K | readonly K[], run: (key: K, details: { readonly repeat: boolean }) => void,
+  options?: { enabled?: boolean; repeat?: boolean },
 ): void;
 /** In render: `key`'s caps on this platform, for a `<Kbd>` that shows it. */
 export declare function keyCaps(key: KeyCommandName): KeyCaps;

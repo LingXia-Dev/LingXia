@@ -612,10 +612,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 Dispatch::Escape { reason } => {
                     self.activate(page, false, Box::new(move |session| session.escape(reason)))
                 }
-                Dispatch::KeyCommand { key } => self.activate(
+                Dispatch::KeyCommand { key, repeat } => self.activate(
                     page,
                     false,
-                    Box::new(move |session| session.key_command(&key)),
+                    Box::new(move |session| session.key_command(&key, repeat)),
                 ),
                 Dispatch::PickerKey { key } => self.activate(
                     page,

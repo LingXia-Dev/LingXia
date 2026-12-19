@@ -222,6 +222,8 @@ pub struct ViewInteraction {
     key_commands: Vec<(Key, bool)>,
     /// The last command chord and when it arrived, to run a held one once.
     last_key_command: Option<(Key, std::time::Instant)>,
+    /// A remote's OK held where it may open a context menu; `true` once it did.
+    confirm_held: Option<bool>,
 }
 
 /// What a presentation produced besides pixels.

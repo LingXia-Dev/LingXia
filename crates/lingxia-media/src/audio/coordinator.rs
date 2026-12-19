@@ -58,6 +58,22 @@ pub struct QueueEntry {
     pub start_ms: u64,
 }
 
+/// What an unbound media key commands: the player or GPU `<video>` playing with sound that
+/// started last, else the one that last did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MediaOwner {
+    Player(u64),
+    /// A GPU `<video>` by its player key.
+    Video(String),
+}
+
+/// The published [`MediaOwner`], with a player's live snapshot.
+#[derive(Clone)]
+pub(crate) struct MediaTarget {
+    pub owner: MediaOwner,
+    pub snapshot: Option<Arc<Mutex<PlayerSnapshot>>>,
+}
+
 #[derive(Debug, Clone)]
 pub enum PlayerCommand {
     SetQueue {
@@ -433,6 +449,7 @@ pub struct Coordinator {
     web_audio: HashMap<String, WebAudio>,
     next_req: u64,
     next_start: u64,
+    media_owner: Arc<Mutex<Option<MediaTarget>>>,
 }
 
 impl Coordinator {
@@ -457,6 +474,52 @@ impl Coordinator {
             web_audio: HashMap::new(),
             next_req: 1,
             next_start: 1,
+            media_owner: Arc::default(),
+        }
+    }
+
+    /// Who media keys command, kept current after every input.
+    pub(crate) fn media_owner(&self) -> Arc<Mutex<Option<MediaTarget>>> {
+        self.media_owner.clone()
+    }
+
+    fn refresh_media_owner(&mut self) {
+        let players = self.players.iter().filter_map(|(id, p)| {
+            let sounding = p.live && {
+                let snap = p.snap();
+                !snap.muted && snap.volume > 0.0
+            };
+            sounding.then(|| {
+                let target = MediaTarget {
+                    owner: MediaOwner::Player(*id),
+                    snapshot: Some(p.shared.clone()),
+                };
+                (p.started, target)
+            })
+        });
+        let videos = self.videos.iter().filter_map(|(id, v)| {
+            let key = id.strip_prefix("gpu:")?;
+            let target = MediaTarget {
+                owner: MediaOwner::Video(key.to_owned()),
+                snapshot: None,
+            };
+            v.live.then_some((v.started, target))
+        });
+        let sounding = players.chain(videos).max_by_key(|(started, _)| *started);
+        let mut owner = self.media_owner.lock().unwrap_or_else(|e| e.into_inner());
+        match sounding {
+            Some((_, now)) => *owner = Some(now),
+            // The one that last sounded keeps the keys while it exists.
+            None => {
+                if let Some(MediaTarget {
+                    owner: MediaOwner::Player(id),
+                    ..
+                }) = *owner
+                    && !self.players.contains_key(&id)
+                {
+                    *owner = None;
+                }
+            }
         }
     }
 
@@ -512,6 +575,7 @@ impl Coordinator {
             Input::DisposeSound { id } => self.dispose_sound(id),
             Input::Native(event) => self.native(event),
         }
+        self.refresh_media_owner();
     }
 
     // ----- session -----

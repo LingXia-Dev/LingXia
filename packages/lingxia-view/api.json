@@ -27,7 +27,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1642"
+      "source": "src/generated/authoring.d.ts:1636"
     },
     {
       "path": "childrenToArray",
@@ -79,7 +79,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1633"
+      "source": "src/generated/authoring.d.ts:1627"
     },
     {
       "path": "clearTimeout",
@@ -104,7 +104,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1629"
+      "source": "src/generated/authoring.d.ts:1623"
     },
     {
       "path": "cloneElement",
@@ -264,7 +264,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1538"
+      "source": "src/generated/authoring.d.ts:1532"
     },
     {
       "path": "cx",
@@ -291,7 +291,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1142"
+      "source": "src/generated/authoring.d.ts:1136"
     },
     {
       "path": "DIGIT_KEYS",
@@ -300,9 +300,9 @@
       "summary": "The ten digit keys, to bind all of them in one `useKeyCommand`.",
       "description": "The ten digit keys, to bind all of them in one `useKeyCommand`.",
       "signatures": [],
-      "type": "readonly DigitKey[]",
+      "type": "readonly KeyDigit[]",
       "types": [
-        "DigitKey"
+        "KeyDigit"
       ],
       "tags": {},
       "examples": [],
@@ -427,7 +427,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1530"
+      "source": "src/generated/authoring.d.ts:1524"
     },
     {
       "path": "format",
@@ -549,17 +549,17 @@
       ],
       "type": null,
       "types": [
-        "ArrowChord",
         "KeyCaps",
-        "KeyCommandKey",
+        "KeyChordName",
         "KeyCommandName",
+        "KeyDigit",
         "MediaKeyName",
         "PlainArrowKey",
         "RemoteKeyName"
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1109"
+      "source": "src/generated/authoring.d.ts:1103"
     },
     {
       "path": "List",
@@ -584,7 +584,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1145"
+      "source": "src/generated/authoring.d.ts:1139"
     },
     {
       "path": "measureFrames",
@@ -612,7 +612,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1138"
+      "source": "src/generated/authoring.d.ts:1132"
     },
     {
       "path": "packageText",
@@ -662,7 +662,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1464"
+      "source": "src/generated/authoring.d.ts:1458"
     },
     {
       "path": "queueMicrotask",
@@ -687,7 +687,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1635"
+      "source": "src/generated/authoring.d.ts:1629"
     },
     {
       "path": "requestAnimationFrame",
@@ -712,7 +712,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1640"
+      "source": "src/generated/authoring.d.ts:1634"
     },
     {
       "path": "reveal",
@@ -755,7 +755,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1619"
+      "source": "src/generated/authoring.d.ts:1613"
     },
     {
       "path": "setInterval",
@@ -790,7 +790,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1631"
+      "source": "src/generated/authoring.d.ts:1625"
     },
     {
       "path": "setTimeout",
@@ -825,7 +825,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1627"
+      "source": "src/generated/authoring.d.ts:1621"
     },
     {
       "path": "SizeClassScope",
@@ -1098,7 +1098,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1462"
+      "source": "src/generated/authoring.d.ts:1456"
     },
     {
       "path": "useChannel",
@@ -1337,11 +1337,11 @@
       "path": "useKeyCommand",
       "kind": "hook",
       "entry": "@lingxia/view",
-      "summary": "While mounted and `enabled` (by default), pressing `key`, or any of the keys listed, calls `run(key)` once, held or not, unless `repeat` runs it again at the key-repeat rate.",
-      "description": "While mounted and `enabled` (by default), pressing `key`, or any of the keys listed, calls\n`run(key)` once, held or not, unless `repeat` runs it again at the key-repeat rate. The newest\nmounted binding of a key wins. Keys come from a hardware keyboard, a TV remote or a media key;\ntouch alone never runs a command. A focused editor's `keys` that list a chord come first; nothing\nruns while an input method composes or the View's picker is open, and a chord or plain arrow\nneither while a full screen player covers the page; a page's own modal dialog does not stop it,\nso pass `enabled`. The host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords.\nA plain `ArrowLeft` or `ArrowRight` runs only when the focused element does not use it (an editor,\na slider, a menu or list does), a digit only when no editor is focused, `ContextMenu` only when no\n`onContextMenu` at or around the focus takes it. A media key runs even over an editor, the picker\nor full screen; one no binding takes goes to the page's `useVideo` player. Its caps are `keyCaps(key)`'s.",
+      "summary": "While mounted and `enabled` (by default), a press of `key`, or of any key listed, calls `run` once; with `repeat`, a held key calls it again at the key-repeat rate, `details.repeat` true.",
+      "description": "While mounted and `enabled` (by default), a press of `key`, or of any key listed, calls `run` once;\nwith `repeat`, a held key calls it again at the key-repeat rate, `details.repeat` true. There is no\nkey-up: a command is a press. The newest mounted binding of a key wins.\n- A keyboard key (a chord, `ArrowLeft`/`ArrowRight`, a digit, `ContextMenu`) goes to the focus first:\n  an editor, a slider, a menu, list or tree, an `onContextMenu`. The page gets what focus leaves.\n- A remote or media key means nothing to focus and always reaches the page. A media key no binding\n  takes goes to the full-screen video, else to the video or `lx.audio` player playing with sound,\n  else to the one that last did.",
       "signatures": [
         {
-          "text": "useKeyCommand<K extends KeyCommandName>(key: K | readonly K[], run: (key: K) => void, options?: { enabled?: boolean; repeat?: boolean }): void",
+          "text": "useKeyCommand<K extends KeyCommandName>(key: K | readonly K[], run: (key: K, details: { readonly repeat: boolean }) => void, options?: { enabled?: boolean; repeat?: boolean }): void",
           "parameters": [
             {
               "name": "key",
@@ -1350,7 +1350,7 @@
             },
             {
               "name": "run",
-              "type": "(key: K) => void",
+              "type": "(key: K, details: { readonly repeat: boolean }) => void",
               "required": true
             },
             {
@@ -1364,9 +1364,9 @@
       ],
       "type": null,
       "types": [
-        "ArrowChord",
-        "KeyCommandKey",
+        "KeyChordName",
         "KeyCommandName",
+        "KeyDigit",
         "MediaKeyName",
         "PlainArrowKey",
         "RemoteKeyName"
@@ -1375,7 +1375,7 @@
       "examples": [
         "useKeyCommand(\"ChannelUp\", () => tune(1));\nuseKeyCommand(DIGIT_KEYS, digit => enterChannel(digit));"
       ],
-      "source": "src/generated/authoring.d.ts:1105"
+      "source": "src/generated/authoring.d.ts:1098"
     },
     {
       "path": "useList",
@@ -1536,7 +1536,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1843"
+      "source": "src/generated/authoring.d.ts:1837"
     },
     {
       "path": "useTimer",
@@ -1691,7 +1691,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1908",
+      "source": "src/generated/authoring.d.ts:1902",
       "kind": "type",
       "fields": []
     },
@@ -1708,7 +1708,7 @@
       "name": "AudioBuffer",
       "summary": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
       "description": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
-      "source": "src/generated/authoring.d.ts:1804",
+      "source": "src/generated/authoring.d.ts:1798",
       "kind": "class",
       "fields": [
         {
@@ -1766,7 +1766,7 @@
       "name": "AudioBufferSourceNode",
       "summary": "The standard Web Audio node that plays an `AudioBuffer`.",
       "description": "The standard Web Audio node that plays an `AudioBuffer`.",
-      "source": "src/generated/authoring.d.ts:1784",
+      "source": "src/generated/authoring.d.ts:1778",
       "kind": "class",
       "fields": [
         {
@@ -1922,7 +1922,7 @@
       "name": "AudioContext",
       "summary": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes natively, in time with the frame.",
       "description": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes\nnatively, in time with the frame. It belongs to the page whose task makes it, after an `await`\nor in a timer too: silent while the page is hidden, playing again when it shows, and it dies\nwith the page. At module scope, where no page task runs, the constructor throws an\n`InvalidStateError`: make it in `onContext` or an event handler. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and\nmixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and\noscillator. No analyser, delay, convolver, worklet, media element source or\n`OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by\nsample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum\nelsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through\n`lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system\ntook the audio; `resume()` then stays pending until it plays again, so never await it before\ndrawing.",
-      "source": "src/generated/authoring.d.ts:1658",
+      "source": "src/generated/authoring.d.ts:1652",
       "kind": "class",
       "fields": [
         {
@@ -2093,7 +2093,7 @@
       "summary": "The standard `AudioContext.state`.",
       "description": "The standard `AudioContext.state`.",
       "text": "\"suspended\" | \"running\" | \"interrupted\" | \"closed\"",
-      "source": "src/generated/authoring.d.ts:1687",
+      "source": "src/generated/authoring.d.ts:1681",
       "kind": "type",
       "fields": []
     },
@@ -2101,7 +2101,7 @@
       "name": "AudioDestinationNode",
       "summary": "The standard Web Audio output: what reaches it, the host mixes and plays.",
       "description": "The standard Web Audio output: what reaches it, the host mixes and plays.",
-      "source": "src/generated/authoring.d.ts:1719",
+      "source": "src/generated/authoring.d.ts:1713",
       "kind": "class",
       "fields": [
         {
@@ -2201,7 +2201,7 @@
       "name": "AudioListener",
       "summary": "The standard Web Audio listener `PannerNode`s place sounds around.",
       "description": "The standard Web Audio listener `PannerNode`s place sounds around.",
-      "source": "src/generated/authoring.d.ts:1815",
+      "source": "src/generated/authoring.d.ts:1809",
       "kind": "class",
       "fields": [
         {
@@ -2287,7 +2287,7 @@
       "name": "AudioNode",
       "summary": "The standard Web Audio node every node of the graph extends.",
       "description": "The standard Web Audio node every node of the graph extends.",
-      "source": "src/generated/authoring.d.ts:1689",
+      "source": "src/generated/authoring.d.ts:1683",
       "kind": "class",
       "fields": [
         {
@@ -2380,7 +2380,7 @@
       "name": "AudioParam",
       "summary": "The standard Web Audio parameter: a value set now or scheduled on the context clock.",
       "description": "The standard Web Audio parameter: a value set now or scheduled on the context clock.",
-      "source": "src/generated/authoring.d.ts:1703",
+      "source": "src/generated/authoring.d.ts:1697",
       "kind": "class",
       "fields": [
         {
@@ -2473,7 +2473,7 @@
       "name": "AudioScheduledSourceNode",
       "summary": "The standard Web Audio source started and stopped on the context clock.",
       "description": "The standard Web Audio source started and stopped on the context clock.",
-      "source": "src/generated/authoring.d.ts:1776",
+      "source": "src/generated/authoring.d.ts:1770",
       "kind": "class",
       "fields": [
         {
@@ -2587,7 +2587,7 @@
       "name": "AudioSession",
       "summary": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and plays through the silent switch; after another app takes the audio, it asks again when the page shows.",
       "description": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their\nown focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing\n`<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and\nplays through the silent switch; after another app takes the audio, it asks again when the\npage shows.",
-      "source": "src/generated/authoring.d.ts:1836",
+      "source": "src/generated/authoring.d.ts:1830",
       "kind": "class",
       "fields": [
         {
@@ -2639,7 +2639,7 @@
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1856",
+      "source": "src/generated/authoring.d.ts:1850",
       "kind": "type",
       "fields": []
     },
@@ -2648,7 +2648,7 @@
       "summary": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "description": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "text": "| { kind?: \"linear\"; direction?: \"top\" | \"right\" | \"bottom\" | \"left\" | \"top-right\" | \"bottom-right\" | \"bottom-left\" | \"top-left\"; angle?: number; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"radial\"; shape?: \"circle\" | \"ellipse\"; size?: \"closest-side\" | \"closest-corner\" | \"farthest-side\" | \"farthest-corner\"; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"conic\"; from?: number; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> }",
-      "source": "src/generated/authoring.d.ts:1156",
+      "source": "src/generated/authoring.d.ts:1150",
       "kind": "type",
       "fields": []
     },
@@ -2666,7 +2666,7 @@
       "summary": "The only context kind there is.",
       "description": "The only context kind there is.",
       "text": "AudioContext",
-      "source": "src/generated/authoring.d.ts:1685",
+      "source": "src/generated/authoring.d.ts:1679",
       "kind": "type",
       "fields": []
     },
@@ -2683,7 +2683,7 @@
       "name": "BiquadFilterNode",
       "summary": "The standard Web Audio second-order filter.",
       "description": "The standard Web Audio second-order filter.",
-      "source": "src/generated/authoring.d.ts:1754",
+      "source": "src/generated/authoring.d.ts:1748",
       "kind": "class",
       "fields": [
         {
@@ -2812,7 +2812,7 @@
       "summary": "The standard `BiquadFilterNode.type`.",
       "description": "The standard `BiquadFilterNode.type`.",
       "text": "\"lowpass\" | \"highpass\" | \"bandpass\" | \"lowshelf\" | \"highshelf\" | \"peaking\" | \"notch\" | \"allpass\"",
-      "source": "src/generated/authoring.d.ts:1774",
+      "source": "src/generated/authoring.d.ts:1768",
       "kind": "type",
       "fields": []
     },
@@ -2829,7 +2829,7 @@
       "name": "BoxShadow",
       "summary": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
       "description": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
-      "source": "src/generated/authoring.d.ts:1147",
+      "source": "src/generated/authoring.d.ts:1141",
       "kind": "interface",
       "fields": [
         {
@@ -2918,7 +2918,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1859",
+      "source": "src/generated/authoring.d.ts:1853",
       "kind": "type",
       "fields": []
     },
@@ -2981,7 +2981,7 @@
       "name": "Canvas",
       "summary": "A 2D `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
       "description": "A 2D `<canvas>` handle for handlers: attach it with `ref`; it is never null. A\n`context=\"webgpu\"` canvas takes `useElement()` instead: its engine draws through `onContext`.",
-      "source": "src/generated/authoring.d.ts:1438",
+      "source": "src/generated/authoring.d.ts:1432",
       "kind": "interface",
       "fields": [
         {
@@ -3033,7 +3033,7 @@
       "summary": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "description": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "text": "\"source-over\" | \"source-in\" | \"source-out\" | \"source-atop\" | \"destination-over\" | \"destination-in\" | \"destination-out\" | \"destination-atop\" | \"lighter\" | \"copy\" | \"xor\" | \"multiply\" | \"screen\" | \"overlay\" | \"darken\" | \"lighten\" | \"color-dodge\" | \"color-burn\" | \"hard-light\" | \"soft-light\" | \"difference\" | \"exclusion\" | \"hue\" | \"saturation\" | \"color\" | \"luminosity\" | \"plus-lighter\"",
-      "source": "src/generated/authoring.d.ts:1256",
+      "source": "src/generated/authoring.d.ts:1250",
       "kind": "type",
       "fields": []
     },
@@ -3041,7 +3041,7 @@
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
       "description": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behavior; a missing member does not exist here. The extensions: theme\nroles and app colors as colors, `drawImage` also taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
-      "source": "src/generated/authoring.d.ts:1271",
+      "source": "src/generated/authoring.d.ts:1265",
       "kind": "interface",
       "fields": [
         {
@@ -3603,7 +3603,7 @@
       "name": "CanvasContextEvent",
       "summary": "A `<canvas context=\"webgpu\">` is ready for its next context: configure `canvas.getContext('webgpu')` with a device.",
       "description": "A `<canvas context=\"webgpu\">` is ready for its next context: configure\n`canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it\nneeds no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this\ncontext ends: the canvas closes, its device is lost, or the runtime abandons a pending\n`onContext`. Hand it to `fetch` and loaders. When a context ends, its device is destroyed after\nthe disposer unless another live WebGPU canvas or a configured `OffscreenCanvas` draws with it:\nrequest a device per context. The canvas has no `style`: size an engine with its drawing-buffer\ncall (three's `setDrawingBufferSize`), never one that writes `canvas.style`.",
-      "source": "src/generated/authoring.d.ts:1406",
+      "source": "src/generated/authoring.d.ts:1400",
       "kind": "interface",
       "fields": [
         {
@@ -3655,7 +3655,7 @@
       "summary": "What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built.",
       "description": "What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built.",
       "text": "void | (() => void) | Promise<void | (() => void)>",
-      "source": "src/generated/authoring.d.ts:1411",
+      "source": "src/generated/authoring.d.ts:1405",
       "kind": "type",
       "fields": []
     },
@@ -3663,7 +3663,7 @@
       "name": "CanvasFrame",
       "summary": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame, advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
       "description": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,\nadvancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
-      "source": "src/generated/authoring.d.ts:1389",
+      "source": "src/generated/authoring.d.ts:1383",
       "kind": "interface",
       "fields": [
         {
@@ -3700,7 +3700,7 @@
       "name": "CanvasGradient",
       "summary": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it.",
       "description": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops.",
-      "source": "src/generated/authoring.d.ts:1189",
+      "source": "src/generated/authoring.d.ts:1183",
       "kind": "interface",
       "fields": [
         {
@@ -3716,7 +3716,7 @@
       "name": "CanvasImageOptions",
       "summary": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "description": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "source": "src/generated/authoring.d.ts:1210",
+      "source": "src/generated/authoring.d.ts:1204",
       "kind": "interface",
       "fields": [
         {
@@ -3747,7 +3747,7 @@
       "summary": "What a 2D context draws besides a source string.",
       "description": "What a 2D context draws besides a source string.",
       "text": "ImageBitmap | LibOffscreenCanvas",
-      "source": "src/generated/authoring.d.ts:1554",
+      "source": "src/generated/authoring.d.ts:1548",
       "kind": "type",
       "fields": []
     },
@@ -3755,7 +3755,7 @@
       "name": "CanvasMatrix",
       "summary": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
       "description": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
-      "source": "src/generated/authoring.d.ts:1183",
+      "source": "src/generated/authoring.d.ts:1177",
       "kind": "interface",
       "fields": [
         {
@@ -3862,7 +3862,7 @@
       "name": "CanvasPathMethods",
       "summary": "The path-building calls a context and a `Path2D` share.",
       "description": "The path-building calls a context and a `Path2D` share.",
-      "source": "src/generated/authoring.d.ts:1212",
+      "source": "src/generated/authoring.d.ts:1206",
       "kind": "interface",
       "fields": [
         {
@@ -3941,7 +3941,7 @@
       "name": "CanvasPattern",
       "summary": "`createPattern`'s image, tiled from its top-left in the user space of the fill.",
       "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. A source string\ndraws nothing until it has loaded, then the canvas repaints; a bitmap or canvas is frozen as it\nwas at `createPattern`.",
-      "source": "src/generated/authoring.d.ts:1197",
+      "source": "src/generated/authoring.d.ts:1191",
       "kind": "interface",
       "fields": [
         {
@@ -3957,7 +3957,7 @@
       "name": "CanvasResizeEvent",
       "summary": "A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing buffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio.",
       "description": "A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing\nbuffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio. Never for an\nempty box.",
-      "source": "src/generated/authoring.d.ts:1395",
+      "source": "src/generated/authoring.d.ts:1389",
       "kind": "interface",
       "fields": [
         {
@@ -3994,7 +3994,7 @@
       "name": "CanvasSize",
       "summary": "A canvas's content box in px.",
       "description": "A canvas's content box in px.",
-      "source": "src/generated/authoring.d.ts:1384",
+      "source": "src/generated/authoring.d.ts:1378",
       "kind": "interface",
       "fields": [
         {
@@ -4088,7 +4088,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1847",
+      "source": "src/generated/authoring.d.ts:1841",
       "kind": "interface",
       "fields": [
         {
@@ -4133,7 +4133,7 @@
       "summary": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "description": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "text": "string | number | false | null | undefined | readonly ClassValue[] | { readonly [className: string]: unknown }",
-      "source": "src/generated/authoring.d.ts:1140",
+      "source": "src/generated/authoring.d.ts:1134",
       "kind": "type",
       "fields": []
     },
@@ -4244,7 +4244,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1920",
+      "source": "src/generated/authoring.d.ts:1914",
       "kind": "type",
       "fields": []
     },
@@ -4359,19 +4359,10 @@
       "fields": []
     },
     {
-      "name": "DigitKey",
-      "summary": "A digit key: a keyboard's top row or numpad, or a remote's number pad.",
-      "description": "A digit key: a keyboard's top row or numpad, or a remote's number pad.",
-      "text": "\"0\" | \"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\"",
-      "source": "src/generated/authoring.d.ts:1057",
-      "kind": "type",
-      "fields": []
-    },
-    {
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1845",
+      "source": "src/generated/authoring.d.ts:1839",
       "kind": "interface",
       "fields": [
         {
@@ -4394,7 +4385,7 @@
       "name": "DOMException",
       "summary": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
       "description": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
-      "source": "src/generated/authoring.d.ts:1608",
+      "source": "src/generated/authoring.d.ts:1602",
       "kind": "class",
       "fields": [
         {
@@ -4523,7 +4514,7 @@
       "name": "DynamicsCompressorNode",
       "summary": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
       "description": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
-      "source": "src/generated/authoring.d.ts:1763",
+      "source": "src/generated/authoring.d.ts:1757",
       "kind": "class",
       "fields": [
         {
@@ -4813,7 +4804,7 @@
       "name": "EditorKeyName",
       "summary": "An editor's `keys`: the keys it hands to the page first while it keeps the caret.",
       "description": "An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed\ngo to the page. As in the DOM, the editor then handles the key unless the handler calls\n`event.preventDefault()`: Backspace deletes, Enter submits or breaks the line, Shift+Enter breaks it;\na listed caret key, Tab, Escape or chord does nothing more. A held key repeats; an input method that is composing keeps\nevery key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,\n`Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits\nwith it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;\nthe on-screen keyboard's action key still calls `onSubmit`.",
-      "text": "EditingKeyName | Exclude<KeyCommandName, PlainArrowKey | RemoteKeyName | MediaKeyName>",
+      "text": "EditingKeyName | KeyChordName",
       "source": "src/generated/authoring.d.ts:818",
       "kind": "type",
       "fields": []
@@ -4942,7 +4933,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1864",
+      "source": "src/generated/authoring.d.ts:1858",
       "kind": "interface",
       "fields": [
         {
@@ -5084,7 +5075,7 @@
       "name": "EventTarget",
       "summary": "The standard `EventTarget`, also a global; the engine's own when it has one.",
       "description": "The standard `EventTarget`, also a global; the engine's own when it has one.",
-      "source": "src/generated/authoring.d.ts:1565",
+      "source": "src/generated/authoring.d.ts:1559",
       "kind": "class",
       "fields": [
         {
@@ -5145,7 +5136,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1927",
+      "source": "src/generated/authoring.d.ts:1921",
       "kind": "type",
       "fields": []
     },
@@ -5154,7 +5145,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1925",
+      "source": "src/generated/authoring.d.ts:1919",
       "kind": "type",
       "fields": []
     },
@@ -5162,7 +5153,7 @@
       "name": "FrameStats",
       "summary": "Frames this page showed in a window.",
       "description": "Frames this page showed in a window. A frame time is the gap between two frames shown back to\nback; a frame after idle has none. `dropped` counts skipped display refreshes, `jank` frame\ntimes over twice the refresh interval. `null` where the window holds no sample.",
-      "source": "src/generated/authoring.d.ts:1118",
+      "source": "src/generated/authoring.d.ts:1112",
       "kind": "interface",
       "fields": [
         {
@@ -5320,7 +5311,7 @@
       "name": "GainNode",
       "summary": "The standard Web Audio node that scales its input by `gain`.",
       "description": "The standard Web Audio node that scales its input by `gain`.",
-      "source": "src/generated/authoring.d.ts:1723",
+      "source": "src/generated/authoring.d.ts:1717",
       "kind": "class",
       "fields": [
         {
@@ -5421,7 +5412,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1923",
+      "source": "src/generated/authoring.d.ts:1917",
       "kind": "type",
       "fields": []
     },
@@ -5429,7 +5420,7 @@
       "name": "GradientStop",
       "summary": "A stop color: any color but `currentColor`.",
       "description": "A stop color: any color but `currentColor`.",
-      "source": "src/generated/authoring.d.ts:1154",
+      "source": "src/generated/authoring.d.ts:1148",
       "kind": "interface",
       "fields": [
         {
@@ -5453,7 +5444,7 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1861",
+      "source": "src/generated/authoring.d.ts:1855",
       "kind": "type",
       "fields": []
     },
@@ -5461,7 +5452,7 @@
       "name": "Headers",
       "summary": "The standard `Headers`, also a global; names are case-insensitive.",
       "description": "The standard `Headers`, also a global; names are case-insensitive.",
-      "source": "src/generated/authoring.d.ts:1470",
+      "source": "src/generated/authoring.d.ts:1464",
       "kind": "class",
       "fields": [
         {
@@ -5584,7 +5575,7 @@
       "name": "ImageBitmap",
       "summary": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only `createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it, since an engine that keeps it (three's `texture.image`) holds the pixels twice.",
       "description": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only\n`createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it,\nsince an engine that keeps it (three's `texture.image`) holds the pixels twice.",
-      "source": "src/generated/authoring.d.ts:1545",
+      "source": "src/generated/authoring.d.ts:1539",
       "kind": "class",
       "fields": [
         {
@@ -5614,7 +5605,7 @@
       "name": "ImageBitmapOptions",
       "summary": "The standard options of `createImageBitmap`.",
       "description": "The standard options of `createImageBitmap`.",
-      "source": "src/generated/authoring.d.ts:1556",
+      "source": "src/generated/authoring.d.ts:1550",
       "kind": "interface",
       "fields": [
         {
@@ -5666,7 +5657,7 @@
       "summary": "What `createImageBitmap` decodes or copies.",
       "description": "What `createImageBitmap` decodes or copies.",
       "text": "GlobalBlob | ImageData | ImageBitmap",
-      "source": "src/generated/authoring.d.ts:1552",
+      "source": "src/generated/authoring.d.ts:1546",
       "kind": "type",
       "fields": []
     },
@@ -5674,7 +5665,7 @@
       "name": "ImageData",
       "summary": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB.",
       "description": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does.",
-      "source": "src/generated/authoring.d.ts:1202",
+      "source": "src/generated/authoring.d.ts:1196",
       "kind": "class",
       "fields": [
         {
@@ -5777,7 +5768,7 @@
       "name": "KeyCaps",
       "summary": "A key as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\"; a remote key `[\"CH+\"]`, \"Channel Up\".",
       "description": "A key as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\"; a remote key `[\"CH+\"]`, \"Channel Up\".",
-      "source": "src/generated/authoring.d.ts:1088",
+      "source": "src/generated/authoring.d.ts:1084",
       "kind": "interface",
       "fields": [
         {
@@ -5797,20 +5788,38 @@
       ]
     },
     {
+      "name": "KeyChordName",
+      "summary": "A chord `useKeyCommand` binds and an editor's `keys` may list: `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple; with Shift, C and V bind too (plain ⌘C and ⌘V stay with editing).",
+      "description": "A chord `useKeyCommand` binds and an editor's `keys` may list: `Mod` is ⌘ on Apple and Ctrl elsewhere,\n`Alt` is ⌥ on Apple; with Shift, C and V bind too (plain ⌘C and ⌘V stay with editing).",
+      "text": "`Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | \"C\" | \"V\"}` | ArrowChord",
+      "source": "src/generated/authoring.d.ts:1068",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "KeyCommandKey",
       "summary": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "description": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
-      "text": "| \"Enter\" | \"B\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"W\" | DigitKey | \"/\" | \",\" | \".\"",
+      "text": "| \"Enter\" | \"B\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"W\" | KeyDigit | \"/\" | \",\" | \".\"",
       "source": "src/generated/authoring.d.ts:1061",
       "kind": "type",
       "fields": []
     },
     {
       "name": "KeyCommandName",
-      "summary": "A page key command: a chord, where `Mod` is ⌘ on Apple and Ctrl elsewhere and `Alt` is ⌥ on Apple (with Shift, C and V bind too: plain ⌘C and ⌘V stay with editing), or a key bound alone.",
-      "description": "A page key command: a chord, where `Mod` is ⌘ on Apple and Ctrl elsewhere and `Alt` is ⌥ on Apple\n(with Shift, C and V bind too: plain ⌘C and ⌘V stay with editing), or a key bound alone.",
-      "text": "| `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | \"C\" | \"V\"}` | ArrowChord | PlainArrowKey | RemoteKeyName | MediaKeyName",
-      "source": "src/generated/authoring.d.ts:1084",
+      "summary": "A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`).",
+      "description": "A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`).",
+      "text": "KeyChordName | PlainArrowKey | \"ContextMenu\" | KeyDigit | RemoteKeyName | MediaKeyName",
+      "source": "src/generated/authoring.d.ts:1082",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "KeyDigit",
+      "summary": "A digit key: a keyboard's top row or numpad, or a remote's number pad.",
+      "description": "A digit key: a keyboard's top row or numpad, or a remote's number pad.",
+      "text": "\"0\" | \"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\"",
+      "source": "src/generated/authoring.d.ts:1057",
       "kind": "type",
       "fields": []
     },
@@ -6193,10 +6202,10 @@
     },
     {
       "name": "MediaKeyName",
-      "summary": "A media key `useKeyCommand` binds alone, from a remote, a keyboard or a headset, while the page is in front.",
-      "description": "A media key `useKeyCommand` binds alone, from a remote, a keyboard or a headset, while the page is\nin front. Android, HarmonyOS and Windows deliver them; Apple platforms give media keys only to a\nNow Playing session, so a binding there never runs.",
+      "summary": "A media key, from a remote, a keyboard or a wired headset button, while the page is in front.",
+      "description": "A media key, from a remote, a keyboard or a wired headset button, while the page is in front.\nAndroid, HarmonyOS and Windows deliver them; Apple platforms give media keys only to a Now Playing\nsession, so a binding there never runs.",
       "text": "| \"MediaPlayPause\" | \"MediaPlay\" | \"MediaPause\" | \"MediaStop\" | \"MediaTrackNext\" | \"MediaTrackPrevious\" | \"MediaFastForward\" | \"MediaRewind\" | \"MediaRecord\"",
-      "source": "src/generated/authoring.d.ts:1077",
+      "source": "src/generated/authoring.d.ts:1078",
       "kind": "type",
       "fields": []
     },
@@ -6239,7 +6248,7 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1910",
+      "source": "src/generated/authoring.d.ts:1904",
       "kind": "type",
       "fields": []
     },
@@ -6247,7 +6256,7 @@
       "name": "OffscreenCanvas",
       "summary": "The standard `OffscreenCanvas`, also a global.",
       "description": "The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its\n`<canvas>`: its size follows the box at `scale`. `getContext('2d')` returns a CPU-rasterized\n2D context (at most 4096 px a side and 12 megapixels, counted in the page's 256 MiB bitmap\nbudget); `getContext('webgpu')` answers a canvas's one WebGPU context; `'webgl'` and `'webgl2'`\nanswer null, as View has no WebGL.",
-      "source": "src/generated/authoring.d.ts:1593",
+      "source": "src/generated/authoring.d.ts:1587",
       "kind": "class",
       "fields": [
         {
@@ -6333,7 +6342,7 @@
       "name": "OffscreenCanvasRenderingContext2D",
       "summary": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as `CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
       "description": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as\n`CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
-      "source": "src/generated/authoring.d.ts:1574",
+      "source": "src/generated/authoring.d.ts:1568",
       "kind": "interface",
       "fields": [
         {
@@ -6393,7 +6402,7 @@
       "name": "OscillatorNode",
       "summary": "The standard Web Audio periodic waveform source.",
       "description": "The standard Web Audio periodic waveform source.",
-      "source": "src/generated/authoring.d.ts:1795",
+      "source": "src/generated/authoring.d.ts:1789",
       "kind": "class",
       "fields": [
         {
@@ -6529,7 +6538,7 @@
       "summary": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "description": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "text": "\"sine\" | \"square\" | \"sawtooth\" | \"triangle\" | \"custom\"",
-      "source": "src/generated/authoring.d.ts:1802",
+      "source": "src/generated/authoring.d.ts:1796",
       "kind": "type",
       "fields": []
     },
@@ -6650,7 +6659,7 @@
       "name": "PannerNode",
       "summary": "The standard Web Audio node that places a sound in space around the listener.",
       "description": "The standard Web Audio node that places a sound in space around the listener.",
-      "source": "src/generated/authoring.d.ts:1733",
+      "source": "src/generated/authoring.d.ts:1727",
       "kind": "class",
       "fields": [
         {
@@ -6964,7 +6973,7 @@
       "name": "Path2D",
       "summary": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to its first error).",
       "description": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to\nits first error). A drawing sends a path once and names it at each use.",
-      "source": "src/generated/authoring.d.ts:1227",
+      "source": "src/generated/authoring.d.ts:1221",
       "kind": "class",
       "fields": [
         {
@@ -7050,7 +7059,7 @@
       "name": "Percentiles",
       "summary": "Nearest-rank percentiles, in ms.",
       "description": "Nearest-rank percentiles, in ms.",
-      "source": "src/generated/authoring.d.ts:1112",
+      "source": "src/generated/authoring.d.ts:1106",
       "kind": "interface",
       "fields": [
         {
@@ -7694,10 +7703,10 @@
     },
     {
       "name": "RemoteKeyName",
-      "summary": "A key `useKeyCommand` binds alone: the Menu key (`ContextMenu`), a digit, or a TV remote's color, channel, info, guide or subtitle key.",
-      "description": "A key `useKeyCommand` binds alone: the Menu key (`ContextMenu`), a digit, or a TV remote's color,\nchannel, info, guide or subtitle key. Remote keys arrive on Android and HarmonyOS; Menu wherever a\nkeyboard has one.",
-      "text": "| \"ContextMenu\" | DigitKey | \"ColorF0Red\" | \"ColorF1Green\" | \"ColorF2Yellow\" | \"ColorF3Blue\" | \"ChannelUp\" | \"ChannelDown\" | \"Info\" | \"Guide\" | \"Subtitle\"",
-      "source": "src/generated/authoring.d.ts:1069",
+      "summary": "A TV remote's color, channel, info, guide or subtitle key; Android and HarmonyOS deliver them.",
+      "description": "A TV remote's color, channel, info, guide or subtitle key; Android and HarmonyOS deliver them.",
+      "text": "| \"ColorF0Red\" | \"ColorF1Green\" | \"ColorF2Yellow\" | \"ColorF3Blue\" | \"ChannelUp\" | \"ChannelDown\" | \"Info\" | \"Guide\" | \"Subtitle\"",
+      "source": "src/generated/authoring.d.ts:1070",
       "kind": "type",
       "fields": []
     },
@@ -7735,7 +7744,7 @@
       "name": "Request",
       "summary": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
       "description": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
-      "source": "src/generated/authoring.d.ts:1494",
+      "source": "src/generated/authoring.d.ts:1488",
       "kind": "class",
       "fields": [
         {
@@ -7779,7 +7788,7 @@
       "name": "RequestInit",
       "summary": "The standard options of `fetch` and `new Request`.",
       "description": "The standard options of `fetch` and `new Request`.",
-      "source": "src/generated/authoring.d.ts:1484",
+      "source": "src/generated/authoring.d.ts:1478",
       "kind": "interface",
       "fields": [
         {
@@ -7830,7 +7839,7 @@
       "name": "Response",
       "summary": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
       "description": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
-      "source": "src/generated/authoring.d.ts:1503",
+      "source": "src/generated/authoring.d.ts:1497",
       "kind": "class",
       "fields": [
         {
@@ -7953,7 +7962,7 @@
       "name": "Ring",
       "summary": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
       "description": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
-      "source": "src/generated/authoring.d.ts:1149",
+      "source": "src/generated/authoring.d.ts:1143",
       "kind": "interface",
       "fields": [
         {
@@ -8105,7 +8114,7 @@
       "name": "StereoPannerNode",
       "summary": "The standard Web Audio node that pans its input between left and right.",
       "description": "The standard Web Audio node that pans its input between left and right.",
-      "source": "src/generated/authoring.d.ts:1728",
+      "source": "src/generated/authoring.d.ts:1722",
       "kind": "class",
       "fields": [
         {
@@ -8286,7 +8295,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1912",
+      "source": "src/generated/authoring.d.ts:1906",
       "kind": "type",
       "fields": []
     },
@@ -8312,7 +8321,7 @@
       "name": "TextMetrics",
       "summary": "What `measureText` reads, as the standard defines each field, from the shaped line in the current font, alignment and baseline.",
       "description": "What `measureText` reads, as the standard defines each field, from the shaped line in the\ncurrent font, alignment and baseline. The em box splits the font size in the font's own\nascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic\none the descent, as text draws.",
-      "source": "src/generated/authoring.d.ts:1247",
+      "source": "src/generated/authoring.d.ts:1241",
       "kind": "interface",
       "fields": [
         {
@@ -8451,7 +8460,7 @@
       "name": "VectorGradient",
       "summary": "SVG gradient; coordinates default to `objectBoundingBox` units.",
       "description": "SVG gradient; coordinates default to `objectBoundingBox` units.",
-      "source": "src/generated/authoring.d.ts:1174",
+      "source": "src/generated/authoring.d.ts:1168",
       "kind": "interface",
       "fields": [
         {
@@ -8566,7 +8575,7 @@
       "summary": "A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "description": "A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "text": "Color | \"none\" | `url(#${string})`",
-      "source": "src/generated/authoring.d.ts:1161",
+      "source": "src/generated/authoring.d.ts:1155",
       "kind": "type",
       "fields": []
     },
@@ -8574,7 +8583,7 @@
       "name": "VectorPath",
       "summary": "One path of a `<vector>`, as an SVG `<path>` takes it.",
       "description": "One path of a `<vector>`, as an SVG `<path>` takes it.",
-      "source": "src/generated/authoring.d.ts:1163",
+      "source": "src/generated/authoring.d.ts:1157",
       "kind": "interface",
       "fields": [
         {
@@ -9192,7 +9201,7 @@
       "summary": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's. `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'` included, answers null.",
       "description": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.\n`getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`\nincluded, answers null.\n\nWebGPU here is the standard, less: no `importExternalTexture`; `copyExternalImageToTexture` takes\nan `ImageBitmap`, `ImageData` or 2D `OffscreenCanvas` (a WebGPU canvas throws `NotSupportedError`);\n`display-p3` and `toneMapping: 'extended'` draw as sRGB standard, with a warning; Metal lists no\n`timestamp-query`; a page holds at most 4 live devices (`OperationError`); `requestDevice()`\noutside `onContext` or a handler rejects `InvalidStateError`; a canvas texture takes no\n`STORAGE_BINDING` usage. Without Metal or Vulkan (Direct3D 12 on Windows),\n`requestAdapter()` resolves null, and where the platform has no WebGPU `navigator.gpu` is\nabsent: read it as `navigator.gpu?.`.",
       "text": "{ getContext(type: \"webgpu\", options?: unknown): GPUCanvasContext; getContext(type: \"2d\" | \"webgl\" | \"webgl2\" | \"experimental-webgl\" | \"experimental-webgl2\" | \"bitmaprenderer\", options?: unknown): null; /** A type known only at run time may be `\"webgpu\"`. */ getContext(type: string, options?: unknown): GPUCanvasContext | null; } & Omit<LibOffscreenCanvas, \"getContext\">",
-      "source": "src/generated/authoring.d.ts:1426",
+      "source": "src/generated/authoring.d.ts:1420",
       "kind": "type",
       "fields": []
     },
@@ -14951,7 +14960,7 @@
       ],
       "severity": "error",
       "when": "useKeyCommand was given a key it does not bind (KeyCommandName), an empty list, a run that is not a function, or options other than { enabled, repeat }.",
-      "fix": "Call useKeyCommand('Mod+K', run, { enabled, repeat }) with Mod+ or Mod+Shift+ and a KeyCommandKey (a letter, a digit, / , . or Enter), Mod+Shift+C or Mod+Shift+V, an ArrowChord, a plain ArrowLeft or ArrowRight, a digit, a RemoteKeyName or a MediaKeyName, or a list of them."
+      "fix": "Call useKeyCommand('Mod+K', run, { enabled, repeat }) with Mod+ or Mod+Shift+ and a KeyCommandKey (a letter, a digit, / , . or Enter), Mod+Shift+C or Mod+Shift+V, an ArrowChord, a plain ArrowLeft or ArrowRight, ContextMenu, a digit, a RemoteKeyName or a MediaKeyName, or a list of them."
     },
     {
       "name": "VIEW_LAYOUT",
@@ -23478,7 +23487,6 @@
     "DialogProps",
     "DialogRole",
     "DialogStyle",
-    "DigitKey",
     "DisabledDays",
     "DragEndEvent",
     "DragStartEvent",
@@ -23529,8 +23537,10 @@
     "InputStyle",
     "JSX",
     "KeyCaps",
+    "KeyChordName",
     "KeyCommandKey",
     "KeyCommandName",
+    "KeyDigit",
     "KeyLetter",
     "LayoutEvent",
     "LeafProps",

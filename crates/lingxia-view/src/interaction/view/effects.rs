@@ -288,8 +288,8 @@ pub enum Dispatch {
         identity: String,
         payload: String,
     },
-    /// A key a page's `useKeyCommand` binds, by name (`Mod+K`).
-    KeyCommand { key: String },
+    /// A key a page's `useKeyCommand` binds, by name (`Mod+K`); `repeat` for a held one's repeat.
+    KeyCommand { key: String, repeat: bool },
     /// A key for the View's open picker (`ArrowUp`, `Enter`, `Escape`, a character, ...).
     PickerKey { key: String },
     /// A tap or activation of a `<select>`: the View opens its picker.

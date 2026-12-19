@@ -627,6 +627,10 @@ fn menu_goes_to_the_focused_context_menu_first_and_digits_stay_text_in_an_editor
     bench.focus("q");
     assert!(!bench.key(Key::Char('1')), "a digit is the editor's text");
     assert!(
+        !bench.host.key(Key::ContextMenu, false, false),
+        "an editor keeps the Menu key"
+    );
+    assert!(
         bench.key(named("ChannelUp")),
         "a remote key is still the page's"
     );
@@ -647,5 +651,90 @@ fn bare_keys_are_never_an_editors_keys() {
     }
     assert_eq!(Key::from_code(24), Some(named("ColorF0Red")));
     assert_eq!(Key::from_code(41), Some(named("MediaRecord")));
-    assert_eq!(Key::from_code(42), None);
+    assert_eq!(Key::from_code(42), Some(Key::Confirm));
+    assert_eq!(Key::from_code(44), Some(Key::HeadsetHook));
+    assert_eq!(Key::from_code(45), None);
+}
+
+#[test]
+fn a_remotes_ok_held_opens_the_menu_around_the_focus_and_pressed_presses() {
+    let bench = Bench::with("test-key-commands-remote-ok", REMOTE);
+    let press = |key: Key, repeat: bool| {
+        let taken = bench.host.key(key, false, repeat);
+        bench.settle();
+        taken
+    };
+    assert!(press(Key::Tab, false));
+    assert!(press(Key::Confirm, false));
+    assert_eq!(
+        bench.text("log"),
+        "-",
+        "A has a menu around it: the press waits"
+    );
+    assert!(press(Key::ConfirmUp, false));
+    assert_eq!(
+        bench.text("log"),
+        "a ",
+        "released before a repeat, it presses"
+    );
+    assert!(press(Key::Confirm, false));
+    assert!(press(Key::Confirm, true));
+    assert!(press(Key::ConfirmUp, false));
+    assert_eq!(
+        bench.text("log"),
+        "a row-menu ",
+        "held, it opens the menu and does not press"
+    );
+    assert!(press(Key::Tab, false));
+    assert!(press(Key::Confirm, false));
+    assert_eq!(
+        bench.text("log"),
+        "a row-menu b ",
+        "no menu around B: it presses at once"
+    );
+    assert!(!press(Key::ConfirmUp, false));
+}
+
+#[test]
+fn a_digit_typed_with_shift_is_still_the_digit() {
+    let bench = Bench::with("test-key-commands-shifted-digit", REMOTE);
+    assert!(
+        bench.host.key(Key::Char('2'), true, false),
+        "AZERTY's top row"
+    );
+    bench.settle();
+    assert_eq!(bench.text("log"), "2 ");
+}
+
+static ROUTED: std::sync::Mutex<Vec<(String, bool)>> = std::sync::Mutex::new(Vec::new());
+
+#[test]
+fn an_unbound_media_key_goes_to_the_hosts_router() {
+    crate::renderer::video::set_media_key_router(|name, repeat| {
+        ROUTED.lock().unwrap().push((name.to_owned(), repeat));
+        name != "MediaRecord"
+    });
+    let bench = Bench::with("test-key-commands-media-router", REMOTE);
+    assert!(bench.host.key(named("MediaPlayPause"), false, false));
+    assert!(bench.host.key(named("MediaFastForward"), false, true));
+    assert!(
+        !bench.host.key(named("MediaRecord"), false, false),
+        "what the router does not take falls through to the system"
+    );
+    assert!(
+        !bench.host.key(named("ColorF1Green"), false, false),
+        "a remote key has no router"
+    );
+    assert!(
+        !bench.host.key(Key::HeadsetHook, false, false),
+        "a headset's button unbound stays the system's"
+    );
+    assert_eq!(
+        *ROUTED.lock().unwrap(),
+        [
+            ("MediaPlayPause".to_owned(), false),
+            ("MediaFastForward".to_owned(), true),
+            ("MediaRecord".to_owned(), false),
+        ]
+    );
 }

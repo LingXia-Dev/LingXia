@@ -11,7 +11,7 @@ mod session;
 mod types;
 
 pub use coordinator::{
-    HostEvent, ItemReason, OwnerId, PlayerCommand, PlayerEvent, PlayerOptions, PlayerSnapshot,
+    HostEvent, ItemReason, MediaOwner, OwnerId, PlayerCommand, PlayerEvent, PlayerOptions, PlayerSnapshot,
     QueueEntry, Reply, SoundEvent, SoundOptions, VoiceParams,
 };
 pub use runtime::{AudioRuntime, PlayerHandle, SoundHandle, get, start};

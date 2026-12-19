@@ -109,7 +109,7 @@ test('remote keys bind alone, one binding takes a list and hears which key ran, 
   const log = [];
   render(() => {
     useKeyCommand(DIGIT_KEYS, digit => log.push(digit));
-    useKeyCommand('ChannelUp', key => log.push(key), { repeat: true });
+    useKeyCommand('ChannelUp', (key, { repeat }) => log.push(repeat ? `${key} held` : key), { repeat: true });
     useKeyCommand('ColorF0Red', () => log.push('red'));
     useKeyCommand('ContextMenu', () => log.push('menu'));
     return h('page', {});
@@ -119,13 +119,15 @@ test('remote keys bind alone, one binding takes a list and hears which key ran, 
   assert.equal(keys.get('ChannelUp'), true, 'a repeating binding tells the host');
   assert.equal(keys.get('7'), false);
   for (const key of ['7', '0', 'ChannelUp', 'ColorF0Red', 'ContextMenu']) assert.equal(keyCommand(key), true, key);
-  assert.deepEqual(log, ['7', '0', 'ChannelUp', 'red', 'menu']);
+  assert.equal(keyCommand('ChannelUp', 0, true), true);
+  assert.equal(keyCommand('ColorF0Red', 0, true), true, 'a held key that does not repeat is still taken');
+  assert.deepEqual(log, ['7', '0', 'ChannelUp', 'red', 'menu', 'ChannelUp held']);
   assert.throws(() => render(() => { useKeyCommand([], () => {}); return h('page', {}); }), /VIEW_KEY_COMMAND/);
   assert.throws(() => render(() => { useKeyCommand(['1', 'Red'], () => {}); return h('page', {}); }), /VIEW_KEY_COMMAND/);
   assert.throws(() => render(() => { useKeyCommand('1', () => {}, { repeat: 1 }); return h('page', {}); }), /VIEW_KEY_COMMAND/);
   let caps;
   render(() => { caps = [keyCaps('ChannelDown'), keyCaps('MediaPlayPause'), keyCaps('5'), keyCaps('ContextMenu')]; return h('page', {}); }, { os: 'android' });
-  assert.deepEqual(caps, [{ keys: ['CH−'], label: 'Channel Down' }, { keys: ['⏯'], label: 'Play/Pause' }, { keys: ['5'], label: '5' }, { keys: ['Menu'], label: 'Menu' }]);
+  assert.deepEqual(caps, [{ keys: ['CH−'], label: 'Channel Down' }, { keys: ['Play/Pause'], label: 'Play/Pause' }, { keys: ['5'], label: '5' }, { keys: ['Menu'], label: 'Menu' }]);
 });
 
 const playing = { loadState: 'ready', currentTime: 30, duration: 90, paused: false, ended: false, buffering: false, seeking: false,
@@ -134,60 +136,50 @@ const playing = { loadState: 'ready', currentTime: 30, duration: 90, paused: fal
 function player(bindPlayPause) {
   reset();
   takeKeyCommands();
-  const commands = [], log = [];
-  globalThis.__lingxiaVideoCommand = (target, op, value) => { commands.push(op === 'seek' ? `seek ${value}` : op); return ''; };
-  let shown = true;
+  const keys = [], log = [];
+  globalThis.__lingxiaVideoMediaKey = (target, key, repeat) => { keys.push(repeat ? `${key} held` : key); return true; };
+  let hero;
   const view = () => {
-    const hero = useVideo();
+    hero = useVideo();
     if (bindPlayPause) useKeyCommand('MediaPlayPause', () => log.push('page'));
-    return h('page', {}, shown ? h('video', { player: hero, src: 'a.mp4' }) : null);
+    return h('page', {}, h('video', { player: hero, src: 'a.mp4' }));
   };
-  const Page = () => h(Hero, {});
-  const Hero = () => view();
-  const nodes = () => render(() => (shown ? h(Page, {}) : h('page', {})));
+  const nodes = () => render(view);
   const report = status => {
     const video = nodes().find(node => node.tag === 'video');
     dispatch(video.props.onVideoEvent, JSON.stringify({ status: { ...playing, ...status }, events: [] }));
     nodes();
   };
-  return { commands, log, nodes, report, hide() { shown = false; nodes(); }, done() { delete globalThis.__lingxiaVideoCommand; } };
+  return { keys, log, report, player: () => hero, done() { delete globalThis.__lingxiaVideoMediaKey; } };
 }
 
-test('a page\'s player takes the media keys once it plays with sound, and leaves them when it goes', () => {
-  const { commands, nodes, report, hide, done } = player(false);
-  nodes();
-  assert.equal(takeKeyCommands(), 'null', 'a player that never played leaves media keys to the system');
-  report({ muted: true });
-  assert.equal(takeKeyCommands(), 'null', 'a muted autoplay does not take them');
+test('the full-screen player takes the media keys no binding takes; inline, they are the host\'s to route', () => {
+  const { keys, report, player: hero, done } = player(false);
   report({});
-  const keys = new Map(taken());
-  assert.deepEqual([...keys.keys()], ['MediaFastForward', 'MediaPause', 'MediaPlay', 'MediaPlayPause', 'MediaRewind', 'MediaStop']);
-  assert.equal(keys.get('MediaFastForward'), true, 'fast forward repeats while held');
-  assert.equal(keys.get('MediaPlayPause'), false);
+  assert.equal(takeKeyCommands(), 'null', 'an inline player leaves media keys to the host, which knows every player');
+  hero().requestFullscreen();
+  const claimed = new Map(taken());
+  assert.deepEqual([...claimed.keys()], ['MediaFastForward', 'MediaPause', 'MediaPlay', 'MediaPlayPause', 'MediaRewind', 'MediaStop']);
+  assert.equal(claimed.get('MediaFastForward'), true, 'fast forward repeats while held');
+  assert.equal(claimed.get('MediaPlayPause'), false);
   assert.equal(keyCommand('MediaPlayPause'), true);
-  assert.equal(keyCommand('MediaFastForward'), true);
+  assert.equal(keyCommand('MediaFastForward', 0, true), true);
   assert.equal(keyCommand('MediaTrackNext'), false, 'next is the page\'s playlist, not the player\'s');
-  report({ paused: true, currentTime: 85 });
-  assert.equal(takeKeyCommands(), 'null', 'paused, it still was the last to play');
-  keyCommand('MediaPlayPause');
-  keyCommand('MediaFastForward');
-  keyCommand('MediaStop');
-  report({ paused: true, ended: true, currentTime: 90 });
-  keyCommand('MediaPlayPause');
-  report({ paused: false, duration: null });
-  keyCommand('MediaRewind');
-  assert.deepEqual(commands, ['pause', 'seek 40', 'play', 'seek 90', 'pause', 'seek 0', 'play'], 'a live stream does not seek');
-  hide();
-  assert.deepEqual(bound(), [], 'an unmounted player gives them back');
+  assert.deepEqual(keys, ['MediaPlayPause', 'MediaFastForward held']);
+  report({ duration: Infinity });
+  assert.deepEqual(bound(), ['MediaPause', 'MediaPlay', 'MediaPlayPause', 'MediaStop'], 'a live stream does not take seeking');
+  hero().exitFullscreen();
+  assert.deepEqual(bound(), [], 'leaving full screen gives them back');
   done();
 });
 
-test('a page binding of a media key wins over its player', () => {
-  const { commands, log, report, done } = player(true);
+test('a page binding of a media key wins over the full-screen player', () => {
+  const { keys, log, report, player: hero, done } = player(true);
   report({});
+  hero().requestFullscreen();
   assert.equal(keyCommand('MediaPlayPause'), true);
   assert.equal(keyCommand('MediaPause'), true);
   assert.deepEqual(log, ['page']);
-  assert.deepEqual(commands, ['pause'], 'only the unbound key reached the player');
+  assert.deepEqual(keys, ['MediaPause'], 'only the unbound key reached the player');
   done();
 });

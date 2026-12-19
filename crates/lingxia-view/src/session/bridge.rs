@@ -111,9 +111,10 @@ impl ViewSession {
     }
 
     /// A key the page's newest `useKeyCommand` for it runs, as a handler; true when one ran.
-    pub fn key_command(&mut self, key: &str) -> Result<bool, String> {
+    /// `repeat`: a held key's repeat, which only a repeating binding hears.
+    pub fn key_command(&mut self, key: &str, repeat: bool) -> Result<bool, String> {
         let key = serde_json::to_string(key).map_err(|e| e.to_string())?;
-        let call = format!("__lingxiaKeyCommand({key},{})", self.event_time());
+        let call = format!("__lingxiaKeyCommand({key},{},{repeat})", self.event_time());
         self.send_loudness()?;
         let ran: bool = self.execute(|| {
             self.context

@@ -146,7 +146,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Page state, streams, channels | [lxapp/bridge.md](./lxapp/bridge.md) |
 | WebView pages: React/HTML hooks, host facts, leave guard, text inputs, page chrome CSS | [lxapp/webview/guide.md](./lxapp/webview/guide.md) |
 | Logic runtime: typing, Web globals, product settings, `lx.supports`, errors; look up a member with `lingxia api` | [lxapp/core.md](./lxapp/core.md) |
-| Size classes and per-size Views; TV remotes and media keys | [lxapp/adaptive-ui.md](./lxapp/adaptive-ui.md) |
+| Size classes and per-size Views | [lxapp/adaptive-ui.md](./lxapp/adaptive-ui.md) |
 | Plugins: `requirePlugin`, `lx.plugin.open`, host-opened pages, the `lingxia dev` playground, `mocks/grants.ts`, `t.app.plugin.openNative` | [lxapp/plugins.md](./lxapp/plugins.md) |
 | Files: `lx://` storage, `lx.network.download`, `lx.fs`, `lx.network.upload`, quotas | [lxapp/files.md](./lxapp/files.md) |
 | **Host app** | |

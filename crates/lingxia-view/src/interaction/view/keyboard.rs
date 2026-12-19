@@ -47,18 +47,31 @@ pub enum Key {
     ModShift(char),
     /// A printable character: digits into the time picker, letters to a select's type-ahead.
     Char(char),
-    /// A remote's or a media key, by its index in [`DEVICE_KEYS`]: only a page's `useKeyCommand`.
+    /// A remote's or a media key, by its index in [`DEVICE_KEYS`]: only a page's `useKeyCommand`
+    /// or, for an unbound media key, the host's media key router.
     Device(u8),
+    /// A remote's OK pressed: Enter, except that held where an `onContextMenu` is around the focus
+    /// it opens that menu, the press then waiting for [`Key::ConfirmUp`].
+    Confirm,
+    /// A remote's OK released.
+    ConfirmUp,
+    /// A wired headset's button: `MediaPlayPause` where the page binds it, else the system's (its
+    /// double and long press skip and call the assistant).
+    HeadsetHook,
 }
 
-/// Codes 0..=23 name the keys in declaration order, Tab to ModShiftEnter, and
-/// `DEVICE_BASE + i` names `DEVICE_KEYS[i]`; a printable character
+/// Codes 0..=23 name the keys in declaration order, Tab to ModShiftEnter,
+/// `DEVICE_BASE + i` names `DEVICE_KEYS[i]`, `CONFIRM` and `CONFIRM_UP` a remote's OK and
+/// `HEADSET_HOOK` a wired headset's button; a printable character
 /// travels as `CHAR_BASE + its code point`; a `Mod+<ch>` shortcut travels as `MOD_BASE + ch`
 /// and `Mod+Shift+<ch>` as `MOD_SHIFT_BASE + ch`, `ch` the unshifted character of the key.
 pub const CHAR_BASE: i64 = 0x1_0000;
 pub const MOD_BASE: i64 = 0x20_0000;
 pub const MOD_SHIFT_BASE: i64 = 0x40_0000;
 pub const DEVICE_BASE: i64 = 24;
+pub const CONFIRM: i64 = 42;
+pub const CONFIRM_UP: i64 = 43;
+pub const HEADSET_HOOK: i64 = 44;
 
 /// A TV remote's and media keys, by their `KeyboardEvent.key` names; from `MEDIA_START` on, media.
 pub const DEVICE_KEYS: [&str; 18] = [
@@ -268,6 +281,9 @@ impl Key {
             _ if (DEVICE_BASE..DEVICE_BASE + DEVICE_KEYS.len() as i64).contains(&code) => {
                 Key::Device((code - DEVICE_BASE) as u8)
             }
+            CONFIRM => Key::Confirm,
+            CONFIRM_UP => Key::ConfirmUp,
+            HEADSET_HOOK => Key::HeadsetHook,
             _ if code >= MOD_SHIFT_BASE => Key::ModShift(chord(MOD_SHIFT_BASE)?),
             _ if code >= MOD_BASE => Key::Mod(chord(MOD_BASE)?),
             _ => Key::Char(
@@ -629,31 +645,25 @@ impl ViewInteraction {
             .collect();
     }
 
-    /// A remote's or media key for the page's command. A remote key waits while an input method
-    /// composes or the View's picker is open; a media key is the page's even then.
+    /// A remote's or media key: it means nothing to focus, so it is always the page's command
+    /// when one binds it. An unbound media key goes to the host's router (the playing video or
+    /// audio player); `None` when nothing takes it.
     fn device_key(
         &mut self,
         frame: &PresentedFrame,
         key: Key,
         repeat: Option<bool>,
     ) -> Option<Vec<Effect>> {
-        if !key.media() {
-            let composing = frame.nodes.iter().any(|node| {
-                node.input
-                    .as_ref()
-                    .and_then(|input| input.edit.as_ref())
-                    .is_some_and(|edit| edit.composition.is_some())
-            });
-            if composing || frame.nodes.iter().any(|node| node.test_id == "lx-picker") {
-                return None;
-            }
+        if let Some(effects) = self.bound_command(frame, key, repeat) {
+            return Some(effects);
         }
-        self.bound_command(frame, key, repeat, false)
+        let name = key.command_name()?;
+        (key.media() && crate::renderer::video::route_media_key(&name, repeat.unwrap_or(false)))
+            .then(Vec::new)
     }
 
-    /// Queues `key` for the page's `useKeyCommand` when one binds it. Not while the View's own
-    /// picker or a fullscreen player covers the page: the page does not own those. `None` when
-    /// it is not taken. A bare key is never one here: [`Self::plain_command`] runs a plain arrow
+    /// Queues `key` for the page's `useKeyCommand` when one binds it; `None` when it is not
+    /// taken. A bare key is never one here: [`Self::plain_command`] runs a plain arrow
     /// or a digit once nothing focused used it, [`Self::device_key`] a remote's or media key.
     pub(super) fn key_command(
         &mut self,
@@ -664,7 +674,7 @@ impl ViewInteraction {
         if key.bare() {
             return None;
         }
-        self.bound_command(frame, key, repeat, true)
+        self.bound_command(frame, key, repeat)
     }
 
     /// A plain ← or → or a digit the focused element did not use, for the page's command: not
@@ -690,50 +700,48 @@ impl ViewInteraction {
         if editing || !(digit || key.plain_arrow() && !composite) {
             return None;
         }
-        // A digit is a remote's key too: it reaches the page over the View's full screen player.
-        self.bound_command(frame, key, Some(repeat), !digit)
+        self.bound_command(frame, key, Some(repeat))
     }
 
-    /// Queues the page's command for `key` when one binds it. `gated`: not while the View's
-    /// picker or full screen player covers the page.
+    /// Queues the page's command for `key` when one binds it. The View's picker is modal: while
+    /// it is open only a remote's and media keys reach the page.
     fn bound_command(
         &mut self,
         frame: &PresentedFrame,
         key: Key,
         repeat: Option<bool>,
-        gated: bool,
     ) -> Option<Vec<Effect>> {
         let (_, repeats) = *self.key_commands.iter().find(|(bound, _)| *bound == key)?;
         let name = key.command_name()?;
-        let covered = gated
-            && frame.nodes.iter().any(|node| {
-                (node.test_id == "lx-picker" || node.test_id.starts_with("lx-fullscreen-"))
-                    && frame::visible(node)
-            });
-        if covered {
+        if !matches!(key, Key::Device(_))
+            && frame
+                .nodes
+                .iter()
+                .any(|node| node.test_id == "lx-picker" && frame::visible(node))
+        {
             return None;
         }
         // A held key arrives again at the key-repeat rate; unless its binding repeats it runs
         // once, and its repeats are taken so they reach nothing else. Where a platform gives no
         // repeat flag, the same key within 150 ms of the last is a repeat.
-        let held = !repeats
-            && match repeat {
-                Some(repeat) => repeat,
-                None => {
-                    let now = std::time::Instant::now();
-                    let held = self.last_key_command.is_some_and(|(last, at)| {
-                        last == key
-                            && now.duration_since(at) < std::time::Duration::from_millis(150)
-                    });
-                    self.last_key_command = Some((key, now));
-                    held
-                }
-            };
-        if held {
+        let again = match repeat {
+            Some(repeat) => repeat,
+            None => {
+                let now = std::time::Instant::now();
+                let again = self.last_key_command.is_some_and(|(last, at)| {
+                    last == key && now.duration_since(at) < std::time::Duration::from_millis(150)
+                });
+                self.last_key_command = Some((key, now));
+                again
+            }
+        };
+        if again && !repeats {
             return Some(Vec::new());
         }
-        self.dispatches
-            .push(super::Dispatch::KeyCommand { key: name });
+        self.dispatches.push(super::Dispatch::KeyCommand {
+            key: name,
+            repeat: again,
+        });
         Some(vec![Effect::Dispatch])
     }
 
@@ -753,6 +761,16 @@ impl ViewInteraction {
         };
         if let Key::Device(_) = key {
             return match self.device_key(&frame, key, Some(repeat)) {
+                Some(effects) => (true, effects),
+                None => (false, Vec::new()),
+            };
+        }
+        if matches!(key, Key::Confirm | Key::ConfirmUp) {
+            return self.confirm(&frame, key, shift, repeat, page);
+        }
+        if key == Key::HeadsetHook {
+            let play_pause = Key::from_command_name("MediaPlayPause").unwrap_or(key);
+            return match self.bound_command(&frame, play_pause, Some(repeat)) {
                 Some(effects) => (true, effects),
                 None => (false, Vec::new()),
             };
@@ -853,30 +871,15 @@ impl ViewInteraction {
             key => key,
         };
         if key == Key::ContextMenu {
-            if let Some(origin_index) = origin
-                && let Some(origin_node) = frame.node(origin_index)
-            {
-                let identity = origin_node.identity.to_string();
-                let target = (0..frame.nodes.len()).rev().find(|&index| {
-                    let other = &frame.nodes[index];
-                    other.on_context_menu.is_some()
-                        && (index == origin_index
-                            || identity.starts_with(&format!("{}/", other.identity)))
-                });
-                if let Some(index) = target {
-                    let [x, y, w, h] = origin_node.bounds;
-                    if self.context_menu_dispatch(
-                        &frame,
-                        index,
-                        [x + w * 0.5, y + h * 0.5],
-                        "keyboard",
-                    ) {
-                        return (true, vec![Effect::Dispatch]);
-                    }
-                }
+            // An editor keeps the Menu key, as it keeps a digit.
+            if editing {
+                return (false, Vec::new());
+            }
+            if let Some(effects) = self.open_context_menu(&frame, origin) {
+                return (true, effects);
             }
             // No `onContextMenu` at or around the focus: the page's Menu command, when it binds one.
-            return match self.device_key(&frame, key, Some(repeat)) {
+            return match self.bound_command(&frame, key, Some(repeat)) {
                 Some(effects) => (true, effects),
                 None => (false, Vec::new()),
             };
@@ -1106,11 +1109,71 @@ impl ViewInteraction {
                 );
             }
         }
-        // A plain arrow nothing focused used above is the page's command when it binds one.
-        if !shift && let Some(effects) = self.plain_command(&frame, key, origin, repeat) {
+        // A plain arrow or a digit nothing focused used above is the page's command when it binds
+        // one; a digit may need Shift to type (AZERTY's top row).
+        if (!shift || matches!(key, Key::Char(_)))
+            && let Some(effects) = self.plain_command(&frame, key, origin, repeat)
+        {
             return (true, effects);
         }
         (false, Vec::new())
+    }
+
+    /// The nearest `onContextMenu` element at or around the element at `origin`.
+    fn context_menu_target(frame: &PresentedFrame, origin: Option<usize>) -> Option<usize> {
+        let identity = frame.node(origin?)?.identity.to_string();
+        (0..frame.nodes.len()).rev().find(|&index| {
+            let other = &frame.nodes[index];
+            other.on_context_menu.is_some()
+                && (Some(index) == origin || identity.starts_with(&format!("{}/", other.identity)))
+        })
+    }
+
+    /// Opens the nearest `onContextMenu` at or around the element at `origin`.
+    fn open_context_menu(
+        &mut self,
+        frame: &PresentedFrame,
+        origin: Option<usize>,
+    ) -> Option<Vec<Effect>> {
+        let target = Self::context_menu_target(frame, origin)?;
+        let [x, y, w, h] = frame.node(origin?)?.bounds;
+        self.context_menu_dispatch(frame, target, [x + w * 0.5, y + h * 0.5], "keyboard")
+            .then(|| vec![Effect::Dispatch])
+    }
+
+    /// A remote's OK. Where an `onContextMenu` is around the focus the press waits: held, it
+    /// opens that menu; released first, it presses as Enter. Elsewhere it is Enter at once.
+    fn confirm(
+        &mut self,
+        frame: &PresentedFrame,
+        key: Key,
+        shift: bool,
+        repeat: bool,
+        page: PageTicket,
+    ) -> (bool, Vec<Effect>) {
+        if key == Key::ConfirmUp {
+            return match self.confirm_held.take() {
+                Some(false) => self.key(Key::Activate, shift, false, page),
+                Some(true) => (true, Vec::new()),
+                None => (false, Vec::new()),
+            };
+        }
+        match self.confirm_held {
+            Some(false) if repeat => {
+                self.confirm_held = Some(true);
+                let origin = self.keyboard_origin();
+                let effects = self.open_context_menu(frame, origin).unwrap_or_default();
+                (true, effects)
+            }
+            Some(_) => (true, Vec::new()),
+            None => {
+                if !repeat && Self::context_menu_target(frame, self.keyboard_origin()).is_some() {
+                    self.confirm_held = Some(false);
+                    return (true, Vec::new());
+                }
+                self.key(Key::Activate, shift, repeat, page)
+            }
+        }
     }
 
     /// Whether the menu holding `index` is the open one on top and opened from a menu item.

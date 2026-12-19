@@ -7,7 +7,7 @@ import { failHandler, reportHandlerFailure, actionEpochNow, hasActionEpoch } fro
 import { hapticTurn, resetHaptic } from './haptic.js';
 import { sited } from './errors.js';
 import { mark, unmark, KEYS } from './host-words.js';
-import { mediaPlayer, mediaKey } from './video.js';
+import { mediaClaim, mediaKey } from './video.js';
 
 // A, C, V, X, Y and Z stay with editing (select all, copy, paste, cut, redo, undo); with Shift,
 // C and V are free (copy-as, paste as plain text).
@@ -24,13 +24,13 @@ const remoteKeys = {
   ChannelDown: ['CH−', 'Channel Down'], Info: ['Info', 'Info'], Guide: ['Guide', 'Guide'], Subtitle: ['CC', 'Subtitles'],
 };
 const mediaKeys = {
-  MediaPlayPause: ['⏯', 'Play/Pause'], MediaPlay: ['▶', 'Play'], MediaPause: ['⏸', 'Pause'], MediaStop: ['⏹', 'Stop'],
-  MediaTrackNext: ['⏭', 'Next Track'], MediaTrackPrevious: ['⏮', 'Previous Track'], MediaFastForward: ['⏩', 'Fast Forward'],
-  MediaRewind: ['⏪', 'Rewind'], MediaRecord: ['⏺', 'Record'],
+  MediaPlayPause: ['Play/Pause', 'Play/Pause'], MediaPlay: ['Play', 'Play'], MediaPause: ['Pause', 'Pause'], MediaStop: ['Stop', 'Stop'],
+  MediaTrackNext: ['Next', 'Next Track'], MediaTrackPrevious: ['Previous', 'Previous Track'], MediaFastForward: ['Fast Forward', 'Fast Forward'],
+  MediaRewind: ['Rewind', 'Rewind'], MediaRecord: ['Record', 'Record'],
 };
-// What the page's player does with a media key no binding takes; fast forward and rewind repeat while held.
-const playerKeys = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind'];
-const playerRepeats = new Set(['MediaFastForward', 'MediaRewind']);
+// What the full-screen player takes of the media keys no binding does; fast forward and rewind repeat while held.
+const playKeys = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop'];
+const seekKeys = ['MediaFastForward', 'MediaRewind'];
 const bare = key => Object.hasOwn(remoteKeys, key) || Object.hasOwn(mediaKeys, key) || DIGIT_KEYS.includes(key);
 
 // Mounted holders, oldest first: the newest enabled one for a chord runs.
@@ -77,14 +77,14 @@ export function isEditorChord(chord) {
 
 function check(chord) {
   if (!isCommandChord(chord))
-    throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split('').join(' ')} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, a digit, or a RemoteKeyName or MediaKeyName; got ${JSON.stringify(chord)}`);
+    throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split('').join(' ')} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, ContextMenu, a digit, a RemoteKeyName or a MediaKeyName; got ${JSON.stringify(chord)}`);
 }
 
-/** In render: the key caps and spoken name of `chord` on this platform, for a chord shown away from its `useKeyCommand`. */
-export function keyCaps(chord) {
+/** In render: the key caps and spoken name of `key` on this platform, for a key shown away from its `useKeyCommand`. */
+export function keyCaps(key) {
   if (!render.active) throw Error('VIEW_SCOPE: keyCaps outside render');
-  check(chord);
-  return capsOn(chord, useEnv()?.os);
+  check(key);
+  return capsOn(key, useEnv()?.os);
 }
 
 function holder() {
@@ -134,7 +134,9 @@ function newestBinding(key) {
 export function takeKeyCommands() {
   const bound = new Map();
   for (const { definition } of holders) if (definition.enabled) for (const key of definition.keys) bound.set(key, definition.repeat);
-  if (mediaPlayer() !== null) for (const key of playerKeys) if (!bound.has(key)) bound.set(key, playerRepeats.has(key));
+  const claim = mediaClaim();
+  const player = claim === 'none' ? [] : claim === 'seek' ? [...playKeys, ...seekKeys] : playKeys;
+  for (const key of player) if (!bound.has(key)) bound.set(key, seekKeys.includes(key));
   const encoded = JSON.stringify([...bound].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   unmark(KEYS);
   if (encoded === sent) return 'null';
@@ -144,15 +146,14 @@ export function takeKeyCommands() {
 
 const messageOf = error => error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error);
 
-/** Native: `keys` was pressed. Runs its newest enabled command as a handler turn, else the page's
- * player takes a media key; true when either did. */
-export function keyCommand(keys) {
+/** Native: `keys` was pressed (`repeat` for a held key's repeat). Runs its newest enabled command as
+ * a handler turn, else the full-screen player takes a media key; true when either did. */
+export function keyCommand(keys, timeStamp, repeat = false) {
   outsideRender('a key command');
   const entry = newestBinding(keys);
-  if (!entry) {
-    const player = playerKeys.includes(keys) ? mediaPlayer() : null;
-    if (player === null) return false;
-    mediaKey(player, keys);
+  if (!entry || repeat && !entry.definition.repeat) {
+    if (entry || mediaClaim() === 'none' || !playKeys.includes(keys) && !seekKeys.includes(keys)) return !!entry;
+    mediaKey(keys, repeat);
     return true;
   }
   const before = new Map(page.updates);
@@ -164,7 +165,7 @@ export function keyCommand(keys) {
   try {
     const epoch = actionEpochNow();
     hapticTurn(true);
-    const result = entry.definition.run(keys);
+    const result = entry.definition.run(keys, Object.freeze({ repeat }));
     hapticTurn(false);
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => { if (hasActionEpoch(epoch)) fail(thrown); });
   } catch (thrown) {

@@ -7136,57 +7136,23 @@ ${compose(hook, seen)}`;}
   function resetVideos() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     fullscreenName = null;
     latest2.clear();
-    claims.clear();
-    lastPlayed = null;
-    claiming = false;
+    claiming = "";
     syncOrientation();
   }
-  var claims = /* @__PURE__ */ new Map();
-  var lastPlayed = null;
-  var claiming = false;
-  var claimed = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [...claims.values()].includes(name2)};
-  var audible = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const state2 = latest2.get(name2);
-    return !!state2 && !state2.paused && !state2.muted;
-  };
-  function mediaPlayer() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (fullscreenName !== null && claimed(fullscreenName)) return fullscreenName;
-    for (const name2 of claims.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (audible(name2)) return name2;}
-    return lastPlayed !== null && claimed(lastPlayed) ? lastPlayed : null;
+  var claiming = "";
+  function mediaClaim() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (fullscreenName === null) return "none";
+    return Number.isFinite(latest2.get(fullscreenName)?.duration) ? "seek" : "play";
   }
   function reclaim() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const next2 = mediaPlayer() !== null;
+    const next2 = `${fullscreenName}:${mediaClaim()}`;
     if (next2 === claiming) return;
     claiming = next2;
     mark(KEYS);
     page.invalidated = true;
   }
-  function claim(name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const entry = { commit() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (!claims.has(entry)) {
-        claims.set(entry, name2);
-        reclaim();
-      }
-    }, dispose() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      claims.delete(entry);
-      reclaim();
-    } };
-    return entry;
-  }
-  var SEEK_STEP = 10;
-  function mediaKey(name2, key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const state2 = latest2.get(name2) ?? empty;
-    const run = (op, value = 0) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, value, "")};
-    if (key === "MediaPlayPause" && state2.ended) {
-      run("seek", 0);
-      run("play");
-    } else if (key === "MediaPlayPause") run(state2.paused ? "play" : "pause");
-    else if (key === "MediaPlay") run("play");
-    else if (key === "MediaPause" || key === "MediaStop") run("pause");
-    else if (state2.duration !== null) {
-      const step2 = key === "MediaFastForward" ? SEEK_STEP : -SEEK_STEP;
-      run("seek", Math.min(Math.max(state2.currentTime + step2, 0), state2.duration));
-    }
+  function mediaKey(key, repeat2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (fullscreenName !== null) globalThis.__lingxiaVideoMediaKey?.(`name:${fullscreenName}`, key, repeat2);
   }
   var orientation = "";
   function syncOrientation() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -7225,16 +7191,12 @@ ${compose(hook, seen)}`;}
   function useVideo() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (arguments.length) throw Error("VIEW_VIDEO: useVideo takes no arguments");
     const key = hookKey("useVideo");
-    return player(key, siteName(key), true);
+    return player(key, siteName(key));
   }
   var usePlayer = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return player(hookKey("usePlayer"), name2)};
-  function player(key, name2, owner = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function player(key, name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const binding = local2(key, latest2.get(name2) ?? empty, "video");
     const { cell } = cellOf(binding);
-    if (owner) {
-      cell.videoClaim ?? (cell.videoClaim = claim(name2));
-      render.candidate.resources.set(cell, { resource: cell.videoClaim, definition: null });
-    }
     let reader = cell.videoReader;
     if (!reader) {
       reader = cell.videoReader = { binding, read: /* @__PURE__ */ new Set() };
@@ -7307,8 +7269,7 @@ ${compose(hook, seen)}`;}
   function videoStatus(name2, status) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const next2 = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
     latest2.set(name2, next2);
-    if (audible(name2)) lastPlayed = name2;
-    reclaim();
+    if (name2 === fullscreenName) reclaim();
     if (name2 === fullscreenName) syncOrientation();
     const named8 = readers.get(name2);
     for (const reader of named8 ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -7341,18 +7302,18 @@ ${compose(hook, seen)}`;}
     Subtitle: ["CC", "Subtitles"]
   };
   var mediaKeys = {
-    MediaPlayPause: ["\u23EF", "Play/Pause"],
-    MediaPlay: ["\u25B6", "Play"],
-    MediaPause: ["\u23F8", "Pause"],
-    MediaStop: ["\u23F9", "Stop"],
-    MediaTrackNext: ["\u23ED", "Next Track"],
-    MediaTrackPrevious: ["\u23EE", "Previous Track"],
-    MediaFastForward: ["\u23E9", "Fast Forward"],
-    MediaRewind: ["\u23EA", "Rewind"],
-    MediaRecord: ["\u23FA", "Record"]
+    MediaPlayPause: ["Play/Pause", "Play/Pause"],
+    MediaPlay: ["Play", "Play"],
+    MediaPause: ["Pause", "Pause"],
+    MediaStop: ["Stop", "Stop"],
+    MediaTrackNext: ["Next", "Next Track"],
+    MediaTrackPrevious: ["Previous", "Previous Track"],
+    MediaFastForward: ["Fast Forward", "Fast Forward"],
+    MediaRewind: ["Rewind", "Rewind"],
+    MediaRecord: ["Record", "Record"]
   };
-  var playerKeys = ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaFastForward", "MediaRewind"];
-  var playerRepeats = /* @__PURE__ */ new Set(["MediaFastForward", "MediaRewind"]);
+  var playKeys = ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop"];
+  var seekKeys = ["MediaFastForward", "MediaRewind"];
   var bare = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.hasOwn(remoteKeys, key) || Object.hasOwn(mediaKeys, key) || DIGIT_KEYS.includes(key)};
   var holders = [];
   var sent2 = null;
@@ -7388,12 +7349,12 @@ ${compose(hook, seen)}`;}
   }
   function check(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!isCommandChord(chord))
-      throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split("").join(" ")} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, a digit, or a RemoteKeyName or MediaKeyName; got ${JSON.stringify(chord)}`);
+      throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split("").join(" ")} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, ContextMenu, a digit, a RemoteKeyName or a MediaKeyName; got ${JSON.stringify(chord)}`);
   }
-  function keyCaps(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function keyCaps(key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!render.active) throw Error("VIEW_SCOPE: keyCaps outside render");
-    check(chord);
-    return capsOn(chord, useEnv()?.os);
+    check(key);
+    return capsOn(key, useEnv()?.os);
   }
   function holder() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const entry = {
@@ -7438,9 +7399,9 @@ ${compose(hook, seen)}`;}
   function takeKeyCommands() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const bound2 = /* @__PURE__ */ new Map();
     for (const { definition } of holders) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (definition.enabled) for (const key of definition.keys) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;bound2.set(key, definition.repeat);}}
-    if (mediaPlayer() !== null) {
-      for (const key of playerKeys) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!bound2.has(key)) bound2.set(key, playerRepeats.has(key));}
-    }
+    const claim = mediaClaim();
+    const player2 = claim === "none" ? [] : claim === "seek" ? [...playKeys, ...seekKeys] : playKeys;
+    for (const key of player2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!bound2.has(key)) bound2.set(key, seekKeys.includes(key));}
     const encoded = JSON.stringify([...bound2].sort(([a], [b]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a < b ? -1 : a > b ? 1 : 0}));
     unmark(KEYS);
     if (encoded === sent2) return "null";
@@ -7448,13 +7409,12 @@ ${compose(hook, seen)}`;}
     return encoded;
   }
   var messageOf2 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
-  function keyCommand(keys2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function keyCommand(keys2, timeStamp, repeat2 = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     outsideRender("a key command");
     const entry = newestBinding(keys2);
-    if (!entry) {
-      const player2 = playerKeys.includes(keys2) ? mediaPlayer() : null;
-      if (player2 === null) return false;
-      mediaKey(player2, keys2);
+    if (!entry || repeat2 && !entry.definition.repeat) {
+      if (entry || mediaClaim() === "none" || !playKeys.includes(keys2) && !seekKeys.includes(keys2)) return !!entry;
+      mediaKey(keys2, repeat2);
       return true;
     }
     const before = new Map(page.updates);
@@ -7466,7 +7426,7 @@ ${compose(hook, seen)}`;}
     try {
       const epoch3 = actionEpochNow();
       hapticTurn(true);
-      const result2 = entry.definition.run(keys2);
+      const result2 = entry.definition.run(keys2, Object.freeze({ repeat: repeat2 }));
       hapticTurn(false);
       if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (hasActionEpoch(epoch3)) fail4(thrown2);
@@ -16748,14 +16708,14 @@ ${compose(hook, seen)}`;}
       })});
     } else if (!leaf) {
       const keys2 = /* @__PURE__ */ new Set(), last2 = flat.length - 1, placed = [], slots2 = [];
-      const claim2 = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const claim = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (key !== void 0 && typeof key !== "string") throw Error("VIEW_KEY: expected string");
         if (key !== void 0 && keys2.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
         if (key !== void 0) keys2.add(key);
       };
       const resolvedAlike = /* @__PURE__ */ new Map();
       const place = ({ child, slot: at, key }, position) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        claim2(key);
+        claim(key);
         const alike = plainBox(child) ? `${readNode(child)[1].className ?? ""}\0${position < last2}` : void 0;
         const twin = alike === void 0 ? void 0 : resolvedAlike.get(alike);
         if (twin) {
@@ -16777,7 +16737,7 @@ ${compose(hook, seen)}`;}
           contexts: parent.contexts
         }, { base: `${identity2}/${tag}/`, slot: at, key, run: false, depth: depth + 1, nesting: 0 });
         if (node?.fragment) for (const entry of node.fragment) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-          claim2(entry.key);
+          claim(entry.key);
           if (!entry.claimOnly) take(entry.node, entry.slot, entry.key);
         }
         else {

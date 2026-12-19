@@ -1510,3 +1510,60 @@ fn a_hidden_owner_cannot_start_voices_or_players() {
     );
     assert!(!h.take().contains(&Command::PlayerPlay { id: 1 }));
 }
+
+#[test]
+fn media_keys_go_to_what_sounds_else_to_what_last_did() {
+    let mut h = Harness::new(phone());
+    let owner = |h: &Harness| {
+        h.coordinator
+            .media_owner()
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|target| target.owner.clone())
+    };
+    let mut p = h.player(1, 7, PlayerOptions::default());
+    h.loaded(&mut p, vec![entry("a")]);
+    assert_eq!(
+        owner(&h),
+        None,
+        "a loaded player that never played takes none"
+    );
+    h.playing(&mut p);
+    assert_eq!(owner(&h), Some(MediaOwner::Player(1)));
+    h.native(NativeEvent::Video {
+        component_id: "gpu:1/hero".into(),
+        playing: true,
+    });
+    assert_eq!(owner(&h), Some(MediaOwner::Video("1/hero".into())));
+    h.native(NativeEvent::Video {
+        component_id: "gpu:1/hero".into(),
+        playing: false,
+    });
+    assert_eq!(
+        owner(&h),
+        Some(MediaOwner::Video("1/hero".into())),
+        "paused, it still was the last to sound"
+    );
+    h.native(NativeEvent::Video {
+        component_id: "webview-video".into(),
+        playing: true,
+    });
+    assert_eq!(
+        owner(&h),
+        Some(MediaOwner::Video("1/hero".into())),
+        "a WebView's video has its page's own media keys"
+    );
+    h.native(NativeEvent::Video {
+        component_id: "webview-video".into(),
+        playing: false,
+    });
+    h.command(&p, PlayerCommand::Play);
+    h.native(NativeEvent::PlayerPlaying {
+        id: 1,
+        position_ms: Some(0),
+    });
+    assert_eq!(owner(&h), Some(MediaOwner::Player(1)));
+    h.command(&p, PlayerCommand::Dispose);
+    assert_eq!(owner(&h), None, "a disposed player gives them back");
+}
