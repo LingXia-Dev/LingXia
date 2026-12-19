@@ -483,7 +483,6 @@ impl LxApp {
 
     pub async fn commit_tabbar(&self, patch: TabBarPatch) -> Result<(), lingxia_error::Error> {
         let _guard = self.page_chrome_mutation_lock.lock().await;
-        let page = self.current_page_for_chrome()?;
         let changed = self
             .with_tabbar_mut(|tabbar| {
                 tabbar.apply_patch_transactionally(&patch, |value, path| {
@@ -505,6 +504,11 @@ impl LxApp {
             return Ok(());
         }
         let revision = self.next_page_chrome_revision();
+        // The tab bar is the app's: with no page yet (an `onLaunch` update, a relaunch) it is
+        // kept, and the first page to mount paints it.
+        let Ok(page) = self.current_page_for_chrome() else {
+            return Ok(());
+        };
         self.apply_page_chrome_commit(&page, revision).await
     }
 
@@ -656,6 +660,51 @@ const fn capsule_trailing_inset() -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_tab_bar_update_before_any_page_is_current_is_kept() {
+        let root = tempfile::tempdir().unwrap();
+        let platform = std::sync::Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let app = LxApp::_new(
+            format!("app.lingxia.tabbar-launch.{}", uuid::Uuid::new_v4()),
+            platform,
+            crate::appservice::LxAppWorkers::init(1).unwrap(),
+            crate::lxapp::Channel::Release,
+            crate::lxapp::AppSessionClass::StandardApp,
+        );
+        let config = crate::lxapp::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": false,
+            "pages": [
+                { "name": "home", "path": "pages/home/index" },
+                { "name": "me", "path": "pages/me/index" }
+            ],
+            "tabBar": { "items": [{ "page": "home" }, { "page": "me" }] }
+        }))
+        .unwrap();
+        app.state.lock().unwrap().tabbar = config.tabBar.clone();
+        *app.config.lock().unwrap() = config;
+        let app = std::sync::Arc::new(app);
+        app.bind_arc();
+        assert!(app.current_page().is_err());
+
+        let patch = serde_json::from_value(serde_json::json!({
+            "items": { "me": { "label": "Yo" } }
+        }))
+        .unwrap();
+        app.commit_tabbar(patch).await.unwrap();
+        assert_eq!(
+            app.get_tabbar().unwrap().items[1].text.as_deref(),
+            Some("Yo")
+        );
+    }
 
     #[test]
     fn a_manifest_pin_ignores_the_product_scheme() {
