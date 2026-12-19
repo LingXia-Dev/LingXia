@@ -15079,8 +15079,8 @@
         "native"
       ],
       "severity": "error",
-      "when": "A page module failed to load, imported a reserved path, missed a peer dependency, or mismatched its dev chunk interface.",
-      "fix": "Install missing peer dependencies, import only source/package modules, and rebuild stale pages."
+      "when": "A page did not bundle (an import that does not resolve, a syntax error), a page module failed to load, imported a reserved path, missed a peer dependency, or mismatched its dev chunk interface.",
+      "fix": "Fix the import or syntax at the place named, install missing peer dependencies, import only source/package modules, and rebuild stale pages."
     },
     {
       "name": "VIEW_OVERRUN",

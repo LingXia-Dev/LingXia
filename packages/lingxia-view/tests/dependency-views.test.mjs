@@ -152,8 +152,17 @@ test("an import that does not resolve is the page's problem, not the package cla
   const page = "import { Gone } from 'view-kit/gone';\nexport function render() { return <view className=\"rounded-control\" onTap={() => {}}><Gone /></view>; }\n";
   await project({ ...tokenKit, 'page.tsx': page }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
-    assert.match(message, /^page\.tsx:1:22: Could not resolve "view-kit\/gone"$/m);
+    assert.match(message, /^page\.tsx:1:22: VIEW_MODULE: Could not resolve "view-kit\/gone"$/m);
     assert.match(message, /VIEW_PROP: onTap/, "the files' own problems still show");
+    assert.doesNotMatch(message, /VIEW_CLASS_UNKNOWN/);
+  });
+});
+
+test("a page that does not parse names the place and code, not the classes it left unchecked", async () => {
+  const page = "export function render() { return <view className=\"rounded-control\">{1 +}</view>; }\n";
+  await project({ ...tokenKit, 'page.tsx': page }, async (root, build) => {
+    const message = (await build().catch(error => error)).message;
+    assert.match(message, /^page\.tsx:1:\d+: VIEW_MODULE: /m);
     assert.doesNotMatch(message, /VIEW_CLASS_UNKNOWN/);
   });
 });

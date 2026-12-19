@@ -1794,10 +1794,15 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       });
     } catch (error) {
       if (!error?.errors?.length) throw error;
-      // An unbundled module leaves the page's classes and its packages' tokens incomplete, so
+      // A page that does not bundle leaves its classes and its packages' tokens incomplete, so
       // only its error and the files' own problems are reported, not what follows from it.
       const cwd = dev ? root : process.cwd();
-      for (const { text, location } of error.errors) problems.push(location && location.file !== '<stdin>' ? `${resolve(cwd, location.file)}:${location.line}:${location.column + 1}: ${text}` : text);
+      for (const { text, location, notes } of error.errors) {
+        // esbuild's "Did you mean …" is kept; its other notes (mark the path external) are not.
+        const hints = (notes ?? []).map(note => note.text).filter(note => /^Did you mean\b/.test(note ?? ''));
+        const message = `VIEW_MODULE: ${[text, ...hints].join(' ')}`;
+        problems.push(location && location.file !== '<stdin>' ? `${resolve(cwd, location.file)}:${location.line}:${location.column + 1}: ${message}` : message);
+      }
       const lines = report(problems.map(line => packageRelative(root, line)), rel);
       failures.push(`${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}`);
       continue;
