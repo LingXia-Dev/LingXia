@@ -41,7 +41,9 @@ host_stub!(clipboard_read(kind: RustStr, image_output_path: RustStr) -> *mut Rus
 host_stub!(clipboard_clear() -> *mut RustString);
 host_stub!(clipboard_types() -> *mut RustString);
 host_stub!(file_handle_call(callback_id: u64, op: RustStr, args_json: RustStr) -> bool);
-host_stub!(open_url(owner_appid: RustStr, owner_session_id: u64, url: RustStr, target: i32) -> bool);
+host_stub!(
+    open_url(owner_appid: RustStr, owner_session_id: u64, url: RustStr, target: i32) -> bool
+);
 host_stub!(take_opened_url_tab_id() -> *mut RustString);
 host_stub!(review_document(file_path: RustStr, mime_type: RustStr, show_menu: bool) -> bool);
 host_stub!(open_document_external(file_path: RustStr, mime_type: RustStr, show_menu: bool) -> bool);
@@ -53,15 +55,39 @@ host_stub!(present_layout(window_id: RustStr, layout_json: RustStr));
 host_stub!(close_surface(id: RustStr, appid: RustStr, reason: RustStr) -> bool);
 host_stub!(request_lxapp_main_activation(appid: RustStr));
 host_stub!(navigate(appid: RustStr, webtag: RustStr, animation_type: i32));
-host_stub!(open_lxapp(appid: RustStr, webtag: RustStr, session_id: u64, presentation: i32, panel_id: RustStr) -> bool);
+host_stub!(
+    open_lxapp(
+        appid: RustStr,
+        webtag: RustStr,
+        session_id: u64,
+        presentation: i32,
+        panel_id: RustStr,
+    ) -> bool
+);
 host_stub!(close_lxapp(appid: RustStr, session_id: u64));
-host_stub!(present_surface(
-    id: RustStr, appid: RustStr, owner_session_id: u64, content: i32,
-    webtag: RustStr, url: RustStr, kind: i32, width: f64, height: f64,
-    width_ratio: f64, height_ratio: f64, position: i32, role: i32,
-    close_button: bool, dismiss_on_outside: bool, modal: bool,
-    ephemeral_web_data: bool, url_callback: bool, chrome: i32,
-) -> bool);
+host_stub!(
+    present_surface(
+        id: RustStr,
+        appid: RustStr,
+        owner_session_id: u64,
+        content: i32,
+        webtag: RustStr,
+        url: RustStr,
+        kind: i32,
+        width: f64,
+        height: f64,
+        width_ratio: f64,
+        height_ratio: f64,
+        position: i32,
+        role: i32,
+        close_button: bool,
+        dismiss_on_outside: bool,
+        modal: bool,
+        ephemeral_web_data: bool,
+        url_callback: bool,
+        chrome: i32,
+    ) -> bool
+);
 
 host_stub!(audio_capabilities() -> u32);
 host_stub!(audio_attach(callback_id: u64));
@@ -70,7 +96,9 @@ host_stub!(remove_network_change_listener(callback_id: u64));
 host_stub!(add_wifi_state_listener(callback_id: u64));
 host_stub!(remove_wifi_state_listener(callback_id: u64));
 host_stub!(get_network_info(callback_id: u64));
-host_stub!(native_extension_call(extension: RustStr, method: RustStr, payload: RustStr, call_id: u64));
+host_stub!(
+    native_extension_call(extension: RustStr, method: RustStr, payload: RustStr, call_id: u64)
+);
 host_stub!(native_extension_cancel(call_id: u64));
 
 // Linked by a test of an installed lxapp, which links the Logic runtime's `lx` surface.

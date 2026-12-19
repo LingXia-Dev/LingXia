@@ -285,7 +285,10 @@ impl<A: PlatformAdapter> Inner<A> {
             self.lifecycle.page(),
             Box::new(move |session| {
                 // A wake queued before the page hid fires nothing.
-                if host.upgrade().is_none_or(|inner| inner.timers().since.is_none()) {
+                if host
+                    .upgrade()
+                    .is_none_or(|inner| inner.timers().since.is_none())
+                {
                     return Ok(false);
                 }
                 session.run_timers()

@@ -2787,10 +2787,19 @@ export interface NetworkDriver {
 
 /** `NetworkDriver.idle()`: whether the app's network went quiet in time. */
 export interface NetworkIdle {
+  /** The network stayed quiet for `quietMs` before the timeout. */
   idle: boolean;
+  /** How long the call waited, in milliseconds. */
   waitedMs: number;
   /** The `fetch`es still on the wire, oldest first; URLs carry no credentials. */
-  pending: { method: string; url: string; ageMs: number }[];
+  pending: {
+    /** The request's HTTP method. */
+    method: string;
+    /** The request's URL, without credentials. */
+    url: string;
+    /** How long the request has been on the wire, in milliseconds. */
+    ageMs: number;
+  }[];
 }
 
 /**

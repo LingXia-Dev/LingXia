@@ -136,10 +136,12 @@ jobs:
         if: ${{ matrix.os == 'windows' }}
         shell: bash
         run: |
-          printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
-          printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
-          printf '%s\n' 'RONG_JSC_REQUIRE_BYTECODE=1' >> "$GITHUB_ENV"
-          printf '%s\n' "RONG_JSC_CACHE_DIR=${USERPROFILE}\\.lingxia\\cache\\webkit" >> "$GITHUB_ENV"
+          {
+            printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe'
+            printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
+            printf '%s\n' 'RONG_JSC_REQUIRE_BYTECODE=1'
+            printf '%s\n' "RONG_JSC_CACHE_DIR=${USERPROFILE}\\.lingxia\\cache\\webkit"
+          } >> "$GITHUB_ENV"
 
       - name: Verify tag matches CLI package version
         # Windows runners default to PowerShell; force Git Bash for awk + [ ].

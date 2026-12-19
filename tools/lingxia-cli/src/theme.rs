@@ -600,8 +600,7 @@ mod tests {
         let dir = scratch("check-extends");
         let warm_path = dir.join("warm.json");
         let mut warm: Value =
-            serde_json::from_str(include_str!("../../../packages/liuli/themes/warm.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("../../../packages/liuli/themes/warm.json")).unwrap();
         warm["space"] = json!({ "unit": 6.0 });
         warm["type"]["family"] = json!({ "sans": "Warm Sans" });
         warm["motion"] = json!({ "fast": 110 });
