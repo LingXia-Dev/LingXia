@@ -130,6 +130,39 @@ fn us_punctuation(vk: u16) -> Option<char> {
     })
 }
 
+/// A keyboard's `VK_MEDIA_*` key as the core numbers it.
+pub(crate) fn media_vk(vk: u16) -> Option<i64> {
+    app_command(match vk {
+        0xB0 => 11,
+        0xB1 => 12,
+        0xB2 => 13,
+        0xB3 => 14,
+        _ => return None,
+    })
+}
+
+/// A `WM_APPCOMMAND` command (media keyboards, remotes) as the core numbers its media or channel key.
+pub(crate) fn app_command(command: u32) -> Option<i64> {
+    let name = match command {
+        11 => "MediaTrackNext",
+        12 => "MediaTrackPrevious",
+        13 => "MediaStop",
+        14 => "MediaPlayPause",
+        46 => "MediaPlay",
+        47 => "MediaPause",
+        48 => "MediaRecord",
+        49 => "MediaFastForward",
+        50 => "MediaRewind",
+        51 => "ChannelUp",
+        52 => "ChannelDown",
+        _ => return None,
+    };
+    match Key::from_command_name(name)? {
+        Key::Device(index) => Some(DEVICE_BASE + i64::from(index)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,38 +293,5 @@ mod tests {
         assert_eq!(editor_code(VK_UP, SHIFT, None), None);
         assert_eq!(editor_code(0x42, ALT, Some('b')), None);
         assert_eq!(editor_code(0x42, CTRL, Some('b')), Some(mod_key('B')));
-    }
-}
-
-/// A keyboard's `VK_MEDIA_*` key as the core numbers it.
-pub(crate) fn media_vk(vk: u16) -> Option<i64> {
-    app_command(match vk {
-        0xB0 => 11,
-        0xB1 => 12,
-        0xB2 => 13,
-        0xB3 => 14,
-        _ => return None,
-    })
-}
-
-/// A `WM_APPCOMMAND` command (media keyboards, remotes) as the core numbers its media or channel key.
-pub(crate) fn app_command(command: u32) -> Option<i64> {
-    let name = match command {
-        11 => "MediaTrackNext",
-        12 => "MediaTrackPrevious",
-        13 => "MediaStop",
-        14 => "MediaPlayPause",
-        46 => "MediaPlay",
-        47 => "MediaPause",
-        48 => "MediaRecord",
-        49 => "MediaFastForward",
-        50 => "MediaRewind",
-        51 => "ChannelUp",
-        52 => "ChannelDown",
-        _ => return None,
-    };
-    match Key::from_command_name(name)? {
-        Key::Device(index) => Some(DEVICE_BASE + i64::from(index)),
-        _ => None,
     }
 }

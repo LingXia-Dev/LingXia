@@ -253,3 +253,10 @@ da4a6837d3d05708c7467c932213d228a2adddd7 editors take type and inputMode
 76e980c8123f99bde7d04be26439302ac527059d links take onClick
 9dcb606a7b63a8ca6fe88606072bfaaae52a2593 DOM-named aria props
 b262da43c9a1746889a84480789aa95ed1b3b420 `data-testid` is the one test id; the `testId` prop is gone
+d2e4854b248f3c0faa564a37e690196f0fb7efbc one media key rule across video and lx.audio, and remote keys always reach the page
+1fa830c440a519afc6645698945832c244c23225 remove lx.device.onKeyDown and onKeyUp
+b3a010ee89d4aad84f8163216feed5a950c48171 remove device orientation reads and watchers
+71dcd62a7ecf0e75744b0cb04682b5eebcbd9276 prevent writable local widening and guard nullable choice bindings
+00fa5ba0938c96a90f9cf1bda986cc7f01cc075d reserve the second page action argument for cancellation options
+bef568842965140b0bcac9dfe70b5f733634b9c0 require page action references for GPU resource hooks
+dba12bd820e12d7deff83ffe5d5acbd89cfce98e require explicit deletion of optional page data keys

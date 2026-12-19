@@ -2792,7 +2792,7 @@ export interface NetworkIdle {
   /** How long the call waited, in milliseconds. */
   waitedMs: number;
   /** The `fetch`es still on the wire, oldest first; URLs carry no credentials. */
-  pending: {
+  pending: readonly {
     /** The request's HTTP method. */
     method: string;
     /** The request's URL, without credentials. */
