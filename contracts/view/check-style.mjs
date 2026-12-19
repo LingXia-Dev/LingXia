@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, handlerResults, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
+import { constantName, constantType, cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, handlerResults, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const baselinePath = join(root, 'contracts/view/style-baseline.json');
@@ -58,6 +58,7 @@ const rules = {
   'vocabulary': '`size`, `tone` and `width` take the shared vocabularies',
   'label-string': '`label` and `<part>Label` are strings',
   'stale-exception': 'every listed exception still matches a name; remove one that does not',
+  'constant-case': 'an exported constant value (a list, a number, a string) is UPPER_SNAKE; a namespace of functions is camelCase',
   'boolean-name': 'a boolean is a bare adjective or participle: `is`/`should` only on members copied from a web standard, `can<X>` only for a listed fact',
 };
 
@@ -323,6 +324,11 @@ for (const slot of checked) {
   }
 }
 
+// constant-case: a top-level value that is not a namespace.
+for (const member of api.members)
+  if (member.kind === 'property' && !member.path.includes('.') && constantType.test(member.type ?? '') && !constantName.test(member.path))
+    find('constant-case', member.path);
+
 // american: names, string values and the docs an editor shows.
 for (const member of api.members) for (const word of new Set(britishIn(`${member.path} ${member.summary ?? ''} ${member.description ?? ''}`))) find('american', `${member.path}: ${word} → ${british.get(word)}`);
 for (const type of api.types) for (const word of new Set(britishIn(`${type.name} ${type.summary ?? ''} ${type.description ?? ''}`))) find('american', `${type.name}: ${word} → ${british.get(word)}`);
@@ -412,7 +418,7 @@ if (planted) {
 // Naming findings are fixed or listed with a reason in contracts/naming/rules.mjs, never baselined.
 const namingRules = new Set(['ms-suffix', 'handler-shape', 'handler-event', 'boolean-position', 'status-values', 'literal-case', 'kind-name',
   'american', 'boolean-name', 'event-tense', 'select-value', 'abbreviation', 'concept', 'bounds', 'test-id', 'id-casing', 'index-name', 'count',
-  'direction', 'vocabulary', 'label-string', 'content-slot', 'stale-exception', 'length-unit']);
+  'direction', 'vocabulary', 'label-string', 'content-slot', 'stale-exception', 'length-unit', 'constant-case']);
 if (process.argv.includes('--write')) {
   const naming = current.filter(finding => namingRules.has(finding.slice(0, finding.indexOf(' '))));
   if (naming.length) {

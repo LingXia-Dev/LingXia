@@ -78,6 +78,11 @@ export const instants = new Map([
   ['LogEntry.time', 'when the line was logged, in epoch ms'],
 ]);
 
+// An exported constant value (a list such as `DIGIT_KEYS`, a number, a string) is UPPER_SNAKE; a
+// namespace of functions (`format`, `performance`) is camelCase.
+export const constantName = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
+export const constantType = /^(?:readonly .+\[\]|readonly \[.*\]|number|string|boolean|"[^"]*"|-?\d[\d.]*)$/;
+
 // A multi-word string value is kebab-case; a code is UPPER_SNAKE.
 export const kebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$|^[A-Z0-9_]+$/;
 // String values copied verbatim from elsewhere, by `Owner.field` or type name.

@@ -60,6 +60,7 @@ test('every planted naming violation is caught', () => {
     ] },
   );
   api.members.push({ path: 'pick', kind: 'function', summary: 'Picks.', description: '', signatures: [{ parameters: [{ name: 'how', type: '"bestFit"', required: true }], returns: 'void' }] });
+  api.members.push({ path: 'digitKeys', kind: 'property', summary: 'The digits.', description: '', type: 'readonly string[]' });
   const parameter = (name, type) => ({ name, type, required: true });
   api.members.push({ path: 'plant', kind: 'function', summary: 'Plants.', description: '', signatures: [{ parameters: [
     parameter('delay', 'number'), parameter('side', '"left" | "right"'), parameter('size', '"huge"'), parameter('status', '"loading"'),
@@ -78,7 +79,7 @@ test('every planted naming violation is caught', () => {
     'direction PlantedThing.type', 'handler-shape PlantedThing.onClose', 'event-tense PlantedThing.onEnding',
     'ms-suffix plant(delay)', 'direction plant(side)', 'vocabulary plant(size)', 'status-values plant(status)',
     'boolean-name plant(showAll)', 'ms-suffix plant(options).holdTime', 'vocabulary plant(options).tone', 'kind-name plant',
-    'literal-case plant()',
+    'literal-case plant()', 'constant-case digitKeys',
   ];
   const missed = expected.filter(each => !found.has(each));
   assert.deepEqual(missed, [], `not caught:\n${missed.join('\n')}\nfound:\n${[...found].join('\n')}`);
