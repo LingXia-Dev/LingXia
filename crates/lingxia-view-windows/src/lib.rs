@@ -162,7 +162,8 @@ pub fn sync_composition_size(hwnd: isize, width: u32, height: u32) {
     composition::set_window_size(hwnd, width, height);
 }
 
-/// Pump this thread's messages until [`quit_message_loop`] runs on it.
+/// Pump this thread's messages until [`quit_message_loop`] runs on it; tasks posted to the
+/// thread afterwards are dropped, never run.
 pub fn run_message_loop() {
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, GetMessageW, MSG, TranslateMessage,
@@ -176,6 +177,7 @@ pub fn run_message_loop() {
             DispatchMessageW(&msg);
         }
     }
+    dispatch::Dispatcher::retire_current();
 }
 
 /// End [`run_message_loop`] on the calling thread once the current message returns.
