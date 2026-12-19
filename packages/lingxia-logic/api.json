@@ -7084,7 +7084,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` that is not a path in lxapp storage."
+            "when": "A `startIn` that is neither in lxapp storage nor a picked directory."
           },
           {
             "code": "E_NOT_SUPPORTED",
@@ -17464,7 +17464,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` that is not a path in lxapp storage."
+                "when": "A `startIn` that is neither in lxapp storage nor a picked directory."
               },
               {
                 "code": "E_NOT_SUPPORTED",
@@ -17685,8 +17685,8 @@
           "name": "startIn",
           "type": "ManagedPath | undefined",
           "required": false,
-          "summary": "Directory the dialog opens in; the platform's choice when omitted.",
-          "description": "Directory the dialog opens in; the platform's choice when omitted.",
+          "summary": "Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.",
+          "description": "Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.",
           "tags": {
             "platform": [
               "Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser."
