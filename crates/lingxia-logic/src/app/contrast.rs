@@ -1,9 +1,6 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lxapp::{
-    ContrastPreference, HOST_CONTRAST_CHANGE_EVENT, HandlerToken, register_app_handler,
-    unregister_app_handler_token,
-};
+use lxapp::{ContrastPreference, HOST_CONTRAST_CHANGE_EVENT, register_app_handler};
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -90,18 +87,6 @@ fn watch(ctx: JSContext, callback: JSValue, options: Optional<JSValue>) -> JSRes
             *last.borrow_mut() = Some(preference.clone());
             let _ = callback.call::<_, ()>(None, (preference,));
         }
-        unsubscribe(&ctx, token)
-    })
-}
-
-fn unsubscribe(ctx: &JSContext, token: HandlerToken) -> JSResult<JSFunc> {
-    let off_ctx = ctx.clone();
-    let unsubscribed = Cell::new(false);
-    JSFunc::new(ctx, move || {
-        if unsubscribed.get() {
-            return;
-        }
-        unregister_app_handler_token(&off_ctx, HOST_CONTRAST_CHANGE_EVENT, token);
-        unsubscribed.set(true);
+        crate::callback::unsubscriber(&ctx, HOST_CONTRAST_CHANGE_EVENT, token)
     })
 }

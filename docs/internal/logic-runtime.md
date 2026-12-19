@@ -90,6 +90,14 @@ Teardown must leave neither dangling JS roots nor wedged workers:
 5. **Reactivation race**: if a restart arrives while termination is still in flight, the new
    creation queues behind the pending termination and supersedes the old termination token so the
    old ACK cannot free an active worker.
+6. **No context inside a JS-owned closure**: a Rust closure given to `JSFunc::new` (or stored by
+   any JS object) never captures a `JSContext`. The function lives in that context, and the GC
+   cannot see the Rust `Rc`, so the cycle keeps the whole closed app context alive for the
+   worker's life. The closure takes the context as its first argument
+   (`move |ctx: JSContext, …|`). A watch's unsubscribe holds `lxapp::app_handler_unsub`, a weak
+   handle on the registering context's registry (`callback::unsubscriber`): the context it is
+   called from need not be the one that registered. Futures are exempt: the context's task
+   registry drains them at shutdown.
 
 ---
 

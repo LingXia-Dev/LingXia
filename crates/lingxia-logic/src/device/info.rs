@@ -1,6 +1,6 @@
 use lingxia_platform::traits::prelude::*;
 use lingxia_platform::{DeviceInfo as PlatformDeviceInfo, ScreenInfo as PlatformScreenInfo};
-use lxapp::{LxApp, register_app_handler, unregister_app_handler_token};
+use lxapp::{LxApp, register_app_handler};
 use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -124,17 +124,6 @@ fn watch_screen(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) ->
         )?;
         let _ = callback.call::<_, ()>(None, (first,));
 
-        let off_ctx = ctx.clone();
-        let unsubscribed = Cell::new(false);
-        JSFunc::new(&ctx, move || {
-            if unsubscribed.replace(true) {
-                return;
-            }
-            unregister_app_handler_token(
-                &off_ctx,
-                crate::display::DEVICE_ORIENTATION_CHANGE_EVENT,
-                token,
-            );
-        })
+        crate::callback::unsubscriber(&ctx, crate::display::DEVICE_ORIENTATION_CHANGE_EVENT, token)
     })
 }

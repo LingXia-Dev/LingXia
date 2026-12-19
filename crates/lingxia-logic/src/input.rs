@@ -1,5 +1,5 @@
 use lxapp::lifecycle::key_events;
-use lxapp::{LxApp, register_app_handler, unregister_app_handler_token};
+use lxapp::{LxApp, register_app_handler};
 use rong::{JSContext, JSFunc, JSResult, JSValue, function::Optional};
 use std::cell::Cell;
 
@@ -15,15 +15,12 @@ fn on_key_down(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> 
         let lxapp = LxApp::from_ctx(&ctx)?;
         key_events::inc_key_down(&lxapp.appid, lxapp.session_id());
 
-        let off_ctx = ctx.clone();
+        let handle = lxapp::app_handler_unsub(&ctx, KEY_DOWN_EVENT, token);
+        let (appid, session) = (lxapp.appid.clone(), lxapp.session_id());
         let unsubscribed = Cell::new(false);
         JSFunc::new(&ctx, move || {
-            if unsubscribed.replace(true) {
-                return;
-            }
-            let remaining = unregister_app_handler_token(&off_ctx, KEY_DOWN_EVENT, token);
-            if let Ok(lxapp) = LxApp::from_ctx(&off_ctx) {
-                key_events::set_key_down(&lxapp.appid, lxapp.session_id(), remaining);
+            if !unsubscribed.replace(true) {
+                key_events::set_key_down(&appid, session, handle.unsubscribe());
             }
         })
     })
@@ -38,15 +35,12 @@ fn on_key_up(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JS
         let lxapp = LxApp::from_ctx(&ctx)?;
         key_events::inc_key_up(&lxapp.appid, lxapp.session_id());
 
-        let off_ctx = ctx.clone();
+        let handle = lxapp::app_handler_unsub(&ctx, KEY_UP_EVENT, token);
+        let (appid, session) = (lxapp.appid.clone(), lxapp.session_id());
         let unsubscribed = Cell::new(false);
         JSFunc::new(&ctx, move || {
-            if unsubscribed.replace(true) {
-                return;
-            }
-            let remaining = unregister_app_handler_token(&off_ctx, KEY_UP_EVENT, token);
-            if let Ok(lxapp) = LxApp::from_ctx(&off_ctx) {
-                key_events::set_key_up(&lxapp.appid, lxapp.session_id(), remaining);
+            if !unsubscribed.replace(true) {
+                key_events::set_key_up(&appid, session, handle.unsubscribe());
             }
         })
     })

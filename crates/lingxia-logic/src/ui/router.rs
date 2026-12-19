@@ -1037,17 +1037,7 @@ fn current_watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -
             let value = current.to_string().as_str().json_to_js_value(&ctx)?;
             let _ = callback.call::<_, ()>(None, (value,));
         }
-        let off_ctx = ctx.clone();
-        let unsubscribed = std::cell::Cell::new(false);
-        JSFunc::new(&ctx, move || {
-            if !unsubscribed.replace(true) {
-                lxapp::unregister_app_handler_token(
-                    &off_ctx,
-                    lxapp::NAV_CURRENT_CHANGE_EVENT,
-                    token,
-                );
-            }
-        })
+        crate::callback::unsubscriber(&ctx, lxapp::NAV_CURRENT_CHANGE_EVENT, token)
     })
 }
 
@@ -1441,13 +1431,7 @@ pub(crate) fn plugin_nav_namespace(
                     let value = current.to_string().as_str().json_to_js_value(&ctx)?;
                     let _ = callback.call::<_, ()>(None, (value,));
                 }
-                let off_ctx = ctx.clone();
-                let unsubscribed = Cell::new(false);
-                JSFunc::new(&ctx, move || {
-                    if !unsubscribed.replace(true) {
-                        lxapp::unregister_app_handler_token(&off_ctx, &event_name, token);
-                    }
-                })
+                crate::callback::unsubscriber(&ctx, event_name, token)
             })
         },
     )?

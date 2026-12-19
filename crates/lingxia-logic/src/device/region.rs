@@ -1,7 +1,4 @@
-use lxapp::{
-    DEVICE_REGION_CHANGE_EVENT, DeviceRegion, HandlerToken, register_app_handler,
-    unregister_app_handler_token,
-};
+use lxapp::{DEVICE_REGION_CHANGE_EVENT, DeviceRegion, register_app_handler};
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -150,18 +147,6 @@ fn watch(
             last_revision.set(revision.max(last_revision.get()));
             deliver(value);
         }
-        unsubscribe(&ctx, DEVICE_REGION_CHANGE_EVENT, token)
-    })
-}
-
-fn unsubscribe(ctx: &JSContext, event: &'static str, token: HandlerToken) -> JSResult<JSFunc> {
-    let off_ctx = ctx.clone();
-    let unsubscribed = Cell::new(false);
-    JSFunc::new(ctx, move || {
-        if unsubscribed.get() {
-            return;
-        }
-        unregister_app_handler_token(&off_ctx, event, token);
-        unsubscribed.set(true);
+        crate::callback::unsubscriber(&ctx, DEVICE_REGION_CHANGE_EVENT, token)
     })
 }

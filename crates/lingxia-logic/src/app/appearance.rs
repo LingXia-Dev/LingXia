@@ -1,10 +1,7 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
 use lxapp::page_chrome::AppearancePreference;
-use lxapp::{
-    APPEARANCE_CHANGE_EVENT, HOST_APPEARANCE_CHANGE_EVENT, HandlerToken, register_app_handler,
-    unregister_app_handler_token,
-};
+use lxapp::{APPEARANCE_CHANGE_EVENT, HOST_APPEARANCE_CHANGE_EVENT, register_app_handler};
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -80,8 +77,7 @@ fn watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResu
             delivered.set(true);
             let _ = callback.call::<_, ()>(None, (state.resolved.as_str().to_string(),));
         }
-        let off_ctx = ctx.clone();
-        unsubscribe(&off_ctx, APPEARANCE_CHANGE_EVENT, token)
+        crate::callback::unsubscriber(&ctx, APPEARANCE_CHANGE_EVENT, token)
     })
 }
 
@@ -157,19 +153,6 @@ fn watch_preference(
             .to_string();
         *last.borrow_mut() = Some(preference.clone());
         let _ = callback.call::<_, ()>(None, (preference,));
-        let off_ctx = ctx.clone();
-        unsubscribe(&off_ctx, HOST_APPEARANCE_CHANGE_EVENT, token)
-    })
-}
-
-fn unsubscribe(ctx: &JSContext, event: &'static str, token: HandlerToken) -> JSResult<JSFunc> {
-    let off_ctx = ctx.clone();
-    let unsubscribed = Cell::new(false);
-    JSFunc::new(ctx, move || {
-        if unsubscribed.get() {
-            return;
-        }
-        unregister_app_handler_token(&off_ctx, event, token);
-        unsubscribed.set(true);
+        crate::callback::unsubscriber(&ctx, HOST_APPEARANCE_CHANGE_EVENT, token)
     })
 }

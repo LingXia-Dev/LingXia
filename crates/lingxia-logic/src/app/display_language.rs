@@ -1,8 +1,7 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
 use lxapp::{
-    DISPLAY_LANGUAGE_CHANGE_EVENT, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, HandlerToken,
-    register_app_handler, unregister_app_handler_token,
+    DISPLAY_LANGUAGE_CHANGE_EVENT, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, register_app_handler,
 };
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::cell::{Cell, RefCell};
@@ -94,7 +93,7 @@ fn watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResu
             last_revision.set(snapshot.revision.max(last_revision.get()));
             deliver(snapshot.state.effective.as_str());
         }
-        unsubscribe(&ctx, DISPLAY_LANGUAGE_CHANGE_EVENT, token)
+        crate::callback::unsubscriber(&ctx, DISPLAY_LANGUAGE_CHANGE_EVENT, token)
     })
 }
 
@@ -168,18 +167,6 @@ fn watch_preference(
                 let _ = callback.call::<_, ()>(None, (preference,));
             }
         }
-        unsubscribe(&ctx, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, token)
-    })
-}
-
-fn unsubscribe(ctx: &JSContext, event: &'static str, token: HandlerToken) -> JSResult<JSFunc> {
-    let off_ctx = ctx.clone();
-    let unsubscribed = Cell::new(false);
-    JSFunc::new(ctx, move || {
-        if unsubscribed.get() {
-            return;
-        }
-        unregister_app_handler_token(&off_ctx, event, token);
-        unsubscribed.set(true);
+        crate::callback::unsubscriber(&ctx, DISPLAY_LANGUAGE_STATE_CHANGE_EVENT, token)
     })
 }

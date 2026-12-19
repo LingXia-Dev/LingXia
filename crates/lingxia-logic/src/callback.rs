@@ -1,6 +1,8 @@
 //! Callbacks the framework calls: listeners, `onSelect` and the like.
 
+use lxapp::HandlerToken;
 use rong::{JSContext, JSFunc, JSResult};
+use std::cell::Cell;
 
 /// `callback`, wrapped so a throw or a rejected promise reaches `App.onError` as
 /// `{ kind: 'callback', api }` instead of being dropped. Without the App script (a bare
@@ -12,8 +14,43 @@ pub(crate) fn reported(ctx: &JSContext, api: &str, callback: JSFunc) -> JSResult
     wrap.call::<_, JSFunc>(None, (api.to_string(), callback))
 }
 
+/// The function a `watch` returns: removes the handler `token` registered for `event`, once.
+/// It holds the registering context's registry weakly: a held context would keep the closed
+/// app's alive, and the context it is called from need not be the one that registered.
+pub(crate) fn unsubscriber(
+    ctx: &JSContext,
+    event: impl Into<String>,
+    token: HandlerToken,
+) -> JSResult<JSFunc> {
+    let handle = lxapp::app_handler_unsub(ctx, event, token);
+    let unsubscribed = Cell::new(false);
+    JSFunc::new(ctx, move || {
+        if !unsubscribed.replace(true) {
+            handle.unsubscribe();
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use lxapp::unregister_app_handler_token;
+    use rong::{JSEngine, JSFunc, RongJS};
+
+    /// Called from script, as an app calls it, the unsubscribe removes its own registration.
+    #[test]
+    fn an_unsubscribe_called_from_script_removes_its_handler() {
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        let handler = || JSFunc::new(&ctx, || ()).unwrap();
+        let first = lxapp::register_app_handler(&ctx, "probe", handler()).unwrap();
+        let second = lxapp::register_app_handler(&ctx, "probe", handler()).unwrap();
+        let off = super::unsubscriber(&ctx, "probe", first).unwrap();
+        ctx.global().set("off", off).unwrap();
+        ctx.eval::<()>(rong::Source::from_bytes("off(); off();"))
+            .unwrap();
+        assert_eq!(unregister_app_handler_token(&ctx, "probe", second), 0);
+    }
+
     /// Every callback the framework calls returns `unknown`: sync, async and expression-bodied
     /// (`x => list.push(x)`) callbacks all fit, which `void | Promise<void>` would refuse. The
     /// only `=> void` is a returned unsubscribe (`): () => void`).

@@ -1778,13 +1778,10 @@ impl PageSvc {
             .map_err(rpc_error_from_rong)?;
         // `subscribe(add, options?)`: `add()` subscribes and returns its unsubscribe, which
         // `options.signal` aborting also runs.
-        let ctx_subscribe = ctx.clone();
         let subscribe = JSFunc::new(
             &ctx,
-            move |add: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
-                crate::lx::subscribe(&ctx_subscribe, options.0, || {
-                    add.call::<_, JSFunc>(None, ())
-                })
+            move |ctx: JSContext, add: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+                crate::lx::subscribe(&ctx, options.0, || add.call::<_, JSFunc>(None, ()))
             },
         )
         .map_err(rpc_error_from_rong)?;

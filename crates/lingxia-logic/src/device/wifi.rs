@@ -222,18 +222,16 @@ fn on_wifi_change(
             let _ = unregister_app_handler_token(&ctx, WIFI_CONNECTED_EVENT, token);
             return Err(err);
         }
-        let off_ctx = ctx.clone();
+        let handle = lxapp::app_handler_unsub(&ctx, WIFI_CONNECTED_EVENT, token);
         let unsubscribed = Cell::new(false);
-        JSFunc::new(&ctx, move || {
-            if unsubscribed.get() {
+        JSFunc::new(&ctx, move |ctx: JSContext| {
+            if unsubscribed.replace(true) {
                 return;
             }
             info!("wifi.onChange unsubscribe called");
-            let remaining = unregister_app_handler_token(&off_ctx, WIFI_CONNECTED_EVENT, token);
-            if remaining == 0 {
-                clear_wifi_connected_callback(&off_ctx);
+            if handle.unsubscribe() == 0 {
+                clear_wifi_connected_callback(&ctx);
             }
-            unsubscribed.set(true);
         })
     })
 }

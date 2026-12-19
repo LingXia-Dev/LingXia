@@ -1,11 +1,9 @@
 use lingxia_platform::subscription::TaskGuard;
 use lingxia_platform::traits::connectivity::{Connectivity, NetworkStatus};
-use lxapp::{
-    LxApp, info, publish_app_event, register_app_handler, unregister_app_handler_token, warn,
-};
+use lxapp::{LxApp, info, publish_app_event, register_app_handler, warn};
 use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use serde_json::{Value, json};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::rc::Rc;
@@ -292,14 +290,7 @@ fn watch_network_status(
         let current_js = network_info_to_js(&ctx, &current)?;
         let _ = callback.call::<_, ()>(None, (current_js,));
 
-        let off_ctx = ctx.clone();
-        let unsubscribed = Cell::new(false);
-        JSFunc::new(&ctx, move || {
-            if unsubscribed.replace(true) {
-                return;
-            }
-            unregister_app_handler_token(&off_ctx, NETWORK_CHANGE_EVENT, token);
-        })
+        crate::callback::unsubscriber(&ctx, NETWORK_CHANGE_EVENT, token)
     })
 }
 
