@@ -1,4 +1,4 @@
-//! QuickJS adapter: script bytecode cache, Cranelift baseline JIT, bounded microtask draining
+//! QuickJS adapter: script bytecode cache, the optional Cranelift baseline JIT, bounded microtask draining
 //! and preemption.
 use super::Engine;
 
@@ -98,6 +98,10 @@ impl Engine for QuickJs {
         refresh_stack(context)
     }
 
+    #[cfg(not(feature = "quickjs-jit"))]
+    fn init_context(_context: &super::JSContext) {}
+
+    #[cfg(feature = "quickjs-jit")]
     fn init_context(context: &super::JSContext) {
         // rong builds the JIT out where a platform forbids writable code (iOS); elsewhere a
         // sandbox that refuses JIT memory leaves the interpreter.
@@ -128,8 +132,14 @@ impl Engine for QuickJs {
         };
     }
 
+    #[cfg(feature = "quickjs-jit")]
     fn compile_between_frames(context: &super::JSContext, budget: std::time::Duration) -> bool {
         rong::quickjs::jit::compile_pending(context, budget) > 0
+    }
+
+    #[cfg(not(feature = "quickjs-jit"))]
+    fn compile_between_frames(_context: &super::JSContext, _budget: std::time::Duration) -> bool {
+        false
     }
 
     fn collect_between_frames(context: &super::JSContext) {

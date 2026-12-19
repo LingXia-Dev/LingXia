@@ -646,6 +646,10 @@ jobs:
       - name: Check i18n-related crates explicitly
         run: cargo check -p lingxia-logic
 
+      # The QuickJS JIT is off by default; build it so it does not rot.
+      - name: Check the QuickJS JIT feature
+        run: cargo check -p lingxia-view --features quickjs-jit
+
       # The i18n gate runs the CLI binary; resolve it from the fingerprint
       # cache instead of compiling lingxia-cli here as well.
       - uses: ./.github/actions/resolve-cli

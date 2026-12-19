@@ -21,6 +21,9 @@ jscore-interrupt = ["dep:rong_jscore"]
 # Windows only: View runs on JavaScriptCore (built from source, which interrupts natively) in
 # place of QuickJS. The host picks it, with Logic's engine.
 windows-jscore = ["rong/jscore"]
+# QuickJS hosts: the Cranelift baseline JIT where the target allows it. Off by default: it
+# measured no faster than the interpreter, and its machine code is never freed.
+quickjs-jit = ["rong/quickjs-jit"]
 
 [dependencies]
 serde = { workspace = true, features = ["rc"] }
@@ -68,9 +71,9 @@ rong_jscore = { workspace = true, optional = true, features = ["interrupt-spi"] 
 [target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
 rong = { workspace = true, features = ["jsvm", "intl"] }
 
-# `quickjs-jit`: the Cranelift baseline JIT where the target allows it. `intl`: rong's `Intl`.
+# `intl`: rong's `Intl`.
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
-rong = { workspace = true, features = ["quickjs", "quickjs-jit", "intl"] }
+rong = { workspace = true, features = ["quickjs", "intl"] }
 rong_quickjs_sys = { workspace = true }
 
 # OHOS reports `target_os = "linux"`, where parley's system fonts mean fontconfig, which OHOS

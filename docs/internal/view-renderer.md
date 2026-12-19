@@ -90,10 +90,11 @@ expression and rewrite the counted checkpoints.
 ## Engines
 
 View runs on the platform's engine, as Logic does: JavaScriptCore on Apple,
-JSVM on HarmonyOS, and QuickJS elsewhere, with the Cranelift baseline JIT where
-the target allows it (a function is queued after 3000 calls and compiled on the
-worker between frames, never inside one: compiling costs as much as thousands
-of interpreted runs). A Windows host may pick JavaScriptCore instead
+JSVM on HarmonyOS, and QuickJS elsewhere, interpreted. The Cranelift baseline
+JIT stays behind the off-by-default `quickjs-jit` feature: it measured no faster
+than the interpreter on real pages, its machine code is never freed, and a JIT
+bug takes the process down. With it on, a function is queued after 3000 calls
+and compiled on the worker between frames, never inside one. A Windows host may pick JavaScriptCore instead
 (`windows-jscore`, from `windows.jsEngine: jscore`), built from source, for
 Logic and View together. `build.rs` sets the `view_engine` cfg and
 `engine/mod.rs` names the engine in one place; the engine adapter's capability

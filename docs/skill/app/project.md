@@ -287,7 +287,7 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   Installed builds keep data under `%LOCALAPPDATA%\<appId>`, keyed by the app
   id (never `productName`, so renaming keeps data); `portableData: true` keeps
   it under `<launcher-dir>/data/<appId>`. `jsEngine: jscore` runs Logic and
-  View on JavaScriptCore in place of the default `quickjs` (with its JIT).
+  View on JavaScriptCore in place of the default `quickjs`.
 
 `executableName` selects a build target, never a display name. Omit it for a
 single executable; Windows also respects Cargo `default-run`. Ambiguous builds

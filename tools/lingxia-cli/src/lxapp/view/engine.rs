@@ -38,10 +38,13 @@ pub(super) const WORKER_STACK_SIZE: usize = 8 * 1024 * 1024;
 pub(super) fn runtime() -> (JSRuntime, JSContext) {
     let runtime = RongJS::runtime();
     let context = runtime.context();
-    #[cfg(not(any(
-        target_os = "macos",
-        all(target_os = "windows", target_arch = "x86_64")
-    )))]
+    #[cfg(all(
+        feature = "quickjs-jit",
+        not(any(
+            target_os = "macos",
+            all(target_os = "windows", target_arch = "x86_64")
+        ))
+    ))]
     {
         use rong::quickjs::jit::{self, JitConfig};
         // Unsupported targets retain the interpreter.

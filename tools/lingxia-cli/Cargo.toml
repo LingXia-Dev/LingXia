@@ -29,6 +29,10 @@ sdk-version = "0.32.0"
 name = "lingxia"
 path = "src/main.rs"
 
+[features]
+# QuickJS hosts: the Cranelift baseline JIT for the View compiler's engine. Off by default.
+quickjs-jit = ["rong/quickjs-jit"]
+
 [dependencies]
 # lingxia.yaml's schema, written for editors from the types this CLI reads.
 schemars = { workspace = true }
@@ -171,7 +175,7 @@ rong = { workspace = true }
 rong_jscore = { workspace = true }
 
 [target.'cfg(not(any(target_os = "macos", all(target_os = "windows", target_arch = "x86_64"))))'.dependencies]
-rong = { workspace = true, features = ["quickjs", "quickjs-jit"] }
+rong = { workspace = true, features = ["quickjs"] }
 
 [target.'cfg(windows)'.dependencies]
 junction = "2.1"
