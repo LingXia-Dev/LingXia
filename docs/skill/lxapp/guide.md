@@ -167,7 +167,7 @@ Never keep per-entry state in module scope.
 | React WebView | `useView<typeof page>()` | `const t = useText()` from `@lingxia/webview/react` | Hooks re-render the component on an update or a language switch. |
 | HTML WebView | `getView<typeof page>()`, redraw in `subscribeView` | `t(key)` from `@lingxia/webview/bridge`, redraw in `subscribeLanguage` | No framework re-renders, so the page subscribes and draws again itself. |
 
-React, HTML and tests (`t.app.page<typeof page>()`) take the page type with `import type page from './index.ts'`.
+React, HTML and tests (`t.app.page<typeof page>()`) take the page type with `import type page from './index.ts'` (`'../index.ts'` from a folder inside the page); a View may type-import only its own page's Logic.
 
 ## Subscriptions
 

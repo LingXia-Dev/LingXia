@@ -100,6 +100,16 @@ fn is_page_logic_entry(relative: &Path) -> bool {
     relative.starts_with("pages") && relative.file_name().is_some_and(|name| name == "index.ts")
 }
 
+/// The page Logic entry a View file belongs to: the nearest `pages/**/index.ts` above it.
+fn own_page_entry(relative: &Path, sources: &BTreeMap<PathBuf, String>) -> Option<PathBuf> {
+    relative
+        .ancestors()
+        .skip(1)
+        .take_while(|dir| dir.starts_with("pages") && *dir != Path::new("pages"))
+        .map(|dir| dir.join("index.ts"))
+        .find(|entry| sources.contains_key(entry))
+}
+
 /// Whether `relative` is a sibling `.ts` helper inside `pages/**` (not `index.ts` or `entry.ts`),
 /// which may serve whichever side of that page imports it unless it transitively imports Logic/View.
 fn is_page_neutral_helper(relative: &Path) -> bool {
@@ -262,12 +272,16 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
                 continue;
             }
 
+            // A View takes its page's type with `import type page from './index'` (or `'../index'`
+            // from a subfolder); only a value import bundles Logic into the View.
+            if side == Side::View
+                && edge.type_only
+                && is_page_logic_entry(target_rel)
+                && own_page_entry(relative, &sources).as_ref() == Some(target_rel)
+            {
+                continue;
+            }
             if same_page_dir(relative, target_rel) {
-                // WebView Views legitimately write `import type page from './index.ts'`;
-                // only a runtime value import of `./index.ts` bundles Logic into the View.
-                if side == Side::View && is_page_logic_entry(target_rel) && edge.type_only {
-                    continue;
-                }
                 // A neutral helper `.ts` in the same page directory that never pulled in the
                 // opposite side may serve its sibling View or Logic.
                 if is_page_neutral_helper(target_rel) && !inferred_sides.contains_key(target_rel) {
@@ -713,6 +727,47 @@ mod tests {
                 "pages/home/index.tsx:3:27: `../../logic/secret` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
                 "pages/home/index.tsx:4:19: `../../services/bridge` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
                 "shared/leak.ts:1:29: `../pages/other/helper` is only available in Logic; shared/ is imported by both sides, so it imports only shared/.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_view_in_a_page_subfolder_types_against_its_own_page_only() {
+        let temp = project(&[
+            ("pages/chat/index.ts", "export default { ok: true };\n"),
+            ("pages/chat/index.tsx", "import type page from './index';\n"),
+            (
+                "pages/chat/parts/list.tsx",
+                "import type page from '../index';\n",
+            ),
+            (
+                "pages/chat/parts/deep/row.tsx",
+                "import type page from '../../index.ts';\n",
+            ),
+            (
+                "pages/chat/parts/value.tsx",
+                "import page from '../index';\n",
+            ),
+            (
+                "pages/chat/settings/index.ts",
+                "export default { ok: true };\n",
+            ),
+            (
+                "pages/chat/settings/form.tsx",
+                "import type page from '../index';\n",
+            ),
+            ("pages/other/index.ts", "export default { ok: true };\n"),
+            (
+                "pages/chat/parts/cross.tsx",
+                "import type other from '../../other/index';\n",
+            ),
+        ]);
+        assert_eq!(
+            problems(temp.path()),
+            [
+                "pages/chat/parts/cross.tsx:1:24: `../../other/index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
+                "pages/chat/parts/value.tsx:1:18: `../index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
+                "pages/chat/settings/form.tsx:1:23: `../index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
             ]
         );
     }
