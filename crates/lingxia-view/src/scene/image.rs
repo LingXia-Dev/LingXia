@@ -299,7 +299,6 @@ impl Bitmap {
             ));
         }
         let fit = need(bucket, [width, height]);
-        let fit = if fit.is_finite() { fit } else { 1.0 };
         let budget = (MAX_PIXELS as f64 / (width * height))
             .sqrt()
             .min(f64::from(MAX_DIMENSION) / width.max(height));
@@ -351,10 +350,11 @@ impl Bitmap {
     }
 }
 
-/// The source scale a `bucket` box needs under any fit: cover's, the larger ratio.
+/// The source scale a `bucket` box needs under any fit: cover's, the larger ratio; `FULL`
+/// needs the source's own size.
 fn need(bucket: Bucket, [width, height]: [f64; 2]) -> f64 {
     if bucket == Bucket::FULL {
-        return f64::INFINITY;
+        return 1.0;
     }
     (f64::from(bucket.width) / width).max(f64::from(bucket.height) / height)
 }

@@ -72,10 +72,17 @@ struct Entry {
     used: u64,
 }
 
+/// The decodes running for one key and who waits on them.
+#[derive(Default)]
+struct Flight {
+    running: usize,
+    waiters: Vec<(Bucket, Done)>,
+}
+
 /// Decoded bitmaps by content and size, least recently used evicted first.
 pub(crate) struct Cache {
     entries: HashMap<Key, Vec<Entry>>,
-    inflight: HashMap<Key, Vec<(Bucket, Option<Done>)>>,
+    inflight: HashMap<Key, Flight>,
     bytes: usize,
     budget: usize,
     tick: u64,
@@ -216,10 +223,12 @@ pub(super) fn decode(
             done(Ok(bitmap));
             return;
         }
-        let waiters = cache.inflight.entry(key).or_default();
-        // A running decode at this size or larger serves this request as well.
-        let start = !waiters.iter().any(|(size, _)| size.covers(bucket));
-        waiters.push((bucket, Some(done)));
+        let flight = cache.inflight.entry(key).or_default();
+        // A running decode at this size or larger likely serves this request as well.
+        let start =
+            flight.running == 0 || !flight.waiters.iter().any(|(size, _)| size.covers(bucket));
+        flight.waiters.push((bucket, done));
+        flight.running += usize::from(start);
         start
     };
     if !start {
@@ -251,24 +260,34 @@ pub(super) fn decode(
                 cache.insert(key, bitmap.clone());
                 RETAINED_BYTES.store(cache.bytes(), Ordering::Relaxed);
             }
-            let waiters = cache.inflight.entry(key).or_default();
-            let mut ready = Vec::new();
-            // Bad bytes fail every size; waiters for a larger decode keep waiting for it.
-            for (size, done) in waiters.iter_mut() {
-                if (result.is_err() || result.as_ref().is_ok_and(|b| b.serves(*size)))
-                    && let Some(done) = done.take()
-                {
-                    ready.push(done);
-                }
-            }
-            waiters.retain(|(_, done)| done.is_some());
-            if waiters.is_empty() {
-                cache.inflight.remove(&key);
-            }
-            ready
+            let flight = cache.inflight.entry(key).or_default();
+            flight.running -= 1;
+            // Bad bytes fail every size; another running decode may serve the rest.
+            let (ready, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut flight.waiters)
+                .into_iter()
+                .partition(|(size, _)| {
+                    result.is_err() || result.as_ref().is_ok_and(|b| b.serves(*size))
+                });
+            flight.waiters = rest;
+            // The last decode to finish never leaves a waiter behind: a vector drawn at its own
+            // size is smaller than a larger box it seemed to cover, so such a waiter asks again.
+            let again = if flight.running == 0 {
+                cache
+                    .inflight
+                    .remove(&key)
+                    .map(|f| f.waiters)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            (ready, again)
         };
-        for done in ready {
+        let (ready, again) = ready;
+        for (_, done) in ready {
             done(result.clone());
+        }
+        for (size, done) in again {
+            decode(bytes.clone(), size, done);
         }
         PENDING.fetch_sub(1, Ordering::AcqRel);
     });
@@ -342,6 +361,27 @@ mod tests {
     }
     use super::*;
     use crate::pixmap::Pixmap;
+
+    /// A vector decoded at its own size answers its waiter: one left waiting would hold its
+    /// page's host, and every later request for those bytes would queue behind it.
+    #[test]
+    fn an_svg_decoded_at_full_size_answers_every_waiter() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="31" height="17"><rect width="31" height="17" fill="#0a0"/></svg>"##;
+        let (sent, received) = std::sync::mpsc::channel();
+        for bucket in [Bucket::FULL, B64] {
+            let sent = sent.clone();
+            decode(svg.to_vec(), bucket, move |result| {
+                let _ = sent.send(result.map(|_| ()));
+            });
+        }
+        for _ in 0..2 {
+            received
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .expect("the decode answers")
+                .unwrap();
+        }
+        assert!(!cache().inflight.contains_key(&Key::of(svg)));
+    }
 
     fn bitmap(side: u16) -> Bitmap {
         Bitmap::from_pixels(Pixmap::new(side, side))
