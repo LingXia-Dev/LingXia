@@ -190,8 +190,6 @@ export function Item(props: ItemProps) {
           icon={endButton.icon}
           size="sm"
           edge="end"
-          // A hint cannot sit inside the row's press; the name is read with the action.
-          hasTooltip={false}
           {...(endButton.to !== undefined ? { to: endButton.to } : { onClick: endButton.onClick })}
           disabled={endButton.disabled}
           disabledMessage={endButton.disabledMessage}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
-import { described, renderExample, renderPage } from '../testing/harness.mjs';
+import { described, hintOf, renderExample, renderPage } from '../testing/harness.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -379,4 +379,32 @@ test('an ItemList without onReorder has no grips and no status', async () => {
   const screen = await renderExample('Item/Item', 'Navigation');
   assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
   assert.equal(screen.queryAll(node => node.props.role === 'status').length, 0);
+});
+
+test('a pressable row keeps its Timestamp\'s full moment: read as the row\'s description and shown in a hint', async () => {
+  for (const press of ['onClick={() => {}}', "to={{ page: 'thread' }}"]) {
+    const screen = await renderPage(`
+      import { Item } from '@liulidesign/core/Item';
+      import { Timestamp } from '@liulidesign/core/Timestamp';
+      export function render() {
+        return <page><Item label="Trip planning" ${press} data-testid="thread"
+          endContent={<Timestamp value="2026-12-01T09:30" now="2026-12-19T10:00" data-testid="when" />} /></page>;
+      }
+    `);
+    const row = screen.getByTestId('thread');
+    const when = screen.getByTestId('when');
+    assert.equal(textOf(when), '1 December', `${press}: the short form is drawn`);
+    assert.deepEqual(described(screen, row), [when.props.ariaLabel], `${press}: the row is described by the full moment`);
+    assert.equal(when.props.ariaLabel, '1 December, 9:30 AM', press);
+    const hint = await hintOf(screen, when);
+    assert.equal(textOf(hint), when.props.ariaLabel, `${press}: a resting pointer shows it whole`);
+  }
+});
+
+test('an endButton names itself in a hint, as an icon button anywhere does', async () => {
+  const screen = await renderExample('Item/Item', 'WithRemove');
+  const remove = screen.getByTestId('device-tablet-remove');
+  const hint = await hintOf(screen, remove);
+  assert.ok(hint, 'the action has a hint');
+  assert.equal(textOf(hint), "Remove Lena's tablet");
 });

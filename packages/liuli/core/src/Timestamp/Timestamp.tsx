@@ -99,7 +99,7 @@ export function Timestamp({ value, now, format = 'relative', className, 'data-te
   const shown = formatTimestamp(value, effectiveNow, format, isTwelveHour);
   const full = formatTimestamp(value, effectiveNow, 'date-time', isTwelveHour);
   const isShort = shown !== full;
-  // Shortened, the full moment is its name, and a hint under a resting pointer or a long press.
+  // Shortened, the full moment is its name, and a hint under a resting pointer; on a long press too, unless it sits in a pressable row, whose press that is.
   return (
     <>
       <text data-testid={testId} {...dataOf(attributes)} aria-label={isShort ? full : undefined} interestFor={isShort ? hint : undefined} className={cx(r.root.base, className)}>

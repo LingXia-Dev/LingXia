@@ -97,7 +97,8 @@ export function Formats() {
 - Name: none; its content is read.
 - Description: none.
 - Press target: .
-- It is read in full, as the date and the time, whatever short form is shown.
+- It is read in full, as the date and the time, whatever short form is shown, in a pressable row's description too.
+- Shortened, it shows the full moment in a hint under a resting pointer, and on a long press; in a pressable row a long press is the row's, so there only the pointer shows it.
 - It does not update itself and is not a live region; the app passes a new `now` when it wants the words to move on.
 
 | Contrast | Pair | Minimum | Light | Dark |

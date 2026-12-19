@@ -569,7 +569,7 @@ export function Reorder() {
 
 - Pattern: button.
 - Name: label.
-- Description: description, or disabledMessage while disabled, then then the text of endContent, on a pressable row.
+- Description: description, or disabledMessage while disabled, then then what endContent says, on a pressable row: a Timestamp's full moment, not its short form.
 - States: disabled (from disabled); selected (from selected).
 - Left and Right: On a row with `swipeActions`: opens and closes the row; Tab then reaches the actions.
 - Arrow Up or Down, Home, End: On a row's grip in an ItemList with `onReorder`: moves the row a place, or to the first or last.

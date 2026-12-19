@@ -58,15 +58,26 @@ export function harnessFor(packageDir) {
 
 export const { renderPage, renderExample } = harnessFor(core);
 
-// As the device reads it: a hidden target is still read, but no `aria-hidden` subtree under it.
-const readable = node => node.children?.length ? node.children.map(child => child.props.ariaHidden === 1 ? '' : readable(child)).join('') : textOf(node);
+// What a node says inside another's name or description, as the device reads it: its label (or
+// image alternative) in place of its subtree, else its own text, runs included.
+const said = node => [node.props.ariaLabel, node.props.imageAlt, node.tag === 'text' ? textOf(node) : node.text]
+  .map(part => (part ?? '').trim()).find(part => part !== '');
+// What a subtree says, in order: a hidden target is still read, but no `aria-hidden` subtree under
+// it, nor a top-layer box written inside it (a hint).
+const readable = (node, root = true) => {
+  if (!root && (node.props.ariaHidden === 1 || node.props.topLayer === 1)) return [];
+  const own = said(node);
+  return own !== undefined ? [own] : node.children.flatMap(child => readable(child, false));
+};
+// Blocks read with a pause: ", " between them, or one space after terminal punctuation.
+const joinBlocks = parts => parts.reduce((out, part) => out === '' ? part : `${out}${/[.!?:;。！？：；]$/.test(out) ? ' ' : ', '}${part}`, '');
 
-/** The text of each element `node` names in `aria-describedby`, in order, without the `aria-hidden` text under them; the device reads these after the name. */
+/** What each element `node` names in `aria-describedby` says, in order; the device reads these after the name. */
 export function described(screen, node) {
   const ids = node.props.ariaDescribedBy?.split(' ') ?? [];
   return ids.map(id => {
     const target = screen.queryAll(other => other.props.elementId === id);
-    return target.length === 1 ? readable(target[0]) : `<${target.length} elements with id ${id}>`;
+    return target.length === 1 ? joinBlocks(readable(target[0])) : `<${target.length} elements with id ${id}>`;
   });
 }
 
