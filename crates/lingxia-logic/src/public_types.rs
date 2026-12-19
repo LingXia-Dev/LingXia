@@ -687,7 +687,7 @@ rong::js_api! {
         /// Options for `lx.pick.directory`.
         type PickDirectoryOptions = r###"{
     /**
-     * Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.
+     * Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice.
      * @platform Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser.
      */
     startIn?: ManagedPath;
@@ -724,7 +724,7 @@ rong::js_api! {
         /// Empty, `.` or `..` segments, `:`, a backslash, and any path that leaves the
         /// directory through a symlink do not resolve; writes are rejected.
         type PickedDirectory = r###"{
-    /** Opaque read-only root; pass it to `lx.fs`. */
+    /** Opaque read-only root; pass it to `lx.fs`. Valid for this session only. */
     path: string;
     /** The directory's own name, for display. */
     name: string;
@@ -742,7 +742,7 @@ rong::js_api! {
         type PickFileOptions = r###"{
     /** Optional file filters. Empty or omitted means all file types. */
     filters?: readonly FileDialogFilter[];
-    /** Directory the dialog opens in; uses the system default when omitted. */
+    /** Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. */
     startIn?: ManagedPath;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
@@ -756,7 +756,7 @@ rong::js_api! {
     mode: 'readwrite';
     /** File types offered; all types when omitted. */
     filters?: readonly FileDialogFilter[];
-    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    /** Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. A `FileHandle` opens its folder. */
     startIn?: ManagedPath | FileHandle;
     /** Aborting rejects at once; a late system-dialog choice is dropped. */
     signal?: AbortSignal;
@@ -776,7 +776,7 @@ rong::js_api! {
     suggestedName: string;
     /** File types offered; all types when omitted. */
     filters?: readonly FileDialogFilter[];
-    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    /** Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. A `FileHandle` opens its folder. */
     startIn?: ManagedPath | FileHandle;
     /** Aborting rejects at once; a late system-dialog choice is dropped. */
     signal?: AbortSignal;

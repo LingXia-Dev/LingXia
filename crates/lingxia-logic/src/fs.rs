@@ -410,6 +410,7 @@ pub(crate) fn resolve_dialog_start_in(
     lxapp: &LxApp,
     plugin_id: Option<&str>,
     raw_path: &str,
+    api_name: &str,
 ) -> JSResult<String> {
     let trimmed = raw_path.trim();
     if trimmed.is_empty() {
@@ -423,8 +424,18 @@ pub(crate) fn resolve_dialog_start_in(
     match resolved {
         Ok(path) => Ok(path.to_string_lossy().into_owned()),
         // A picked directory's grant ends with its session; the app cannot tell, so the dialog
-        // opens where it would without one.
-        Err(error) if error.code() == lingxia_error::code::NOT_FOUND => Ok(String::new()),
+        // opens where it would without one. Any other path that does not resolve is the app's
+        // mistake.
+        Err(error) if error.code() == lingxia_error::code::NOT_FOUND => {
+            if lxapp.is_ended_transient_grant(trimmed) {
+                log::warn!("{api_name} startIn no longer resolves; opening at the default");
+                Ok(String::new())
+            } else {
+                Err(js_invalid_parameter_error(format!(
+                    "{api_name} startIn is not a path in lxapp storage or a directory picked this session: {trimmed}"
+                )))
+            }
+        }
         Err(error) => Err(js_error(error)),
     }
 }
@@ -583,7 +594,7 @@ async fn pick_file_scoped(
 
 /// Pick one or more files to read in this session.
 ///
-/// @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+/// @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`.
 /// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
@@ -705,7 +716,7 @@ async fn run_file_picker(
 ///
 /// @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` path in lxapp storage works.
 /// @supports pick.directory
-/// @throws {E_INVALID_ARG} A `startIn` that is neither in lxapp storage nor a picked directory.
+/// @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session.
 /// @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
 /// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.

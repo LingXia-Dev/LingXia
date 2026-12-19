@@ -7084,7 +7084,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` that is neither in lxapp storage nor a picked directory."
+            "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session."
           },
           {
             "code": "E_NOT_SUPPORTED",
@@ -7156,7 +7156,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
+            "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`."
           },
           {
             "code": "E_INVALID_STATE",
@@ -7176,7 +7176,7 @@
           },
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+            "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`."
           },
           {
             "code": "E_INVALID_STATE",
@@ -7235,7 +7235,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
+            "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`."
           },
           {
             "code": "E_INVALID_STATE",
@@ -7361,7 +7361,7 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+            "when": "An empty `suggestedName`, an unreadable `from` path, a `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`."
           },
           {
             "code": "E_NOT_FOUND",
@@ -17376,7 +17376,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
+                "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`."
               },
               {
                 "code": "E_INVALID_STATE",
@@ -17396,7 +17396,7 @@
               },
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+                "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`."
               },
               {
                 "code": "E_INVALID_STATE",
@@ -17427,7 +17427,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` that is not a path in lxapp storage, or a filter without `extensions`."
+                "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`."
               },
               {
                 "code": "E_INVALID_STATE",
@@ -17464,7 +17464,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `startIn` that is neither in lxapp storage nor a picked directory."
+                "when": "A `startIn` that is neither a path in lxapp storage nor a directory picked this session."
               },
               {
                 "code": "E_NOT_SUPPORTED",
@@ -17495,7 +17495,7 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`."
+                "when": "An empty `suggestedName`, an unreadable `from` path, a `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`."
               },
               {
                 "code": "E_NOT_FOUND",
@@ -17685,8 +17685,8 @@
           "name": "startIn",
           "type": "ManagedPath | undefined",
           "required": false,
-          "summary": "Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.",
-          "description": "Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.",
+          "summary": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it).",
+          "description": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice.",
           "tags": {
             "platform": [
               "Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser."
@@ -17741,8 +17741,8 @@
           "name": "startIn",
           "type": "ManagedPath | FileHandle | undefined",
           "required": false,
-          "summary": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted.",
-          "description": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted."
+          "summary": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it).",
+          "description": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. A `FileHandle` opens its folder."
         },
         {
           "name": "signal",
@@ -17785,8 +17785,8 @@
           "name": "startIn",
           "type": "ManagedPath | undefined",
           "required": false,
-          "summary": "Directory the dialog opens in; uses the system default when omitted.",
-          "description": "Directory the dialog opens in; uses the system default when omitted."
+          "summary": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it).",
+          "description": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice."
         },
         {
           "name": "signal",
@@ -17892,7 +17892,7 @@
           "type": "string",
           "required": true,
           "summary": "Opaque read-only root; pass it to `lx.fs`.",
-          "description": "Opaque read-only root; pass it to `lx.fs`."
+          "description": "Opaque read-only root; pass it to `lx.fs`. Valid for this session only."
         },
         {
           "name": "name",
@@ -18542,8 +18542,8 @@
           "name": "startIn",
           "type": "ManagedPath | FileHandle | undefined",
           "required": false,
-          "summary": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted.",
-          "description": "Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted."
+          "summary": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it).",
+          "description": "Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. A `FileHandle` opens its folder."
         },
         {
           "name": "signal",

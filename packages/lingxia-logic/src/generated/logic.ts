@@ -693,7 +693,7 @@ export interface PickApi {
    * }
    * ```
    *
-   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
@@ -715,7 +715,7 @@ export interface PickApi {
    * }
    * ```
    *
-   * @throws {E_INVALID_ARG} A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
@@ -2799,7 +2799,7 @@ export type PickCodeResult = {
 /** Options for `lx.pick.directory`. */
 export type PickDirectoryOptions = {
     /**
-     * Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.
+     * Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice.
      * @platform Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser.
      */
     startIn?: ManagedPath;
@@ -2821,7 +2821,7 @@ export type PickEditableFileOptions = {
     mode: 'readwrite';
     /** File types offered; all types when omitted. */
     filters?: readonly FileDialogFilter[];
-    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    /** Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. A `FileHandle` opens its folder. */
     startIn?: ManagedPath | FileHandle;
     /** Aborting rejects at once; a late system-dialog choice is dropped. */
     signal?: AbortSignal;
@@ -2839,7 +2839,7 @@ export type PickEditableFileResult = {
 export type PickFileOptions = {
     /** Optional file filters. Empty or omitted means all file types. */
     filters?: readonly FileDialogFilter[];
-    /** Directory the dialog opens in; uses the system default when omitted. */
+    /** Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. */
     startIn?: ManagedPath;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
@@ -2904,7 +2904,7 @@ export type PickMediaSource = 'library' | 'camera';
  * directory through a symlink do not resolve; writes are rejected.
  */
 export type PickedDirectory = {
-    /** Opaque read-only root; pass it to `lx.fs`. */
+    /** Opaque read-only root; pass it to `lx.fs`. Valid for this session only. */
     path: string;
     /** The directory's own name, for display. */
     name: string;
@@ -3050,7 +3050,7 @@ export type SaveFileBaseOptions = {
     suggestedName: string;
     /** File types offered; all types when omitted. */
     filters?: readonly FileDialogFilter[];
-    /** Directory the dialog opens in, or a handle whose folder it opens in; the system default when omitted. */
+    /** Directory the dialog opens in: a path in lxapp storage, or a directory picked this session (`PickedDirectory.path`, or a folder in it). A hint: omitted, or once that pick's session has ended, the dialog opens at the platform's choice. A `FileHandle` opens its folder. */
     startIn?: ManagedPath | FileHandle;
     /** Aborting rejects at once; a late system-dialog choice is dropped. */
     signal?: AbortSignal;
@@ -4854,7 +4854,7 @@ export interface PermissionApi {
 export interface PickApi {
   /**
    * Pick one or more files to read in this session.
-   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
@@ -4868,7 +4868,7 @@ export interface PickApi {
    * it resolves, including through a symlink.
    * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` path in lxapp storage works.
    * @supports pick.directory
-   * @throws {E_INVALID_ARG} A `startIn` that is neither in lxapp storage nor a picked directory.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session.
    * @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
@@ -4885,7 +4885,7 @@ export interface PickApi {
    * data: '# Notes\n',
    * });
    * ```
-   * @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`.
    * @throws {E_NOT_FOUND} `from` does not exist.
    * @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.

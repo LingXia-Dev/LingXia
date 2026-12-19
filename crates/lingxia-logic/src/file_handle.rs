@@ -1571,9 +1571,10 @@ fn start_in_path(
     lxapp: &LxApp,
     plugin_id: Option<&str>,
     value: &JSValue,
+    api_name: &str,
 ) -> JSResult<Option<String>> {
     let raw = value.clone().to_rust::<String>().unwrap_or_default();
-    let resolved = crate::fs::resolve_dialog_start_in(lxapp, plugin_id, &raw)?;
+    let resolved = crate::fs::resolve_dialog_start_in(lxapp, plugin_id, &raw, api_name)?;
     Ok(Some(resolved).filter(|p| !p.is_empty()))
 }
 
@@ -1586,7 +1587,7 @@ pub(crate) fn resolve_start_in_path(
 ) -> JSResult<Option<String>> {
     match present(value) {
         None => Ok(None),
-        Some(val) if val.is_string() => start_in_path(lxapp, plugin_id, &val),
+        Some(val) if val.is_string() => start_in_path(lxapp, plugin_id, &val, api_name),
         Some(_) => Err(js_invalid_parameter_error(format!(
             "{api_name} startIn must be a ManagedPath"
         ))),
@@ -1605,9 +1606,8 @@ pub(crate) fn resolve_start_in(
         return Ok(None);
     };
     if val.is_string() {
-        return Ok(
-            start_in_path(lxapp, plugin_id, &val)?.map(|p| DialogStartIn::Path(PathBuf::from(p)))
-        );
+        return Ok(start_in_path(lxapp, plugin_id, &val, api_name)?
+            .map(|p| DialogStartIn::Path(PathBuf::from(p))));
     }
     if let Some(obj) = val.into_object()
         && let Ok(id_val) = obj.get::<_, JSValue>("id")
@@ -1708,7 +1708,7 @@ pub(crate) async fn pick_editable_file_scoped(
 /// });
 /// ```
 ///
-/// @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+/// @throws {E_INVALID_ARG} An empty `suggestedName`, an unreadable `from` path, a `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`.
 /// @throws {E_NOT_FOUND} `from` does not exist.
 /// @throws {E_QUOTA} `data` exceeds 16 MiB: `reason` `'fileTooLarge'`.
 /// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.

@@ -690,7 +690,7 @@ export interface PickApi {
    * }
    * ```
    *
-   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
@@ -712,7 +712,7 @@ export interface PickApi {
    * }
    * ```
    *
-   * @throws {E_INVALID_ARG} A `startIn` path outside lxapp storage, an unknown `startIn` handle, or a filter without `extensions`.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, an unknown `startIn` handle, or a filter without `extensions`.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
    * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.

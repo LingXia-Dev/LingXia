@@ -251,6 +251,44 @@ fn normalize_transient_path(
     Ok(normalized)
 }
 
+/// Whether `relative` is a well-formed path under a picked directory.
+fn is_transient_child(relative: &str) -> bool {
+    !Path::new(relative).is_absolute()
+        && !relative
+            .split('/')
+            .any(|segment| matches!(segment, "" | "." | "..") || segment.contains([':', '\\']))
+}
+
+/// Whether `path` is a well-formed `lx://temp/` grant that no longer resolves: `grant` (a token's
+/// kind in this session) knows no such token, or the folder named under a picked directory is
+/// gone. A path malformed for its host is not.
+fn is_ended_transient_grant(path: &str, grant: impl Fn(&str) -> Option<TransientPathKind>) -> bool {
+    let Ok(uri) = HttpUri::from_str(path) else {
+        return false;
+    };
+    if uri.scheme_str() != Some(uri::LX_SCHEME)
+        || uri.host() != Some(uri::HOST_TEMP)
+        || uri.query().is_some()
+    {
+        return false;
+    }
+    let raw = uri.path().trim_matches('/');
+    let (token, relative) = match raw.split_once('/') {
+        Some((token, relative)) => (token, Some(relative)),
+        None => (raw, None),
+    };
+    if token.is_empty() || token.contains('\\') {
+        return false;
+    }
+    match (grant(token), relative) {
+        (None, _) => true,
+        (Some(TransientPathKind::Directory), Some(relative)) => {
+            is_transient_child(&uri::decode_lx_path(relative))
+        }
+        _ => false,
+    }
+}
+
 /// Resolve `<relative>` under a picked directory's canonical `root`. Only the
 /// canonical target is returned, so a symlink or junction inside the directory
 /// cannot lead outside it.
@@ -259,11 +297,7 @@ fn resolve_transient_directory_child(
     relative: &str,
 ) -> Result<PathBuf, lingxia_error::Error> {
     let not_found = || lingxia_error::Error::not_found(format!("temporary grant path: {relative}"));
-    if Path::new(relative).is_absolute()
-        || relative
-            .split('/')
-            .any(|segment| matches!(segment, "" | "." | "..") || segment.contains([':', '\\']))
-    {
+    if !is_transient_child(relative) {
         return Err(not_found());
     }
     let canonical = std::fs::canonicalize(root.join(relative)).map_err(|_| not_found())?;
@@ -2054,6 +2088,14 @@ impl LxApp {
             token
         ))
         .map_err(lingxia_error::Error::invalid_arg)
+    }
+
+    /// Whether `path` names an `lx://temp/` grant this session no longer holds, or a folder gone
+    /// from a directory it holds; a malformed path is not one.
+    pub fn is_ended_transient_grant(&self, path: &str) -> bool {
+        is_ended_transient_grant(path.trim(), |token| {
+            self.resolve_transient_grant(token).map(|(_, kind)| kind)
+        })
     }
 
     fn resolve_transient_grant(&self, token: &str) -> Option<(PathBuf, TransientPathKind)> {
@@ -5934,6 +5976,44 @@ impl std::ops::Deref for TestApp {
 impl Drop for TestApp {
     fn drop(&mut self) {
         let _ = self.0.shutdown_with_options(true);
+    }
+}
+
+#[cfg(test)]
+mod ended_grant_tests {
+    use super::{TransientPathKind, is_ended_transient_grant};
+
+    fn grants(token: &str) -> Option<TransientPathKind> {
+        match token {
+            "dir" => Some(TransientPathKind::Directory),
+            "file" => Some(TransientPathKind::File),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn only_a_well_formed_temp_grant_that_no_longer_resolves_has_ended() {
+        for ended in [
+            "lx://temp/gone",
+            "lx://temp/gone/photos",
+            "lx://temp/dir/photos",
+            "lx://temp/dir/photos/2026",
+        ] {
+            assert!(is_ended_transient_grant(ended, grants), "{ended}");
+        }
+        for malformed in [
+            "lx://temp/file/child",
+            "lx://temp/dir/../escape",
+            "lx://temp/dir/a:b",
+            "lx://temp/gone?x=1",
+            "lx://temp/",
+            "lx://lxapp/other.app/docs",
+            "lx://userdata/a:b",
+            "lx://userdata/../x",
+            "/tmp/x",
+        ] {
+            assert!(!is_ended_transient_grant(malformed, grants), "{malformed}");
+        }
     }
 }
 
