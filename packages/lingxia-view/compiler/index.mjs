@@ -106,6 +106,34 @@ const controls = new Set(['button', 'checkbox', 'switch', 'link', 'slider']);
 const focusables = new Set([...editors, ...controls, 'select', 'slider']);
 // Elements that take input of their own; they may sit inside a pressable control.
 const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'input', 'textarea', 'select', 'slider', 'webview']);
+// Controls whose children are part of their press (`children: content`).
+const pressableTags = new Set(['button', 'checkbox', 'switch']);
+
+// What written inside a pressable control fails at run time, with the runtime's words. A
+// component's own output is its own; a popover counts only when its mode is written or absent.
+function refusedInControl(node, report) {
+  if (node.type !== 'JSXElement') return forEachChild(node, child => refusedInControl(child, report));
+  const tag = jsxTagNameText(node.openingElement.name);
+  if (!/^[a-z][a-z0-9-]*$/.test(tag) || pressableTags.has(tag)) return;
+  const problem = refusalInControl(tag, node.openingElement.attributes);
+  if (problem) report(node.openingElement, problem);
+  for (const child of node.children) refusedInControl(child, report);
+}
+
+function refusalInControl(tag, attributes) {
+  if (tag === 'dialog') return 'VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control';
+  if (tag === 'scroll' || tag === 'list') return 'VIEW_BUTTON: a scroll or list cannot sit inside a pressable control';
+  if (tag === 'webview') return 'VIEW_BUTTON: a <webview> cannot sit inside a pressable control';
+  if (tag !== 'popover') return undefined;
+  const mode = attributes.find(prop => prop.type === 'JSXAttribute' && jsxAttrName(prop) === 'mode');
+  if (!mode && attributes.some(prop => prop.type === 'JSXSpreadAttribute')) return undefined;
+  let value = mode?.value;
+  if (value?.type === 'JSXExpressionContainer') value = unwrapParens(value.expression);
+  const kind = !mode ? 'auto' : value && isStringLike(value) ? stringValue(value) : undefined;
+  return kind === 'auto' || kind === 'manual'
+    ? `VIEW_BUTTON: a <popover mode="${kind}"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)`
+    : undefined;
+}
 
 export function acceptsProp(tag, key) {
   const element = elements[tag];
@@ -408,13 +436,13 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
     if (node.type === 'JSXFragment' && pageRoot(node)) {
       reportNode(node, 'VIEW_FRAGMENT: a page returns one layout node; put the fragment inside <page>');
     }
-    if (node.type === 'JSXElement' && ['button', 'checkbox'].includes(jsxTagNameText(node.openingElement.name))) {
+    if (node.type === 'JSXElement' && pressableTags.has(jsxTagNameText(node.openingElement.name))) {
       const content = node.children.filter(child => !(child.type === 'JSXText' && !child.value.trim()));
       const only = content.length === 1 && content[0].type === 'JSXElement' ? content[0] : undefined;
       const inner = only && jsxTagNameText(only.openingElement.name);
       if (inner && interactiveTags.has(inner)) {
         reportNode(node.openingElement, `VIEW_BUTTON: <${jsxTagNameText(node.openingElement.name)}> holds only a <${inner}>; put the action on that control`);
-      }
+      } else for (const child of node.children) refusedInControl(child, reportNode);
     }
     if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier' && /^[A-Z]/.test(node.name.name)) {
       // `<Part key={Part.name}>`: release builds rename functions, so the key and every local

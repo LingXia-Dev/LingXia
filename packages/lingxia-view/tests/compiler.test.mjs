@@ -1276,6 +1276,29 @@ test('a pressable control around a single control fails the build; controls besi
   clean('export function render(){ return <button onClick={() => {}}><view className="flex-row"><text>Wi-Fi</text><switch value={true} onChange={() => {}} aria-label="Wi-Fi" /></view></button>; }');
 });
 
+test('lingxia check reports an overlay, scroll or webview written inside a pressable control, as the runtime words it; a hint and a component\'s own output pass', () => {
+  const page = body => `export function render(){ const mode = 'auto'; const Panel = () => null; return ${body}; }`;
+  const refused = [
+    ['<button onClick={() => {}}><text>Row</text><dialog open aria-label="Delete?" /></button>', 'VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control'],
+    ['<button onClick={() => {}}><view><text>Row</text><view><popover id="m" /></view></view></button>', 'VIEW_BUTTON: a <popover mode="auto"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
+    ['<checkbox value={false} onChange={() => {}}><view>{[1].map(n => <popover key={n} id="t" mode="manual" />)}</view></checkbox>', 'VIEW_BUTTON: a <popover mode="manual"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
+    ['<switch value={false} onChange={() => {}}><view><text>Sync</text><popover id="m" mode={"auto"} /></view></switch>', 'VIEW_BUTTON: a <popover mode="auto"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
+    ['<button onClick={() => {}}><view><text>Row</text><scroll /></view></button>', 'VIEW_BUTTON: a scroll or list cannot sit inside a pressable control'],
+    ['<button onClick={() => {}}><view><text>Row</text>{true && <webview src="https://example.com" aria-label="Help" />}</view></button>', 'VIEW_BUTTON: a <webview> cannot sit inside a pressable control'],
+  ];
+  for (const [body, message] of refused) {
+    const found = audit(page(body), 'page.tsx');
+    assert.equal(found.length, 1, `${body}: ${found.join('\n')}`);
+    assert.ok(found[0].endsWith(`: ${message}`), found[0]);
+  }
+  for (const body of [
+    '<button onClick={() => {}}><text interestFor="full" aria-label="5 December 2026">2h ago</text><popover id="full" mode="hint"><text>5 December 2026</text></popover></button>',
+    '<button onClick={() => {}}><text>Row</text><Panel><dialog open aria-label="Delete?" /></Panel></button>',
+    '<button onClick={() => {}}><text>Row</text><popover id="m" mode={mode} /></button>',
+    '<view><dialog open aria-label="Delete?" /><button onClick={() => {}}>Delete</button></view>',
+  ]) assert.deepEqual(audit(page(body), 'page.tsx'), [], body);
+});
+
 test('closures a render hands on keep their identity while their captures are unchanged', () => {
   const source = `import { List } from '@lingxia/view';
 const label = (i: number) => String(i);
