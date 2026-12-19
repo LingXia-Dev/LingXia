@@ -2013,9 +2013,10 @@ fn sync_floating_overlays(owner: HWND) {
     }
 }
 
-/// Re-raises the owner's visible floating surfaces above its chrome popups —
-/// the tab-bar overlay repositions with HWND_TOP on every layout pass, which
-/// would otherwise stack it over an open float.
+/// Re-raises the owner's visible floating surfaces, then its device frame's overlays, above
+/// its chrome popups: the tab and navigation bar overlays reposition with HWND_TOP on every
+/// layout pass, which would otherwise stack them over an open float, the capsule and the
+/// rounded screen corners.
 #[cfg(feature = "shell-chrome")]
 fn raise_floating_overlays(owner: HWND) {
     let overlays = FLOATING_OVERLAYS
@@ -2045,6 +2046,8 @@ fn raise_floating_overlays(owner: HWND) {
             }
         }
     }
+    #[cfg(feature = "device-frame")]
+    crate::device_frame::raise_device_frame_overlays(hwnd_handle(owner));
     #[cfg(feature = "runtime")]
     crate::dev_service_mark::raise(owner);
 }
@@ -3566,6 +3569,7 @@ fn sync_chrome_overlays(hwnd: HWND, webtag_key: Option<&str>) {
     sync_navigation_bar_overlay(hwnd, webtag_key);
     full_chrome_caption::sync_full_chrome_caption_overlay(hwnd);
     tabbar_overflow::reposition_tabbar_overflow(hwnd);
+    raise_floating_overlays(hwnd);
 }
 
 /// The navigation bar over a page that spans the screen, in its own window above the page.
@@ -3990,6 +3994,18 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
     if overlay == 0 {
         return;
     }
+    if let Ok(mut overlays) = TRANSPARENT_TABBAR_OVERLAYS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+    {
+        overlays.insert(
+            handle,
+            TransparentTabbarOverlay {
+                window: overlay,
+                rect,
+            },
+        );
+    }
     let mut origin = POINT {
         x: rect.left,
         y: rect.top,
@@ -4023,20 +4039,7 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
         }
     }
 
-    if let Ok(mut overlays) = TRANSPARENT_TABBAR_OVERLAYS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-    {
-        overlays.insert(
-            handle,
-            TransparentTabbarOverlay {
-                window: overlay,
-                rect,
-            },
-        );
-    }
     cleanup_transparent_tabbar_overlays(hwnd, Some(overlay));
-    raise_floating_overlays(hwnd);
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -4232,6 +4235,11 @@ fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
             for pixel in pixels.iter_mut() {
                 *pixel |= 0xff00_0000;
             }
+            // Over a device frame the bar spans the screen's bottom edge: round it with the screen.
+            let (radii, edge) = transparent_tabbar_overlay_entry(hwnd)
+                .map(|(host, rect)| overlay_screen_corners(host, rect))
+                .unwrap_or(([0; 4], 0));
+            clip_overlay_corners(pixels, width, height, radii, Some(edge));
         }
         let text_runs = if opaque || floating {
             Vec::new()

@@ -499,6 +499,7 @@ pub(crate) fn frame_spec(
             // the standard Windows caption buttons in the shell chrome instead.
             window_dots: handheld || is_tablet(index),
         }),
+        touch: handheld || is_tablet(index),
     }
 }
 

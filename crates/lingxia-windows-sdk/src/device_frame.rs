@@ -196,6 +196,9 @@ pub struct WindowsDeviceFrame {
     pub screen_corner_color: u32,
     /// Simulator toolbar floating above the device, when present.
     pub toolbar: Option<WindowsDeviceFrameToolbar>,
+    /// A touch device (phone, foldable, tablet): its pages refresh by pulling down, so the
+    /// navigation bar shows no refresh button.
+    pub touch: bool,
 }
 
 /// Presents or clears a simulated-device frame around the top-level window
@@ -335,6 +338,12 @@ pub(crate) fn device_frame_capsule_page_rect() -> Option<String> {
 /// buttons only then — a framed simulated desktop keeps the standard Windows
 /// min/max/close in the shell chrome.
 #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+/// `window` is framed as a touch device.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn window_device_frame_is_touch(window: isize) -> bool {
+    native::frame_is_touch(window)
+}
+
 pub(crate) fn device_frame_owns_window_controls(window: isize) -> bool {
     native::frame_owns_window_controls(window)
 }
@@ -372,10 +381,25 @@ pub(crate) fn set_device_frame_status_bar_style(
     );
 }
 
+/// Puts `window`'s device-frame overlays back above the window's other popups.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn raise_device_frame_overlays(window: isize) {
+    native::raise_frame_overlays(window);
+}
+
+/// Paints the framed `window`'s capsule in the active page's capsule colours.
+pub(crate) fn set_device_frame_capsule_colors(window: isize, colors: native::CapsuleColors) {
+    let _ = crate::window_host::post_to_window_thread(
+        window,
+        Box::new(move || native::set_capsule_colors(window, colors)),
+    );
+}
+
 pub(crate) fn set_device_frame_overlays_visible(window: isize, visible: bool) {
     native::set_frame_overlays_visible(window, visible);
 }
 
+pub(crate) use native::CapsuleColors;
 pub(crate) use native::visible_capsule_reserve_width;
 
 /// Shows a generic bottom sheet over the active framed window for `appid`.

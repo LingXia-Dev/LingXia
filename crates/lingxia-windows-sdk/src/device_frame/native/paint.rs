@@ -793,6 +793,7 @@ mod tests {
                 capsule_close_command: None,
                 window_dots: true,
             }),
+            touch: true,
         };
         let fit = fit_scale_in(work, &spec, scale);
         scale_spec(&mut spec, fit);

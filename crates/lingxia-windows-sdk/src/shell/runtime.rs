@@ -1780,6 +1780,13 @@ fn sync_app_shell_layout(appid: &str) {
                 }
             };
             set_device_frame_status_bar_style(window, foreground, background, immersive);
+            let capsule = app.resolved_capsule_style(&path);
+            set_device_frame_capsule_colors(
+                window,
+                capsule.background_color.argb(),
+                capsule.foreground_color.rgba() >> 8,
+                capsule.divider_color.rgba() >> 8,
+            );
         }
 
         if let Err(err) = set_webview_window_layout(&webtag, WindowsWindowLayout::new(layout)) {
@@ -2384,7 +2391,10 @@ fn build_navigation_bar_layout(app: &LxApp, path: &str) -> WindowsShellNavigatio
         text_color,
         show_back_button: navbar.show_back_button,
         show_home_button: navbar.home_button_visible(),
-        show_refresh_button: navbar.show_navbar && app.is_pull_down_refresh_enabled(path),
+        // A touch device refreshes by pulling the page down; only a desktop gets the button.
+        show_refresh_button: navbar.show_navbar
+            && app.is_pull_down_refresh_enabled(path)
+            && !owner_window_handle(&app.appid).is_some_and(window_device_frame_is_touch),
         height: crate::dpi::px(DEFAULT_NAV_BAR_HEIGHT),
     }
 }
@@ -6962,6 +6972,16 @@ fn window_has_device_frame(_window: isize) -> bool {
     false
 }
 
+#[cfg(feature = "device-frame")]
+fn window_device_frame_is_touch(window: isize) -> bool {
+    crate::device_frame::window_device_frame_is_touch(window)
+}
+
+#[cfg(not(feature = "device-frame"))]
+fn window_device_frame_is_touch(_window: isize) -> bool {
+    false
+}
+
 /// Whether `window`'s device frame owns the window controls (toolbar dots),
 /// which is what suppresses the shell's own caption buttons.
 #[cfg(feature = "device-frame")]
@@ -7020,6 +7040,27 @@ fn set_device_frame_status_bar_style(
     _foreground: u32,
     _background: u32,
     _transparent: bool,
+) {
+}
+
+#[cfg(feature = "device-frame")]
+fn set_device_frame_capsule_colors(window: isize, background: u32, foreground: u32, divider: u32) {
+    crate::device_frame::set_device_frame_capsule_colors(
+        window,
+        crate::device_frame::CapsuleColors {
+            background,
+            foreground,
+            divider,
+        },
+    );
+}
+
+#[cfg(not(feature = "device-frame"))]
+fn set_device_frame_capsule_colors(
+    _window: isize,
+    _background: u32,
+    _foreground: u32,
+    _divider: u32,
 ) {
 }
 

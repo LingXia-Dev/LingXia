@@ -60,6 +60,9 @@ pub(super) fn overlay_is_dark() -> bool {
     lxapp::host_appearance_dark()
 }
 
+pub(crate) use capsule::CapsuleColors;
+#[cfg_attr(not(feature = "shell-chrome"), allow(unused_imports))]
+pub(super) use capsule::set_capsule_colors;
 use capsule::{create_capsule_window, destroy_capsule, hide_capsule, reposition_capsule};
 use corner_mask::{
     create_corner_mask, destroy_corner_mask, hide_corner_mask, reposition_corner_mask,
@@ -400,6 +403,8 @@ struct DeviceFrameState {
     frame: isize,
     /// The floating capsule overlay pinned over the content (0 when absent).
     capsule: isize,
+    /// The active page's capsule colours; `None` until a page supplies them.
+    capsule_colors: Option<capsule::CapsuleColors>,
     /// The top-centered phone screen cutout overlay (0 when absent).
     cutout: isize,
     /// The click-through fold hinge/crease overlay (0 when absent).
@@ -617,6 +622,10 @@ pub(crate) fn visible_capsule_reserve_width() -> i32 {
 /// therefore owns the window controls. A framed simulated desktop returns
 /// `false`: the shell keeps its standard caption buttons there.
 #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(super) fn frame_is_touch(window: isize) -> bool {
+    frame_state(window, |state| state.spec.touch).unwrap_or(false)
+}
+
 pub(super) fn frame_owns_window_controls(content: isize) -> bool {
     frame_state(content, |state| {
         state
@@ -1092,6 +1101,7 @@ fn apply_device_frame_inner(
             DeviceFrameState {
                 frame: hwnd_handle(frame),
                 capsule,
+                capsule_colors: None,
                 cutout,
                 hinge,
                 corner_mask,
@@ -1294,6 +1304,44 @@ fn sync_device_frame_for_content(content: HWND) {
     reposition_capsule(content);
     info_sheet::reposition_info_sheet(content);
     set_last_sync_rect(handle, content_rect);
+}
+
+/// Raises `content`'s visible overlays above its other popups without moving them, back to
+/// front as [`sync_device_frame_for_content`] stacks them.
+pub(super) fn raise_frame_overlays(content: isize) {
+    let Some(overlays) = frame_state(content, |state| {
+        [
+            state.status_bar,
+            state.cutout,
+            state.hinge,
+            state.corner_mask,
+            state.capsule,
+        ]
+    }) else {
+        return;
+    };
+    for overlay in overlays {
+        if overlay == 0 || !is_window_handle_valid(overlay) {
+            continue;
+        }
+        let overlay = hwnd_from_handle(overlay);
+        if !unsafe { WindowsAndMessaging::IsWindowVisible(overlay).as_bool() } {
+            continue;
+        }
+        unsafe {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE,
+            );
+        }
+    }
 }
 
 /// Restacks only the frame window directly below `content`. A z-order-only
@@ -1801,6 +1849,7 @@ mod tests {
             bezel_color: 0x141414,
             screen_corner_color: 0x141414,
             toolbar: None,
+            touch: true,
         }
     }
 
@@ -1896,6 +1945,7 @@ mod scale_tests {
                 capsule_close_command: None,
                 window_dots: true,
             }),
+            touch: true,
         }
     }
 
@@ -1964,6 +2014,7 @@ mod scale_tests {
                 bezel_color: 0,
                 screen_corner_color: 0,
                 toolbar: None,
+                touch: true,
             };
             scale_spec(&mut frame, scale);
             assert_eq!((frame.screen_width as f64 / scale).ceil(), 430.0);
