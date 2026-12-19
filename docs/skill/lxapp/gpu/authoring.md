@@ -103,6 +103,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - The build fails with `VIEW_A11Y` when an editor, slider, select, dialog, `<canvas>` or `<webview>` lacks `aria-label`, a control has neither text nor label, or an `<image>` lacks `alt` (`""` for decoration). A placeholder is not a name. Under `lingxia dev` the running page logs what the build cannot see: `lxdev logs --grep VIEW_A11Y`.
 - Use ARIA roles for structure (`heading` + `aria-level`, `list`, `menu`, `radiogroup` of `<button role="radio">`, `grid`, `status`/`alert` to announce) and `aria-pressed`/`-selected`/`-expanded`/`-busy` for state. A layout element with a role groups its content for screen readers; plain wrappers collapse. `role="img" aria-label` on a drawn picture speaks only the label.
 - Keyboard: Tab and arrows follow reading order (no `tabIndex`); the focus ring shows only after keyboard input.
+- A TV remote's D-pad and Enter work as a keyboard's arrows and Enter; its other keys and media keys: [Remotes and media keys](../adaptive-ui.md#remotes-and-media-keys).
 
 ## Dialogs, popovers and overlays
 

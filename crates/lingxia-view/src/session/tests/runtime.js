@@ -27,6 +27,7 @@
   // src/internal.js
   var internal_exports = {};
   __export(internal_exports, {
+    DIGIT_KEYS: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return DIGIT_KEYS},
     List: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return List},
     SizeClassScope: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return SizeClassScope},
     childrenToArray: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return childrenToArray},
@@ -7070,16 +7071,298 @@ ${compose(hook, seen)}`;}
     turn2 = false;
   }
 
+  // src/runtime/video.js
+  var fields = [
+    "paused",
+    "ended",
+    "buffering",
+    "seeking",
+    "loadState",
+    "currentTime",
+    "duration",
+    "bufferedAhead",
+    "videoWidth",
+    "videoHeight",
+    "playbackRate",
+    "volume",
+    "muted",
+    "quality",
+    "qualities",
+    "error",
+    "fullscreen"
+  ];
+  var empty = Object.freeze({
+    paused: true,
+    ended: false,
+    buffering: false,
+    seeking: false,
+    loadState: "empty",
+    currentTime: 0,
+    duration: null,
+    bufferedAhead: 0,
+    videoWidth: 0,
+    videoHeight: 0,
+    playbackRate: 1,
+    volume: 1,
+    muted: false,
+    quality: "auto",
+    qualities: Object.freeze([]),
+    error: null,
+    fullscreen: false
+  });
+  var players = /* @__PURE__ */ new WeakMap();
+  var readers = /* @__PURE__ */ new Map();
+  var fullscreenName = null;
+  var latest2 = /* @__PURE__ */ new Map();
+  var failures = {
+    VIDEO_SOURCE: ["E_INVALID_ARG", "sourceInvalid"],
+    VIDEO_NOT_GRANTED: ["E_PERMISSION_DENIED", "sourceNotGranted"],
+    VIDEO_NETWORK: ["E_NETWORK"],
+    VIDEO_NOT_FOUND: ["E_NOT_FOUND"],
+    VIDEO_FORMAT: ["E_NOT_SUPPORTED", "videoFormatUnsupported"],
+    VIDEO_DECODE: ["E_INVALID_DATA", "videoDecodeFailed"],
+    VIDEO_DECODERS: ["E_NOT_SUPPORTED", "videoDecoderMissing"],
+    VIDEO_NO_PLAYER: ["E_NOT_SUPPORTED", "videoPlayerMissing"],
+    VIDEO_UNSUPPORTED: ["E_NOT_SUPPORTED"],
+    VIDEO_BUSY: ["E_QUOTA", "videoSessionLimit"]
+  };
+  function videoError(raw2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (!raw2) return null;
+    const [code, reason] = failures[raw2.code] ?? failures.VIDEO_SOURCE;
+    const message = String(raw2.message ?? "").replace(/^VIDEO_[A-Z_]+:\s*/, "") || code;
+    return Object.freeze(reason ? { name: "LxError", code, reason, message, recoverable: !!raw2.recoverable } : { name: "LxError", code, message, recoverable: !!raw2.recoverable });
+  }
+  var fullscreenPlayer = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return fullscreenName};
+  function resetVideos() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    fullscreenName = null;
+    latest2.clear();
+    claims.clear();
+    lastPlayed = null;
+    claiming = false;
+    syncOrientation();
+  }
+  var claims = /* @__PURE__ */ new Map();
+  var lastPlayed = null;
+  var claiming = false;
+  var claimed = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [...claims.values()].includes(name2)};
+  var audible = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const state2 = latest2.get(name2);
+    return !!state2 && !state2.paused && !state2.muted;
+  };
+  function mediaPlayer() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (fullscreenName !== null && claimed(fullscreenName)) return fullscreenName;
+    for (const name2 of claims.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (audible(name2)) return name2;}
+    return lastPlayed !== null && claimed(lastPlayed) ? lastPlayed : null;
+  }
+  function reclaim() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const next2 = mediaPlayer() !== null;
+    if (next2 === claiming) return;
+    claiming = next2;
+    mark(KEYS);
+    page.invalidated = true;
+  }
+  function claim(name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const entry = { commit() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (!claims.has(entry)) {
+        claims.set(entry, name2);
+        reclaim();
+      }
+    }, dispose() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      claims.delete(entry);
+      reclaim();
+    } };
+    return entry;
+  }
+  var SEEK_STEP = 10;
+  function mediaKey(name2, key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const state2 = latest2.get(name2) ?? empty;
+    const run = (op, value = 0) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, value, "")};
+    if (key === "MediaPlayPause" && state2.ended) {
+      run("seek", 0);
+      run("play");
+    } else if (key === "MediaPlayPause") run(state2.paused ? "play" : "pause");
+    else if (key === "MediaPlay") run("play");
+    else if (key === "MediaPause" || key === "MediaStop") run("pause");
+    else if (state2.duration !== null) {
+      const step2 = key === "MediaFastForward" ? SEEK_STEP : -SEEK_STEP;
+      run("seek", Math.min(Math.max(state2.currentTime + step2, 0), state2.duration));
+    }
+  }
+  var orientation = "";
+  function syncOrientation() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const { videoWidth: w = 0, videoHeight: h2 = 0 } = fullscreenName !== null && latest2.get(fullscreenName) || {};
+    const next2 = fullscreenName === null ? "" : w === h2 || w === 0 || h2 === 0 ? "free" : h2 > w ? "portrait" : "landscape";
+    if (next2 === orientation) return;
+    orientation = next2;
+    globalThis.__lingxiaVideoOrientation?.(next2);
+  }
+  function fullscreenHandler(name2, handler) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    var _a2;
+    const handlers2 = (_a2 = render.candidate).fullscreenHandlers ?? (_a2.fullscreenHandlers = /* @__PURE__ */ new Map());
+    if (!handlers2.has(name2)) handlers2.set(name2, []);
+    handlers2.get(name2).push(handler);
+  }
+  function setFullscreen(name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (fullscreenName === name2) return;
+    const touched = [fullscreenName, name2].filter((n) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return n !== null});
+    fullscreenName = name2;
+    page.invalidated = true;
+    syncOrientation();
+    reclaim();
+    for (const each of touched) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const reader of readers.get(each) ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const { key, cell } = cellOf(reader.binding);
+      if (page.locals.get(key) === cell) reader.binding.set({ ...reader.binding.value, fullscreen: fullscreenName === each });
+    }}
+    for (const each of touched) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const handler of page.committed?.fullscreenHandlers?.get(each) ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      try {
+        handler(Object.freeze({ fullscreen: fullscreenName === each, timeStamp: Date.now() }));
+      } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        report(error);
+      }
+    }}
+  }
+  var playerName = (handle2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return players.get(handle2)};
+  function useVideo() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (arguments.length) throw Error("VIEW_VIDEO: useVideo takes no arguments");
+    const key = hookKey("useVideo");
+    return player(key, siteName(key), true);
+  }
+  var usePlayer = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return player(hookKey("usePlayer"), name2)};
+  function player(key, name2, owner = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const binding = local2(key, latest2.get(name2) ?? empty, "video");
+    const { cell } = cellOf(binding);
+    if (owner) {
+      cell.videoClaim ?? (cell.videoClaim = claim(name2));
+      render.candidate.resources.set(cell, { resource: cell.videoClaim, definition: null });
+    }
+    let reader = cell.videoReader;
+    if (!reader) {
+      reader = cell.videoReader = { binding, read: /* @__PURE__ */ new Set() };
+      if (!readers.has(name2)) readers.set(name2, /* @__PURE__ */ new Set());
+      readers.get(name2).add(reader);
+    }
+    reader.read.clear();
+    if (cell.videoHandle && players.get(cell.videoHandle) === name2) return cell.videoHandle;
+    const handle2 = cell.videoHandle = {};
+    for (const field2 of fields) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (render.active) {
+        noteField(reader.read, field2);
+        if (field2 === "fullscreen") noteRead(cell);
+      }
+      return field2 === "fullscreen" ? fullscreenName === name2 : binding.value[field2];
+    } });}
+    const { key: id } = cellOf(binding);
+    const gone = (what) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      outsideRender("video command");
+      if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) return null;
+      if (!cell.warned && marksDropped()) {
+        cell.warned = true;
+        globalThis.__lingxiaWarn?.(`VIEW_VIDEO: ${what}() did nothing: its useVideo is no longer mounted`);
+      }
+      return Promise.reject(abortReason("The component is no longer mounted"));
+    };
+    const command = (op, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
+      if (!failure2) return Promise.resolve();
+      const [code] = failure2.split(":", 1);
+      const { message, ...fields3 } = videoError({ code, message: failure2, recoverable: code === "VIDEO_NETWORK" || code === "VIDEO_BUSY" });
+      return Promise.reject(Object.assign(Error(message), fields3));
+    };
+    const number3 = (what, value, min, max) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);
+      return value;
+    };
+    Object.assign(handle2, {
+      play: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("play") ?? command("play")},
+      pause: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("pause") ?? command("pause")},
+      seek: (seconds) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("seek") ?? command("seek", number3("seek", seconds, 0, 1e7))},
+      setMuted: (muted) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        const left = gone("setMuted");
+        if (left) return left;
+        if (typeof muted !== "boolean") throw Error("VIEW_VIDEO: setMuted takes a boolean");
+        return command("muted", +muted);
+      },
+      setVolume: (volume) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setVolume") ?? command("volume", number3("setVolume", volume, 0, 1))},
+      setPlaybackRate: (rate) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setPlaybackRate") ?? command("rate", number3("setPlaybackRate", rate, 0.25, 4))},
+      setQuality: (quality) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        const left = gone("setQuality");
+        if (left) return left;
+        if (typeof quality !== "string" || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
+        return command("quality", quality);
+      },
+      retry: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("retry") ?? command("retry")},
+      requestFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("requestFullscreen") ?? (setFullscreen(name2), Promise.resolve())},
+      exitFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        const left = gone("exitFullscreen");
+        if (left) return left;
+        if (fullscreenName === name2) setFullscreen(null);
+        return Promise.resolve();
+      }
+    });
+    Object.freeze(handle2);
+    players.set(handle2, name2);
+    return handle2;
+  }
+  var same4 = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  function videoStatus(name2, status) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const next2 = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
+    latest2.set(name2, next2);
+    if (audible(name2)) lastPlayed = name2;
+    reclaim();
+    if (name2 === fullscreenName) syncOrientation();
+    const named8 = readers.get(name2);
+    for (const reader of named8 ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const { key, cell } = cellOf(reader.binding);
+      if (page.locals.get(key) !== cell) {
+        named8.delete(reader);
+        continue;
+      }
+      const current3 = reader.binding.value;
+      if ([...reader.read].some((field2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !same4(current3[field2], next2[field2])})) reader.binding.set(next2);
+      else cell.value = next2;
+    }
+  }
+
   // src/runtime/key-commands.js
   var commandKeys = "BDEFGHIJKLMNOPQRSTUW0123456789/,.";
   var shiftCommandKeys = `${commandKeys}CV`;
   var name = /^(?:Mod\+(Shift\+)?(Enter|.)|(Mod\+Shift|Alt)\+Arrow(Up|Down)|Arrow(Left|Right))$/;
+  var DIGIT_KEYS = Object.freeze(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+  var remoteKeys = {
+    ContextMenu: ["Menu", "Menu"],
+    ColorF0Red: ["Red", "Red button"],
+    ColorF1Green: ["Green", "Green button"],
+    ColorF2Yellow: ["Yellow", "Yellow button"],
+    ColorF3Blue: ["Blue", "Blue button"],
+    ChannelUp: ["CH+", "Channel Up"],
+    ChannelDown: ["CH\u2212", "Channel Down"],
+    Info: ["Info", "Info"],
+    Guide: ["Guide", "Guide"],
+    Subtitle: ["CC", "Subtitles"]
+  };
+  var mediaKeys = {
+    MediaPlayPause: ["\u23EF", "Play/Pause"],
+    MediaPlay: ["\u25B6", "Play"],
+    MediaPause: ["\u23F8", "Pause"],
+    MediaStop: ["\u23F9", "Stop"],
+    MediaTrackNext: ["\u23ED", "Next Track"],
+    MediaTrackPrevious: ["\u23EE", "Previous Track"],
+    MediaFastForward: ["\u23E9", "Fast Forward"],
+    MediaRewind: ["\u23EA", "Rewind"],
+    MediaRecord: ["\u23FA", "Record"]
+  };
+  var playerKeys = ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaFastForward", "MediaRewind"];
+  var playerRepeats = /* @__PURE__ */ new Set(["MediaFastForward", "MediaRewind"]);
+  var bare = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.hasOwn(remoteKeys, key) || Object.hasOwn(mediaKeys, key) || DIGIT_KEYS.includes(key)};
   var holders = [];
   var sent2 = null;
   var apple = (os) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return os === "macos" || os === "ios"};
   var spokenKey = { "/": "Slash", ",": "Comma", ".": "Period" };
   var arrows = { Up: "\u2191", Down: "\u2193", Left: "\u2190", Right: "\u2192" };
   function capsOn(chord, os) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const named8 = remoteKeys[chord] ?? mediaKeys[chord];
+    if (named8) return Object.freeze({ keys: Object.freeze([named8[0]]), label: named8[1] });
+    if (DIGIT_KEYS.includes(chord)) return Object.freeze({ keys: Object.freeze([chord]), label: chord });
     const [, shift, key, held5, arrow, plain4] = chord.match(name);
     const mac = apple(os);
     if (plain4) return Object.freeze({ keys: Object.freeze([arrows[plain4]]), label: `${plain4} Arrow` });
@@ -7096,15 +7379,16 @@ ${compose(hook, seen)}`;}
     });
   }
   function isCommandChord(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (typeof chord === "string" && bare(chord)) return true;
     const match = typeof chord === "string" ? chord.match(name) : null;
     return !!match && (match[2] === void 0 || match[2] === "Enter" || (match[1] ? shiftCommandKeys : commandKeys).includes(match[2]));
   }
   function isEditorChord(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    return isCommandChord(chord) && !/^Arrow(Left|Right)$/.test(chord);
+    return isCommandChord(chord) && !bare(chord) && !/^Arrow(Left|Right)$/.test(chord);
   }
   function check(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!isCommandChord(chord))
-      throw Error(`VIEW_KEY_COMMAND: chord is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split("").join(" ")} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, or a plain ArrowLeft or ArrowRight; got ${JSON.stringify(chord)}`);
+      throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split("").join(" ")} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, a digit, or a RemoteKeyName or MediaKeyName; got ${JSON.stringify(chord)}`);
   }
   function keyCaps(chord) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!render.active) throw Error("VIEW_SCOPE: keyCaps outside render");
@@ -7118,7 +7402,7 @@ ${compose(hook, seen)}`;}
         const was = entry.definition;
         entry.definition = next2;
         if (!holders.includes(entry)) holders.push(entry);
-        if (was?.keys !== next2.keys || was?.enabled !== next2.enabled) mark(KEYS);
+        if (String(was?.keys) !== String(next2.keys) || was?.enabled !== next2.enabled || was?.repeat !== next2.repeat) mark(KEYS);
       },
       dispose() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const at = holders.indexOf(entry);
@@ -7130,34 +7414,49 @@ ${compose(hook, seen)}`;}
     };
     return entry;
   }
-  function useKeyCommand(chord, run, settings) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function useKeyCommand(keys2, run, settings) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const key = hookKey("useKeyCommand");
-    if (arguments.length < 2 || arguments.length > 3 || typeof run !== "function") throw Error("VIEW_KEY_COMMAND: useKeyCommand takes (chord, run, { enabled? })");
-    check(chord);
-    if (settings !== void 0 && (!settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return name2 !== "enabled"})))
-      throw Error("VIEW_KEY_COMMAND: useKeyCommand takes options { enabled? }");
+    if (arguments.length < 2 || arguments.length > 3 || typeof run !== "function") throw Error("VIEW_KEY_COMMAND: useKeyCommand takes (key or keys, run, { enabled?, repeat? })");
+    const list2 = Array.isArray(keys2) ? keys2 : [keys2];
+    if (!list2.length) throw Error("VIEW_KEY_COMMAND: useKeyCommand takes at least one key");
+    list2.forEach(check);
+    if (settings !== void 0 && (!settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return name2 !== "enabled" && name2 !== "repeat"})))
+      throw Error("VIEW_KEY_COMMAND: useKeyCommand takes options { enabled?, repeat? }");
     const enabled2 = settings?.enabled === void 0 ? true : settings.enabled;
-    if (typeof enabled2 !== "boolean") throw Error("VIEW_KEY_COMMAND: enabled is a boolean");
+    const repeat2 = settings?.repeat === void 0 ? false : settings.repeat;
+    if (typeof enabled2 !== "boolean" || typeof repeat2 !== "boolean") throw Error("VIEW_KEY_COMMAND: enabled and repeat are booleans");
     const { cell } = cellOf(local2(key, null, "keyCommand"));
     cell.keyCommand ?? (cell.keyCommand = holder());
-    render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: chord, run, enabled: enabled2 } });
+    render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: Object.freeze([...list2]), run, enabled: enabled2, repeat: repeat2 } });
+  }
+  function newestBinding(key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    for (let at = holders.length - 1; at >= 0; at--) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const { definition } = holders[at];
+      if (definition.enabled && definition.keys.includes(key)) return holders[at];
+    }
   }
   function takeKeyCommands() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const bound2 = JSON.stringify([...new Set(holders.filter((entry) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return entry.definition.enabled}).map((entry) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return entry.definition.keys}))].sort());
+    const bound2 = /* @__PURE__ */ new Map();
+    for (const { definition } of holders) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (definition.enabled) for (const key of definition.keys) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;bound2.set(key, definition.repeat);}}
+    if (mediaPlayer() !== null) {
+      for (const key of playerKeys) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!bound2.has(key)) bound2.set(key, playerRepeats.has(key));}
+    }
+    const encoded = JSON.stringify([...bound2].sort(([a], [b]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a < b ? -1 : a > b ? 1 : 0}));
     unmark(KEYS);
-    if (bound2 === sent2) return "null";
-    sent2 = bound2;
-    return bound2;
+    if (encoded === sent2) return "null";
+    sent2 = encoded;
+    return encoded;
   }
   var messageOf2 = (error) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function keyCommand(keys2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     outsideRender("a key command");
-    let entry;
-    for (let at = holders.length - 1; at >= 0 && !entry; at--) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      const { definition } = holders[at];
-      if (definition.enabled && definition.keys === keys2) entry = holders[at];
+    const entry = newestBinding(keys2);
+    if (!entry) {
+      const player2 = playerKeys.includes(keys2) ? mediaPlayer() : null;
+      if (player2 === null) return false;
+      mediaKey(player2, keys2);
+      return true;
     }
-    if (!entry) return false;
     const before = new Map(page.updates);
     const fail4 = (thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const error = sited(thrown2);
@@ -7167,7 +7466,7 @@ ${compose(hook, seen)}`;}
     try {
       const epoch3 = actionEpochNow();
       hapticTurn(true);
-      const result2 = entry.definition.run();
+      const result2 = entry.definition.run(keys2);
       hapticTurn(false);
       if (result2 && typeof result2.then === "function") Promise.resolve(result2).catch((thrown2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (hasActionEpoch(epoch3)) fail4(thrown2);
@@ -7278,201 +7577,6 @@ ${compose(hook, seen)}`;}
       finish() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       }
     };
-  }
-
-  // src/runtime/video.js
-  var fields = [
-    "paused",
-    "ended",
-    "buffering",
-    "seeking",
-    "loadState",
-    "currentTime",
-    "duration",
-    "bufferedAhead",
-    "videoWidth",
-    "videoHeight",
-    "playbackRate",
-    "volume",
-    "muted",
-    "quality",
-    "qualities",
-    "error",
-    "fullscreen"
-  ];
-  var empty = Object.freeze({
-    paused: true,
-    ended: false,
-    buffering: false,
-    seeking: false,
-    loadState: "empty",
-    currentTime: 0,
-    duration: null,
-    bufferedAhead: 0,
-    videoWidth: 0,
-    videoHeight: 0,
-    playbackRate: 1,
-    volume: 1,
-    muted: false,
-    quality: "auto",
-    qualities: Object.freeze([]),
-    error: null,
-    fullscreen: false
-  });
-  var players = /* @__PURE__ */ new WeakMap();
-  var readers = /* @__PURE__ */ new Map();
-  var fullscreenName = null;
-  var latest2 = /* @__PURE__ */ new Map();
-  var failures = {
-    VIDEO_SOURCE: ["E_INVALID_ARG", "sourceInvalid"],
-    VIDEO_NOT_GRANTED: ["E_PERMISSION_DENIED", "sourceNotGranted"],
-    VIDEO_NETWORK: ["E_NETWORK"],
-    VIDEO_NOT_FOUND: ["E_NOT_FOUND"],
-    VIDEO_FORMAT: ["E_NOT_SUPPORTED", "videoFormatUnsupported"],
-    VIDEO_DECODE: ["E_INVALID_DATA", "videoDecodeFailed"],
-    VIDEO_DECODERS: ["E_NOT_SUPPORTED", "videoDecoderMissing"],
-    VIDEO_NO_PLAYER: ["E_NOT_SUPPORTED", "videoPlayerMissing"],
-    VIDEO_UNSUPPORTED: ["E_NOT_SUPPORTED"],
-    VIDEO_BUSY: ["E_QUOTA", "videoSessionLimit"]
-  };
-  function videoError(raw2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (!raw2) return null;
-    const [code, reason] = failures[raw2.code] ?? failures.VIDEO_SOURCE;
-    const message = String(raw2.message ?? "").replace(/^VIDEO_[A-Z_]+:\s*/, "") || code;
-    return Object.freeze(reason ? { name: "LxError", code, reason, message, recoverable: !!raw2.recoverable } : { name: "LxError", code, message, recoverable: !!raw2.recoverable });
-  }
-  var fullscreenPlayer = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return fullscreenName};
-  function resetVideos() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    fullscreenName = null;
-    latest2.clear();
-    syncOrientation();
-  }
-  var orientation = "";
-  function syncOrientation() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const { videoWidth: w = 0, videoHeight: h2 = 0 } = fullscreenName !== null && latest2.get(fullscreenName) || {};
-    const next2 = fullscreenName === null ? "" : w === h2 || w === 0 || h2 === 0 ? "free" : h2 > w ? "portrait" : "landscape";
-    if (next2 === orientation) return;
-    orientation = next2;
-    globalThis.__lingxiaVideoOrientation?.(next2);
-  }
-  function fullscreenHandler(name2, handler) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    var _a2;
-    const handlers2 = (_a2 = render.candidate).fullscreenHandlers ?? (_a2.fullscreenHandlers = /* @__PURE__ */ new Map());
-    if (!handlers2.has(name2)) handlers2.set(name2, []);
-    handlers2.get(name2).push(handler);
-  }
-  function setFullscreen(name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (fullscreenName === name2) return;
-    const touched = [fullscreenName, name2].filter((n) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return n !== null});
-    fullscreenName = name2;
-    page.invalidated = true;
-    syncOrientation();
-    for (const each of touched) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const reader of readers.get(each) ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      const { key, cell } = cellOf(reader.binding);
-      if (page.locals.get(key) === cell) reader.binding.set({ ...reader.binding.value, fullscreen: fullscreenName === each });
-    }}
-    for (const each of touched) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;for (const handler of page.committed?.fullscreenHandlers?.get(each) ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      try {
-        handler(Object.freeze({ fullscreen: fullscreenName === each, timeStamp: Date.now() }));
-      } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        report(error);
-      }
-    }}
-  }
-  var playerName = (handle2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return players.get(handle2)};
-  function useVideo() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (arguments.length) throw Error("VIEW_VIDEO: useVideo takes no arguments");
-    const key = hookKey("useVideo");
-    return player(key, siteName(key));
-  }
-  var usePlayer = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return player(hookKey("usePlayer"), name2)};
-  function player(key, name2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const binding = local2(key, latest2.get(name2) ?? empty, "video");
-    const { cell } = cellOf(binding);
-    let reader = cell.videoReader;
-    if (!reader) {
-      reader = cell.videoReader = { binding, read: /* @__PURE__ */ new Set() };
-      if (!readers.has(name2)) readers.set(name2, /* @__PURE__ */ new Set());
-      readers.get(name2).add(reader);
-    }
-    reader.read.clear();
-    if (cell.videoHandle && players.get(cell.videoHandle) === name2) return cell.videoHandle;
-    const handle2 = cell.videoHandle = {};
-    for (const field2 of fields) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (render.active) {
-        noteField(reader.read, field2);
-        if (field2 === "fullscreen") noteRead(cell);
-      }
-      return field2 === "fullscreen" ? fullscreenName === name2 : binding.value[field2];
-    } });}
-    const { key: id } = cellOf(binding);
-    const gone = (what) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      outsideRender("video command");
-      if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) return null;
-      if (!cell.warned && marksDropped()) {
-        cell.warned = true;
-        globalThis.__lingxiaWarn?.(`VIEW_VIDEO: ${what}() did nothing: its useVideo is no longer mounted`);
-      }
-      return Promise.reject(abortReason("The component is no longer mounted"));
-    };
-    const command = (op, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
-      if (!failure2) return Promise.resolve();
-      const [code] = failure2.split(":", 1);
-      const { message, ...fields3 } = videoError({ code, message: failure2, recoverable: code === "VIDEO_NETWORK" || code === "VIDEO_BUSY" });
-      return Promise.reject(Object.assign(Error(message), fields3));
-    };
-    const number3 = (what, value, min, max) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);
-      return value;
-    };
-    Object.assign(handle2, {
-      play: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("play") ?? command("play")},
-      pause: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("pause") ?? command("pause")},
-      seek: (seconds) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("seek") ?? command("seek", number3("seek", seconds, 0, 1e7))},
-      setMuted: (muted) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const left = gone("setMuted");
-        if (left) return left;
-        if (typeof muted !== "boolean") throw Error("VIEW_VIDEO: setMuted takes a boolean");
-        return command("muted", +muted);
-      },
-      setVolume: (volume) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setVolume") ?? command("volume", number3("setVolume", volume, 0, 1))},
-      setPlaybackRate: (rate) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setPlaybackRate") ?? command("rate", number3("setPlaybackRate", rate, 0.25, 4))},
-      setQuality: (quality) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const left = gone("setQuality");
-        if (left) return left;
-        if (typeof quality !== "string" || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
-        return command("quality", quality);
-      },
-      retry: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("retry") ?? command("retry")},
-      requestFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("requestFullscreen") ?? (setFullscreen(name2), Promise.resolve())},
-      exitFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        const left = gone("exitFullscreen");
-        if (left) return left;
-        if (fullscreenName === name2) setFullscreen(null);
-        return Promise.resolve();
-      }
-    });
-    Object.freeze(handle2);
-    players.set(handle2, name2);
-    return handle2;
-  }
-  var same4 = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
-  function videoStatus(name2, status) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const next2 = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
-    latest2.set(name2, next2);
-    if (name2 === fullscreenName) syncOrientation();
-    const named8 = readers.get(name2);
-    for (const reader of named8 ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      const { key, cell } = cellOf(reader.binding);
-      if (page.locals.get(key) !== cell) {
-        named8.delete(reader);
-        continue;
-      }
-      const current3 = reader.binding.value;
-      if ([...reader.read].some((field2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return !same4(current3[field2], next2[field2])})) reader.binding.set(next2);
-      else cell.value = next2;
-    }
   }
 
   // src/runtime/canvas-path.js
@@ -16644,14 +16748,14 @@ ${compose(hook, seen)}`;}
       })});
     } else if (!leaf) {
       const keys2 = /* @__PURE__ */ new Set(), last2 = flat.length - 1, placed = [], slots2 = [];
-      const claim = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const claim2 = (key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         if (key !== void 0 && typeof key !== "string") throw Error("VIEW_KEY: expected string");
         if (key !== void 0 && keys2.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
         if (key !== void 0) keys2.add(key);
       };
       const resolvedAlike = /* @__PURE__ */ new Map();
       const place = ({ child, slot: at, key }, position) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        claim(key);
+        claim2(key);
         const alike = plainBox(child) ? `${readNode(child)[1].className ?? ""}\0${position < last2}` : void 0;
         const twin = alike === void 0 ? void 0 : resolvedAlike.get(alike);
         if (twin) {
@@ -16673,7 +16777,7 @@ ${compose(hook, seen)}`;}
           contexts: parent.contexts
         }, { base: `${identity2}/${tag}/`, slot: at, key, run: false, depth: depth + 1, nesting: 0 });
         if (node?.fragment) for (const entry of node.fragment) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-          claim(entry.key);
+          claim2(entry.key);
           if (!entry.claimOnly) take(entry.node, entry.slot, entry.key);
         }
         else {
@@ -17895,13 +17999,13 @@ ${site}` : ""}`);
       candidate.tree = { ...candidate.tree, children: [...candidate.tree.children] };
       const env = envOf(view2);
       const fallback = fullscreenFallback();
-      const bare = fallback && resolveBare(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return resolveNode(
+      const bare2 = fallback && resolveBare(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return resolveNode(
         fallback,
         `root/${candidate.tree.element}/key:"lx-fullscreen"`,
         1,
         { tag: candidate.tree.element, typography: candidate.tree.typography }
       )});
-      if (bare) candidate.tree.children.push(bare);
+      if (bare2) candidate.tree.children.push(bare2);
       const webFallback = webFullscreenFallback();
       const bareWeb = webFallback && resolveBareWeb(() => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return resolveNode(
         webFallback,
@@ -17932,10 +18036,10 @@ ${site}` : ""}`);
       const encoding = now();
       try {
         const wire = encodeTree(candidate.tree, windows);
-        const retireVideo = bare && fullscreenDrawn();
+        const retireVideo = bare2 && fullscreenDrawn();
         const retireWeb = bareWeb && webFullscreenDrawn();
         if (!retireVideo && !retireWeb) return wire;
-        candidate.tree.children = candidate.tree.children.filter((child) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return (!retireVideo || child !== bare) && (!retireWeb || child !== bareWeb)});
+        candidate.tree.children = candidate.tree.children.filter((child) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return (!retireVideo || child !== bare2) && (!retireWeb || child !== bareWeb)});
         return encodeTree(candidate.tree, windows);
       } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         spent("encode", encoding);

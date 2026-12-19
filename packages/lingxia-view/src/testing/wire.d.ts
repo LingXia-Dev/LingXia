@@ -3,7 +3,7 @@
  * and untyped events. Unstable, for the engine and component libraries; an lxapp's tests use
  * `@lingxia/view/testing`.
  */
-import type { Env, HapticKind, PageChannel } from "../index.js";
+import type { Env, HapticKind, KeyCommandName, PageChannel } from "../index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
@@ -117,8 +117,8 @@ export interface Screen {
   escape(reason?: "escape" | "back" | "dismiss"): boolean;
   /** Simulates a host leave request (`"back"` or `"home"`), dispatching to `useBackHandler` and `useConfirmLeave`. */
   requestLeave(reason?: "back" | "home"): void;
-  /** Runs the page's `useKeyCommand` for `"Mod+K"` or `"Alt+ArrowUp"`, as if no editor were focused; false when none bound and enabled takes it. */
-  command(keys: `Mod+${string}` | `Alt+${string}`): boolean;
+  /** Runs the page's `useKeyCommand` for a key (`"Mod+K"`, `"ChannelUp"`), as if no editor were focused; a media key no binding takes goes to the page's player; false when nothing takes it. */
+  command(key: KeyCommandName): boolean;
   /**
    * Moves the clock on by `ms`: `useNow` re-renders when its step changes, and each `useTimer` and
    * `useEvery` that comes due on the way runs at its own time, in order (one a callback starts

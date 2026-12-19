@@ -96,8 +96,9 @@ impl ViewSession {
         Ok(crate::interaction::view::HapticKind::parse(&word))
     }
 
-    /// The keys the page's `useKeyCommand`s bind, when they changed since the last call.
-    pub(crate) fn take_key_commands(&self) -> Result<Option<Vec<String>>, String> {
+    /// The keys the page's `useKeyCommand`s bind, each with whether it runs on key repeat, when
+    /// they changed since the last call.
+    pub(crate) fn take_key_commands(&self) -> Result<Option<Vec<(String, bool)>>, String> {
         if !self.words.marked(crate::engine::words::KEYS) {
             return Ok(None);
         }

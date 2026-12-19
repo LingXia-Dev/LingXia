@@ -47,14 +47,41 @@ pub enum Key {
     ModShift(char),
     /// A printable character: digits into the time picker, letters to a select's type-ahead.
     Char(char),
+    /// A remote's or a media key, by its index in [`DEVICE_KEYS`]: only a page's `useKeyCommand`.
+    Device(u8),
 }
 
-/// Codes 0..=23 name the keys in declaration order, Tab to ModShiftEnter; a printable character
+/// Codes 0..=23 name the keys in declaration order, Tab to ModShiftEnter, and
+/// `DEVICE_BASE + i` names `DEVICE_KEYS[i]`; a printable character
 /// travels as `CHAR_BASE + its code point`; a `Mod+<ch>` shortcut travels as `MOD_BASE + ch`
 /// and `Mod+Shift+<ch>` as `MOD_SHIFT_BASE + ch`, `ch` the unshifted character of the key.
 pub const CHAR_BASE: i64 = 0x1_0000;
 pub const MOD_BASE: i64 = 0x20_0000;
 pub const MOD_SHIFT_BASE: i64 = 0x40_0000;
+pub const DEVICE_BASE: i64 = 24;
+
+/// A TV remote's and media keys, by their `KeyboardEvent.key` names; from `MEDIA_START` on, media.
+pub const DEVICE_KEYS: [&str; 18] = [
+    "ColorF0Red",
+    "ColorF1Green",
+    "ColorF2Yellow",
+    "ColorF3Blue",
+    "ChannelUp",
+    "ChannelDown",
+    "Info",
+    "Guide",
+    "Subtitle",
+    "MediaPlayPause",
+    "MediaPlay",
+    "MediaPause",
+    "MediaStop",
+    "MediaTrackNext",
+    "MediaTrackPrevious",
+    "MediaFastForward",
+    "MediaRewind",
+    "MediaRecord",
+];
+const MEDIA_START: u8 = 9;
 
 /// The keys `useKeyCommand` binds after `Mod+` or `Mod+Shift+`. A, C, V, X, Y and Z are left to
 /// editing (select all, copy, paste, cut, redo, undo).
@@ -106,11 +133,25 @@ impl Key {
         {
             return Some(Key::ModShift(letter));
         }
-        Key::from_command_name(name).filter(|key| !key.plain_arrow())
+        Key::from_command_name(name).filter(|key| !key.bare())
     }
 
     fn plain_arrow(self) -> bool {
         matches!(self, Key::Left | Key::Right)
+    }
+
+    /// A command bound without a modifier (a plain arrow, Menu, a digit, a remote's or media
+    /// key): never an editor's `keys`.
+    fn bare(self) -> bool {
+        matches!(
+            self,
+            Key::Left | Key::Right | Key::ContextMenu | Key::Char(_) | Key::Device(_)
+        )
+    }
+
+    /// A media key: the page's even over the View's picker, an input method or its full screen.
+    fn media(self) -> bool {
+        matches!(self, Key::Device(index) if index >= MEDIA_START)
     }
 
     fn named_chord(name: &str) -> Option<Key> {
@@ -145,7 +186,7 @@ impl Key {
         }
         match EDITING_KEYS.iter().find(|(_, key)| *key == self) {
             Some((name, _)) => Some((*name).to_owned()),
-            None => self.command_name().filter(|_| !self.plain_arrow()),
+            None => self.command_name().filter(|_| !self.bare()),
         }
     }
 
@@ -154,6 +195,15 @@ impl Key {
         if let Some(key) = Key::named_chord(name) {
             return Some(key);
         }
+        if name == "ContextMenu" {
+            return Some(Key::ContextMenu);
+        }
+        if let Some(index) = DEVICE_KEYS.iter().position(|device| *device == name) {
+            return Some(Key::Device(index as u8));
+        }
+        if let Some(digit) = single(name).filter(char::is_ascii_digit) {
+            return Some(Key::Char(digit));
+        }
         let key = match name.strip_prefix("Mod+Shift+") {
             Some(rest) => Key::ModShift(single(rest)?),
             None => Key::Mod(single(name.strip_prefix("Mod+")?)?),
@@ -161,7 +211,8 @@ impl Key {
         key.command_name().map(|_| key)
     }
 
-    pub(super) fn command_name(self) -> Option<String> {
+    /// The name a page's `useKeyCommand` binds this key by, when it can bind it.
+    pub fn command_name(self) -> Option<String> {
         match self {
             Key::Mod(key) if COMMAND_KEYS.contains(key) => Some(format!("Mod+{key}")),
             Key::ModShift(key)
@@ -169,6 +220,11 @@ impl Key {
             {
                 Some(format!("Mod+Shift+{key}"))
             }
+            Key::ContextMenu => Some("ContextMenu".to_owned()),
+            Key::Char(digit) if digit.is_ascii_digit() => Some(digit.to_string()),
+            Key::Device(index) => DEVICE_KEYS
+                .get(usize::from(index))
+                .map(|name| (*name).to_owned()),
             key => NAMED_CHORDS
                 .iter()
                 .chain(PLAIN_ARROWS.iter())
@@ -209,6 +265,9 @@ impl Key {
             21 => Key::ShiftEnter,
             22 => Key::ModEnter,
             23 => Key::ModShiftEnter,
+            _ if (DEVICE_BASE..DEVICE_BASE + DEVICE_KEYS.len() as i64).contains(&code) => {
+                Key::Device((code - DEVICE_BASE) as u8)
+            }
             _ if code >= MOD_SHIFT_BASE => Key::ModShift(chord(MOD_SHIFT_BASE)?),
             _ if code >= MOD_BASE => Key::Mod(chord(MOD_BASE)?),
             _ => Key::Char(
@@ -516,6 +575,12 @@ impl ViewInteraction {
             .as_ref()
             .and_then(|input| input.edit.as_ref())
             .is_none_or(|edit| edit.selection == [0, 0]);
+        if let Key::Device(_) = key {
+            return match self.device_key(&frame, key, repeat) {
+                Some(effects) => (true, effects),
+                None => (false, Vec::new()),
+            };
+        }
         if composing || (key == Key::Backspace && !at_start) {
             return (false, Vec::new());
         }
@@ -555,34 +620,57 @@ impl ViewInteraction {
         true
     }
 
-    /// The keys the page's `useKeyCommand`s bind, by name; the View sends them on change.
-    pub fn set_key_commands(&mut self, names: &[String]) {
-        self.key_commands = names
+    /// The keys the page's `useKeyCommand`s bind, by name, each with whether it runs again on
+    /// key repeat; the View sends them on change.
+    pub fn set_key_commands(&mut self, commands: &[(String, bool)]) {
+        self.key_commands = commands
             .iter()
-            .filter_map(|name| Key::from_command_name(name))
+            .filter_map(|(name, repeat)| Some((Key::from_command_name(name)?, *repeat)))
             .collect();
+    }
+
+    /// A remote's or media key for the page's command. A remote key waits while an input method
+    /// composes or the View's picker is open; a media key is the page's even then.
+    fn device_key(
+        &mut self,
+        frame: &PresentedFrame,
+        key: Key,
+        repeat: Option<bool>,
+    ) -> Option<Vec<Effect>> {
+        if !key.media() {
+            let composing = frame.nodes.iter().any(|node| {
+                node.input
+                    .as_ref()
+                    .and_then(|input| input.edit.as_ref())
+                    .is_some_and(|edit| edit.composition.is_some())
+            });
+            if composing || frame.nodes.iter().any(|node| node.test_id == "lx-picker") {
+                return None;
+            }
+        }
+        self.bound_command(frame, key, repeat, false)
     }
 
     /// Queues `key` for the page's `useKeyCommand` when one binds it. Not while the View's own
     /// picker or a fullscreen player covers the page: the page does not own those. `None` when
-    /// it is not taken. A plain arrow is never one here: [`Self::plain_arrow_command`] runs it,
-    /// once nothing focused used it.
+    /// it is not taken. A bare key is never one here: [`Self::plain_command`] runs a plain arrow
+    /// or a digit once nothing focused used it, [`Self::device_key`] a remote's or media key.
     pub(super) fn key_command(
         &mut self,
         frame: &PresentedFrame,
         key: Key,
         repeat: Option<bool>,
     ) -> Option<Vec<Effect>> {
-        if key.plain_arrow() {
+        if key.bare() {
             return None;
         }
-        self.bound_command(frame, key, repeat)
+        self.bound_command(frame, key, repeat, true)
     }
 
-    /// A plain ← or → the focused element did not use, for the page's command: not with an
-    /// editor focused (its caret moves) or in a composite (a menu, list, tab list, radio group,
-    /// toolbar, tree or grid moves between its items).
-    fn plain_arrow_command(
+    /// A plain ← or → or a digit the focused element did not use, for the page's command: not
+    /// with an editor focused (its caret moves, a digit is text); an arrow neither in a composite
+    /// (a menu, list, tab list, radio group, toolbar, tree or grid moves between its items).
+    fn plain_command(
         &mut self,
         frame: &PresentedFrame,
         key: Key,
@@ -598,43 +686,49 @@ impl ViewInteraction {
             frame.node(index).is_some_and(|node| node.input.is_some())
                 || Composites::new(frame).container_of(index).is_some()
         });
-        if !key.plain_arrow() || editing || composite {
+        let digit = matches!(key, Key::Char(digit) if digit.is_ascii_digit());
+        if editing || !(digit || key.plain_arrow() && !composite) {
             return None;
         }
-        self.bound_command(frame, key, Some(repeat))
+        // A digit is a remote's key too: it reaches the page over the View's full screen player.
+        self.bound_command(frame, key, Some(repeat), !digit)
     }
 
+    /// Queues the page's command for `key` when one binds it. `gated`: not while the View's
+    /// picker or full screen player covers the page.
     fn bound_command(
         &mut self,
         frame: &PresentedFrame,
         key: Key,
         repeat: Option<bool>,
+        gated: bool,
     ) -> Option<Vec<Effect>> {
-        if !self.key_commands.contains(&key) {
-            return None;
-        }
+        let (_, repeats) = *self.key_commands.iter().find(|(bound, _)| *bound == key)?;
         let name = key.command_name()?;
-        let covered = frame.nodes.iter().any(|node| {
-            (node.test_id == "lx-picker" || node.test_id.starts_with("lx-fullscreen-"))
-                && frame::visible(node)
-        });
+        let covered = gated
+            && frame.nodes.iter().any(|node| {
+                (node.test_id == "lx-picker" || node.test_id.starts_with("lx-fullscreen-"))
+                    && frame::visible(node)
+            });
         if covered {
             return None;
         }
-        // A held chord arrives again at the key-repeat rate; it runs once, and its repeats are
-        // taken so they reach nothing else. Where a platform gives no repeat flag, the same
-        // chord within 150 ms of the last is a repeat.
-        let held = match repeat {
-            Some(repeat) => repeat,
-            None => {
-                let now = std::time::Instant::now();
-                let held = self.last_key_command.is_some_and(|(last, at)| {
-                    last == key && now.duration_since(at) < std::time::Duration::from_millis(150)
-                });
-                self.last_key_command = Some((key, now));
-                held
-            }
-        };
+        // A held key arrives again at the key-repeat rate; unless its binding repeats it runs
+        // once, and its repeats are taken so they reach nothing else. Where a platform gives no
+        // repeat flag, the same key within 150 ms of the last is a repeat.
+        let held = !repeats
+            && match repeat {
+                Some(repeat) => repeat,
+                None => {
+                    let now = std::time::Instant::now();
+                    let held = self.last_key_command.is_some_and(|(last, at)| {
+                        last == key
+                            && now.duration_since(at) < std::time::Duration::from_millis(150)
+                    });
+                    self.last_key_command = Some((key, now));
+                    held
+                }
+            };
         if held {
             return Some(Vec::new());
         }
@@ -657,6 +751,12 @@ impl ViewInteraction {
         let Some(frame) = self.frame.clone() else {
             return (false, Vec::new());
         };
+        if let Key::Device(_) = key {
+            return match self.device_key(&frame, key, Some(repeat)) {
+                Some(effects) => (true, effects),
+                None => (false, Vec::new()),
+            };
+        }
         // As on the web, Space on a link is the platform's (it scrolls), not a press; in an
         // editor it is text, which reaches the editor through the input method.
         let key = match key {
@@ -775,7 +875,11 @@ impl ViewInteraction {
                     }
                 }
             }
-            return (false, Vec::new());
+            // No `onContextMenu` at or around the focus: the page's Menu command, when it binds one.
+            return match self.device_key(&frame, key, Some(repeat)) {
+                Some(effects) => (true, effects),
+                None => (false, Vec::new()),
+            };
         }
         // Arrows, Home and End on a focused reorder handle move its child.
         if let Some(index) = origin
@@ -928,7 +1032,7 @@ impl ViewInteraction {
             let effects = self.wheel_step(index, delta);
             if effects.is_empty()
                 && !shift
-                && let Some(effects) = self.plain_arrow_command(&frame, key, origin, repeat)
+                && let Some(effects) = self.plain_command(&frame, key, origin, repeat)
             {
                 return (true, effects);
             }
@@ -1003,7 +1107,7 @@ impl ViewInteraction {
             }
         }
         // A plain arrow nothing focused used above is the page's command when it binds one.
-        if !shift && let Some(effects) = self.plain_arrow_command(&frame, key, origin, repeat) {
+        if !shift && let Some(effects) = self.plain_command(&frame, key, origin, repeat) {
             return (true, effects);
         }
         (false, Vec::new())

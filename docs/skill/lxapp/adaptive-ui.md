@@ -94,6 +94,13 @@ export function render({ data }: View) {
   cross the page. `<ListDetail>` and `<Split>`
   already keep their seam on it; read it only for a layout of your own.
 
+### Remotes and media keys
+
+- `useKeyCommand` binds a remote's `ContextMenu`, digits, color, channel and `Media*` keys alone, and a
+  list of keys to one `run(key)`. The D-pad moves focus first; Back stays with `useBackHandler`.
+- A `useVideo()` player that played with sound answers unbound media keys (play/pause, seek 10 s);
+  bind a key to take it. Apple platforms deliver no media keys to a page.
+
 ## Logic and WebView pages
 
 - Logic reads `page.env.get()` (`{ sizeClass, canDock }`) and calls `page.env.watch(cb)` only

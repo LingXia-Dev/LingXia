@@ -10,7 +10,7 @@ export { useCanvas, takeCanvas } from './runtime/canvas.js';
 export { useNow } from './runtime/clock.js';
 export { useTimer, useEvery, runTimers, timerDue } from './runtime/timers.js';
 export { useAbortSignal } from './runtime/abort.js';
-export { useKeyCommand, keyCaps, takeKeyCommands, keyCommand } from './runtime/key-commands.js';
+export { useKeyCommand, keyCaps, DIGIT_KEYS, takeKeyCommands, keyCommand } from './runtime/key-commands.js';
 export { reveal } from './runtime/reveal.js';
 export { haptics } from './runtime/haptic.js';
 export { useLocal, useRef, useView, useEnv, useId, useAction, useRead, useChannel, useConfirmLeave, useBackHandler, hookIn, hookOut, SizeClassScope, hasLocalUpdates, createView, envReads } from './runtime/hooks.js';

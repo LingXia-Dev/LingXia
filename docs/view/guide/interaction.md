@@ -469,13 +469,45 @@ moves to the next item whose name starts with it. Specs check focus with `toBeFo
 
 ### Key commands
 
-`useKeyCommand(chord, run, { enabled? })` binds a hardware-keyboard shortcut for as long as its
-component is mounted: `Mod+K` (`Mod` is ⌘ on Apple, Ctrl elsewhere), `Mod+Shift+…` or an `Alt+Arrow…`
-chord, or a plain `ArrowLeft` or `ArrowRight` (a viewer's previous and next), which runs only when the
-focused element does not use it — an editor, a slider, a menu or list does. `run` runs once per press, held or not; the latest mounted binding of a chord wins. A focused
-editor whose `keys` list the chord hears it first. Nothing runs while an input method composes or a
-picker or full-screen player covers the page; your own modal dialog does not stop it, so pass
+`useKeyCommand(key, run, { enabled?, repeat? })` binds a key for as long as its component is
+mounted: `Mod+K` (`Mod` is ⌘ on Apple, Ctrl elsewhere), `Mod+Shift+…` or an `Alt+Arrow…` chord, or a
+plain `ArrowLeft` or `ArrowRight` (a viewer's previous and next), which runs only when the focused
+element does not use it — an editor, a slider, a menu or list does. `run(key)` runs once per press,
+held or not, unless `repeat` runs it again at the key-repeat rate; the latest mounted binding of a key
+wins, and a list binds several keys to one `run`. A focused editor whose `keys` list the chord hears
+it first. Nothing runs while an input method composes or the picker is open, and no chord or plain
+arrow while a full-screen player covers the page; your own modal dialog does not stop it, so pass
 `enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own shortcuts (⌘Q).
+
+A TV remote's keys bind alone, by their web names: `ContextMenu` (the Menu key, when no
+`onContextMenu` at or around the focus takes it), a digit (not while an editor is focused, where it
+is text), `ColorF0Red` … `ColorF3Blue`, `ChannelUp`, `ChannelDown`, `Info`, `Guide` and `Subtitle`.
+The D-pad moves focus and Enter presses as a keyboard's arrows do; Back stays with `useBackHandler`.
+Media keys (`MediaPlayPause`, `MediaPlay`, `MediaPause`, `MediaStop`, `MediaTrackNext`,
+`MediaTrackPrevious`, `MediaFastForward`, `MediaRewind`, `MediaRecord`) run even over an editor, the
+picker or full screen, from a remote, a keyboard or a headset while the page is in front. Android,
+HarmonyOS and Windows deliver them; Apple platforms give them only to a Now Playing session, so there
+they never arrive. A media key no binding takes goes to the page's `useVideo()` player — the one full
+screen, else one playing with sound, else the last that did: play/pause (from the start once ended),
+play, pause, stop pauses, and fast forward and rewind seek 10 s, again while held. With no such player the key
+stays the system's.
+
+```tsx
+import { DIGIT_KEYS, useKeyCommand, useLocal } from '@lingxia/view';
+
+export function render() {
+  const channel = useLocal(1);
+  const typed = useLocal('');
+  useKeyCommand(['ChannelUp', 'ChannelDown'], key => channel.set(channel.value + (key === 'ChannelUp' ? 1 : -1)), { repeat: true });
+  useKeyCommand(DIGIT_KEYS, digit => typed.set(typed.value + digit));
+  return (
+    <page className="p-4 gap-2">
+      <text>{`Channel ${channel.value}`}</text>
+      <text className="text-muted">{typed.value || 'Type a number'}</text>
+    </page>
+  );
+}
+```
 
 `keyCaps(chord)` is how this platform writes the chord, to show it beside the command: `keys`
 (`["⌘", "K"]` or `["Ctrl", "K"]`) and a spoken `label` ("Command K").
@@ -499,7 +531,7 @@ export function render() {
 }
 ```
 
-Without a hardware keyboard a command never runs, so every command also needs a control. In a Node
+Touch alone never runs a command, so every command also needs a control. In a Node
 test, `screen.command('Mod+K')` runs it.
 
 ## Feedback from Logic

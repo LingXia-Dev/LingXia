@@ -4,7 +4,7 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { Env, HapticKind, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { Env, HapticKind, KeyCommandName, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
@@ -194,8 +194,8 @@ export interface Screen {
   escape(reason?: "escape" | "back" | "dismiss"): boolean;
   /** Simulates a host leave request (`"back"` or `"home"`), dispatching to `useBackHandler` and `useConfirmLeave`. */
   requestLeave(reason?: "back" | "home"): void;
-  /** Runs the page's `useKeyCommand` for `"Mod+K"` or `"Alt+ArrowUp"`, as if no editor were focused; false when none bound and enabled takes it. */
-  command(keys: `Mod+${string}` | `Alt+${string}`): boolean;
+  /** Runs the page's `useKeyCommand` for a key (`"Mod+K"`, `"ChannelUp"`), as if no editor were focused; a media key no binding takes goes to the page's player; false when nothing takes it. */
+  command(key: KeyCommandName): boolean;
   /** The pulse a handler asked for with `haptics()` since the last call; `null` for none. */
   haptics(): HapticKind | null;
   /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */

@@ -185,7 +185,7 @@ export function nameFindings(name, { number = false, owner = '' } = {}) {
 export const standardTypes = new Map([
   ...['CanvasCompositeOperation', 'CanvasContext', 'CanvasGradient', 'CanvasMatrix', 'CanvasPathMethods', 'CanvasPattern', 'ImageData', 'Path2D', 'TextMetrics']
     .map(name => [name, 'the Canvas 2D API']),
-  ...['ArrowChord', 'PlainArrowKey', 'EditingKeyName', 'EditorKeyName', 'KeyCommandKey', 'KeyCommandName', 'KeyLetter'].map(name => [name, "KeyboardEvent's key names"]),
+  ...['ArrowChord', 'PlainArrowKey', 'EditingKeyName', 'EditorKeyName', 'KeyCommandKey', 'KeyCommandName', 'KeyLetter', 'DigitKey', 'RemoteKeyName', 'MediaKeyName'].map(name => [name, "KeyboardEvent's key names"]),
   ...['AudioContext', 'AudioContextState', 'AudioNode', 'AudioParam', 'AudioBuffer', 'AudioScheduledSourceNode', 'AudioBufferSourceNode',
     'OscillatorNode', 'GainNode', 'StereoPannerNode', 'PannerNode', 'BiquadFilterNode', 'BiquadFilterType', 'DynamicsCompressorNode',
     'AudioDestinationNode', 'AudioListener'].map(name => [name, 'the Web Audio API']),

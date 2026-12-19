@@ -557,3 +557,95 @@ fn plain_arrows_reach_a_viewers_command_in_its_dialog_and_past_an_unzoomed_pictu
     bench.settle();
     assert_eq!(bench.text("log"), "next next ");
 }
+
+/// A TV page: remote keys bound beside buttons the D-pad moves between and a search field.
+const REMOTE: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('ChannelUp',say('ch+'),{repeat:true});useKeyCommand('ColorF0Red',say('red'));useKeyCommand(['1','2'],d=>log.set(log.value+d+' '));useKeyCommand('ContextMenu',say('page-menu'));return h('page',{},h('view',{onContextMenu:say('row-menu')},h('button',{'data-testid':'a',onClick:say('a')},'A')),h('button',{'data-testid':'b',onClick:say('b')},'B'),h('input',{'data-testid':'q',value:'','aria-label':'Search'}),h('text',{'data-testid':'log'},log.value||'-'))}";
+
+fn named(name: &str) -> Key {
+    Key::from_command_name(name).unwrap()
+}
+
+#[test]
+fn remote_keys_reach_the_page_while_the_d_pad_moves_focus() {
+    let bench = Bench::with("test-key-commands-remote", REMOTE);
+    let page_key = |key: Key, repeat: bool| {
+        let taken = bench.host.key(key, false, repeat);
+        bench.settle();
+        taken
+    };
+    assert!(page_key(named("ChannelUp"), false));
+    assert!(page_key(named("ColorF0Red"), false));
+    assert!(
+        page_key(Key::Char('2'), false),
+        "a digit with nothing focused"
+    );
+    assert!(
+        !page_key(named("ChannelDown"), false),
+        "an unbound remote key falls through to the system"
+    );
+    assert_eq!(bench.text("log"), "ch+ red 2 ");
+    // The D-pad still moves focus and presses: traversal comes before any binding.
+    assert!(page_key(Key::Down, false));
+    assert!(page_key(Key::Down, false));
+    assert!(page_key(Key::Activate, false));
+    assert_eq!(
+        bench.text("log"),
+        "ch+ red 2 b ",
+        "focus moved to B and Enter pressed it"
+    );
+    assert!(
+        page_key(named("ChannelUp"), true),
+        "a repeating binding runs on repeat"
+    );
+    assert!(page_key(named("ColorF0Red"), true), "a held key is taken");
+    assert_eq!(bench.text("log"), "ch+ red 2 b ch+ ", "red does not repeat");
+}
+
+#[test]
+fn menu_goes_to_the_focused_context_menu_first_and_digits_stay_text_in_an_editor() {
+    let bench = Bench::with("test-key-commands-remote-menu", REMOTE);
+    let page_key = |key: Key| {
+        let taken = bench.host.key(key, false, false);
+        bench.settle();
+        taken
+    };
+    assert!(
+        page_key(Key::ContextMenu),
+        "nothing focused: the page's Menu"
+    );
+    assert!(page_key(Key::Tab));
+    assert!(
+        page_key(Key::ContextMenu),
+        "A sits in a row with onContextMenu"
+    );
+    assert!(page_key(Key::Tab));
+    assert!(
+        page_key(Key::ContextMenu),
+        "B has none around it: the page's again"
+    );
+    assert_eq!(bench.text("log"), "page-menu row-menu page-menu ");
+    bench.focus("q");
+    assert!(!bench.key(Key::Char('1')), "a digit is the editor's text");
+    assert!(
+        bench.key(named("ChannelUp")),
+        "a remote key is still the page's"
+    );
+    assert_eq!(bench.text("log"), "page-menu row-menu page-menu ch+ ");
+}
+
+#[test]
+fn bare_keys_are_never_an_editors_keys() {
+    for name in [
+        "ChannelUp",
+        "MediaPlayPause",
+        "ContextMenu",
+        "1",
+        "ArrowLeft",
+    ] {
+        assert!(Key::from_command_name(name).is_some(), "{name}");
+        assert_eq!(Key::from_editor_name(name), None, "{name}");
+    }
+    assert_eq!(Key::from_code(24), Some(named("ColorF0Red")));
+    assert_eq!(Key::from_code(41), Some(named("MediaRecord")));
+    assert_eq!(Key::from_code(42), None);
+}

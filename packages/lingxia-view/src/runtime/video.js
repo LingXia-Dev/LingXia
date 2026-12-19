@@ -5,6 +5,7 @@ import { report } from './actions.js';
 import { abortReason } from './abort.js';
 import { marksDropped } from './dropped.js';
 import { noteField, noteRead } from './memo.js';
+import { mark, KEYS } from './host-words.js';
 
 const fields = ['paused', 'ended', 'buffering', 'seeking', 'loadState', 'currentTime', 'duration', 'bufferedAhead',
   'videoWidth', 'videoHeight', 'playbackRate', 'volume', 'muted', 'quality', 'qualities', 'error', 'fullscreen'];
@@ -45,7 +46,52 @@ export function videoError(raw) {
 /** The name of the player shown full screen, or null. */
 export const fullscreenPlayer = () => fullscreenName;
 
-export function resetVideos() { fullscreenName = null; latest.clear(); syncOrientation(); }
+export function resetVideos() { fullscreenName = null; latest.clear(); claims.clear(); lastPlayed = null; claiming = false; syncOrientation(); }
+
+// Media keys: each mounted `useVideo` call site's player name, and the player that last played
+// with sound. Only one full screen or one that played with sound takes them: a muted hero leaves
+// them to the system.
+const claims = new Map();
+let lastPlayed = null;
+let claiming = false;
+const claimed = name => [...claims.values()].includes(name);
+const audible = name => { const state = latest.get(name); return !!state && !state.paused && !state.muted; };
+
+/** The player media keys drive: the one full screen, else one playing with sound, else the last that did. */
+export function mediaPlayer() {
+  if (fullscreenName !== null && claimed(fullscreenName)) return fullscreenName;
+  for (const name of claims.values()) if (audible(name)) return name;
+  return lastPlayed !== null && claimed(lastPlayed) ? lastPlayed : null;
+}
+
+// The host learns the bound keys at a commit: a change in whether a player takes media keys asks for one.
+function reclaim() {
+  const next = mediaPlayer() !== null;
+  if (next === claiming) return;
+  claiming = next;
+  mark(KEYS);
+  page.invalidated = true;
+}
+
+function claim(name) {
+  const entry = { commit() { if (!claims.has(entry)) { claims.set(entry, name); reclaim(); } }, dispose() { claims.delete(entry); reclaim(); } };
+  return entry;
+}
+
+const SEEK_STEP = 10;
+/** Media key `key` on player `name`, where the page binds none; failures are the player's to show. */
+export function mediaKey(name, key) {
+  const state = latest.get(name) ?? empty;
+  const run = (op, value = 0) => globalThis.__lingxiaVideoCommand?.(`name:${name}`, op, value, '');
+  if (key === 'MediaPlayPause' && state.ended) { run('seek', 0); run('play'); }
+  else if (key === 'MediaPlayPause') run(state.paused ? 'play' : 'pause');
+  else if (key === 'MediaPlay') run('play');
+  else if (key === 'MediaPause' || key === 'MediaStop') run('pause');
+  else if (state.duration !== null) {
+    const step = key === 'MediaFastForward' ? SEEK_STEP : -SEEK_STEP;
+    run('seek', Math.min(Math.max(state.currentTime + step, 0), state.duration));
+  }
+}
 
 // The window turns to the full-screen picture's shape once the picture has one, and stays free
 // for a square picture or one not yet known: guessing turns a tall clip sideways first.
@@ -72,6 +118,7 @@ function setFullscreen(name) {
   fullscreenName = name;
   page.invalidated = true;
   syncOrientation();
+  reclaim();
   for (const each of touched) for (const reader of readers.get(each) ?? []) {
     const { key, cell } = cellOf(reader.binding);
     if (page.locals.get(key) === cell) reader.binding.set({ ...reader.binding.value, fullscreen: fullscreenName === each });
@@ -87,16 +134,20 @@ export const playerName = handle => players.get(handle);
 export function useVideo() {
   if (arguments.length) throw Error('VIEW_VIDEO: useVideo takes no arguments');
   const key = hookKey('useVideo');
-  return player(key, siteName(key));
+  return player(key, siteName(key), true);
 }
 
 /** A handle on the player `name` another view already shows: the runtime's own full screen view. */
 export const usePlayer = name => player(hookKey('usePlayer'), name);
 
-function player(key, name) {
+function player(key, name, owner = false) {
   // A view mounted later (the full screen one) starts from the player's last state, not blank.
   const binding = local(key, latest.get(name) ?? empty, 'video');
   const { cell } = cellOf(binding);
+  if (owner) {
+    cell.videoClaim ??= claim(name);
+    render.candidate.resources.set(cell, { resource: cell.videoClaim, definition: null });
+  }
   let reader = cell.videoReader;
   if (!reader) {
     reader = cell.videoReader = { binding, read: new Set() };
@@ -177,6 +228,8 @@ const same = (a, b) => Object.is(a, b) || (typeof a === 'object' && typeof b ===
 export function videoStatus(name, status) {
   const next = Object.freeze({ ...status, fullscreen: fullscreenName === name, qualities: Object.freeze([...(status.qualities ?? [])]), error: videoError(status.error) });
   latest.set(name, next);
+  if (audible(name)) lastPlayed = name;
+  reclaim();
   if (name === fullscreenName) syncOrientation();
   const named = readers.get(name);
   for (const reader of named ?? []) {

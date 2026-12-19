@@ -38,7 +38,7 @@ pub use effects::{
     AccessibilityEffect, ClickInfo, Dispatch, Effect, HapticKind, PinchReport, PointerReport,
     Sample, WheelReport,
 };
-pub use keyboard::{CHAR_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
+pub use keyboard::{CHAR_BASE, DEVICE_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
 pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};
 
 /// What drove the last input. Core owns it so every platform agrees on when focus is visible:
@@ -218,8 +218,8 @@ pub struct ViewInteraction {
     contract_logged: std::collections::HashSet<(crate::semantics::contract::Rule, String, String)>,
     /// Last seen `focusRequest` counter per element identity, so each request fires once.
     focus_requests: std::collections::HashMap<String, u64>,
-    /// The keys the page's `useKeyCommand`s bind.
-    key_commands: Vec<Key>,
+    /// The keys the page's `useKeyCommand`s bind, each with whether it runs on key repeat.
+    key_commands: Vec<(Key, bool)>,
     /// The last command chord and when it arrived, to run a held one once.
     last_key_command: Option<(Key, std::time::Instant)>,
 }

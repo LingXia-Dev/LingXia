@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, reset, useLocal, useKeyCommand, keyCaps, takeKeyCommands, keyCommand } from '../src/internal.js';
+import { h, prepare, commit, reset, useLocal, useKeyCommand, useVideo, keyCaps, takeKeyCommands, keyCommand, dispatch, DIGIT_KEYS } from '../src/internal.js';
 import { decode } from './support/wire.mjs';
 
 const render = (view, env = {}) => { const out = decode(prepare(view, { env })); commit(); return out; };
-const bound = () => JSON.parse(takeKeyCommands());
+const taken = () => JSON.parse(takeKeyCommands());
+const bound = () => taken().map(([key]) => key);
 
 test('useKeyCommand tells the host its chords on change and runs the newest enabled binding', () => {
   reset();
@@ -100,4 +101,93 @@ test('arrow chords and Mod+Shift+V and C reach the host by name and run their co
   for (const keys of ['Mod+Shift+ArrowUp', 'Alt+ArrowDown', 'Mod+Shift+V', 'Mod+Shift+C']) assert.equal(keyCommand(keys), true, keys);
   assert.equal(keyCommand('Mod+Shift+ArrowDown'), false, 'nothing binds it');
   assert.deepEqual(log, ['up', 'alt-down', 'plain', 'copy-as']);
+});
+
+test('remote keys bind alone, one binding takes a list and hears which key ran, and repeat is the host\'s to honour', () => {
+  reset();
+  takeKeyCommands();
+  const log = [];
+  render(() => {
+    useKeyCommand(DIGIT_KEYS, digit => log.push(digit));
+    useKeyCommand('ChannelUp', key => log.push(key), { repeat: true });
+    useKeyCommand('ColorF0Red', () => log.push('red'));
+    useKeyCommand('ContextMenu', () => log.push('menu'));
+    return h('page', {});
+  });
+  const keys = new Map(taken());
+  assert.deepEqual([...keys.keys()].sort(), [...DIGIT_KEYS, 'ChannelUp', 'ColorF0Red', 'ContextMenu'].sort());
+  assert.equal(keys.get('ChannelUp'), true, 'a repeating binding tells the host');
+  assert.equal(keys.get('7'), false);
+  for (const key of ['7', '0', 'ChannelUp', 'ColorF0Red', 'ContextMenu']) assert.equal(keyCommand(key), true, key);
+  assert.deepEqual(log, ['7', '0', 'ChannelUp', 'red', 'menu']);
+  assert.throws(() => render(() => { useKeyCommand([], () => {}); return h('page', {}); }), /VIEW_KEY_COMMAND/);
+  assert.throws(() => render(() => { useKeyCommand(['1', 'Red'], () => {}); return h('page', {}); }), /VIEW_KEY_COMMAND/);
+  assert.throws(() => render(() => { useKeyCommand('1', () => {}, { repeat: 1 }); return h('page', {}); }), /VIEW_KEY_COMMAND/);
+  let caps;
+  render(() => { caps = [keyCaps('ChannelDown'), keyCaps('MediaPlayPause'), keyCaps('5'), keyCaps('ContextMenu')]; return h('page', {}); }, { os: 'android' });
+  assert.deepEqual(caps, [{ keys: ['CH−'], label: 'Channel Down' }, { keys: ['⏯'], label: 'Play/Pause' }, { keys: ['5'], label: '5' }, { keys: ['Menu'], label: 'Menu' }]);
+});
+
+const playing = { loadState: 'ready', currentTime: 30, duration: 90, paused: false, ended: false, buffering: false, seeking: false,
+  bufferedAhead: 4, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+
+function player(bindPlayPause) {
+  reset();
+  takeKeyCommands();
+  const commands = [], log = [];
+  globalThis.__lingxiaVideoCommand = (target, op, value) => { commands.push(op === 'seek' ? `seek ${value}` : op); return ''; };
+  let shown = true;
+  const view = () => {
+    const hero = useVideo();
+    if (bindPlayPause) useKeyCommand('MediaPlayPause', () => log.push('page'));
+    return h('page', {}, shown ? h('video', { player: hero, src: 'a.mp4' }) : null);
+  };
+  const Page = () => h(Hero, {});
+  const Hero = () => view();
+  const nodes = () => render(() => (shown ? h(Page, {}) : h('page', {})));
+  const report = status => {
+    const video = nodes().find(node => node.tag === 'video');
+    dispatch(video.props.onVideoEvent, JSON.stringify({ status: { ...playing, ...status }, events: [] }));
+    nodes();
+  };
+  return { commands, log, nodes, report, hide() { shown = false; nodes(); }, done() { delete globalThis.__lingxiaVideoCommand; } };
+}
+
+test('a page\'s player takes the media keys once it plays with sound, and leaves them when it goes', () => {
+  const { commands, nodes, report, hide, done } = player(false);
+  nodes();
+  assert.equal(takeKeyCommands(), 'null', 'a player that never played leaves media keys to the system');
+  report({ muted: true });
+  assert.equal(takeKeyCommands(), 'null', 'a muted autoplay does not take them');
+  report({});
+  const keys = new Map(taken());
+  assert.deepEqual([...keys.keys()], ['MediaFastForward', 'MediaPause', 'MediaPlay', 'MediaPlayPause', 'MediaRewind', 'MediaStop']);
+  assert.equal(keys.get('MediaFastForward'), true, 'fast forward repeats while held');
+  assert.equal(keys.get('MediaPlayPause'), false);
+  assert.equal(keyCommand('MediaPlayPause'), true);
+  assert.equal(keyCommand('MediaFastForward'), true);
+  assert.equal(keyCommand('MediaTrackNext'), false, 'next is the page\'s playlist, not the player\'s');
+  report({ paused: true, currentTime: 85 });
+  assert.equal(takeKeyCommands(), 'null', 'paused, it still was the last to play');
+  keyCommand('MediaPlayPause');
+  keyCommand('MediaFastForward');
+  keyCommand('MediaStop');
+  report({ paused: true, ended: true, currentTime: 90 });
+  keyCommand('MediaPlayPause');
+  report({ paused: false, duration: null });
+  keyCommand('MediaRewind');
+  assert.deepEqual(commands, ['pause', 'seek 40', 'play', 'seek 90', 'pause', 'seek 0', 'play'], 'a live stream does not seek');
+  hide();
+  assert.deepEqual(bound(), [], 'an unmounted player gives them back');
+  done();
+});
+
+test('a page binding of a media key wins over its player', () => {
+  const { commands, log, report, done } = player(true);
+  report({});
+  assert.equal(keyCommand('MediaPlayPause'), true);
+  assert.equal(keyCommand('MediaPause'), true);
+  assert.deepEqual(log, ['page']);
+  assert.deepEqual(commands, ['pause'], 'only the unbound key reached the player');
+  done();
 });

@@ -23,7 +23,7 @@ export { setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask } 
 export { AudioContext, AudioNode, AudioParam, AudioBuffer, AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, GainNode, StereoPannerNode, PannerNode, BiquadFilterNode, DynamicsCompressorNode, AudioDestinationNode, AudioListener, AudioSession } from './runtime/audio.js';
 export { useNow } from './runtime/clock.js';
 export { useTimer, useEvery } from './runtime/timers.js';
-export { useKeyCommand, keyCaps } from './runtime/key-commands.js';
+export { useKeyCommand, keyCaps, DIGIT_KEYS } from './runtime/key-commands.js';
 export { useAbortSignal } from './runtime/abort.js';
 export { reveal } from './runtime/reveal.js';
 export { haptics } from './runtime/haptic.js';
