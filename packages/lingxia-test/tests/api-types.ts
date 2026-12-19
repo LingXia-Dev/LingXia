@@ -430,8 +430,8 @@ failure.page?.instanceId?.toUpperCase();
 // Test clock and rollback that keeps chosen storage keys.
 test('clock', { restoreProfile: { keep: ['auth.*'] } }, async (t) => {
   const started: ClockState = await t.app.clock.install({ now: new Date(0) });
-  started.now.toFixed(); started.pending.toFixed();
-  const { now, fired, pending }: ClockAdvance = await t.app.clock.tick(3_000);
+  started.now.toFixed(); started.pendingCount.toFixed();
+  const { now, fired, pendingCount }: ClockAdvance = await t.app.clock.tick(3_000);
   const ran: ClockAdvance = await t.app.clock.runAll({ maxTimers: 10 });
   const set: ClockState = await t.app.clock.setSystemTime(Date.now());
   const off: void = await t.app.clock.uninstall();
@@ -444,7 +444,7 @@ test('clock', { restoreProfile: { keep: ['auth.*'] } }, async (t) => {
   await t.app.clock.tick('3s');
   // @ts-expect-error install resolves a ClockState, not a number.
   const asNumber: number = await t.app.clock.install();
-  void now; void fired; void pending; void ran; void set; void off; void dropped; void asNumber;
+  void now; void fired; void pendingCount; void ran; void set; void off; void dropped; void asNumber;
 });
 // @ts-expect-error keep is a list of globs.
 test('bad keep', { restoreProfile: { keep: 'auth.*' } }, async () => {});

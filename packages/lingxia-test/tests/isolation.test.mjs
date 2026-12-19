@@ -243,7 +243,7 @@ test("a scenario and a clock whose removal fails are cleanup errors, not swallow
     },
   };
   world.app.clock = {
-    async install() { return { now: 0, pending: 0 }; },
+    async install() { return { now: 0, pendingCount: 0 }; },
     async uninstall() { throw new Error("Logic did not answer"); },
   };
   installFakeHost(world);

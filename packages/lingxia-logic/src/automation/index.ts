@@ -2792,14 +2792,17 @@ export interface NetworkIdle {
   /** How long the call waited, in milliseconds. */
   waitedMs: number;
   /** The `fetch`es still on the wire, oldest first; URLs carry no credentials. */
-  pending: readonly {
-    /** The request's HTTP method. */
-    method: string;
-    /** The request's URL, without credentials. */
-    url: string;
-    /** How long the request has been on the wire, in milliseconds. */
-    ageMs: number;
-  }[];
+  pending: readonly PendingRequest[];
+}
+
+/** A `fetch` still on the wire when `NetworkDriver.idle()` returned. */
+export interface PendingRequest {
+  /** The request's HTTP method. */
+  method: string;
+  /** The request's URL, without credentials. */
+  url: string;
+  /** How long the request has been on the wire, in milliseconds. */
+  ageMs: number;
 }
 
 /**
@@ -2867,7 +2870,7 @@ export interface ClockState {
   /** Logic's `Date.now()` afterwards. */
   now: number;
   /** Timers still scheduled on the test clock. */
-  pending: number;
+  pendingCount: number;
 }
 
 /** What `tick` / `runAll` did. */
@@ -2897,7 +2900,7 @@ export interface ClockUninstallResult {
  */
 export interface ClockDriver {
   /**
-   * Put Logic on test time; resolves its state (`pending` is 0: timers
+   * Put Logic on test time; resolves its state (`pendingCount` is 0: timers
    * started before `install` keep real time).
    * @throws {E_CLOCK_INSTALLED} A clock is already installed.
    */

@@ -13,7 +13,7 @@ test("advance a Logic polling loop with the test clock", {
   const { app } = bindFixture(t, "AUT-CLOCK-001");
   await app.network.route(STATUS, { json: { online: true } });
 
-  expect(await app.clock.install({ now: START })).toEqual({ now: START, pending: 0 });
+  expect(await app.clock.install({ now: START })).toEqual({ now: START, pendingCount: 0 });
 
   // A poll every 3 s that awaits a routed fetch and its body before it
   // re-arms, as an app's status page would.
@@ -40,14 +40,14 @@ test("advance a Logic polling loop with the test clock", {
   await new Promise<void>((resolve) => setTimeout(resolve, 100));
   expect((await polls()).at).toEqual([]);
 
-  expect(await app.clock.tick(9_000)).toEqual({ now: START + 9_000, fired: 3, pending: 1 });
+  expect(await app.clock.tick(9_000)).toEqual({ now: START + 9_000, fired: 3, pendingCount: 1 });
   expect(await polls()).toEqual({
     at: [START + 3_000, START + 6_000, START + 9_000],
     online: [true, true, true],
   });
 
   // A time jump moves Date, not the timers.
-  expect(await app.clock.setSystemTime(START + 60_000)).toEqual({ now: START + 60_000, pending: 1 });
+  expect(await app.clock.setSystemTime(START + 60_000)).toEqual({ now: START + 60_000, pendingCount: 1 });
   const jumped = await app.clock.tick(2_999);
   expect(jumped.fired).toBe(0);
   const next = await app.clock.tick(1);
@@ -83,7 +83,7 @@ test("refuse a second install and calls without a clock", {
   });
   const drained = await app.clock.runAll();
   expect(drained.fired).toBe(2);
-  expect(drained.pending).toBe(0);
+  expect(drained.pendingCount).toBe(0);
   expect(await app.logic.eval(() => (globalThis as unknown as { __clockLog: string[] }).__clockLog)).toEqual(['outer', 'inner']);
 
   await app.logic.eval(() => {

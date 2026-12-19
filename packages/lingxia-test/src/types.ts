@@ -47,8 +47,9 @@ import type {
   ToastRecord,
   NavDriverTarget,
   NetworkIdle,
+  PendingRequest,
 } from "@lingxia/logic/automation";
-export type { NetworkIdle };
+export type { NetworkIdle, PendingRequest };
 
 /**
  * Every `code` a test can meet on a rejection or a failed test: the

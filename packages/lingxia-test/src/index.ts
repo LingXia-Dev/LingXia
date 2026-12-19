@@ -40,6 +40,7 @@ export type {
   NetworkCall,
   NetworkIdle,
   OpenApiRun,
+  PendingRequest,
   PageFailureMatch,
   ErrorLogMatch,
   PageHealthOptions,

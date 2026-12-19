@@ -276,7 +276,7 @@ pub(crate) enum Outcome {
     Installed,
     InvalidTime,
     Busy,
-    Limit { fired: u64, pending: u64 },
+    Limit { fired: u64, pending_count: u64 },
     Other(String),
 }
 
@@ -289,7 +289,10 @@ pub(crate) fn outcome(value: Value) -> Outcome {
         Some("busy") => Outcome::Busy,
         Some("limit") => Outcome::Limit {
             fired: value.get("fired").and_then(Value::as_u64).unwrap_or(0),
-            pending: value.get("pending").and_then(Value::as_u64).unwrap_or(0),
+            pending_count: value
+                .get("pendingCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
         },
         Some(other) => Outcome::Other(other.to_string()),
     }
@@ -316,15 +319,18 @@ fn reject(outcome: Outcome, op: &str) -> rong::RongJSError {
         Outcome::Busy => crate::error::invalid_state(format!(
             "clock.{op} called while the clock is still advancing; await the previous call"
         )),
-        Outcome::Limit { fired, pending } => crate::error::invalid_state(if op == "tick" {
+        Outcome::Limit {
+            fired,
+            pending_count,
+        } => crate::error::invalid_state(if op == "tick" {
             format!(
                 "clock.tick fired {fired} timers, its limit for one call, before reaching the \
-                 target time; {pending} are still pending: a short setInterval or a timer that \
+                 target time; {pending_count} are still pending: a short setInterval or a timer that \
                  re-arms itself fires too often for one tick; tick in smaller steps"
             )
         } else {
             format!(
-                "clock.{op} fired {fired} timers and {pending} are still pending: a setInterval \
+                "clock.{op} fired {fired} timers and {pending_count} are still pending: a setInterval \
                  or a timer that re-arms itself never lets the queue empty; advance with \
                  tick(ms) instead"
             )
@@ -364,7 +370,8 @@ pub(crate) struct ClockState {
     /// Fake epoch milliseconds.
     pub(crate) now: f64,
     /// Timers still scheduled on the fake clock.
-    pub(crate) pending: f64,
+    #[js_name = "pendingCount"]
+    pub(crate) pending_count: f64,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -374,7 +381,8 @@ struct ClockAdvance {
     /// Timers fired by this call.
     fired: f64,
     /// Timers still scheduled on the fake clock.
-    pending: f64,
+    #[js_name = "pendingCount"]
+    pending_count: f64,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -391,7 +399,7 @@ fn number(value: &Value, key: &str) -> f64 {
 pub(crate) fn state(value: &Value) -> ClockState {
     ClockState {
         now: number(value, "now"),
-        pending: number(value, "pending"),
+        pending_count: number(value, "pendingCount"),
     }
 }
 
@@ -399,7 +407,7 @@ fn advance(value: Value) -> ClockAdvance {
     ClockAdvance {
         now: number(&value, "now"),
         fired: number(&value, "fired"),
-        pending: number(&value, "pending"),
+        pending_count: number(&value, "pendingCount"),
     }
 }
 

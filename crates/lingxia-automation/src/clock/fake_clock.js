@@ -200,7 +200,7 @@
     c.watch = realSetInterval(function () {
       if (clock === c && !leased(c.token)) uninstallClock(c);
     }, WATCH_MS);
-    return { ok: true, now: c.wall, pending: 0 };
+    return { ok: true, now: c.wall, pendingCount: 0 };
   };
 
   const uninstallClock = function (c) {
@@ -237,7 +237,7 @@
       for (;;) {
         const next = earliest(c);
         if (next === null || (target !== null && next.at > target)) break;
-        if (fired >= limit) return { error: 'limit', fired, pending: c.timers.size, now: c.wall };
+        if (fired >= limit) return { error: 'limit', fired, pendingCount: c.timers.size, now: c.wall };
         advanceTo(c, next.at);
         fire(c, next);
         fired++;
@@ -249,7 +249,7 @@
         await settle(c);
         if (clock !== c) return { error: 'not_installed' };
       }
-      return { ok: true, now: c.wall, fired, pending: c.timers.size };
+      return { ok: true, now: c.wall, fired, pendingCount: c.timers.size };
     } finally {
       c.busy = false;
     }
@@ -270,12 +270,12 @@
       const wall = parseTime(time, c.saved.Date);
       if (Number.isNaN(wall)) return { error: 'invalid_time' };
       c.wall = wall;
-      return { ok: true, now: c.wall, pending: c.timers.size };
+      return { ok: true, now: c.wall, pendingCount: c.timers.size };
     },
     state(token) {
       const c = owned(token);
       if (c === null) return { installed: clock !== null, owned: false };
-      return { installed: true, owned: true, now: c.wall, pending: c.timers.size };
+      return { installed: true, owned: true, now: c.wall, pendingCount: c.timers.size };
     },
     // Uninstall whatever clock is installed: the caller's run is ending or
     // replacing it, and nothing else may keep the app on fake time.
