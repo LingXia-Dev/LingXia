@@ -107,6 +107,34 @@ mod tests {
         assert_eq!(read("new Intl.PluralRules('ar').select(2)"), "two");
     }
 
+    /// The parts `@lingxia/logic/time` reads (`dateParts`), on whichever engine this host runs.
+    #[test]
+    fn a_page_reads_numeric_date_parts_in_a_zone() {
+        let runtime = super::super::RongJS::runtime();
+        let context = runtime.context();
+        install(&context).unwrap();
+        let read = |script: &str| -> String { context.eval(Source::from_bytes(script)).unwrap() };
+        let parts = |zone: &str| {
+            read(&format!(
+                "new Intl.DateTimeFormat('en-US', {{ timeZone: '{zone}', hourCycle: 'h23', \
+                 weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric', \
+                 hour: 'numeric', minute: 'numeric', second: 'numeric' }})\
+                 .formatToParts(Date.UTC(2026, 11, 31, 16, 30, 5))\
+                 .filter((p) => p.type !== 'literal')\
+                 .map((p) => p.type + '=' + (p.type === 'weekday' ? p.value : p.type === 'hour' ? Number(p.value) % 24 : Number(p.value)))\
+                 .sort().join(' ')"
+            ))
+        };
+        assert_eq!(
+            parts("Asia/Shanghai"),
+            "day=1 hour=0 minute=30 month=1 second=5 weekday=Fri year=2027"
+        );
+        assert_eq!(
+            parts("America/New_York"),
+            "day=31 hour=11 minute=30 month=12 second=5 weekday=Thu year=2026"
+        );
+    }
+
     #[test]
     fn a_page_segments_text_with_the_embedded_rules() {
         if !<super::super::Active as super::super::Engine>::PAGE_INTL {
