@@ -79,18 +79,21 @@ page('broken', `export function render() {
 `);
 const codes = text => [...new Set(text.split('\n').map(line => /(pages\/broken\/index\.tsx:\d+:\d+: VIEW_\w+)/.exec(line.replaceAll('\\', '/'))?.[1]).filter(Boolean))].sort();
 const fromCli = codes(build(false).output);
-const node = await import(pathToFileURL(path.join(pkg, 'compiler/index.mjs')).href);
-let nodeText = '';
-const warn = console.warn;
-console.warn = (...args) => { nodeText += `${args.join(' ')}\n`; };
+// In a child: the compiler loads native bindings from the temp app, and Windows keeps a loaded
+// one locked until its process exits, so the cleanup below could not remove it.
+const nodeBuild = path.join(root, 'node-build.mjs');
+fs.writeFileSync(nodeBuild, `
+const node = await import(${JSON.stringify(pathToFileURL(path.join(pkg, 'compiler/index.mjs')).href)});
 try {
-  await node.buildPages(app, ['pages/broken/index.tsx'], path.join(root, 'node-out'), {}, { messages: null, inputsRecord: path.join(root, 'node-inputs.json') });
-  assert.fail('Node built the broken page');
+  await node.buildPages(${JSON.stringify(app)}, ['pages/broken/index.tsx'], ${JSON.stringify(path.join(root, 'node-out'))}, {}, { messages: null, inputsRecord: ${JSON.stringify(path.join(root, 'node-inputs.json'))} });
+  console.log('BUILT');
 } catch (error) {
-  nodeText += String(error?.message ?? error);
-} finally {
-  console.warn = warn;
+  console.error(String(error?.message ?? error));
 }
+`);
+const nodeRun = spawnSync(process.execPath, [nodeBuild], { cwd: app, encoding: 'utf8', timeout: 600_000 });
+const nodeText = `${nodeRun.stdout}\n${nodeRun.stderr}`;
+assert.doesNotMatch(nodeRun.stdout, /BUILT/, 'Node built the broken page');
 const fromNode = codes(nodeText);
 assert.ok(fromCli.length >= 3, `the CLI reported too little:\n${fromCli.join('\n')}`);
 assert.deepEqual(fromCli, fromNode, nodeText);
