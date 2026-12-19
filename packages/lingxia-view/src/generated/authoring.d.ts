@@ -661,7 +661,7 @@ export interface Video {
  * A player this page owns, for one or more `<video player>` to show. With no `<video>` showing it, a
  * command rejects `E_NOT_SUPPORTED` (`videoPlayerMissing`); once the calling component unmounts, a
  * command does nothing and rejects `E_ABORT`. A media key no `useKeyCommand` binds drives the player
- * full screen, else one playing with sound, else the last that did: play/pause (from the start once
+ * full screen, else one playing with sound, else the last that did, while its page shows: play/pause (from the start once
  * ended), play, pause, stop pauses, fast forward and rewind seek 10 s and repeat while held. With
  * none of these, the key stays the system's.
  */
@@ -1066,14 +1066,15 @@ export type KeyCommandKey =
  * `Alt` is ⌥ on Apple; with Shift, C and V bind too (plain ⌘C and ⌘V stay with editing).
  */
 export type KeyChordName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord;
-/** A TV remote's color, channel, info, guide or subtitle key; Android and HarmonyOS deliver them. */
+/** A TV remote's color, channel, info, guide or subtitle key. Android and HarmonyOS deliver them; Windows only ChannelUp and ChannelDown. */
 export type RemoteKeyName =
   | "ColorF0Red" | "ColorF1Green" | "ColorF2Yellow" | "ColorF3Blue"
   | "ChannelUp" | "ChannelDown" | "Info" | "Guide" | "Subtitle";
 /**
  * A media key, from a remote, a keyboard or a wired headset button, while the page is in front.
  * Android, HarmonyOS and Windows deliver them; Apple platforms give media keys only to a Now Playing
- * session, so a binding there never runs.
+ * session, so a binding there never runs. A wired headset's button is `MediaPlayPause` only where the
+ * page binds it.
  */
 export type MediaKeyName =
   | "MediaPlayPause" | "MediaPlay" | "MediaPause" | "MediaStop" | "MediaTrackNext" | "MediaTrackPrevious"
@@ -1082,6 +1083,13 @@ export type MediaKeyName =
 export type KeyCommandName = KeyChordName | PlainArrowKey | "ContextMenu" | KeyDigit | RemoteKeyName | MediaKeyName;
 /** A key as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow"; a remote key `["CH+"]`, "Channel Up". */
 export interface KeyCaps { readonly keys: readonly string[]; readonly label: string }
+/** `useKeyCommand`'s options. */
+export interface KeyCommandOptions {
+  /** @default true */
+  enabled?: boolean;
+  /** Runs again while the key is held. @default false */
+  repeat?: boolean;
+}
 /**
  * While mounted and `enabled` (by default), a press of `key`, or of any key listed, calls `run` once;
  * with `repeat`, a held key calls it again at the key-repeat rate, `details.repeat` true. There is no
@@ -1090,14 +1098,14 @@ export interface KeyCaps { readonly keys: readonly string[]; readonly label: str
  *   an editor, a slider, a menu, list or tree, an `onContextMenu`. The page gets what focus leaves.
  * - A remote or media key means nothing to focus and always reaches the page. A media key no binding
  *   takes goes to the full-screen video, else to the video or `lx.audio` player playing with sound,
- *   else to the one that last did.
+ *   else to the one that last did, while its page shows.
  * @example
  * useKeyCommand("ChannelUp", () => tune(1));
  * useKeyCommand(DIGIT_KEYS, digit => enterChannel(digit));
  */
 export declare function useKeyCommand<K extends KeyCommandName>(
   key: K | readonly K[], run: (key: K, details: { readonly repeat: boolean }) => void,
-  options?: { enabled?: boolean; repeat?: boolean },
+  options?: KeyCommandOptions,
 ): void;
 /** In render: `key`'s caps on this platform, for a `<Kbd>` that shows it. */
 export declare function keyCaps(key: KeyCommandName): KeyCaps;

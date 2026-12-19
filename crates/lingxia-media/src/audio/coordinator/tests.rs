@@ -1516,9 +1516,19 @@ fn media_keys_go_to_what_sounds_else_to_what_last_did() {
     let mut h = Harness::new(phone());
     let owner = |h: &Harness| {
         h.coordinator
-            .media_owner()
+            .media_keys()
             .lock()
             .unwrap()
+            .owner
+            .as_ref()
+            .map(|target| target.owner.clone())
+    };
+    let player = |h: &Harness| {
+        h.coordinator
+            .media_keys()
+            .lock()
+            .unwrap()
+            .player
             .as_ref()
             .map(|target| target.owner.clone())
     };
@@ -1531,11 +1541,31 @@ fn media_keys_go_to_what_sounds_else_to_what_last_did() {
     );
     h.playing(&mut p);
     assert_eq!(owner(&h), Some(MediaOwner::Player(1)));
+    // A muted video plays without sounding: it is never reported audible.
+    h.take();
+    h.native(NativeEvent::Video {
+        component_id: "gpu:1/muted".into(),
+        playing: false,
+    });
+    assert_eq!(
+        owner(&h),
+        Some(MediaOwner::Player(1)),
+        "a muted video takes none"
+    );
+    assert!(
+        !h.take().contains(&Command::PlayerPause { id: 1 }),
+        "nor the sounding player's focus"
+    );
     h.native(NativeEvent::Video {
         component_id: "gpu:1/hero".into(),
         playing: true,
     });
     assert_eq!(owner(&h), Some(MediaOwner::Video("1/hero".into())));
+    assert_eq!(
+        player(&h),
+        Some(MediaOwner::Player(1)),
+        "the player that last sounded takes what the video declines"
+    );
     h.native(NativeEvent::Video {
         component_id: "gpu:1/hero".into(),
         playing: false,
@@ -1566,4 +1596,5 @@ fn media_keys_go_to_what_sounds_else_to_what_last_did() {
     assert_eq!(owner(&h), Some(MediaOwner::Player(1)));
     h.command(&p, PlayerCommand::Dispose);
     assert_eq!(owner(&h), None, "a disposed player gives them back");
+    assert_eq!(player(&h), None);
 }

@@ -14,7 +14,7 @@ pub use coordinator::{
     HostEvent, ItemReason, MediaOwner, OwnerId, PlayerCommand, PlayerEvent, PlayerOptions,
     PlayerSnapshot, QueueEntry, Reply, SoundEvent, SoundOptions, VoiceParams,
 };
-pub use runtime::{AudioRuntime, PlayerHandle, SoundHandle, get, start};
+pub use runtime::{AudioRuntime, MediaSeek, PlayerHandle, SoundHandle, VideoMediaKey, get, start};
 pub use types::{
     AudioError, AudioErrorCode, Focus, Interruption, InterruptionPhase, InterruptionReason,
     OutputRequest, PlayerStatus, Repeat, Route, RouteChange, RouteOutput, RouteReason,

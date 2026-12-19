@@ -311,6 +311,7 @@ pub(crate) fn route_media_key(name: &str, repeat: bool) -> bool {
 }
 
 /// What one press of fast-forward or rewind moves, in seconds, and how often a held one steps.
+/// The host's `lx.audio` players step by the same rule through [`media_seek`].
 const MEDIA_SEEK_STEP: f64 = 10.0;
 const MEDIA_SEEK_INTERVAL: Duration = Duration::from_millis(200);
 
@@ -318,14 +319,20 @@ const MEDIA_SEEK_INTERVAL: Duration = Duration::from_millis(200);
 static MEDIA_SEEK: Mutex<Option<(String, f64, Instant)>> = Mutex::new(None);
 
 /// Media key `name` on player `key`; `false` when the player has no such command (a live stream
-/// does not seek). A held key repeats only fast-forward and rewind.
+/// does not seek), or its page is hidden or its box out of view, so the key goes elsewhere. A
+/// held key repeats only fast-forward and rewind.
 pub fn media_key(key: &str, name: &str, repeat: bool) -> bool {
     let status = {
         let players = players();
-        match players.get(key).map(|entry| &entry.state) {
-            Some(State::Ready(player)) => player.status(),
-            Some(_) => Status::default(),
-            None => return false,
+        let Some(entry) = players.get(key) else {
+            return false;
+        };
+        if entry.parked || is_hidden(key) {
+            return false;
+        }
+        match &entry.state {
+            State::Ready(player) => player.status(),
+            _ => Status::default(),
         }
     };
     let ops = match name {
@@ -333,12 +340,8 @@ pub fn media_key(key: &str, name: &str, repeat: bool) -> bool {
             let Some(duration) = status.duration.filter(|d| d.is_finite()) else {
                 return false;
             };
-            let step = if name == "MediaRewind" {
-                -MEDIA_SEEK_STEP
-            } else {
-                MEDIA_SEEK_STEP
-            };
-            match seek_step(key, status.current_time, duration, step, repeat) {
+            let forward = name == "MediaFastForward";
+            match media_seek(key, status.current_time, duration, forward, repeat) {
                 Some(target) => vec![VideoOp::Seek(target)],
                 None => return true,
             }
@@ -358,10 +361,21 @@ pub fn media_key(key: &str, name: &str, repeat: bool) -> bool {
     true
 }
 
-/// Where a fast-forward or rewind of `step` seconds goes; `None` while a held key waits out the
-/// interval. A held key steps from where the last step went: the position moves only once a seek
-/// lands.
-fn seek_step(key: &str, position: f64, duration: f64, step: f64, repeat: bool) -> Option<f64> {
+/// Where a fast-forward or rewind on player `key` goes, in seconds; `None` while a held key waits
+/// out the interval. A held key steps from where the last step went: the position moves only
+/// once a seek lands.
+pub fn media_seek(
+    key: &str,
+    position: f64,
+    duration: f64,
+    forward: bool,
+    repeat: bool,
+) -> Option<f64> {
+    let step = if forward {
+        MEDIA_SEEK_STEP
+    } else {
+        -MEDIA_SEEK_STEP
+    };
     let mut held = MEDIA_SEEK.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
     let base = match held.as_ref() {
@@ -5244,32 +5258,57 @@ mod park_tests {
         clip.drawn();
         assert!(!clip.paused());
     }
+
+    #[test]
+    fn a_hidden_pages_or_parked_video_declines_media_keys() {
+        let clip = Clip::playing(7_800_008);
+        assert!(media_key(&clip.key, "MediaPlayPause", false));
+        assert!(clip.paused());
+        command(&clip.key, VideoOp::Play).unwrap();
+
+        set_hidden(clip.scope, true);
+        let ops = clip.ops();
+        assert!(
+            !media_key(&clip.key, "MediaPlayPause", false),
+            "a hidden page's video leaves the key to what can be heard"
+        );
+        assert_eq!(clip.ops(), ops);
+        set_hidden(clip.scope, false);
+        assert!(!clip.paused());
+
+        let start = Instant::now();
+        clip.out(start);
+        clip.out(start + PARK_AFTER);
+        assert!(clip.parked());
+        assert!(!media_key(&clip.key, "MediaPlayPause", false));
+        assert!(clip.parked(), "the declined key leaves the park as it was");
+    }
 }
 
 #[cfg(test)]
 mod media_key_tests {
-    use super::seek_step;
+    use super::media_seek;
 
     #[test]
     fn a_held_seek_key_steps_from_its_last_target_once_per_interval() {
         let key = "media-key-test/hero";
-        assert_eq!(seek_step(key, 30.0, 90.0, 10.0, false), Some(40.0));
+        assert_eq!(media_seek(key, 30.0, 90.0, true, false), Some(40.0));
         assert_eq!(
-            seek_step(key, 30.0, 90.0, 10.0, true),
+            media_seek(key, 30.0, 90.0, true, true),
             None,
             "a repeat within the interval waits"
         );
         std::thread::sleep(super::MEDIA_SEEK_INTERVAL);
         assert_eq!(
-            seek_step(key, 30.0, 90.0, 10.0, true),
+            media_seek(key, 30.0, 90.0, true, true),
             Some(50.0),
             "from the last target, not the stale position"
         );
         assert_eq!(
-            seek_step(key, 85.0, 90.0, 10.0, false),
+            media_seek(key, 85.0, 90.0, true, false),
             Some(90.0),
             "a press starts again from the position and stops at the end"
         );
-        assert_eq!(seek_step(key, 4.0, 90.0, -10.0, false), Some(0.0));
+        assert_eq!(media_seek(key, 4.0, 90.0, false, false), Some(0.0));
     }
 }

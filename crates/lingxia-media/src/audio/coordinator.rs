@@ -74,7 +74,15 @@ pub(crate) struct MediaTarget {
     pub snapshot: Option<Arc<Mutex<PlayerSnapshot>>>,
 }
 
-#[derive(Debug, Clone)]
+/// Who media keys command, kept current after every input.
+#[derive(Clone, Default)]
+pub(crate) struct MediaKeys {
+    pub owner: Option<MediaTarget>,
+    /// The `lx.audio` player that sounds or last did: it takes a key the owning video declines.
+    pub player: Option<MediaTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum PlayerCommand {
     SetQueue {
         items: Vec<QueueEntry>,
@@ -449,7 +457,7 @@ pub struct Coordinator {
     web_audio: HashMap<String, WebAudio>,
     next_req: u64,
     next_start: u64,
-    media_owner: Arc<Mutex<Option<MediaTarget>>>,
+    media_keys: Arc<Mutex<MediaKeys>>,
 }
 
 impl Coordinator {
@@ -474,52 +482,68 @@ impl Coordinator {
             web_audio: HashMap::new(),
             next_req: 1,
             next_start: 1,
-            media_owner: Arc::default(),
+            media_keys: Arc::default(),
         }
     }
 
-    /// Who media keys command, kept current after every input.
-    pub(crate) fn media_owner(&self) -> Arc<Mutex<Option<MediaTarget>>> {
-        self.media_owner.clone()
+    pub(crate) fn media_keys(&self) -> Arc<Mutex<MediaKeys>> {
+        self.media_keys.clone()
     }
 
     fn refresh_media_owner(&mut self) {
-        let players = self.players.iter().filter_map(|(id, p)| {
-            let sounding = p.live && {
-                let snap = p.snap();
-                !snap.muted && snap.volume > 0.0
-            };
-            sounding.then(|| {
-                let target = MediaTarget {
-                    owner: MediaOwner::Player(*id),
-                    snapshot: Some(p.shared.clone()),
+        let player = self
+            .players
+            .iter()
+            .filter_map(|(id, p)| {
+                let sounding = p.live && {
+                    let snap = p.snap();
+                    !snap.muted && snap.volume > 0.0
                 };
-                (p.started, target)
+                sounding.then(|| {
+                    let target = MediaTarget {
+                        owner: MediaOwner::Player(*id),
+                        snapshot: Some(p.shared.clone()),
+                    };
+                    (p.started, target)
+                })
             })
-        });
-        let videos = self.videos.iter().filter_map(|(id, v)| {
-            let key = id.strip_prefix("gpu:")?;
-            let target = MediaTarget {
-                owner: MediaOwner::Video(key.to_owned()),
-                snapshot: None,
-            };
-            v.live.then_some((v.started, target))
-        });
-        let sounding = players.chain(videos).max_by_key(|(started, _)| *started);
-        let mut owner = self.media_owner.lock().unwrap_or_else(|e| e.into_inner());
-        match sounding {
-            Some((_, now)) => *owner = Some(now),
-            // The one that last sounded keeps the keys while it exists.
-            None => {
-                if let Some(MediaTarget {
-                    owner: MediaOwner::Player(id),
-                    ..
-                }) = *owner
-                    && !self.players.contains_key(&id)
-                {
-                    *owner = None;
-                }
-            }
+            .max_by_key(|(started, _)| *started);
+        // A video is listed only while it sounds: a muted one never takes the keys.
+        let video = self
+            .videos
+            .iter()
+            .filter_map(|(id, v)| {
+                let key = id.strip_prefix("gpu:")?;
+                let target = MediaTarget {
+                    owner: MediaOwner::Video(key.to_owned()),
+                    snapshot: None,
+                };
+                v.live.then_some((v.started, target))
+            })
+            .max_by_key(|(started, _)| *started);
+        let mut keys = self.media_keys.lock().unwrap_or_else(|e| e.into_inner());
+        // The one that last sounded keeps the keys while it exists.
+        let gone = |target: &Option<MediaTarget>| {
+            matches!(
+                target,
+                Some(MediaTarget { owner: MediaOwner::Player(id), .. }) if !self.players.contains_key(id)
+            )
+        };
+        if gone(&keys.player) {
+            keys.player = None;
+        }
+        if gone(&keys.owner) {
+            keys.owner = None;
+        }
+        if let Some((_, now)) = &player {
+            keys.player = Some(now.clone());
+        }
+        if let Some((_, now)) = [player, video]
+            .into_iter()
+            .flatten()
+            .max_by_key(|(started, _)| *started)
+        {
+            keys.owner = Some(now);
         }
     }
 

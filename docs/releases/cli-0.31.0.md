@@ -103,7 +103,7 @@ file list`. Change:
 | `getWifiList` / `connectWifi` / `getConnectedWifi` / `onWifiConnected` | `lx.network.wifi.list` / `connect` / `current` / `onConnected`; `startWifi`/`stopWifi` are gone |
 | `getAppInfo` / `getDeviceInfo` / `host.getBaseInfo` | `lx.app.info` / `lx.device.info` / `lx.host.info` (properties) |
 | `getScreenInfo` / `getSystemSetting` / `getLocation` | `lx.device.screen` / `lx.device.systemSettings` / `lx.device.location` |
-| `onDeviceOrientationChange` / `onKeyDown` / `onKeyUp` | `lx.device.orientation.watch` / `lx.device.onKeyDown` / `onKeyUp` |
+| `onDeviceOrientationChange` / `onKeyDown` / `onKeyUp` | `lx.device.orientation.watch` / `useKeyCommand` in a GPU View; a WebView page's own `keydown` |
 | `vibrateShort` / `vibrateLong` | `lx.device.haptics('short' \| 'long')` |
 | `makePhoneCall({ phoneNumber })` | `await lx.openExternal('tel:…')`; rejects `E_NOT_FOUND` (`reason: 'noAppForUrl'`) where nothing can call |
 | `scanCode` / `pickMedia` / `pickFile(s)` / `pickDirectory` | `lx.pick.code` / `lx.pick.media` / `lx.pick.file(s)` / `lx.pick.directory` |

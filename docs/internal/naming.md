@@ -45,7 +45,9 @@ plant violations of each rule and require every one caught.
 8. **Slots and functions**: `render<Part>(data)`, `format<X>`, `get<X>`; `label` and `<part>Label`
    are strings, or a function of what they describe returning one; `children` is the main slot;
    `<x>Content` and `<x>End` are slots typed as a child. A part the app supplies is a slot, and
-   passing it is the switch: no `has<Part>` beside it.
+   passing it is the switch: no `has<Part>` beside it. An exported constant value (a list, number or
+   string: `DIGIT_KEYS`) is UPPER_SNAKE; a namespace of functions (`format`, `performance`) is
+   camelCase.
 9. **Liuli's shape**: each union a prop takes is exported as `<Component><Prop>`; every type a public
    prop names is exported, and internal state and context types are not; `initial<X>` names only a
    one-off target (`initialFocus`), a starting state being `default<X>`; one name keeps one default

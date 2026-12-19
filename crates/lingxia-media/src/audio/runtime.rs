@@ -1,24 +1,21 @@
 //! The coordinator's worker thread and its handles.
 
 use super::coordinator::{
-    Coordinator, HostEvent, Input, MediaOwner, MediaTarget, OwnerId, PlayerCommand, PlayerEvent,
-    PlayerOptions, PlayerSnapshot, SoundEvent, SoundOptions, VoiceParams,
+    Coordinator, HostEvent, Input, MediaKeys, MediaOwner, MediaTarget, OwnerId, PlayerCommand,
+    PlayerEvent, PlayerOptions, PlayerSnapshot, SoundEvent, SoundOptions, VoiceParams,
 };
 use super::types::{AudioError, AudioErrorCode, PlayerStatus, Route};
 use lingxia_platform::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::oneshot;
 
 pub struct AudioRuntime {
     tx: Sender<Input>,
     route: Arc<Mutex<Route>>,
-    media_owner: Arc<Mutex<Option<MediaTarget>>>,
-    /// A held seek key's target: (player, position ms, when last sent).
-    media_seek: Mutex<Option<(u64, i64, Instant)>>,
+    media_keys: Arc<Mutex<MediaKeys>>,
     capabilities: AudioDeviceCapabilities,
     next_id: AtomicU64,
 }
@@ -50,9 +47,10 @@ pub fn get() -> Option<&'static AudioRuntime> {
     RUNTIME.get().and_then(|runtime| runtime.as_ref().ok())
 }
 
-/// What one press of fast-forward or rewind moves, and how often a held one steps.
-const MEDIA_SEEK_MS: i64 = 10_000;
-const MEDIA_SEEK_INTERVAL: Duration = Duration::from_millis(200);
+/// Where a fast-forward (`true`) or rewind on player `owner`, at `position` of `duration`
+/// seconds, goes; `None` while a held key waits out its interval. `repeat` marks a held key.
+pub type MediaSeek =
+    fn(owner: &str, position: f64, duration: f64, forward: bool, repeat: bool) -> Option<f64>;
 
 impl AudioRuntime {
     fn spawn(backend: Arc<dyn AudioBackend>) -> Result<Self, AudioError> {
@@ -80,7 +78,7 @@ impl AudioRuntime {
             }
         });
         let mut coordinator = Coordinator::new(sink, capabilities, route.clone());
-        let media_owner = coordinator.media_owner();
+        let media_keys = coordinator.media_keys();
         std::thread::Builder::new()
             .name("lx-audio".into())
             .spawn(move || {
@@ -122,8 +120,7 @@ impl AudioRuntime {
         Ok(Self {
             tx,
             route,
-            media_owner,
-            media_seek: Mutex::new(None),
+            media_keys,
             capabilities,
             next_id: AtomicU64::new(1),
         })
@@ -180,69 +177,29 @@ impl AudioRuntime {
         self.post(Input::Player { id, req, command });
     }
 
-    /// The player or GPU `<video>` an unbound media key commands now.
-    pub fn media_owner(&self) -> Option<MediaOwner> {
-        Some(self.media_owner.lock().ok()?.as_ref()?.owner.clone())
-    }
-
-    /// Sends media key `name` (`MediaPlayPause`…) to the `lx.audio` player that owns media keys;
-    /// false when that is not a player or the player has no such command.
-    pub fn player_media_key(&self, name: &str, repeat: bool) -> bool {
-        let Some(MediaTarget {
-            owner: MediaOwner::Player(id),
-            snapshot: Some(shared),
-        }) = self.media_owner.lock().ok().and_then(|owner| owner.clone())
-        else {
-            return false;
-        };
-        let snapshot = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let playing = snapshot.status == PlayerStatus::Playing;
-        let command = match name {
-            "MediaPlayPause" if playing => PlayerCommand::Pause,
-            "MediaPlayPause" | "MediaPlay" => PlayerCommand::Play,
-            "MediaPause" => PlayerCommand::Pause,
-            "MediaStop" => PlayerCommand::Stop,
-            "MediaTrackNext" if !repeat => PlayerCommand::Next,
-            "MediaTrackPrevious" if !repeat => PlayerCommand::Previous,
-            "MediaTrackNext" | "MediaTrackPrevious" => return true,
-            "MediaFastForward" | "MediaRewind" => {
-                let Some(duration) = snapshot.duration_ms else {
-                    return false;
-                };
-                let step = if name == "MediaRewind" {
-                    -MEDIA_SEEK_MS
-                } else {
-                    MEDIA_SEEK_MS
-                };
-                let mut seek = self.media_seek.lock().unwrap_or_else(|e| e.into_inner());
-                let now = Instant::now();
-                // A held key steps from where the last step went, not from the position, which
-                // moves only once the seek lands; one step per interval.
-                let base = match *seek {
-                    Some((player, target, at)) if repeat && player == id => {
-                        if now.duration_since(at) < MEDIA_SEEK_INTERVAL {
-                            return true;
-                        }
-                        target
-                    }
-                    _ => snapshot.position_ms as i64,
-                };
-                let target = (base + step).clamp(0, duration as i64);
-                *seek = Some((id, target, now));
-                PlayerCommand::Seek(target as u64)
+    /// Sends unbound media key `name` (`MediaPlayPause`…) to the player or GPU `<video>` that
+    /// sounds, else to the one that last did; a video that declines it (its page is hidden)
+    /// leaves it to the `lx.audio` player that last sounded. False when nothing takes it.
+    pub fn media_key(
+        &self,
+        name: &str,
+        repeat: bool,
+        video: VideoMediaKey,
+        seek: MediaSeek,
+    ) -> bool {
+        let keys = self
+            .media_keys
+            .lock()
+            .map(|keys| keys.clone())
+            .unwrap_or_default();
+        match route_media_key(&keys, name, repeat, video, seek) {
+            MediaKeyRoute::Declined => false,
+            MediaKeyRoute::Taken => true,
+            MediaKeyRoute::Player(id, command) => {
+                self.player_command(id, self.next_id(), command);
+                true
             }
-            _ => return false,
-        };
-        if repeat
-            && matches!(
-                command,
-                PlayerCommand::Play | PlayerCommand::Pause | PlayerCommand::Stop
-            )
-        {
-            return true;
         }
-        self.player_command(id, self.next_id(), command);
-        true
     }
 
     pub fn load_sound(&self, owner: OwnerId, options: SoundOptions, path: String) -> SoundHandle {
@@ -280,5 +237,162 @@ impl AudioRuntime {
 
     pub fn dispose_sound(&self, sound: u64) {
         self.post(Input::DisposeSound { id: sound });
+    }
+}
+
+/// Media key `name` on video `key`; false when it declines. `repeat` marks a held key.
+pub type VideoMediaKey = fn(key: &str, name: &str, repeat: bool) -> bool;
+
+#[derive(Debug, PartialEq)]
+enum MediaKeyRoute {
+    Declined,
+    /// Taken with nothing to send: a video took it, or a held key waits.
+    Taken,
+    Player(u64, PlayerCommand),
+}
+
+fn route_media_key(
+    keys: &MediaKeys,
+    name: &str,
+    repeat: bool,
+    video: VideoMediaKey,
+    seek: MediaSeek,
+) -> MediaKeyRoute {
+    if let Some(MediaTarget {
+        owner: MediaOwner::Video(key),
+        ..
+    }) = &keys.owner
+        && video(key, name, repeat)
+    {
+        return MediaKeyRoute::Taken;
+    }
+    let Some(MediaTarget {
+        owner: MediaOwner::Player(id),
+        snapshot: Some(shared),
+    }) = &keys.player
+    else {
+        return MediaKeyRoute::Declined;
+    };
+    let id = *id;
+    let snapshot = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let playing = snapshot.status == PlayerStatus::Playing;
+    let command = match name {
+        "MediaPlayPause" if playing => PlayerCommand::Pause,
+        "MediaPlayPause" | "MediaPlay" => PlayerCommand::Play,
+        "MediaPause" => PlayerCommand::Pause,
+        "MediaStop" => PlayerCommand::Stop,
+        "MediaTrackNext" if !repeat => PlayerCommand::Next,
+        "MediaTrackPrevious" if !repeat => PlayerCommand::Previous,
+        "MediaTrackNext" | "MediaTrackPrevious" => return MediaKeyRoute::Taken,
+        "MediaFastForward" | "MediaRewind" => {
+            let Some(duration) = snapshot.duration_ms else {
+                return MediaKeyRoute::Declined;
+            };
+            let Some(target) = seek(
+                &format!("audio:{id}"),
+                snapshot.position_ms as f64 / 1000.0,
+                duration as f64 / 1000.0,
+                name == "MediaFastForward",
+                repeat,
+            ) else {
+                return MediaKeyRoute::Taken;
+            };
+            PlayerCommand::Seek((target * 1000.0).round() as u64)
+        }
+        _ => return MediaKeyRoute::Declined,
+    };
+    if repeat
+        && matches!(
+            command,
+            PlayerCommand::Play | PlayerCommand::Pause | PlayerCommand::Stop
+        )
+    {
+        return MediaKeyRoute::Taken;
+    }
+    MediaKeyRoute::Player(id, command)
+}
+
+#[cfg(test)]
+mod media_key_tests {
+    use super::*;
+
+    fn keys(owner: MediaOwner, status: PlayerStatus) -> MediaKeys {
+        let mut snapshot = PlayerSnapshot::new(&PlayerOptions::default(), Route::default());
+        snapshot.status = status;
+        snapshot.position_ms = 30_000;
+        snapshot.duration_ms = Some(90_000);
+        let player = MediaTarget {
+            owner: MediaOwner::Player(1),
+            snapshot: Some(Arc::new(Mutex::new(snapshot))),
+        };
+        let owner = match owner {
+            MediaOwner::Player(_) => player.clone(),
+            video => MediaTarget {
+                owner: video,
+                snapshot: None,
+            },
+        };
+        MediaKeys {
+            owner: Some(owner),
+            player: Some(player),
+        }
+    }
+
+    fn takes(_: &str, _: &str, _: bool) -> bool {
+        true
+    }
+
+    fn declines(_: &str, _: &str, _: bool) -> bool {
+        false
+    }
+
+    fn step(_: &str, position: f64, _: f64, forward: bool, _: bool) -> Option<f64> {
+        Some(position + if forward { 10.0 } else { -10.0 })
+    }
+
+    #[test]
+    fn a_key_the_owning_video_declines_reaches_the_player_that_last_sounded() {
+        let video = MediaOwner::Video("1/hero".into());
+        let paused = keys(video.clone(), PlayerStatus::Paused);
+        assert_eq!(
+            route_media_key(&paused, "MediaPlayPause", false, takes, step),
+            MediaKeyRoute::Taken
+        );
+        assert_eq!(
+            route_media_key(&paused, "MediaPlayPause", false, declines, step),
+            MediaKeyRoute::Player(1, PlayerCommand::Play),
+            "a hidden page's video leaves play/pause to the paused player"
+        );
+        assert_eq!(
+            route_media_key(&paused, "MediaFastForward", false, declines, step),
+            MediaKeyRoute::Player(1, PlayerCommand::Seek(40_000))
+        );
+        let alone = MediaKeys {
+            owner: paused.owner.clone(),
+            player: None,
+        };
+        assert_eq!(
+            route_media_key(&alone, "MediaPlayPause", false, declines, step),
+            MediaKeyRoute::Declined,
+            "with no player the key stays the system's"
+        );
+    }
+
+    #[test]
+    fn a_player_owner_takes_keys_without_asking_a_video() {
+        let playing = keys(MediaOwner::Player(1), PlayerStatus::Playing);
+        assert_eq!(
+            route_media_key(&playing, "MediaPlayPause", false, takes, step),
+            MediaKeyRoute::Player(1, PlayerCommand::Pause)
+        );
+        assert_eq!(
+            route_media_key(&playing, "MediaPlayPause", true, takes, step),
+            MediaKeyRoute::Taken,
+            "a held play/pause toggles once"
+        );
+        assert_eq!(
+            route_media_key(&playing, "MediaRecord", false, takes, step),
+            MediaKeyRoute::Declined
+        );
     }
 }

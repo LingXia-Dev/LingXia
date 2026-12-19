@@ -472,7 +472,7 @@ moves to the next item whose name starts with it. Specs check focus with `toBeFo
 `useKeyCommand(key, run, { enabled?, repeat? })` binds a key for as long as its component is
 mounted, and a list binds several keys to one `run`. `run(key, details)` runs once per press, held or
 not, unless `repeat` runs it again at the key-repeat rate with `details.repeat` true; there is no
-key-up, as a command is a press. The latest mounted binding of a key wins. Two rules decide who hears
+key-up, as a command is a press. The newest mounted binding of a key wins. Two rules decide who hears
 a key first:
 
 - **Keyboard keys go to the focus first.** A chord (`Mod+K`, where `Mod` is ⌘ on Apple and Ctrl
@@ -488,11 +488,12 @@ a key first:
   `ColorF3Blue`, `ChannelUp`, `ChannelDown`, `Info`, `Guide`, `Subtitle`, and `MediaPlayPause`,
   `MediaPlay`, `MediaPause`, `MediaStop`, `MediaTrackNext`, `MediaTrackPrevious`,
   `MediaFastForward`, `MediaRewind`, `MediaRecord`. Android, HarmonyOS and Windows deliver them while
-  the page is in front, from a remote, a keyboard or a wired headset button; Apple platforms give
-  media keys only to a Now Playing session, so there they never arrive.
+  the page is in front, from a remote, a keyboard or a wired headset button, Windows only
+  `ChannelUp` and `ChannelDown` of the remote keys; Apple platforms give media keys only to a Now
+  Playing session, so there they never arrive.
 
 A media key no binding takes goes to the full-screen video, else to whichever video or `lx.audio`
-player is playing with sound, else to the one that last did: play/pause (from the start once
+player is playing with sound, else to the one that last did, while its page shows: play/pause (from the start once
 ended), play, pause, stop, and fast forward and rewind seek 10 s, stepping again while held (a live
 stream does not seek). An `lx.audio` player also takes next and previous track. With no such player
 the key stays the system's. A wired headset's button on Android is `MediaPlayPause` only where the
@@ -500,8 +501,8 @@ page binds it; otherwise its double and long press stay the system's.
 
 On a TV remote only Up and Down move focus between controls; Left and Right do so inside a list,
 grid or menu and are otherwise the page's `ArrowLeft` and `ArrowRight`. OK presses the focused
-control, and held where an `onContextMenu` is at or around the focus it opens that menu, for remotes
-without a Menu key. Back stays with `useBackHandler`.
+control. Where an `onContextMenu` is at or around the focus, there a press lands on release and a
+held OK opens that menu, for remotes without a Menu key. Back stays with `useBackHandler`.
 
 ```tsx
 import { DIGIT_KEYS, useKeyCommand, useLocal } from '@lingxia/view';
