@@ -183,6 +183,11 @@ mod tests {
             Some("ChannelUp")
         );
         assert_eq!(app_command(8), None, "volume stays the system's");
+        assert_eq!(
+            media_vk(0xB3),
+            app_command(14),
+            "a keyboard's play/pause key"
+        );
     }
 
     fn mod_key(c: char) -> i64 {
@@ -256,6 +261,17 @@ mod tests {
         assert_eq!(editor_code(0x42, ALT, Some('b')), None);
         assert_eq!(editor_code(0x42, CTRL, Some('b')), Some(mod_key('B')));
     }
+}
+
+/// A keyboard's `VK_MEDIA_*` key as the core numbers it.
+pub(crate) fn media_vk(vk: u16) -> Option<i64> {
+    app_command(match vk {
+        0xB0 => 11,
+        0xB1 => 12,
+        0xB2 => 13,
+        0xB3 => 14,
+        _ => return None,
+    })
 }
 
 /// A `WM_APPCOMMAND` command (media keyboards, remotes) as the core numbers its media or channel key.

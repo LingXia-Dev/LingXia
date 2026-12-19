@@ -469,6 +469,14 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         )
     };
     let repeat = kind == sys::ARKUI_KEY_EVENT_LONG_PRESS;
+    // A remote's OK waits for its release where holding it opens a context menu.
+    if kind == sys::ARKUI_KEY_EVENT_UP {
+        if code == 2016 && host.key(Key::ConfirmUp, false, false) {
+            // SAFETY: as above.
+            unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
+        }
+        return;
+    }
     if kind != sys::ARKUI_KEY_EVENT_DOWN && !repeat {
         return;
     }
@@ -499,6 +507,7 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
             Key::Tab if ctrl || alt => None,
             Key::Tab if shift => Some(Key::ShiftTab),
             Key::Activate if shift && !ctrl && !alt => Some(Key::ShiftEnter),
+            Key::Confirm => Some(Key::Activate),
             Key::Mod(_)
             | Key::ModShift(_)
             | Key::ModShiftUp
@@ -525,10 +534,10 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     }
 }
 
-/// A remote's color, channel, info and subtitle keys, then media keys, in the core's order (it has
-/// no guide key, so -1 holds that place).
+/// A remote's color, channel, info, guide (`KEYCODE_PROGRAM`) and subtitle keys, then media keys,
+/// in the core's order.
 const DEVICE_KEYS: [i32; 18] = [
-    2686, 2687, 2688, 2689, 2690, 2691, 2664, -1, 2667, 10, 2085, 2086, 11, 12, 13, 15, 14, 2089,
+    2686, 2687, 2688, 2689, 2690, 2691, 2664, 2665, 2667, 10, 2085, 2086, 11, 12, 13, 15, 14, 2089,
 ];
 
 /// ArkUI key codes to the View's keys. A key event can carry no character, so letters and
@@ -545,7 +554,8 @@ fn view_key(code: i32, unicode: u32, shift: bool) -> Option<Key> {
         2015 => Key::Right,
         2081 => Key::Home,
         2082 => Key::End,
-        2016 | 2054 | 2119 => Key::Activate,
+        2016 => Key::Confirm,
+        2054 | 2119 => Key::Activate,
         2050 => Key::Space,
         2070 => Key::Escape,
         2068 => Key::PageUp,

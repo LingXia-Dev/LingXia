@@ -1489,7 +1489,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static final int CHAR_BASE = 0x10000;
     static int key(int code, int unicode) {
         for (int i = 0; i < KEYS.length; i++) if (KEYS[i] == code) return i;
-        if (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_DPAD_CENTER) return 7;
+        if (code == KeyEvent.KEYCODE_ENTER) return 7;
+        // A remote's OK: held, it opens the context menu around the focus.
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER) return CONFIRM;
         // Space presses a control but not a link.
         if (code == KeyEvent.KEYCODE_SPACE) return 11;
         // Dismisses the View's own overlays; Back keeps its navigation meaning.
@@ -1507,10 +1509,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_NEXT,
         KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,
         KeyEvent.KEYCODE_MEDIA_RECORD};
-    static final int DEVICE_BASE = 24;
-    /** A remote's or media key as the core numbers it; -1 otherwise. A headset's button is play/pause. */
+    static final int DEVICE_BASE = 24, CONFIRM = 42, CONFIRM_UP = 43, HEADSET_HOOK = 44;
+    /**
+     * A remote's or media key as the core numbers it; -1 otherwise. A wired headset's button is
+     * play/pause only where the page binds it: otherwise the system keeps its double and long press.
+     */
     static int deviceKey(int code) {
-        if (code == KeyEvent.KEYCODE_HEADSETHOOK) code = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        if (code == KeyEvent.KEYCODE_HEADSETHOOK) return HEADSET_HOOK;
         for (int i = 0; i < DEVICE_KEYS.length; i++) if (DEVICE_KEYS[i] == code) return DEVICE_BASE + i;
         return -1;
     }
@@ -2009,12 +2014,17 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             int key = key(keyCode, event.getUnicodeChar(0));
             // Ctrl+Home and Ctrl+End reach a grid's ends.
             if (event.isCtrlPressed() && (key == 5 || key == 6)) key += 10;
-            if (key >= 0 && nativeKey(host, key, event.isShiftPressed(), event.getRepeatCount() > 0)) return true;
+            if (key >= 0 && nativeKey(host, key, event.isShiftPressed(), event.getRepeatCount() > 0)) {
+                if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) takenDeviceKeys.add(keyCode);
+                return true;
+            }
             return super.onKeyDown(keyCode, event);
         }
-        /** The release of a remote or media key the page took is the page's too, so the media session never sees half a press. */
+        /** The release of a key the page took is the page's too, so the system never sees half a press. */
         @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
-            return takenDeviceKeys.remove(keyCode) || super.onKeyUp(keyCode, event);
+            if (!takenDeviceKeys.remove(keyCode)) return super.onKeyUp(keyCode, event);
+            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER && !destroyed) nativeKey(host, CONFIRM_UP, false, false);
+            return true;
         }
         @Override public boolean onKeyShortcut(int keyCode, KeyEvent event) {
             if (destroyed || nativeInputBlocked(host)) return super.onKeyShortcut(keyCode, event);

@@ -86,6 +86,13 @@ pub(crate) fn show_cursor(code: u8) {
 /// A character travels to the core's key path as this plus its code point.
 const CHAR_BASE: i64 = 0x1_0000;
 const WM_APPCOMMAND_MESSAGE: u32 = 0x0319;
+/// A `WM_APPCOMMAND` this soon after the same one is a held button's repeat.
+const APP_COMMAND_REPEAT: std::time::Duration = std::time::Duration::from_millis(200);
+
+thread_local! {
+    static LAST_APP_COMMAND: std::cell::Cell<Option<(u32, std::time::Instant)>> =
+        const { std::cell::Cell::new(None) };
+}
 
 /// Per-window input state, on the window's thread.
 #[derive(Default)]
@@ -738,6 +745,10 @@ fn handle(
         WM_KEYDOWN => {
             page.input.borrow_mut().swallow_char = false;
             let vk = wparam.0 as u16;
+            // Here, not as the `WM_APPCOMMAND` it becomes, so a held key keeps its repeat bit.
+            if let Some(code) = crate::keys::media_vk(vk) {
+                return key(page, code, lparam).then_some(LRESULT(0));
+            }
             // An editor's `keys`, then the page's key commands, before the editor edits.
             if host.adapter().ime.connected()
                 && !page.host().input_blocked()
@@ -766,8 +777,21 @@ fn handle(
         // take goes on up to the shell's media session.
         WM_APPCOMMAND_MESSAGE => {
             let command = ((lparam.0 as u32) >> 16) & 0x0FFF;
+            // A keyboard's (FAPPCOMMAND_KEY) was offered as its key already.
+            if ((lparam.0 as u32) >> 16) & 0xF000 == 0 {
+                return None;
+            }
             let code = crate::keys::app_command(command)?;
-            key(page, code, LPARAM(0)).then_some(LRESULT(1))
+            // A remote's held button arrives again and again with no repeat flag.
+            let now = std::time::Instant::now();
+            let again = LAST_APP_COMMAND.with(|last| {
+                let again = last.get().is_some_and(|(previous, at)| {
+                    previous == command && now.duration_since(at) < APP_COMMAND_REPEAT
+                });
+                last.set(Some((command, now)));
+                again
+            });
+            key(page, code, LPARAM(if again { 1 << 30 } else { 0 })).then_some(LRESULT(1))
         }
         // Alt chords arrive as system keys: Alt+Up/Down are the page's, the rest (Alt alone,
         // Alt+Space, Alt+F4, mnemonics) the system's.

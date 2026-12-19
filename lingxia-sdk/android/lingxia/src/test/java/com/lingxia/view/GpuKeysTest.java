@@ -24,7 +24,8 @@ public class GpuKeysTest {
         assertEquals(24, GpuView.deviceKey(KeyEvent.KEYCODE_PROG_RED));
         assertEquals(28, GpuView.deviceKey(KeyEvent.KEYCODE_CHANNEL_UP));
         assertEquals(33, GpuView.deviceKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        assertEquals(33, GpuView.deviceKey(KeyEvent.KEYCODE_HEADSETHOOK));
+        assertEquals(GpuView.HEADSET_HOOK, GpuView.deviceKey(KeyEvent.KEYCODE_HEADSETHOOK));
+        assertEquals(GpuView.CONFIRM, GpuView.key(KeyEvent.KEYCODE_DPAD_CENTER, 0));
         assertEquals(39, GpuView.deviceKey(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD));
         assertEquals(41, GpuView.deviceKey(KeyEvent.KEYCODE_MEDIA_RECORD));
         assertEquals(-1, GpuView.deviceKey(KeyEvent.KEYCODE_VOLUME_UP));
