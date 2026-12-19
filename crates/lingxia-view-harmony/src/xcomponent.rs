@@ -525,9 +525,18 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     }
 }
 
+/// A remote's color, channel, info and subtitle keys, then media keys, in the core's order (it has
+/// no guide key, so -1 holds that place).
+const DEVICE_KEYS: [i32; 18] = [
+    2686, 2687, 2688, 2689, 2690, 2691, 2664, -1, 2667, 10, 2085, 2086, 11, 12, 13, 15, 14, 2089,
+];
+
 /// ArkUI key codes to the View's keys. A key event can carry no character, so letters and
 /// digits also map from their codes.
 fn view_key(code: i32, unicode: u32, shift: bool) -> Option<Key> {
+    if let Some(index) = DEVICE_KEYS.iter().position(|device| *device == code) {
+        return Key::from_code(lingxia_view::interaction::view::DEVICE_BASE + index as i64);
+    }
     Some(match code {
         2049 => Key::Tab,
         2012 => Key::Up,
@@ -542,6 +551,7 @@ fn view_key(code: i32, unicode: u32, shift: bool) -> Option<Key> {
         2068 => Key::PageUp,
         2069 => Key::PageDown,
         2055 => Key::Backspace,
+        2067 => Key::ContextMenu,
         _ => Key::Char(match char::from_u32(unicode).filter(|c| !c.is_control()) {
             Some(c) => c,
             None => match code {

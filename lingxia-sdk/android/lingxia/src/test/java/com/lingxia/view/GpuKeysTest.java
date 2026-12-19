@@ -18,6 +18,19 @@ public class GpuKeysTest {
         assertEquals(GpuView.CHAR_BASE + 'a', GpuView.key(KeyEvent.KEYCODE_A, 'a'));
     }
 
+    @Test public void aRemotesKeysReachThePageAsTheCoreNumbersThem() {
+        assertEquals(14, GpuView.key(KeyEvent.KEYCODE_MENU, 0));
+        assertEquals(GpuView.CHAR_BASE + '7', GpuView.key(KeyEvent.KEYCODE_7, '7'));
+        assertEquals(24, GpuView.deviceKey(KeyEvent.KEYCODE_PROG_RED));
+        assertEquals(28, GpuView.deviceKey(KeyEvent.KEYCODE_CHANNEL_UP));
+        assertEquals(33, GpuView.deviceKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        assertEquals(33, GpuView.deviceKey(KeyEvent.KEYCODE_HEADSETHOOK));
+        assertEquals(39, GpuView.deviceKey(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD));
+        assertEquals(41, GpuView.deviceKey(KeyEvent.KEYCODE_MEDIA_RECORD));
+        assertEquals(-1, GpuView.deviceKey(KeyEvent.KEYCODE_VOLUME_UP));
+        assertEquals(-1, GpuView.deviceKey(KeyEvent.KEYCODE_BACK));
+    }
+
     @Test public void anEditorOffersBackspaceTabAndCtrlChordsToThePage() {
         int ctrl = KeyEvent.META_CTRL_ON, shift = KeyEvent.META_SHIFT_ON;
         assertEquals(12, GpuView.editorKey(KeyEvent.KEYCODE_DEL, 0, 0));

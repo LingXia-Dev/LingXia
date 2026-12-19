@@ -26,6 +26,8 @@ extension GpuPageView {
         case .keyboardPageUp: 9
         case .keyboardPageDown: 10
         case .keyboardSpacebar: 11
+        // A PC keyboard's Menu key: the focused element's context menu, else the page's `ContextMenu`.
+        case .keyboardApplication, .keyboardMenu: 14
         default: characters.unicodeScalars.first.map { 0x1_0000 + Int64($0.value) }
         }
     }

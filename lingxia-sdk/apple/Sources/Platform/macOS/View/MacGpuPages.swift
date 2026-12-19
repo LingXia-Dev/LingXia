@@ -737,6 +737,8 @@ final class GpuPageView: NSView {
         case 116: 9
         case 121: 10
         case 49: 11
+        // A PC keyboard's Menu key (kVK_ContextualMenu).
+        case 110: 14
         // A printable character reaches the View's pickers (time digits, a select's type-ahead).
         default: event.charactersIgnoringModifiers?.unicodeScalars.first.map { 0x1_0000 + Int64($0.value) }
         }

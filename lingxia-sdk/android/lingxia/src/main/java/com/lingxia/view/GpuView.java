@@ -1496,7 +1496,23 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (code == KeyEvent.KEYCODE_ESCAPE) return 8;
         if (code == KeyEvent.KEYCODE_PAGE_UP) return 9;
         if (code == KeyEvent.KEYCODE_PAGE_DOWN) return 10;
+        if (code == KeyEvent.KEYCODE_MENU) return 14;
         return unicode > 0 && !Character.isISOControl(unicode) ? CHAR_BASE + unicode : -1;
+    }
+
+    /** A remote's color, channel, info, guide and subtitle keys, then media keys, in the core's order from 24. */
+    private static final int[] DEVICE_KEYS = {KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_PROG_GREEN,
+        KeyEvent.KEYCODE_PROG_YELLOW, KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
+        KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_NEXT,
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,
+        KeyEvent.KEYCODE_MEDIA_RECORD};
+    static final int DEVICE_BASE = 24;
+    /** A remote's or media key as the core numbers it; -1 otherwise. A headset's button is play/pause. */
+    static int deviceKey(int code) {
+        if (code == KeyEvent.KEYCODE_HEADSETHOOK) code = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        for (int i = 0; i < DEVICE_KEYS.length; i++) if (DEVICE_KEYS[i] == code) return DEVICE_BASE + i;
+        return -1;
     }
 
     static final int MOD_BASE = 0x200000, MOD_SHIFT_BASE = 0x400000;
@@ -1592,6 +1608,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         private android.view.VelocityTracker velocity;
         /** Pointer ids whose down reached the core and that have not ended. */
         private final java.util.HashSet<Integer> tracked = new java.util.HashSet<>();
+        /** Remote and media keys whose press the page took. */
+        private final java.util.HashSet<Integer> takenDeviceKeys = new java.util.HashSet<>();
         private final android.widget.OverScroller scroller = new android.widget.OverScroller(getContext());
         private String flingRegion;
         private int flingPosition;
@@ -1969,6 +1987,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
         @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
             if (destroyed || nativeInputBlocked(host)) return super.onKeyDown(keyCode, event);
+            // Ahead of the input method, which has no use for them; one not taken reaches the system's media session.
+            int device = deviceKey(keyCode);
+            if (device >= 0) {
+                boolean taken = nativeKey(host, device, false, event.getRepeatCount() > 0);
+                if (taken) takenDeviceKeys.add(keyCode); else takenDeviceKeys.remove(keyCode);
+                return taken || super.onKeyDown(keyCode, event);
+            }
             int meta = event.getMetaState(), unshifted = event.getUnicodeChar(0);
             if (ime.hasFocus()) {
                 // The editor's `keys` and the page's key commands come before the input method.
@@ -1986,6 +2011,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             if (event.isCtrlPressed() && (key == 5 || key == 6)) key += 10;
             if (key >= 0 && nativeKey(host, key, event.isShiftPressed(), event.getRepeatCount() > 0)) return true;
             return super.onKeyDown(keyCode, event);
+        }
+        /** The release of a remote or media key the page took is the page's too, so the media session never sees half a press. */
+        @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
+            return takenDeviceKeys.remove(keyCode) || super.onKeyUp(keyCode, event);
         }
         @Override public boolean onKeyShortcut(int keyCode, KeyEvent event) {
             if (destroyed || nativeInputBlocked(host)) return super.onKeyShortcut(keyCode, event);

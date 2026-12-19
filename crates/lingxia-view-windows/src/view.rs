@@ -85,6 +85,7 @@ pub(crate) fn show_cursor(code: u8) {
 }
 /// A character travels to the core's key path as this plus its code point.
 const CHAR_BASE: i64 = 0x1_0000;
+const WM_APPCOMMAND_MESSAGE: u32 = 0x0319;
 
 /// Per-window input state, on the window's thread.
 #[derive(Default)]
@@ -760,6 +761,13 @@ fn handle(
             let handled = key(page, code, lparam);
             page.input.borrow_mut().swallow_char = handled;
             handled.then_some(LRESULT(0))
+        }
+        // A media key or remote button the window did not take as a key; one the page does not
+        // take goes on up to the shell's media session.
+        WM_APPCOMMAND_MESSAGE => {
+            let command = ((lparam.0 as u32) >> 16) & 0x0FFF;
+            let code = crate::keys::app_command(command)?;
+            key(page, code, LPARAM(0)).then_some(LRESULT(1))
         }
         // Alt chords arrive as system keys: Alt+Up/Down are the page's, the rest (Alt alone,
         // Alt+Space, Alt+F4, mnemonics) the system's.

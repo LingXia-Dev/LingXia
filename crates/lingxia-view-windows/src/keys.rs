@@ -1,6 +1,6 @@
 //! Hardware keys as the core numbers them, from a virtual-key code and the modifiers held.
 
-use lingxia_view::interaction::view::{MOD_BASE, MOD_SHIFT_BASE};
+use lingxia_view::interaction::view::{DEVICE_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Held {
@@ -22,6 +22,8 @@ const VK_LEFT: u16 = 0x25;
 const VK_UP: u16 = 0x26;
 const VK_RIGHT: u16 = 0x27;
 const VK_DOWN: u16 = 0x28;
+const VK_APPS: u16 = 0x5D;
+const VK_F10: u16 = 0x79;
 
 /// A key press outside an editor: a named chord, a key the page walks or presses, or a
 /// `Mod` chord. `layout` is the key's unshifted character in the active layout.
@@ -43,6 +45,7 @@ pub(crate) fn page_code(vk: u16, held: Held, layout: Option<char>) -> Option<i64
         VK_NEXT => 10,
         VK_SPACE => 11,
         VK_BACK => 12,
+        VK_APPS if !held.ctrl && !held.alt => 14,
         _ => return chord(vk, held, layout),
     })
 }
@@ -82,6 +85,8 @@ pub(crate) fn named_chord(vk: u16, held: Held) -> Option<i64> {
         (VK_DOWN, false, false, true) => Some(20),
         (VK_RETURN, true, false, false) => Some(22),
         (VK_RETURN, true, true, false) => Some(23),
+        // Shift+F10 opens a context menu, as the Menu key does.
+        (VK_F10, false, true, false) => Some(14),
         _ => None,
     }
 }
@@ -160,6 +165,26 @@ mod tests {
         alt: false,
     };
 
+    #[test]
+    fn menu_media_and_channel_keys_reach_the_page() {
+        assert_eq!(page_code(VK_APPS, NONE, None), Some(14));
+        assert_eq!(page_code(VK_F10, SHIFT, None), Some(14));
+        let named = |code| Key::from_code(code).and_then(Key::command_name);
+        assert_eq!(
+            app_command(14).and_then(named).as_deref(),
+            Some("MediaPlayPause")
+        );
+        assert_eq!(
+            app_command(49).and_then(named).as_deref(),
+            Some("MediaFastForward")
+        );
+        assert_eq!(
+            app_command(51).and_then(named).as_deref(),
+            Some("ChannelUp")
+        );
+        assert_eq!(app_command(8), None, "volume stays the system's");
+    }
+
     fn mod_key(c: char) -> i64 {
         MOD_BASE + i64::from(u32::from(c))
     }
@@ -230,5 +255,27 @@ mod tests {
         assert_eq!(editor_code(VK_UP, SHIFT, None), None);
         assert_eq!(editor_code(0x42, ALT, Some('b')), None);
         assert_eq!(editor_code(0x42, CTRL, Some('b')), Some(mod_key('B')));
+    }
+}
+
+/// A `WM_APPCOMMAND` command (media keyboards, remotes) as the core numbers its media or channel key.
+pub(crate) fn app_command(command: u32) -> Option<i64> {
+    let name = match command {
+        11 => "MediaTrackNext",
+        12 => "MediaTrackPrevious",
+        13 => "MediaStop",
+        14 => "MediaPlayPause",
+        46 => "MediaPlay",
+        47 => "MediaPause",
+        48 => "MediaRecord",
+        49 => "MediaFastForward",
+        50 => "MediaRewind",
+        51 => "ChannelUp",
+        52 => "ChannelDown",
+        _ => return None,
+    };
+    match Key::from_command_name(name)? {
+        Key::Device(index) => Some(DEVICE_BASE + i64::from(index)),
+        _ => None,
     }
 }
