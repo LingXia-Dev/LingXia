@@ -2,16 +2,15 @@
 //! thread that made it. Thread messages would be dropped by any modal loop on that thread.
 use lingxia_view::platform::Task;
 use std::cell::Cell;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Condvar, LazyLock, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, HWND_MESSAGE,
-    MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW, SetWindowLongPtrW, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_APP, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW,
+    PostMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -21,13 +20,13 @@ const WM_TASK: u32 = WM_APP + 0x31;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Dispatcher {
     hwnd: isize,
-    /// Kept on the window too: Windows reuses a destroyed window's handle, and a task posted
-    /// late for a finished page must not run on whichever thread got that handle next.
     id: isize,
 }
 
-/// A task with the dispatcher it was posted to.
-type Posted = (isize, Task);
+/// Dispatchers whose window stands. Windows soon gives a destroyed window's handle to another
+/// window, whose procedure would ignore a task and leak it with all it holds; a post goes
+/// out only under this lock, and a dispatcher leaves it before its window is destroyed.
+static LIVE: LazyLock<RwLock<HashSet<isize>>> = LazyLock::new(Default::default);
 
 thread_local! {
     static CURRENT: Cell<Option<Dispatcher>> = const { Cell::new(None) };
@@ -66,13 +65,11 @@ impl Dispatcher {
             .map_err(|e| format!("dispatch window: {e}"))?
         };
         static NEXT: AtomicIsize = AtomicIsize::new(1);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        // SAFETY: this thread's new window.
-        unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, id) };
         let dispatcher = Self {
             hwnd: hwnd.0 as isize,
-            id,
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
         };
+        live().insert(dispatcher.id);
         CURRENT.set(Some(dispatcher));
         Ok(dispatcher)
     }
@@ -85,8 +82,14 @@ impl Dispatcher {
     /// Runs `task` on the dispatcher's thread, exactly once; dropped if that thread's loop has
     /// ended.
     pub fn post(self, task: Task) {
-        let raw = Box::into_raw(Box::new((self.id, task) as Posted));
-        // SAFETY: on success the window procedure takes the box back exactly once.
+        let live = LIVE.read().unwrap_or_else(|p| p.into_inner());
+        if !live.contains(&self.id) {
+            drop(live);
+            return drop(task);
+        }
+        let raw = Box::into_raw(Box::new(task));
+        // SAFETY: the window stands while the lock is held; on success its procedure takes
+        // the box back exactly once.
         let posted = unsafe {
             PostMessageW(
                 Some(HWND(self.hwnd as *mut _)),
@@ -95,6 +98,7 @@ impl Dispatcher {
                 LPARAM(raw as isize),
             )
         };
+        drop(live);
         if posted.is_err() {
             // SAFETY: never delivered, so still ours.
             drop(unsafe { Box::from_raw(raw) });
@@ -108,18 +112,21 @@ impl Dispatcher {
         let Some(dispatcher) = CURRENT.take() else {
             return;
         };
+        live().remove(&dispatcher.id);
+        let hwnd = HWND(dispatcher.hwnd as *mut _);
         let mut msg = MSG::default();
         // SAFETY: this thread's own window, destroyed once; each queued task box is taken back
-        // exactly once, as `proc` would have.
+        // exactly once, as `proc` would have. Drained first: destroying the window flushes its
+        // messages, boxes and all.
         unsafe {
-            let _ = DestroyWindow(HWND(dispatcher.hwnd as *mut _));
-            while PeekMessageW(&mut msg, None, WM_TASK, WM_TASK, PM_REMOVE).as_bool() {
+            while PeekMessageW(&mut msg, Some(hwnd), WM_TASK, WM_TASK, PM_REMOVE).as_bool() {
                 if msg.lParam.0 != 0 {
-                    drop(Box::from_raw(msg.lParam.0 as *mut Posted));
+                    drop(Box::from_raw(msg.lParam.0 as *mut Task));
                 }
             }
+            let _ = DestroyWindow(hwnd);
         }
-        // After the window is gone: `post_after` checks it under this lock, so nothing lands later.
+        // `post_after` checks the dispatcher is live under this lock, so nothing lands later.
         let timed = {
             let mut queue = timers().queue.lock().unwrap_or_else(|p| p.into_inner());
             let (mine, others) = std::mem::take(&mut queue.0)
@@ -131,10 +138,10 @@ impl Dispatcher {
         drop(timed);
     }
 
-    /// Its window still stands. Any thread may ask.
     fn alive(self) -> bool {
-        // SAFETY: reading a window's user data is safe for any handle; a destroyed one reads 0.
-        unsafe { GetWindowLongPtrW(HWND(self.hwnd as *mut _), GWLP_USERDATA) == self.id }
+        LIVE.read()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&self.id)
     }
 
     pub fn post_after(self, delay: Duration, task: Task) {
@@ -145,15 +152,15 @@ impl Dispatcher {
     }
 }
 
+fn live() -> std::sync::RwLockWriteGuard<'static, HashSet<isize>> {
+    LIVE.write().unwrap_or_else(|p| p.into_inner())
+}
+
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_TASK && lparam.0 != 0 {
-        // SAFETY: boxed by `post`, delivered once; the window's id was set when it was made.
-        let (id, task) = *unsafe { Box::from_raw(lparam.0 as *mut Posted) };
-        if id == unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } {
-            task();
-        } else {
-            log::debug!("dropped a task posted to a finished page thread");
-        }
+        // SAFETY: boxed by `post`, delivered once.
+        let task = unsafe { Box::from_raw(lparam.0 as *mut Task) };
+        task();
         return LRESULT(0);
     }
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -275,6 +282,22 @@ mod tests {
         assert_eq!(Arc::strong_count(&held), 1);
     }
 
+    /// A task queued but not yet run when the loop ends is dropped with its thread.
+    #[test]
+    fn a_task_queued_when_the_thread_finishes_is_dropped() {
+        let held = Arc::new(());
+        let task_holds = held.clone();
+        std::thread::spawn(move || {
+            Dispatcher::current()
+                .unwrap()
+                .post(Box::new(move || drop(task_holds)));
+            Dispatcher::retire_current();
+        })
+        .join()
+        .unwrap();
+        assert_eq!(Arc::strong_count(&held), 1);
+    }
+
     /// A delayed task for a page thread that has finished is dropped then, not when due.
     #[test]
     fn a_delayed_task_is_dropped_when_its_thread_finishes() {
@@ -294,9 +317,10 @@ mod tests {
         assert_eq!(Arc::strong_count(&held), 1);
     }
 
-    /// A dispatcher whose window is gone never runs a task on the thread that took its handle.
+    /// A task for a finished dispatcher is freed at once, whichever window took its handle;
+    /// a window of another kind would ignore it and leak what it holds.
     #[test]
-    fn a_finished_dispatcher_never_runs_a_task_elsewhere() {
+    fn a_task_for_a_finished_dispatcher_is_freed_and_never_runs() {
         let (made, dispatcher) = channel();
         std::thread::spawn(move || {
             made.send(Dispatcher::current().unwrap()).unwrap();
@@ -306,19 +330,44 @@ mod tests {
         .join()
         .unwrap();
         let finished = dispatcher.recv().unwrap();
-        let (ran, did_run) = channel();
-        let thread = std::thread::spawn(move || {
-            let live = Dispatcher::current().unwrap();
-            // As if the new window took the finished one's handle.
-            let reused = Dispatcher {
-                hwnd: live.hwnd,
-                id: finished.id,
-            };
-            reused.post(Box::new(move || ran.send(()).unwrap()));
-            live.post(Box::new(crate::quit_message_loop));
-            crate::run_message_loop();
+        let (held, (ran, did_run)) = (Arc::new(()), channel());
+        let thread = std::thread::spawn({
+            let held = held.clone();
+            move || {
+                let live = Dispatcher::current().unwrap();
+                // As if a window of another kind took the finished one's handle.
+                // SAFETY: a plain message-only window of a system class, on this thread.
+                let other = unsafe {
+                    CreateWindowExW(
+                        WINDOW_EX_STYLE(0),
+                        w!("STATIC"),
+                        None,
+                        WINDOW_STYLE(0),
+                        0,
+                        0,
+                        0,
+                        0,
+                        Some(HWND_MESSAGE),
+                        None,
+                        None,
+                        None,
+                    )
+                    .unwrap()
+                };
+                let reused = Dispatcher {
+                    hwnd: other.0 as isize,
+                    id: finished.id,
+                };
+                reused.post(Box::new(move || {
+                    let _held = held;
+                    ran.send(()).unwrap();
+                }));
+                live.post(Box::new(crate::quit_message_loop));
+                crate::run_message_loop();
+            }
         });
         thread.join().unwrap();
         assert!(did_run.try_recv().is_err());
+        assert_eq!(Arc::strong_count(&held), 1);
     }
 }
