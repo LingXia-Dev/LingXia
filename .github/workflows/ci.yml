@@ -2009,7 +2009,7 @@ jobs:
         run: bash scripts/ci/control-security-gates.sh harmony-har
 
   npm-packages:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.npm == 'true' }}
     name: Packages (workspace build)
     runs-on: ubuntu-latest
@@ -2102,11 +2102,18 @@ jobs:
           npm run check:themes
           npm test
 
-      # Game logic and the no-WebGPU probe every game page relies on to show NeedsGpu.
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      # Game logic and the no-WebGPU probe every game page relies on to show NeedsGpu. Its page
+      # renders read the compiled catalogue a check writes.
       - name: Test the game example's logic
         working-directory: examples/lingxia-game
         run: |
           npm ci
+          ../../target/debug/lingxia check
           npm test
 
       # A page mounts once its first state arrives; the page hooks read it.
