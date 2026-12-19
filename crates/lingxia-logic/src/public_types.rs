@@ -687,7 +687,7 @@ rong::js_api! {
         /// Options for `lx.pick.directory`.
         type PickDirectoryOptions = r###"{
     /**
-     * Directory the dialog opens in; the platform's choice when omitted.
+     * Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.
      * @platform Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser.
      */
     startIn?: ManagedPath;

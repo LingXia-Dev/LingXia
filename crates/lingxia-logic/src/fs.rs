@@ -419,10 +419,14 @@ pub(crate) fn resolve_dialog_start_in(
     let resolved = match plugin_id {
         Some(pid) => lxapp.resolve_plugin_accessible_path(pid, trimmed),
         None => lxapp.resolve_accessible_path(trimmed),
+    };
+    match resolved {
+        Ok(path) => Ok(path.to_string_lossy().into_owned()),
+        // A picked directory's grant ends with its session; the app cannot tell, so the dialog
+        // opens where it would without one.
+        Err(error) if error.code() == lingxia_error::code::NOT_FOUND => Ok(String::new()),
+        Err(error) => Err(js_error(error)),
     }
-    .map_err(js_error)?;
-
-    Ok(resolved.to_string_lossy().into_owned())
 }
 
 /// The picked path as the lxapp sees it, and the file on disk when the core
@@ -701,7 +705,7 @@ async fn run_file_picker(
 ///
 /// @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` path in lxapp storage works.
 /// @supports pick.directory
-/// @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage.
+/// @throws {E_INVALID_ARG} A `startIn` that is neither in lxapp storage nor a picked directory.
 /// @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
 /// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
 /// @throws {E_ABORT} `signal` aborted.

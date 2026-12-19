@@ -2799,7 +2799,7 @@ export type PickCodeResult = {
 /** Options for `lx.pick.directory`. */
 export type PickDirectoryOptions = {
     /**
-     * Directory the dialog opens in; the platform's choice when omitted.
+     * Directory the dialog opens in: a `ManagedPath`, or a `PickedDirectory.path` (or a folder in it) this session picked; the platform's choice when omitted or once that pick's session has ended.
      * @platform Android, HarmonyOS phones and tablets: only a `ManagedPath` in lxapp storage, which opens the in-app chooser.
      */
     startIn?: ManagedPath;
@@ -4868,7 +4868,7 @@ export interface PickApi {
    * it resolves, including through a symlink.
    * @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` path in lxapp storage works.
    * @supports pick.directory
-   * @throws {E_INVALID_ARG} A `startIn` that is not a path in lxapp storage.
+   * @throws {E_INVALID_ARG} A `startIn` that is neither in lxapp storage nor a picked directory.
    * @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
    * @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
    * @throws {E_ABORT} `signal` aborted.
