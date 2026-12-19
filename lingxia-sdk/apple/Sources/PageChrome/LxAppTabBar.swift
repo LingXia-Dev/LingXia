@@ -133,6 +133,29 @@ struct TabBarHelper {
         return "\(size):\(modified)"
     }
 
+    #if os(iOS)
+    typealias PlatformImage = UIImage
+    #else
+    typealias PlatformImage = NSImage
+    #endif
+
+    /// A tab icon file's image: one per path, decoded again only when the file changes. The tab
+    /// bar asks on every SwiftUI body pass, and each new image's decoder stays in the view graph.
+    @MainActor
+    static func tabIconImage(contentsOfFile path: String) -> PlatformImage? {
+        let stamp = fileStamp(path)
+        if let cached = tabIcons[path], cached.stamp == stamp { return cached.image }
+        guard let image = PlatformImage(contentsOfFile: path) else {
+            tabIcons[path] = nil
+            return nil
+        }
+        tabIcons[path] = (stamp, image)
+        return image
+    }
+
+    @MainActor
+    private static var tabIcons: [String: (stamp: String, image: PlatformImage)] = [:]
+
     #if os(macOS)
     /// Load icon artwork for native chrome, decoding raster files already
     /// downsampled. Drawing a photo-sized JPEG (a 3000x2000 brand mark, say)
@@ -498,16 +521,12 @@ struct MacOSLxAppTabBar: View {
     }
 
     private func loadPlatformImage(from path: String) -> Image? {
+        guard let image = TabBarHelper.tabIconImage(contentsOfFile: path) else { return nil }
         #if os(iOS)
-        if let uiImage = UIImage(contentsOfFile: path) {
-            return Image(uiImage: uiImage)
-        }
+        return Image(uiImage: image)
         #else
-        if let nsImage = NSImage(contentsOfFile: path) {
-            return Image(nsImage: nsImage)
-        }
+        return Image(nsImage: image)
         #endif
-        return nil
     }
 
     private func loadBundleImage(named name: String) -> Image? {
