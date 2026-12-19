@@ -100,14 +100,19 @@ fn is_page_logic_entry(relative: &Path) -> bool {
     relative.starts_with("pages") && relative.file_name().is_some_and(|name| name == "index.ts")
 }
 
-/// The page Logic entry a View file belongs to: the nearest `pages/**/index.ts` above it.
+/// Where the Logic entry of the page a View file belongs to sits: `index.ts` in the nearest
+/// directory above it holding a page entry (`index.ts` or `index.tsx`). A page without Logic has
+/// no such file, so its Views type against none.
 fn own_page_entry(relative: &Path, sources: &BTreeMap<PathBuf, String>) -> Option<PathBuf> {
     relative
         .ancestors()
         .skip(1)
         .take_while(|dir| dir.starts_with("pages") && *dir != Path::new("pages"))
+        .find(|dir| {
+            sources.contains_key(&dir.join("index.ts"))
+                || sources.contains_key(&dir.join("index.tsx"))
+        })
         .map(|dir| dir.join("index.ts"))
-        .find(|entry| sources.contains_key(entry))
 }
 
 /// Whether `relative` is a sibling `.ts` helper inside `pages/**` (not `index.ts` or `entry.ts`),
@@ -275,10 +280,24 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
             // A View takes its page's type with `import type page from './index'` (or `'../index'`
             // from a subfolder); only a value import bundles Logic into the View.
             if side == Side::View
-                && edge.type_only
                 && is_page_logic_entry(target_rel)
-                && own_page_entry(relative, &sources).as_ref() == Some(target_rel)
+                && let Some(own) = own_page_entry(relative, &sources)
             {
+                let text = match (&own == target_rel, edge.type_only) {
+                    (true, true) => continue,
+                    (true, false) => format!(
+                        "`{0}` is this page's Logic; a View takes only its type: `import type page from '{0}'`.",
+                        edge.specifier
+                    ),
+                    (false, true) => format!(
+                        "`{}` is another page's Logic; a View types only against its own page (`{}`). Pass what the component needs as props.",
+                        edge.specifier,
+                        slash(&own)
+                    ),
+                    (false, false) => message(side, &edge.specifier, Side::Logic),
+                };
+                let (line, column) = position(source, edge.offset);
+                problems.push(format!("{}:{line}:{column}: {text}", slash(relative)));
                 continue;
             }
             if same_page_dir(relative, target_rel) {
@@ -722,7 +741,7 @@ mod tests {
         assert_eq!(
             problems(temp.path()),
             [
-                "pages/home/index.tsx:1:18: `./index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
+                "pages/home/index.tsx:1:18: `./index` is this page's Logic; a View takes only its type: `import type page from './index'`.",
                 "pages/home/index.tsx:2:29: `../other/helper` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
                 "pages/home/index.tsx:3:27: `../../logic/secret` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
                 "pages/home/index.tsx:4:19: `../../services/bridge` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
@@ -761,13 +780,24 @@ mod tests {
                 "pages/chat/parts/cross.tsx",
                 "import type other from '../../other/index';\n",
             ),
+            // A page with no Logic of its own is still a page: its parent's entry is not its own.
+            (
+                "pages/chat/about/index.tsx",
+                "import type page from '../index';\n",
+            ),
+            (
+                "pages/chat/about/card.tsx",
+                "import type page from '../index';\n",
+            ),
         ]);
         assert_eq!(
             problems(temp.path()),
             [
-                "pages/chat/parts/cross.tsx:1:24: `../../other/index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
-                "pages/chat/parts/value.tsx:1:18: `../index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
-                "pages/chat/settings/form.tsx:1:23: `../index` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
+                "pages/chat/about/card.tsx:1:23: `../index` is another page's Logic; a View types only against its own page (`pages/chat/about/index.ts`). Pass what the component needs as props.",
+                "pages/chat/about/index.tsx:1:23: `../index` is another page's Logic; a View types only against its own page (`pages/chat/about/index.ts`). Pass what the component needs as props.",
+                "pages/chat/parts/cross.tsx:1:24: `../../other/index` is another page's Logic; a View types only against its own page (`pages/chat/index.ts`). Pass what the component needs as props.",
+                "pages/chat/parts/value.tsx:1:18: `../index` is this page's Logic; a View takes only its type: `import type page from '../index'`.",
+                "pages/chat/settings/form.tsx:1:23: `../index` is another page's Logic; a View types only against its own page (`pages/chat/settings/index.ts`). Pass what the component needs as props.",
             ]
         );
     }
