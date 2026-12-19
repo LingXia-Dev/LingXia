@@ -107,13 +107,6 @@ export default [
     reason: "the panel closes on a real gesture only: it outlives the page that opened it, an in-process AX invoke does not reach the host's own window, and a synthetic key lands wherever desktop focus is — DESKTOP-PREVIEW-MEDIA-001 proves presentation and the close control",
   },
   {
-    id: "PEND-KEYS-001",
-    title: "onKeyDown and onKeyUp fire from PageDriver.key",
-    mode: "planned",
-    covers: ["lx.device.onKeyDown", "lx.device.onKeyUp"],
-    reason: "no case yet drives a host key into the listener",
-  },
-  {
     id: "PEND-PTR-GESTURE-001",
     title: "onRefresh fires from the native gesture",
     mode: "planned",

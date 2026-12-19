@@ -1374,27 +1374,6 @@ rong::js_api! {
         /// `total` is present when the update named its size.
         type ControlUpdateTask = r###"Task<TransferProgress, ControlUpdateResult>"###;
 
-        /// A hardware key press or release.
-        type KeyEvent = r###"{
-    /** The key's value, as `KeyboardEvent.key` (`"Enter"`, `"ArrowLeft"`, `"a"`). */
-    key: string;
-    /** The physical key, as `KeyboardEvent.code` (`"Enter"`, `"ArrowLeft"`, `"KeyA"`); `"Unidentified"` when the Web has none (a TV remote's center button). */
-    code: string;
-    /** Alt (Option) is held. */
-    altKey?: boolean;
-    /** Control is held. */
-    ctrlKey?: boolean;
-    /** Shift is held. */
-    shiftKey?: boolean;
-    /** Command (macOS) or the Windows key is held. */
-    metaKey?: boolean;
-    /** The key is held down and this event is a repeat. */
-    repeat?: boolean;
-}"###;
-
-        /// Receives each hardware key event.
-        type KeyEventCallback = r###"(event: KeyEvent) => unknown"###;
-
         /// Which channel an lxapp build came from: a release or a draft.
         type LxAppReleaseType = r###"'release' | 'draft'"###;
 

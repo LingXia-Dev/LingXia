@@ -2243,27 +2243,6 @@ export type JsonValue =
     | JsonValue[]
     | { [key: string]: JsonValue };
 
-/** A hardware key press or release. */
-export type KeyEvent = {
-    /** The key's value, as `KeyboardEvent.key` (`"Enter"`, `"ArrowLeft"`, `"a"`). */
-    key: string;
-    /** The physical key, as `KeyboardEvent.code` (`"Enter"`, `"ArrowLeft"`, `"KeyA"`); `"Unidentified"` when the Web has none (a TV remote's center button). */
-    code: string;
-    /** Alt (Option) is held. */
-    altKey?: boolean;
-    /** Control is held. */
-    ctrlKey?: boolean;
-    /** Shift is held. */
-    shiftKey?: boolean;
-    /** Command (macOS) or the Windows key is held. */
-    metaKey?: boolean;
-    /** The key is held down and this event is a repeat. */
-    repeat?: boolean;
-};
-
-/** Receives each hardware key event. */
-export type KeyEventCallback = (event: KeyEvent) => unknown;
-
 /**
  * What the product's language is set to: `'auto'` follows the system,
  * or any canonical BCP-47 tag. `string & {}` keeps `'auto'` in
@@ -4476,10 +4455,6 @@ export interface DeviceApi {
   readonly hourCycle: Live<'h12' | 'h23'>;
   readonly screen: Live<ScreenInfo>;
   readonly permission: PermissionApi;
-  /** Subscribes to key-down events and returns the unsubscribe fn. */
-  onKeyDown(callback: KeyEventCallback, options?: SignalOptions): () => void;
-  /** Subscribes to key-up events and returns the unsubscribe fn. */
-  onKeyUp(callback: KeyEventCallback, options?: SignalOptions): () => void;
   /**
    * The device's position, in WGS-84 unless `coordinates` says otherwise.
    * Rejects when permission is denied or location is off; abort `signal` to stop waiting.

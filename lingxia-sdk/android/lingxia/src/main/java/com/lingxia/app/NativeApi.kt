@@ -61,10 +61,6 @@ internal object NativeApi {
     const val UI_EVENT_RESULT_HANDLED = 1
     const val UI_EVENT_RESULT_BACKGROUND_HOST = 2
 
-    // Key Event Type Constants
-    const val KEY_EVENT_DOWN = 0
-    const val KEY_EVENT_UP = 1
-
     // UI Event Data Constants
     const val CAPSULE_ACTION_CLOSE = "close"
     const val CAPSULE_ACTION_CLEAN_CACHE_RESTART = "clean_cache_restart"
@@ -192,16 +188,6 @@ internal object NativeApi {
      */
     @JvmStatic
     external fun onLxappEvent(appId: String, eventType: Int, data: String): Int
-
-    /**
-     * Dispatch key event to native layer
-     * @param appId The ID of the app
-     * @param eventType 0=down, 1=up
-     * @param payloadJson JSON payload of key event data
-     * @return true if event was dispatched, false otherwise
-     */
-    @JvmStatic
-    external fun onKeyEvent(appId: String, eventType: Int, payloadJson: String): Boolean
 
     /**
      * Dispatch device orientation change event to native layer.

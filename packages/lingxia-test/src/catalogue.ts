@@ -72,8 +72,6 @@ export const DEVICE_API = [
   'hourCycle',
   'info',
   'location',
-  'onKeyDown',
-  'onKeyUp',
   'permission',
   'screen',
   'systemSettings',

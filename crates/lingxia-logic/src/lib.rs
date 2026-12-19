@@ -18,7 +18,6 @@ mod fs;
 mod gc_probe;
 mod host_target;
 pub mod i18n;
-mod input;
 mod location;
 mod lxapp;
 mod media;
@@ -81,7 +80,6 @@ impl LxLogicExtension for LxLogicRuntime {
         update::init(ctx)?;
         message_port::init(ctx)?;
         surface::init(ctx)?;
-        input::init(ctx)?;
         ui::init(ctx)?;
         pick::init(ctx)?;
         system::init(ctx)?;

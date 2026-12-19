@@ -18,8 +18,6 @@ argumentContracts({
       ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
     ],
   },
-  'device.onKeyDown': subscriptionRows(),
-  'device.onKeyUp': subscriptionRows(),
   'device.timeZone.watch': subscriptionRows(),
   'device.hourCycle.watch': subscriptionRows(),
   'device.screen.watch': subscriptionRows(),

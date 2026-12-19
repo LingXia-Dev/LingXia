@@ -105,8 +105,6 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.device.info.os": "value",
   "lx.device.info.osVersion": "value",
   "lx.device.location": "async",
-  "lx.device.onKeyDown": "sync",
-  "lx.device.onKeyUp": "sync",
   "lx.device.permission": "namespace",
   "lx.device.permission.get": "async",
   "lx.device.permission.request": "async",

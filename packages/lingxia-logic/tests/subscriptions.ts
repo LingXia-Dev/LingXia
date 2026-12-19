@@ -4,8 +4,6 @@ declare const lx: Lx;
 
 const unsubscribeNetwork: () => void = lx.network.status.watch(() => {});
 const unsubscribeWifi: () => void = lx.network.wifi.onChange(() => {});
-const unsubscribeKeyDown: () => void = lx.device.onKeyDown(() => {});
-const unsubscribeKeyUp: () => void = lx.device.onKeyUp(() => {});
 
 // The update manager is a listener set; each subscribe call returns its own
 // unsubscribe handle, same idiom as the rest of the surface.
@@ -22,16 +20,10 @@ lx.offNetworkChange;
 lx.offWifiConnected;
 // @ts-expect-error offDeviceOrientationChange no longer exists
 lx.offDeviceOrientationChange;
-// @ts-expect-error offKeyDown no longer exists
-lx.offKeyDown;
-// @ts-expect-error offKeyUp no longer exists
-lx.offKeyUp;
 
 export type SubscriptionGate = [
   typeof unsubscribeNetwork,
   typeof unsubscribeWifi,
-  typeof unsubscribeKeyDown,
-  typeof unsubscribeKeyUp,
   typeof unsubscribeUpdatePending,
   typeof unsubscribeUpdateError,
 ];
@@ -64,5 +56,5 @@ export type LiveGate = [typeof appearance, typeof appearancePreference, typeof c
 // A framework-called callback returns `unknown`: expression bodies and async callbacks both fit.
 const languages: string[] = [];
 lx.app.language.watch(language => languages.push(language));
-lx.device.onKeyDown(async () => {});
+lx.network.status.watch(async () => {});
 updates.pending.watch(info => info?.version);

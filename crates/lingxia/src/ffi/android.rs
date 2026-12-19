@@ -925,50 +925,6 @@ pub extern "C" fn Java_com_lingxia_app_NativeApi_onLxappEvent(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn Java_com_lingxia_app_NativeApi_onKeyEvent(
-    mut env: EnvUnowned,
-    _class: JClass,
-    appid: JString,
-    event_type: jint,
-    payload_json: JString,
-) -> jboolean {
-    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
-        let appid: String = appid.try_to_string(env)?;
-        let payload: String = payload_json.try_to_string(env)?;
-
-        let Some(lxapp) = lxapp::try_get(&appid) else {
-            return Ok(false);
-        };
-        let session_id = lxapp.session_id();
-
-        const KEY_EVENT_DOWN: jint = 0;
-        const KEY_EVENT_UP: jint = 1;
-
-        let should_dispatch = match event_type {
-            KEY_EVENT_DOWN => lxapp::lifecycle::key_events::has_key_down(&appid, session_id),
-            KEY_EVENT_UP => lxapp::lifecycle::key_events::has_key_up(&appid, session_id),
-            _ => false,
-        };
-
-        if !should_dispatch {
-            return Ok(false);
-        }
-
-        let event_name = if event_type == KEY_EVENT_DOWN {
-            "KeyDown"
-        } else {
-            "KeyUp"
-        };
-        if lxapp::publish_app_event(&appid, event_name, Some(payload)) {
-            Ok(true)
-        } else {
-            Ok(false)
-        }
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn Java_com_lingxia_app_NativeApi_onDeviceOrientationChanged(
     mut env: EnvUnowned,
     _class: JClass,

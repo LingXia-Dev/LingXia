@@ -30,14 +30,12 @@ import android.os.Bundle
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import org.json.JSONObject
 
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -137,8 +135,6 @@ class LxAppActivity : AppCompatActivity() {
         private const val NAV_TAG = "LingXia.Nav"
         /** The longest a gesture after a back waits for the page it returns to. */
         private const val BACK_HOLD_MS = 1000L
-        /** Keys the IME consumed never come off the pre-IME queue on their own. */
-        private const val PRE_IME_REPORTED_MAX = 32
         const val META_FORCE_IMMERSIVE = "com.lingxia.FORCE_IMMERSIVE"
         const val EXTRA_APP_ID = "appId"
         /** Route of the first page: only the orientation to take before its WebView exists. */
@@ -450,16 +446,7 @@ class LxAppActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
         }
 
-        rootContainer = object : FrameLayout(this) {
-            // Ahead of the IME, which keeps keys such as Escape from ever reaching dispatchKeyEvent.
-            override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
-                if (reportKeyEvent(event)) {
-                    preImeReported.addLast(keySignature(event))
-                    if (preImeReported.size > PRE_IME_REPORTED_MAX) preImeReported.removeFirst()
-                }
-                return super.dispatchKeyEventPreIme(event)
-            }
-        }.apply {
+        rootContainer = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -899,148 +886,6 @@ class LxAppActivity : AppCompatActivity() {
                 held.forEach { it.recycle() }
             }
         }
-    }
-
-    /** Keys reported before the IME saw them, in arrival order; each is skipped once here. */
-    private val preImeReported = ArrayDeque<String>()
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val signature = keySignature(event)
-        // The IME may consume keys reported before it, so older entries can never come back.
-        val reported = preImeReported.indexOf(signature)
-        if (reported >= 0) {
-            repeat(reported + 1) { preImeReported.removeFirst() }
-        } else {
-            reportKeyEvent(event)
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    private fun keySignature(event: KeyEvent): String =
-        "${event.deviceId}:${event.keyCode}:${event.action}:${event.downTime}:${event.eventTime}:${event.repeatCount}"
-
-    /** Sends a key down or up to Logic; false for other actions or when no lxapp is shown. */
-    private fun reportKeyEvent(event: KeyEvent): Boolean {
-        if (!hasAppId || appId.isBlank()) return false
-        val eventType = when (event.action) {
-            KeyEvent.ACTION_DOWN -> NativeApi.KEY_EVENT_DOWN
-            KeyEvent.ACTION_UP -> NativeApi.KEY_EVENT_UP
-            else -> return false
-        }
-        runCatching {
-            NativeApi.onKeyEvent(appId, eventType, buildKeyEventPayload(event))
-        }.onFailure { error ->
-            Log.w(TAG, "onKeyEvent failed: ${error.message}")
-        }
-        return true
-    }
-
-    private fun buildKeyEventPayload(event: KeyEvent): String =
-        JSONObject().apply {
-            put("key", resolveKey(event))
-            put("code", physicalCode(event.keyCode))
-            if (event.isAltPressed) put("altKey", true)
-            if (event.isCtrlPressed) put("ctrlKey", true)
-            if (event.isShiftPressed) put("shiftKey", true)
-            if (event.isMetaPressed) put("metaKey", true)
-            if (event.repeatCount > 0) put("repeat", true)
-        }.toString()
-
-    /** The W3C `KeyboardEvent.code` of a key; `Unidentified` for keys the Web has no code for. */
-    private fun physicalCode(keyCode: Int): String = when (keyCode) {
-        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> "Key" + ('A' + (keyCode - KeyEvent.KEYCODE_A))
-        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> "Digit" + (keyCode - KeyEvent.KEYCODE_0)
-        in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> "Numpad" + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
-        in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F" + (keyCode - KeyEvent.KEYCODE_F1 + 1)
-        KeyEvent.KEYCODE_ENTER -> "Enter"
-        KeyEvent.KEYCODE_NUMPAD_ENTER -> "NumpadEnter"
-        KeyEvent.KEYCODE_DEL -> "Backspace"
-        KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
-        KeyEvent.KEYCODE_TAB -> "Tab"
-        KeyEvent.KEYCODE_ESCAPE -> "Escape"
-        KeyEvent.KEYCODE_SPACE -> "Space"
-        KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
-        KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
-        KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
-        KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
-        KeyEvent.KEYCODE_MOVE_HOME -> "Home"
-        KeyEvent.KEYCODE_MOVE_END -> "End"
-        KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
-        KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
-        KeyEvent.KEYCODE_INSERT -> "Insert"
-        KeyEvent.KEYCODE_SHIFT_LEFT -> "ShiftLeft"
-        KeyEvent.KEYCODE_SHIFT_RIGHT -> "ShiftRight"
-        KeyEvent.KEYCODE_CTRL_LEFT -> "ControlLeft"
-        KeyEvent.KEYCODE_CTRL_RIGHT -> "ControlRight"
-        KeyEvent.KEYCODE_ALT_LEFT -> "AltLeft"
-        KeyEvent.KEYCODE_ALT_RIGHT -> "AltRight"
-        KeyEvent.KEYCODE_META_LEFT -> "MetaLeft"
-        KeyEvent.KEYCODE_META_RIGHT -> "MetaRight"
-        KeyEvent.KEYCODE_CAPS_LOCK -> "CapsLock"
-        KeyEvent.KEYCODE_MINUS -> "Minus"
-        KeyEvent.KEYCODE_EQUALS -> "Equal"
-        KeyEvent.KEYCODE_LEFT_BRACKET -> "BracketLeft"
-        KeyEvent.KEYCODE_RIGHT_BRACKET -> "BracketRight"
-        KeyEvent.KEYCODE_BACKSLASH -> "Backslash"
-        KeyEvent.KEYCODE_SEMICOLON -> "Semicolon"
-        KeyEvent.KEYCODE_APOSTROPHE -> "Quote"
-        KeyEvent.KEYCODE_GRAVE -> "Backquote"
-        KeyEvent.KEYCODE_COMMA -> "Comma"
-        KeyEvent.KEYCODE_PERIOD -> "Period"
-        KeyEvent.KEYCODE_SLASH -> "Slash"
-        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause"
-        KeyEvent.KEYCODE_MEDIA_STOP -> "MediaStop"
-        KeyEvent.KEYCODE_MEDIA_NEXT -> "MediaTrackNext"
-        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "MediaTrackPrevious"
-        KeyEvent.KEYCODE_VOLUME_UP -> "AudioVolumeUp"
-        KeyEvent.KEYCODE_VOLUME_DOWN -> "AudioVolumeDown"
-        KeyEvent.KEYCODE_VOLUME_MUTE -> "AudioVolumeMute"
-        else -> "Unidentified"
-    }
-
-    /** The W3C `KeyboardEvent.key`: a named key's name, else the character the key types. */
-    private fun resolveKey(event: KeyEvent): String {
-        namedKey(event.keyCode)?.let { return it }
-        val unicode = event.getUnicodeChar(event.metaState)
-        // A control character (Enter's "\n", Tab's "\t") never stands for a key; its name does.
-        if (unicode != 0 && !Character.isISOControl(unicode)) {
-            return String(Character.toChars(unicode))
-        }
-        return "Unidentified"
-    }
-
-    private fun namedKey(keyCode: Int): String? = when (keyCode) {
-        in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F" + (keyCode - KeyEvent.KEYCODE_F1 + 1)
-        // A remote's center button confirms, as Enter does.
-        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> "Enter"
-        KeyEvent.KEYCODE_DEL -> "Backspace"
-        KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
-        KeyEvent.KEYCODE_TAB -> "Tab"
-        KeyEvent.KEYCODE_ESCAPE -> "Escape"
-        KeyEvent.KEYCODE_BACK -> "BrowserBack"
-        KeyEvent.KEYCODE_MENU -> "ContextMenu"
-        KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
-        KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
-        KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
-        KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
-        KeyEvent.KEYCODE_MOVE_HOME -> "Home"
-        KeyEvent.KEYCODE_MOVE_END -> "End"
-        KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
-        KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
-        KeyEvent.KEYCODE_INSERT -> "Insert"
-        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> "Shift"
-        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> "Control"
-        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> "Alt"
-        KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT -> "Meta"
-        KeyEvent.KEYCODE_CAPS_LOCK -> "CapsLock"
-        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause"
-        KeyEvent.KEYCODE_MEDIA_STOP -> "MediaStop"
-        KeyEvent.KEYCODE_MEDIA_NEXT -> "MediaTrackNext"
-        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "MediaTrackPrevious"
-        KeyEvent.KEYCODE_VOLUME_UP -> "AudioVolumeUp"
-        KeyEvent.KEYCODE_VOLUME_DOWN -> "AudioVolumeDown"
-        KeyEvent.KEYCODE_VOLUME_MUTE -> "AudioVolumeMute"
-        else -> null
     }
 
     override fun onPause() {
