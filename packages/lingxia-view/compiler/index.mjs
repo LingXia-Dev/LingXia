@@ -1793,7 +1793,14 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         } }],
       });
     } catch (error) {
-      if (!problems.length) throw error;
+      if (!error?.errors?.length) throw error;
+      // An unbundled module leaves the page's classes and its packages' tokens incomplete, so
+      // only its error and the files' own problems are reported, not what follows from it.
+      const cwd = dev ? root : process.cwd();
+      for (const { text, location } of error.errors) problems.push(location && location.file !== '<stdin>' ? `${resolve(cwd, location.file)}:${location.line}:${location.column + 1}: ${text}` : text);
+      const lines = report(problems.map(line => packageRelative(root, line)), rel);
+      failures.push(`${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      continue;
     }
     // The injected entry aside, a page keeps its one stylesheet of its own.
     if ([...themes.keys()].filter(path => !themeReal || realpathSync(path) !== themeReal).length > 1)
