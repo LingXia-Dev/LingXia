@@ -4217,7 +4217,6 @@ ${trace2}`);
     return void 0;
   }
   function common(props, parent, what) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (parent.inControl) throw Error(`VIEW_BUTTON: a ${what} cannot sit inside a pressable control`);
     if (props.open !== void 0 && typeof props.open !== "boolean") throw Error("VIEW_PROP: open must be boolean");
     if (props.onOpenChange !== void 0 && typeof props.onOpenChange !== "function") throw Error("VIEW_PROP: onOpenChange takes a function");
     if (props.onCloseRequest !== void 0 && typeof props.onCloseRequest !== "function") throw Error("VIEW_PROP: onCloseRequest takes a function");
@@ -4229,6 +4228,7 @@ ${trace2}`);
   }
   function dialog(props, children, identity2, parent) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const binding = common(props, parent, "<dialog>");
+    if (parent.inControl) throw Error("VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control");
     const { open: open3, bind: bind2, onOpenChange, onCloseRequest, closedBy = "closerequest", ...rest } = props;
     if (open3 === void 0 && binding === void 0) throw Error("VIEW_PROP: a <dialog> takes open or bind; nothing else opens it");
     if (!closers.has(closedBy)) throw Error('VIEW_PROP: closedBy must be "any", "closerequest" or "none"');
@@ -4280,6 +4280,8 @@ ${trace2}`);
     const { mode = "auto", id, open: open3, bind: bind2, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
     const kind = mode === "auto" || mode === "manual" || mode === "hint" ? mode : null;
     if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
+    if (parent.inControl && kind !== "hint")
+      throw Error(`VIEW_BUTTON: a <popover mode="${kind}"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)`);
     if (closedBy !== void 0 && (kind !== "manual" || closedBy !== "closerequest" && closedBy !== "none"))
       throw Error('VIEW_PROP: closedBy on a popover is "closerequest" or "none", on mode="manual"; an auto popover always takes close requests');
     if (closedBy === "closerequest" && closeAfterMs !== void 0)

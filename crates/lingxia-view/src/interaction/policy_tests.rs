@@ -27,6 +27,8 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         list_row: None,
         touch_target_none: false,
         panel: false,
+        top_layer: false,
+        unspoken: false,
         disabled: false,
         element_id: None,
         interest_for: None,

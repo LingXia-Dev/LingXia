@@ -7206,6 +7206,8 @@ mod failed_page;
 mod fixed_in_popover;
 #[path = "handler_failure.rs"]
 mod handler_failure;
+#[path = "hint_in_control.rs"]
+mod hint_in_control;
 #[path = "hover_pin.rs"]
 mod hover_pin;
 #[path = "link_button.rs"]

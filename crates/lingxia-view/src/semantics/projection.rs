@@ -1,5 +1,6 @@
 //! The accessibility tree an adapter publishes: roles, names, values, states,
 //! actions, relations and geometry. Adapters map it to OS APIs and nothing else.
+use super::groups::said;
 use super::ids::SemanticIds;
 use crate::interaction::frame::{
     PresentedFrame, clickable, editable, slider_enabled, steppable, visible, zoomable,
@@ -1016,8 +1017,8 @@ impl Projection<'_> {
             .collect()
     }
 
-    /// What `aria-describedby` names, in order: each element's label, else its text and its
-    /// subtree's; ids the frame lacks are skipped.
+    /// What `aria-describedby` names, in order: what each element says ([`read_subtree`]), even
+    /// one hidden itself or merged into a control; ids the frame lacks are skipped.
     fn description(&self, node: &NodeSnapshot) -> Option<String> {
         let nodes = &self.frame.nodes;
         let parts: Vec<String> = node
@@ -1027,33 +1028,7 @@ impl Projection<'_> {
                 let at = nodes
                     .iter()
                     .position(|other| other.element_id.as_ref() == Some(id))?;
-                let target = &nodes[at];
-                if let Some(label) = target
-                    .accessibility_label
-                    .as_deref()
-                    .filter(|l| !l.is_empty())
-                {
-                    return Some(label.to_owned());
-                }
-                // A text node's runs are in its text already.
-                let mut covered: Option<String> = None;
-                let blocks: Vec<&str> = std::iter::once(target)
-                    .chain(readable_descendants(nodes, at))
-                    .filter(|other| {
-                        if covered
-                            .as_ref()
-                            .is_some_and(|under| other.identity.starts_with(under.as_str()))
-                        {
-                            return false;
-                        }
-                        let read = !other.text.trim().is_empty();
-                        if read {
-                            covered = Some(format!("{}/", other.identity));
-                        }
-                        read
-                    })
-                    .map(|other| other.text.trim())
-                    .collect();
+                let blocks = read_subtree(nodes, at, true);
                 (!blocks.is_empty()).then(|| join_blocks(blocks))
             })
             .collect();
@@ -1137,7 +1112,6 @@ pub enum Event {
     ContentChanged,
 }
 
-/// What a live region says: its own text, else its visible descendants' text in order.
 fn missing_control(id: &str) {
     static LOGGED: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
         std::sync::Mutex::new(None);
@@ -1149,20 +1123,16 @@ fn missing_control(id: &str) {
     }
 }
 
+/// What a live region says: its own text, else what its subtree says ([`read_subtree`]); its
+/// own label names it and is not what changed.
 fn spoken(frame: &PresentedFrame, at: usize) -> String {
     let node = &frame.nodes[at];
     if !node.text.is_empty() {
         return node.text.clone();
     }
-    readable_descendants(&frame.nodes, at)
-        .filter(|other| !other.text.is_empty())
-        .map(|other| other.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
+    read_subtree(&frame.nodes, at, false).join(" ")
 }
 
-/// The nodes under `nodes[at]`, in order, without any `aria-hidden` subtree: hidden text is
-/// never read into another node's name or description.
 /// Blocks read with a pause: ", " between them, or one space after a block that already ends in
 /// terminal punctuation, so a reader never hears doubled punctuation.
 fn join_blocks<'a>(blocks: impl IntoIterator<Item = &'a str>) -> String {
@@ -1180,24 +1150,41 @@ fn join_blocks<'a>(blocks: impl IntoIterator<Item = &'a str>) -> String {
     out
 }
 
-fn readable_descendants(nodes: &[NodeSnapshot], at: usize) -> impl Iterator<Item = &NodeSnapshot> {
-    let prefix = format!("{}/", nodes[at].identity);
-    let mut hidden: Option<String> = None;
-    nodes[at + 1..]
+/// What `nodes[at]` and its subtree say, in order, as part of another node's name or description:
+/// each node's label or text ([`said`]) in place of what lies under it. Subtrees hidden by their
+/// author, not displayed, inert or leaving are never read, nor a top-layer box under `at` (a
+/// hint written inside it); being merged into a control does not hide a node here. The root's
+/// own label counts only with `root_label`.
+fn read_subtree(nodes: &[NodeSnapshot], at: usize, root_label: bool) -> Vec<&str> {
+    let root = &nodes[at];
+    let label = root.accessibility_label.as_deref().filter(|_| root_label);
+    if let Some(part) = said(label, &root.text) {
+        return vec![part];
+    }
+    let prefix = format!("{}/", root.identity);
+    let mut skipped: Option<String> = None;
+    let mut parts = Vec::new();
+    for other in nodes[at + 1..]
         .iter()
-        .take_while(move |other| other.identity.starts_with(&prefix))
-        .filter(move |other| {
-            if let Some(under) = &hidden
-                && other.identity.starts_with(under.as_str())
-            {
-                return false;
-            }
-            if other.accessibility_hidden.unwrap_or(false) {
-                hidden = Some(format!("{}/", other.identity));
-                return false;
-            }
-            true
-        })
+        .take_while(|other| other.identity.starts_with(&prefix))
+    {
+        if skipped
+            .as_ref()
+            .is_some_and(|under| other.identity.starts_with(under.as_str()))
+        {
+            continue;
+        }
+        let part = (!other.unspoken && !other.top_layer)
+            .then(|| said(other.accessibility_label.as_deref(), &other.text))
+            .flatten();
+        if let Some(part) = part {
+            parts.push(part);
+        }
+        if part.is_some() || other.unspoken || other.top_layer {
+            skipped = Some(format!("{}/", other.identity));
+        }
+    }
+    parts
 }
 
 pub fn changes(

@@ -106,13 +106,26 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             let scale = if frame.scale > 0.0 { frame.scale } else { 1.0 };
             let point = [point[0] / scale, point[1] / scale];
+            let under = |own: &str, identity: &str| {
+                own.len() > identity.len()
+                    && own.starts_with(identity)
+                    && own.as_bytes()[identity.len()] == b'/'
+            };
+            // A top-layer box written inside the control (the hint itself) is not the control:
+            // its layer spans the page.
             let on = |identity: &str| {
+                let layers: Vec<&str> = frame
+                    .nodes
+                    .iter()
+                    .filter(|node| node.top_layer && under(&node.identity, identity))
+                    .map(|node| &*node.identity)
+                    .collect();
                 frame.nodes.iter().any(|node| {
                     let own = &*node.identity;
-                    (own == identity
-                        || own.len() > identity.len()
-                            && own.starts_with(identity)
-                            && own.as_bytes()[identity.len()] == b'/')
+                    (own == identity || under(own, identity))
+                        && !layers
+                            .iter()
+                            .any(|layer| own == *layer || under(own, layer))
                         && crate::interaction::frame::contains(node, point, false)
                 })
             };

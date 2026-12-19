@@ -1,5 +1,6 @@
 //! Composed controls: descendants of a button, checkbox or switch form one semantic node, except the
-//! controls nested in it, which stay their own.
+//! controls nested in it, which stay their own, and the top-layer boxes written in it, which sit
+//! outside it.
 use crate::protocol::{Record, tag};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -10,7 +11,7 @@ pub(crate) struct ControlGroups {
     pub(crate) owners: Vec<Option<usize>>,
     /// A digest of each owner's content; gestures cannot survive a changed label.
     pub(crate) content: HashMap<usize, DefaultHasher>,
-    /// Descendant text and image alternatives, in order: the name of an unlabeled control.
+    /// What its descendants say, in order ([`said`]): the name of an unlabeled control.
     pub(crate) names: HashMap<usize, String>,
 }
 
@@ -29,19 +30,32 @@ pub(crate) fn interactive(tag: usize) -> bool {
     )
 }
 
+/// What a node says inside another's name or description: its label (or image alternative) in
+/// place of its whole subtree, else its own text, which holds its runs; `None` when its children
+/// speak for it. Hidden and top-layer subtrees are the caller's to leave out.
+pub(crate) fn said<'a>(label: Option<&'a str>, text: &'a str) -> Option<&'a str> {
+    [label.unwrap_or(""), text]
+        .into_iter()
+        .map(str::trim)
+        .find(|part| !part.is_empty())
+}
+
 pub(crate) fn control_groups(records: &[Record]) -> Result<ControlGroups, String> {
     let mut button_owners: Vec<Option<usize>> = Vec::with_capacity(records.len());
     let mut button_hashes: HashMap<usize, DefaultHasher> = HashMap::new();
     let mut names: HashMap<usize, String> = HashMap::new();
     // Hidden from assistive tech, by itself or by an ancestor: decoration that names nothing.
     let mut hidden: Vec<bool> = Vec::with_capacity(records.len());
-    for record in records {
+    // An owned node that said its part, or sits under one: its label or text speaks for the subtree.
+    let mut spoken_for: Vec<bool> = Vec::with_capacity(records.len());
+    for (index, record) in records.iter().enumerate() {
         hidden.push(
             record.number(crate::protocol::field::ARIA_HIDDEN) == Some(1.0)
                 || record.parent.is_some_and(|parent| hidden[parent]),
         );
-        // A control nested in a composed one is its own target and semantic node; the
-        // outer control's name and content digest leave it out.
+        // A control nested in a composed one is its own target and semantic node, and a
+        // top-layer box written in one (a hint) sits outside it: the outer control's name,
+        // content digest and press leave both out.
         let owner = record
             .parent
             .and_then(|parent| {
@@ -54,22 +68,28 @@ pub(crate) fn control_groups(records: &[Record]) -> Result<ControlGroups, String
                     button_owners[parent]
                 }
             })
-            .filter(|_| !interactive(record.tag));
+            .filter(|_| {
+                !interactive(record.tag)
+                    && record.number(crate::protocol::field::TOP_LAYER).is_none()
+            });
         button_owners.push(owner);
+        let covered = owner.is_some() && record.parent.is_some_and(|parent| spoken_for[parent]);
+        let part = (owner.is_some() && !covered)
+            .then(|| {
+                let label = record
+                    .string(crate::protocol::field::ARIA_LABEL)
+                    .or_else(|| record.string(crate::protocol::field::IMAGE_ALT));
+                said(label, &record.text)
+            })
+            .flatten();
+        spoken_for.push(covered || part.is_some());
         if let Some(owner) = owner {
-            let part = if record.tag == tag::IMAGE {
-                record
-                    .string(crate::protocol::field::IMAGE_ALT)
-                    .unwrap_or("")
-            } else {
-                &*record.text
-            };
-            if !part.trim().is_empty() && !hidden[hidden.len() - 1] {
+            if let Some(part) = part.filter(|_| !hidden[index]) {
                 let name = names.entry(owner).or_default();
                 if !name.is_empty() {
                     name.push(' ');
                 }
-                name.push_str(part.trim());
+                name.push_str(part);
             }
             // A gesture cannot survive a changed child label or image merely
             // because the outer button's identity and bounds stayed the same.

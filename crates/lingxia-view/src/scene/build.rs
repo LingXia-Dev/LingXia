@@ -1798,6 +1798,10 @@ impl Renderer {
                     && record
                         .parent
                         .is_some_and(|p| records[p].number(field::TOP_LAYER).is_some()),
+                top_layer: record.number(field::TOP_LAYER).is_some(),
+                unspoken: record.number(field::ARIA_HIDDEN) == Some(1.0)
+                    || hidden[index]
+                    || node_inert,
                 disabled: record.number(field::ENABLED) == Some(0.0),
                 element_id: record.string(field::ELEMENT_ID).map(str::to_owned),
                 hint: (record.number(field::HINT) == Some(1.0))

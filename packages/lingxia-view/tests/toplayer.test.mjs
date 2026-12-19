@@ -514,6 +514,42 @@ test('a manual popover takes close requests only with closedBy="closerequest", a
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'a', mode: 'auto', closedBy: 'none' }))), /closedBy on a popover is "closerequest" or "none", on mode="manual"/);
 });
 
+test('a hint may sit inside a pressable control and opens from its trigger there; a dialog or an auto or manual popover may not, open or closed', () => {
+  const controls = {
+    button: children => h('button', { onClick() {}, 'aria-label': 'Session', 'data-testid': 'row' }, ...children),
+    checkbox: children => h('checkbox', { value: false, onChange() {}, 'data-testid': 'row' }, h('view', {}, ...children)),
+    switch: children => h('switch', { value: false, onChange() {}, 'data-testid': 'row' }, h('view', {}, ...children)),
+  };
+  const hint = () => h('popover', { id: 'full', mode: 'hint', 'data-testid': 'full' }, h('text', {}, '5 December 2026, 09:30'));
+  const trigger = () => h('text', { interestFor: 'full', 'aria-label': '5 December 2026, 09:30', 'data-testid': 'when' }, '2h ago');
+  for (const [tag, control] of Object.entries(controls)) {
+    reset();
+    const view = () => h('page', {}, control([h('text', {}, 'Session'), trigger(), hint()]));
+    assert.equal(byId(render(view), 'full'), undefined, `${tag}: closed until interest`);
+    assert.equal(interest('full', 0, true), true, tag);
+    const nodes = render(view);
+    const panel = byId(nodes, 'full');
+    assert.ok(panel, `${tag}: the hint opens inside the control`);
+    assert.equal(nodes.find(node => node.children.includes(panel)).props.topLayer, 1, `${tag}: in the top layer`);
+    assert.equal(byId(nodes, 'when').props.anchorName, '--lx-popover-full', `${tag}: against its trigger`);
+    assert.equal(panel.props.ariaHidden, 1, `${tag}: a hover-only trigger's hint is not read`);
+    const refused = [
+      [() => h('dialog', { open: true, 'aria-label': 'Delete?' }), 'VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control'],
+      [() => h('dialog', { open: false, 'aria-label': 'Delete?' }), 'VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control'],
+      [() => h('popover', { id: 'menu' }), 'VIEW_BUTTON: a <popover mode="auto"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
+      [() => h('popover', { id: 'menu', mode: 'auto', open: true }), 'VIEW_BUTTON: a <popover mode="auto"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
+      [() => h('popover', { id: 'toast', mode: 'manual' }), 'VIEW_BUTTON: a <popover mode="manual"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
+    ];
+    for (const [overlay, message] of refused) {
+      reset();
+      assert.throws(() => render(() => h('page', {}, control([h('text', {}, 'Session'), overlay()]))), error => error.message.split('\n')[0] === message, `${tag}: ${message}`);
+    }
+    reset();
+    assert.throws(() => render(() => h('page', {}, control([h('popover', { id: 'full', mode: 'hint', open: true }, h('scroll', {}))]))),
+      /VIEW_BUTTON: a scroll or list cannot sit inside a pressable control/, `${tag}: a hint inside a control is still inside it`);
+  }
+});
+
 test('interestFor shows a hint on the core\'s word; a hint closes other hints, an auto popover closes hints', () => {
   reset();
   const view = () => h('page', {},

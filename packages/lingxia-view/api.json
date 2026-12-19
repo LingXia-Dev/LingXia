@@ -9781,7 +9781,7 @@
       "kind": "element",
       "tag": "view",
       "summary": "Children: any elements and text.",
-      "description": "Renders as `view`.\n\n`dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`).\n\n`multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).\n\nAt most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).\n\nOpen: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.",
+      "description": "Renders as `view`.\n\n`dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`).\n\n`multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).\n\nAt most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).\n\nInside a pressable control only a `mode=\"hint\"` popover may sit (`VIEW_BUTTON`): it shows under a resting pointer, or on focus of a control nested there that names it, never on a held finger, and stays out of the control's name and press.\n\nOpen: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.",
       "props": [
         {
           "name": "mode",
@@ -11174,7 +11174,7 @@
       "kind": "element",
       "tag": "view",
       "summary": "Children: any elements and text.",
-      "description": "Renders as `view`.\n\n`dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`).\n\nAt most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).\n\nOpen: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; it needs one of the two.",
+      "description": "Renders as `view`.\n\n`dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`).\n\nAt most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).\n\nNot allowed inside a pressable control (`VIEW_BUTTON`).\n\nOpen: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; it needs one of the two.",
       "props": [
         {
           "name": "onLayout",
@@ -14562,8 +14562,8 @@
         "native"
       ],
       "severity": "error",
-      "when": "A button label is invalid, a scroll, list or webview sits inside a composed control, or a control wraps only another control.",
-      "fix": "Move scroll/list/webview outside pressable controls and put the action directly on the inner control."
+      "when": "A button label is invalid; a scroll, list, webview, dialog or auto or manual popover sits inside a pressable control; or a control wraps only another control.",
+      "fix": "Put the scroll, list, webview, dialog or popover beside the pressable control (a mode=\"hint\" popover may stay inside), and put the action directly on the inner control."
     },
     {
       "name": "VIEW_CANVAS",

@@ -206,7 +206,6 @@ export function expand(tag, props, children, identity, parent) {
 }
 
 function common(props, parent, what) {
-  if (parent.inControl) throw Error(`VIEW_BUTTON: a ${what} cannot sit inside a pressable control`);
   if (props.open !== undefined && typeof props.open !== 'boolean') throw Error('VIEW_PROP: open must be boolean');
   if (props.onOpenChange !== undefined && typeof props.onOpenChange !== 'function') throw Error('VIEW_PROP: onOpenChange takes a function');
   if (props.onCloseRequest !== undefined && typeof props.onCloseRequest !== 'function') throw Error('VIEW_PROP: onCloseRequest takes a function');
@@ -219,6 +218,8 @@ function common(props, parent, what) {
 
 function dialog(props, children, identity, parent) {
   const binding = common(props, parent, '<dialog>');
+  // Its panel holds controls and takes focus, so it never joins a control's press, name or state.
+  if (parent.inControl) throw Error('VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control');
   const { open, bind, onOpenChange, onCloseRequest, closedBy = 'closerequest', ...rest } = props;
   if (open === undefined && binding === undefined) throw Error('VIEW_PROP: a <dialog> takes open or bind; nothing else opens it');
   if (!closers.has(closedBy)) throw Error('VIEW_PROP: closedBy must be "any", "closerequest" or "none"');
@@ -260,6 +261,9 @@ function popover(props, children, identity, parent) {
   const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
   if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
+  // A hint takes no focus and holds nothing to press, so it may sit inside the control it explains.
+  if (parent.inControl && kind !== 'hint')
+    throw Error(`VIEW_BUTTON: a <popover mode="${kind}"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)`);
   // A manual popover takes close requests only when it opts in; a toast never does.
   if (closedBy !== undefined && (kind !== 'manual' || (closedBy !== 'closerequest' && closedBy !== 'none')))
     throw Error('VIEW_PROP: closedBy on a popover is "closerequest" or "none", on mode="manual"; an auto popover always takes close requests');

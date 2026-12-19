@@ -142,6 +142,14 @@ pub struct NodeSnapshot {
     /// what lies beneath, its backdrop included.
     #[serde(skip)]
     pub panel: bool,
+    /// A top-layer box (a dialog's or popover's layer): it sits outside the control it is
+    /// written in, so it is never read into that control's name or description.
+    #[serde(skip)]
+    pub top_layer: bool,
+    /// Starts a subtree never read into another node's name or description: `aria-hidden` on
+    /// it, not displayed, inert, or leaving. Being merged into a control is not this.
+    #[serde(skip)]
+    pub unspoken: bool,
     /// `touch-target-none`: a finger reaches it only inside its own box.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub touch_target_none: bool,

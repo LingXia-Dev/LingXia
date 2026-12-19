@@ -84,7 +84,11 @@ export function render() {
 ```
 
 A `<scroll>` or `<List>` inside a composed control fails (`VIEW_BUTTON`): a drag in it would both scroll
-and press. So does a control whose only content is another control; put the action on that control:
+and press. So does a `<dialog>` or an auto or manual popover: put it beside the control. A
+`mode="hint"` popover may stay inside, as a row's short time hinting the full one: it shows under a
+resting pointer and never on a held finger, which is the row's press, so the time's `aria-label`
+carries the full form. A control whose only content is another control fails too; put the action on
+that control:
 
 ```tsx error VIEW_BUTTON
 export function render() {

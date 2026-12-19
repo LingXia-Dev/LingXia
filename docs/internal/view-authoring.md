@@ -99,6 +99,22 @@ noninteractive content; inline text among element children becomes text
 nodes. A button or checkbox holding only another control fails with
 `VIEW_BUTTON`: it would be a second target for one action.
 
+A `<dialog>` and an auto or manual popover never sit inside a pressable
+control (button, checkbox, switch), open or closed (`VIEW_BUTTON`): their
+panels hold controls and take focus. A `mode="hint"` popover may. A top-layer
+box sits outside the control it is written in: it is not owned by it (name,
+content digest, press), takes none of its `group-active:` paint or its
+opacity and transform, and a press on it is not on the control. Inside a
+control a hint opens under a resting pointer on its trigger; a held finger is
+the control's press or menu, so it never opens on touch; a key reaches it only
+through a nested control that names it, which it then describes; a text or
+view trigger's hint is not read, its `aria-label` is. Names and descriptions
+built from content read a descendant's `aria-label` (or image `alt`) in place
+of its subtree, skip author-hidden and top-layer subtrees, and still read
+nodes merged into a control. `lingxia check` reports such overlays written
+inside a control in the same JSX; what a component renders is caught at run
+time.
+
 Input props carry schema rules enforced by the runtime and the compiler alike:
 `multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerHold` needs `onPointer`
 and never sits with `onContextMenu`; `pointerAxis` needs `onPointer`

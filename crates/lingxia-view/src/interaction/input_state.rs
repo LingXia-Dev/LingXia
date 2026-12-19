@@ -1107,7 +1107,8 @@ pub(crate) fn apply_focus_within(records: &mut [Record], identity: &str) -> Resu
     Ok(())
 }
 
-/// `group-active:`: the pressed control's descendants take their group-pressed paint.
+/// `group-active:`: the pressed control's descendants take their group-pressed paint, except a
+/// top-layer box written inside it (a hint), which sits outside the control.
 pub(crate) fn apply_group_pressed(records: &mut [Record], identity: &str) -> Result<(), String> {
     use crate::protocol::state;
     if !records
@@ -1123,8 +1124,11 @@ pub(crate) fn apply_group_pressed(records: &mut [Record], identity: &str) -> Res
     let mut inside = vec![false; records.len()];
     for index in target + 1..records.len() {
         inside[index] = records[index]
-            .parent
-            .is_some_and(|parent| parent == target || inside[parent]);
+            .number(crate::protocol::field::TOP_LAYER)
+            .is_none()
+            && records[index]
+                .parent
+                .is_some_and(|parent| parent == target || inside[parent]);
         if !inside[index] {
             continue;
         }

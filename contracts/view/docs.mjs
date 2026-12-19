@@ -72,8 +72,9 @@ export function elementFacts(schema, name) {
     facts.push(`At most one of ${group.props.map(prop => `${code(prop)}${group.with?.[prop] ? ` (and its ${group.with[prop].map(code).join(', ')})` : ''}`).join(' or ')} (\`VIEW_PROP\`).`);
   if (name === 'link') facts.push('Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.');
   if (admission.root) facts.push('The page root.');
-  // Controls nest inside a pressable control; scrolls, lists and webviews are refused there.
-  if (name === 'scroll' || element.wire === 'list' || name === 'webview') facts.push('Not allowed inside a pressable control (`VIEW_BUTTON`).');
+  // Controls nest inside a pressable control; scrolls, lists, webviews and interactive overlays are refused there.
+  if (name === 'scroll' || element.wire === 'list' || name === 'webview' || name === 'dialog') facts.push('Not allowed inside a pressable control (`VIEW_BUTTON`).');
+  if (name === 'popover') facts.push('Inside a pressable control only a `mode="hint"` popover may sit (`VIEW_BUTTON`): it shows under a resting pointer, or on focus of a control nested there that names it, never on a held finger, and stays out of the control\'s name and press.');
   if (name === 'webview') facts.push('Moves live with a translation. Under opacity, a mask, a blur, a scale or a rotation it shows a still picture of the page and takes no input until the effect ends. Scaling or rotating it outside entering and leaving fails the build (`VIEW_TRANSFORM`); a scale or rotation applied at run time shows the still picture.');
   if (name === 'webview') facts.push('Its page\'s `prefers-color-scheme` follows the View page\'s appearance, live.');
   const binding = [];

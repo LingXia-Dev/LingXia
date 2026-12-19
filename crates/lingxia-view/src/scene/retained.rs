@@ -678,6 +678,7 @@ impl RetainedLayout {
                 node.data = None;
                 node.on_click = None;
                 node.accessibility_hidden = Some(true);
+                node.unspoken = true;
                 node.selectable = None;
                 node.text_selection = None;
                 node.input = None;
