@@ -169,9 +169,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 self.main()
                     .acks
                     .extend(update.acks.into_iter().map(|rev| (connection, rev)));
-                let inner = self.clone();
-                self.adapter
-                    .post_after(ACK_DEADLINE, Box::new(move || inner.release_acks(latest)));
+                self.after(ACK_DEADLINE, move |inner| inner.release_acks(latest));
             } else {
                 for rev in update.acks {
                     self.adapter.state(connection, StateSignal::Acked(rev));
@@ -214,30 +212,27 @@ impl<A: PlatformAdapter> Inner<A> {
 
     /// Hide the toast `token` once its duration passes, unless another replaced it.
     fn overlay_deadline(self: &Arc<Self>, isolate: u64, token: u64, ms: u64) {
-        let (inner, page) = (self.clone(), self.lifecycle.page());
-        self.adapter.post_after(
-            std::time::Duration::from_millis(ms),
-            Box::new(move || {
-                if !inner.lifecycle.is_current_page(page) {
-                    return;
-                }
-                inner.work(
-                    Guard::Page(page),
-                    move |_, session| {
-                        if session.isolate() != isolate {
-                            return Ok(false);
-                        }
-                        session.overlay_timer(token)
-                    },
-                    move |inner, result| {
-                        if matches!(result, Some(Ok(true))) && !inner.main().disposed {
-                            inner.main().dirty = true;
-                            inner.schedule();
-                        }
-                    },
-                );
-            }),
-        );
+        let page = self.lifecycle.page();
+        self.after(std::time::Duration::from_millis(ms), move |inner| {
+            if !inner.lifecycle.is_current_page(page) {
+                return;
+            }
+            inner.work(
+                Guard::Page(page),
+                move |_, session| {
+                    if session.isolate() != isolate {
+                        return Ok(false);
+                    }
+                    session.overlay_timer(token)
+                },
+                move |inner, result| {
+                    if matches!(result, Some(Ok(true))) && !inner.main().disposed {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                },
+            );
+        });
     }
 
     /// Never a blank page: a first state that is overdue shows the slow-load panel, whose
@@ -248,18 +243,14 @@ impl<A: PlatformAdapter> Inner<A> {
             main.bootstrap_timer += 1;
             main.bootstrap_timer
         };
-        let inner = self.clone();
-        self.adapter.post_after(
-            BOOTSTRAP,
-            Box::new(move || {
-                if inner.main().bootstrap_timer == timer
-                    && inner.lifecycle.is_current_connection(connection)
-                    && !inner.lifecycle.bridge_ready()
-                {
-                    inner.fail(crate::session::lifecycle::BOOTSTRAP_TIMEOUT.into());
-                }
-            }),
-        );
+        self.after(BOOTSTRAP, move |inner| {
+            if inner.main().bootstrap_timer == timer
+                && inner.lifecycle.is_current_connection(connection)
+                && !inner.lifecycle.bridge_ready()
+            {
+                inner.fail(crate::session::lifecycle::BOOTSTRAP_TIMEOUT.into());
+            }
+        });
     }
 
     pub(super) fn connect(self: &Arc<Self>, connection: ConnectionTicket) {

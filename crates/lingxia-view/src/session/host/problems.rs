@@ -72,22 +72,19 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.schedule();
         // The confirmation goes back to the hint once its moment is over.
-        let (inner, page) = (self.clone(), self.lifecycle.page());
-        self.adapter.post_after(
-            COPIED_FOR,
-            Box::new(move || {
-                if !inner.lifecycle.is_current_page(page) {
+        let page = self.lifecycle.page();
+        self.after(COPIED_FOR, move |inner| {
+            if !inner.lifecycle.is_current_page(page) {
+                return;
+            }
+            {
+                let mut main = inner.main();
+                if main.disposed {
                     return;
                 }
-                {
-                    let mut main = inner.main();
-                    if main.disposed {
-                        return;
-                    }
-                    main.dirty = true;
-                }
-                inner.schedule();
-            }),
-        );
+                main.dirty = true;
+            }
+            inner.schedule();
+        });
     }
 }

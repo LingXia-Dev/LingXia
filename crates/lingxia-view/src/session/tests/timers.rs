@@ -133,3 +133,16 @@ fn a_timer_restarting_itself_fails_advance_time() {
         "{answer}"
     );
 }
+
+/// A closed page's pending timer never keeps its host, and so its View worker, alive.
+#[test]
+fn a_dropped_host_with_a_pending_timer_releases_its_worker() {
+    let worker = ViewWorker::spawn("test-timer-drop").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let without_host = Arc::strong_count(&worker);
+    let host = timer_page(&platform, &worker);
+    click(&platform, &host, "go");
+    assert!(!platform.timers.lock().unwrap().is_empty());
+    drop(host);
+    assert_eq!(Arc::strong_count(&worker), without_host);
+}

@@ -1571,14 +1571,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.snap_later();
         // A wheel without phases ends once quiet; one with phases has usually ended already.
         if let Some(serial) = open {
-            let inner = self.inner.clone();
-            self.inner.adapter.post_after(
-                crate::interaction::view::WHEEL_IDLE,
-                Box::new(move || {
+            self.inner
+                .after(crate::interaction::view::WHEEL_IDLE, move |inner| {
                     let effects = inner.main().interaction.wheel_idle(serial);
                     inner.deliver(effects);
-                }),
-            );
+                });
         }
         moved
     }
@@ -2578,6 +2575,24 @@ impl<A: PlatformAdapter> ViewHost<A> {
 }
 
 impl<A: PlatformAdapter> Inner<A> {
+    /// Main thread: run `wake` after `delay` while the page keeps its host. It holds the host
+    /// weakly: a closed page's timer must not keep its host, and so its View worker, alive.
+    pub(super) fn after(
+        self: &Arc<Self>,
+        delay: Duration,
+        wake: impl FnOnce(&Arc<Self>) + Send + 'static,
+    ) {
+        let host = Arc::downgrade(self);
+        self.adapter.post_after(
+            delay,
+            Box::new(move || {
+                if let Some(host) = host.upgrade() {
+                    wake(&host);
+                }
+            }),
+        );
+    }
+
     /// An input reached the page now; a platform timestamp given just before wins.
     fn input_now(&self) {
         let at = self.adapter.now();
@@ -3199,26 +3214,22 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     fn blink(self: &Arc<Self>, timer: u64) {
-        let inner = self.clone();
-        self.adapter.post_after(
-            CARET_BLINK,
-            Box::new(move || {
-                {
-                    let mut main = inner.main();
-                    if main.caret.timer != timer || !main.caret.running {
-                        return;
-                    }
-                    // A still page keeps its caret shown and stops ticking until it moves again.
-                    if main.host_environment.still() {
-                        main.caret.hidden = false;
-                        return;
-                    }
-                    main.caret.hidden = !main.caret.hidden;
+        self.after(CARET_BLINK, move |inner| {
+            {
+                let mut main = inner.main();
+                if main.caret.timer != timer || !main.caret.running {
+                    return;
                 }
-                inner.schedule();
-                inner.blink(timer);
-            }),
-        );
+                // A still page keeps its caret shown and stops ticking until it moves again.
+                if main.host_environment.still() {
+                    main.caret.hidden = false;
+                    return;
+                }
+                main.caret.hidden = !main.caret.hidden;
+            }
+            inner.schedule();
+            inner.blink(timer);
+        });
     }
 }
 

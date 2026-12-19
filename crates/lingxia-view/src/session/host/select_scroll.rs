@@ -29,11 +29,7 @@ impl<A: PlatformAdapter> Inner<A> {
             self.deliver(effects);
         }
         if more {
-            let inner = self.clone();
-            self.adapter.post_after(
-                self.motion_step(),
-                Box::new(move || inner.select_scroll_step()),
-            );
+            self.after(self.motion_step(), move |inner| inner.select_scroll_step());
         }
     }
 }

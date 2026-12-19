@@ -30,11 +30,7 @@ impl<A: PlatformAdapter> Inner<A> {
             self.deliver(effects);
         }
         if more {
-            let inner = self.clone();
-            self.adapter.post_after(
-                self.motion_step(),
-                Box::new(move || inner.reorder_step(jump)),
-            );
+            self.after(self.motion_step(), move |inner| inner.reorder_step(jump));
         }
     }
 }

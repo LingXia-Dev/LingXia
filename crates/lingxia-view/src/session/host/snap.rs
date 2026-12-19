@@ -38,9 +38,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.snaps.serial += 1;
             main.snaps.serial
         };
-        let inner = self.clone();
-        self.adapter
-            .post_after(IDLE, Box::new(move || inner.settle_snaps(serial)));
+        self.after(IDLE, move |inner| inner.settle_snaps(serial));
     }
 
     /// After a frame moved visible children short of a report: tell them exactly once quiet.
@@ -50,9 +48,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.snaps.visible_serial += 1;
             main.snaps.visible_serial
         };
-        let inner = self.clone();
-        self.adapter
-            .post_after(IDLE, Box::new(move || inner.settle_visible(page, serial)));
+        self.after(IDLE, move |inner| inner.settle_visible(page, serial));
     }
 
     fn settle_visible(self: &Arc<Self>, page: PageTicket, serial: u64) {
@@ -63,9 +59,7 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             if main.interaction.holding_scroll() {
                 drop(main);
-                let inner = self.clone();
-                self.adapter
-                    .post_after(IDLE, Box::new(move || inner.settle_visible(page, serial)));
+                self.after(IDLE, move |inner| inner.settle_visible(page, serial));
                 return;
             }
         }
@@ -82,9 +76,7 @@ impl<A: PlatformAdapter> Inner<A> {
             // A finger still down holds the region where it is.
             if main.interaction.holding_scroll() {
                 drop(main);
-                let inner = self.clone();
-                self.adapter
-                    .post_after(IDLE, Box::new(move || inner.settle_snaps(serial)));
+                self.after(IDLE, move |inner| inner.settle_snaps(serial));
                 return;
             }
             let pending = std::mem::take(&mut main.snaps.pending);
@@ -151,11 +143,9 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.deliver(effects);
         if !done {
-            let inner = self.clone();
-            self.adapter.post_after(
-                self.motion_step(),
-                Box::new(move || inner.snap_step(serial, moves, started)),
-            );
+            self.after(self.motion_step(), move |inner| {
+                inner.snap_step(serial, moves, started)
+            });
         }
     }
 }

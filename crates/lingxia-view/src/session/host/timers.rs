@@ -152,9 +152,7 @@ impl<A: PlatformAdapter> Inner<A> {
             timers.armed = Some(due);
             (timers.serial, due.saturating_sub(timers.shown(now)))
         };
-        let inner = self.clone();
-        self.adapter
-            .post_after(delay, Box::new(move || inner.timer_wake(serial)));
+        self.after(delay, move |inner| inner.timer_wake(serial));
     }
 
     /// Worker, after View code ran: the earliest standard or runtime timer changed.
@@ -199,9 +197,7 @@ impl<A: PlatformAdapter> Inner<A> {
             timers.standard.armed = Some(due);
             (timers.standard.serial, due.saturating_sub(now))
         };
-        let inner = self.clone();
-        self.adapter
-            .post_after(delay, Box::new(move || inner.standard_wake(serial)));
+        self.after(delay, move |inner| inner.standard_wake(serial));
     }
 
     fn standard_wake(self: &Arc<Self>, serial: u64) {

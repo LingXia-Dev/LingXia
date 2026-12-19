@@ -155,37 +155,34 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     fn autoclose_after(self: &Arc<Self>, identity: Arc<str>, token: u64, delay: Duration) {
-        let (inner, page) = (self.clone(), self.lifecycle.page());
-        self.adapter.post_after(
-            delay,
-            Box::new(move || {
-                if !inner.lifecycle.is_current_page(page) {
+        let page = self.lifecycle.page();
+        self.after(delay, move |inner| {
+            if !inner.lifecycle.is_current_page(page) {
+                return;
+            }
+            let now = inner.adapter.now();
+            let id = {
+                let mut main = inner.main();
+                if main.disposed {
                     return;
                 }
-                let now = inner.adapter.now();
-                let id = {
-                    let mut main = inner.main();
-                    if main.disposed {
-                        return;
-                    }
-                    let Some(clock) = main.autoclose.clocks.get_mut(&identity) else {
-                        return;
-                    };
-                    if clock.token != token || clock.since.is_none() || clock.expired {
-                        return;
-                    }
-                    let left = clock.remaining(now);
-                    if !left.is_zero() {
-                        drop(main);
-                        inner.autoclose_after(identity, token, left);
-                        return;
-                    }
-                    clock.expired = true;
-                    clock.id.clone()
+                let Some(clock) = main.autoclose.clocks.get_mut(&identity) else {
+                    return;
                 };
-                inner.close_expired(page, id);
-            }),
-        );
+                if clock.token != token || clock.since.is_none() || clock.expired {
+                    return;
+                }
+                let left = clock.remaining(now);
+                if !left.is_zero() {
+                    drop(main);
+                    inner.autoclose_after(identity, token, left);
+                    return;
+                }
+                clock.expired = true;
+                clock.id.clone()
+            };
+            inner.close_expired(page, id);
+        });
     }
 
     fn close_expired(self: &Arc<Self>, page: PageTicket, id: String) {

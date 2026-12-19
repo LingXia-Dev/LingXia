@@ -71,11 +71,9 @@ impl<A: PlatformAdapter> Inner<A> {
         if resumed {
             self.clock_tick();
         }
-        let inner = self.clone();
-        self.adapter.post_after(
-            Duration::from_millis(delay + SLACK_MS),
-            Box::new(move || inner.clock_fired(serial)),
-        );
+        self.after(Duration::from_millis(delay + SLACK_MS), move |inner| {
+            inner.clock_fired(serial)
+        });
     }
 
     /// The boundary passed. Each tick reads the wall clock and counts the next boundary from

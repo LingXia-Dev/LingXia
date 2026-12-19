@@ -83,11 +83,9 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.deliver(effects);
         if !done {
-            let inner = self.clone();
-            self.adapter.post_after(
-                self.motion_step(),
-                Box::new(move || inner.drag_step(release, serial, started)),
-            );
+            self.after(self.motion_step(), move |inner| {
+                inner.drag_step(release, serial, started)
+            });
         }
     }
 }

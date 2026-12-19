@@ -424,21 +424,17 @@ impl<A: PlatformAdapter> Inner<A> {
 
     /// Frames stop when nothing changes; time moves a pending edit along.
     fn edit_timer(self: &Arc<Self>, serial: u64, delay: Duration) {
-        let host = self.clone();
-        self.adapter.post_after(
-            delay,
-            Box::new(move || {
-                let unshown = {
-                    let mut main = host.main();
-                    if main.edits.serial != serial {
-                        return;
-                    }
-                    main.edits.retrying = false;
-                    main.edits.sent.take().map(|(edit, _)| edit)
-                };
-                host.edit_unshown(unshown);
-            }),
-        );
+        self.after(delay, move |host| {
+            let unshown = {
+                let mut main = host.main();
+                if main.edits.serial != serial {
+                    return;
+                }
+                main.edits.retrying = false;
+                main.edits.sent.take().map(|(edit, _)| edit)
+            };
+            host.edit_unshown(unshown);
+        });
     }
 }
 

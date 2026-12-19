@@ -31,11 +31,7 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.deliver(vec![crate::interaction::view::Effect::Redraw]);
         if !done {
-            let inner = self.clone();
-            self.adapter.post_after(
-                self.motion_step(),
-                Box::new(move || inner.glide_step(id, jump)),
-            );
+            self.after(self.motion_step(), move |inner| inner.glide_step(id, jump));
         }
     }
 

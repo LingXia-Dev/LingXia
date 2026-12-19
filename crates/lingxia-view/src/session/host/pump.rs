@@ -626,11 +626,7 @@ impl<A: PlatformAdapter> Inner<A> {
                             (retry || alone, pending)
                         };
                         if retry {
-                            let host = inner.clone();
-                            inner.adapter.post_after(
-                                Duration::from_millis(16),
-                                Box::new(move || host.schedule()),
-                            );
+                            inner.after(Duration::from_millis(16), move |host| host.schedule());
                         } else if pending {
                             inner.schedule();
                         }
@@ -693,34 +689,31 @@ impl<A: PlatformAdapter> Inner<A> {
 
     /// Answer the View's `measureFrames` window `token` once `ms` passed.
     fn frame_measure(self: &Arc<Self>, token: u64, ms: u64) {
-        let (inner, page) = (self.clone(), self.lifecycle.page());
+        let page = self.lifecycle.page();
         let window = Duration::from_millis(ms);
-        self.adapter.post_after(
-            window,
-            Box::new(move || {
-                if !inner.lifecycle.is_current_page(page) || inner.main().disposed {
-                    return;
-                }
-                let now = inner.adapter.now();
-                let stats = inner.main().telemetry.stats.summary(now, window);
-                inner.work(
-                    Guard::Page(page),
-                    move |inner, session| {
-                        session.frame_measured(token, &stats)?;
-                        inner.drained(session)
-                    },
-                    |inner, result| {
-                        if let Some(Ok(Some((connection, update)))) = result {
-                            inner.publish(connection, update);
-                        }
-                        if !inner.main().disposed {
-                            inner.main().dirty = true;
-                            inner.schedule();
-                        }
-                    },
-                );
-            }),
-        );
+        self.after(window, move |inner| {
+            if !inner.lifecycle.is_current_page(page) || inner.main().disposed {
+                return;
+            }
+            let now = inner.adapter.now();
+            let stats = inner.main().telemetry.stats.summary(now, window);
+            inner.work(
+                Guard::Page(page),
+                move |inner, session| {
+                    session.frame_measured(token, &stats)?;
+                    inner.drained(session)
+                },
+                |inner, result| {
+                    if let Some(Ok(Some((connection, update)))) = result {
+                        inner.publish(connection, update);
+                    }
+                    if !inner.main().disposed {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                },
+            );
+        });
     }
 
     #[allow(clippy::type_complexity)]
@@ -1025,22 +1018,16 @@ impl<A: PlatformAdapter> Inner<A> {
             let tick = main.expected_vsync(now, 0);
             (tick, main.vsync_interval, tick.saturating_sub(now))
         };
-        let host = Arc::downgrade(self);
-        self.adapter.post_after(
-            delay,
-            Box::new(move || {
-                if let Some(host) = host.upgrade() {
-                    {
-                        // The frame stands for the refresh after its tick, as a display
-                        // link's does; a late timer must not stretch the next tick.
-                        let mut main = host.main();
-                        main.covered_tick = false;
-                        main.display = Some((tick + interval, interval));
-                    }
-                    host.vsync();
-                }
-            }),
-        );
+        self.after(delay, move |host| {
+            {
+                // The frame stands for the refresh after its tick, as a display
+                // link's does; a late timer must not stretch the next tick.
+                let mut main = host.main();
+                main.covered_tick = false;
+                main.display = Some((tick + interval, interval));
+            }
+            host.vsync();
+        });
     }
 
     pub(super) fn vsync(self: &Arc<Self>) {
@@ -1204,9 +1191,7 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         if retry {
             // The target refused a frame; try again on a later display frame.
-            let host = self.clone();
-            self.adapter
-                .post_after(Duration::from_millis(16), Box::new(move || host.schedule()));
+            self.after(Duration::from_millis(16), move |host| host.schedule());
         }
         let wanted = {
             let mut main = self.main();
@@ -1429,20 +1414,16 @@ impl<A: PlatformAdapter> Inner<A> {
         if let Some(delay) = snapshot.picture_poll
             && !std::mem::replace(&mut self.main().picture_poll, true)
         {
-            let host = self.clone();
-            self.adapter.post_after(
-                delay,
-                Box::new(move || {
-                    let disposed = {
-                        let mut main = host.main();
-                        main.picture_poll = false;
-                        main.disposed
-                    };
-                    if !disposed {
-                        host.schedule();
-                    }
-                }),
-            );
+            self.after(delay, move |host| {
+                let disposed = {
+                    let mut main = host.main();
+                    main.picture_poll = false;
+                    main.disposed
+                };
+                if !disposed {
+                    host.schedule();
+                }
+            });
         }
         self.deliver(revealed);
         if let Some(point) = rehover {
@@ -1629,23 +1610,19 @@ impl<A: PlatformAdapter> Inner<A> {
                     return;
                 }
                 let spent = inner.adapter.now().saturating_sub(at);
-                let host = inner.clone();
-                inner.adapter.post_after(
-                    delay.saturating_sub(spent),
-                    Box::new(move || {
-                        let current = {
-                            let mut main = host.main();
-                            let current = main.animation_timer == timer;
-                            if current {
-                                main.telemetry.woke();
-                            }
-                            current
-                        };
+                inner.after(delay.saturating_sub(spent), move |host| {
+                    let current = {
+                        let mut main = host.main();
+                        let current = main.animation_timer == timer;
                         if current {
-                            host.schedule();
+                            main.telemetry.woke();
                         }
-                    }),
-                );
+                        current
+                    };
+                    if current {
+                        host.schedule();
+                    }
+                });
             },
         );
     }

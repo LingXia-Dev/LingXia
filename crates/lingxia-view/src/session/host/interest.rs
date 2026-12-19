@@ -237,40 +237,37 @@ impl<A: PlatformAdapter> Inner<A> {
             let delay = wait.unwrap_or_else(|| delay(nodes, trigger.as_deref(), wanted.is_some()));
             (wanted, timer, delay)
         };
-        let (inner, page) = (self.clone(), self.lifecycle.page());
-        self.adapter.post_after(
-            delay,
-            Box::new(move || {
-                if !inner.lifecycle.is_current_page(page) {
+        let page = self.lifecycle.page();
+        self.after(delay, move |inner| {
+            if !inner.lifecycle.is_current_page(page) {
+                return;
+            }
+            let previous = {
+                let mut main = inner.main();
+                if main.disposed || main.interest.timer != token {
                     return;
                 }
-                let previous = {
-                    let mut main = inner.main();
-                    if main.disposed || main.interest.timer != token {
-                        return;
+                std::mem::replace(&mut main.interest.shown, wanted.clone())
+            };
+            // Showing a hint closes the previous one in the View.
+            let (trigger, show) = match (wanted, previous) {
+                (Some(trigger), _) => (trigger, true),
+                (None, Some(trigger)) => (trigger, false),
+                (None, None) => return,
+            };
+            let Some((target, nth)) = inner.interest_trigger(&trigger) else {
+                return;
+            };
+            inner.work(
+                Guard::Page(page),
+                move |_, session| session.interest(&target, nth, show),
+                |inner, result| {
+                    if matches!(result, Some(Ok(true))) && !inner.main().disposed {
+                        inner.main().dirty = true;
+                        inner.schedule();
                     }
-                    std::mem::replace(&mut main.interest.shown, wanted.clone())
-                };
-                // Showing a hint closes the previous one in the View.
-                let (trigger, show) = match (wanted, previous) {
-                    (Some(trigger), _) => (trigger, true),
-                    (None, Some(trigger)) => (trigger, false),
-                    (None, None) => return,
-                };
-                let Some((target, nth)) = inner.interest_trigger(&trigger) else {
-                    return;
-                };
-                inner.work(
-                    Guard::Page(page),
-                    move |_, session| session.interest(&target, nth, show),
-                    |inner, result| {
-                        if matches!(result, Some(Ok(true))) && !inner.main().disposed {
-                            inner.main().dirty = true;
-                            inner.schedule();
-                        }
-                    },
-                );
-            }),
-        );
+                },
+            );
+        });
     }
 }

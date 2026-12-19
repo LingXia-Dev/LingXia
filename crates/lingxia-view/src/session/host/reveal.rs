@@ -115,9 +115,7 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     fn reveal_after(self: &Arc<Self>, epoch: u64, delay: Duration) {
-        let host = self.clone();
-        self.adapter
-            .post_after(delay, Box::new(move || host.reveal_deadline(epoch)));
+        self.after(delay, move |host| host.reveal_deadline(epoch));
     }
 
     fn reveal_deadline(self: &Arc<Self>, epoch: u64) {
@@ -294,9 +292,7 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         if let Some((first, epoch, left)) = busy_wait {
             if first {
-                let host = self.clone();
-                self.adapter
-                    .post_after(left, Box::new(move || host.busy_deadline(epoch)));
+                self.after(left, move |host| host.busy_deadline(epoch));
             }
             return;
         }
