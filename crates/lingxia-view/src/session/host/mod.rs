@@ -2914,6 +2914,10 @@ impl<A: PlatformAdapter> Inner<A> {
             (effects, cancelled)
         };
         self.timers().reset();
+        // Queued input never runs now, and its closures may hold this host: drop them here, as
+        // its follow-up might never reach a main thread that is gone.
+        let input = std::mem::take(&mut *self.input.lock().unwrap_or_else(|p| p.into_inner()));
+        drop(input);
         self.adapter.clear_webviews();
         self.deliver(effects);
         self.lifecycle.dispose();

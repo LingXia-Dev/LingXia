@@ -279,12 +279,13 @@ impl<A: PlatformAdapter> Inner<A> {
         if self.main().disposed {
             return;
         }
-        let inner = self.clone();
+        // Weak: the host keeps its queued input, so a strong handle here would keep the host.
+        let host = Arc::downgrade(self);
         self.activate_then(
             self.lifecycle.page(),
             Box::new(move |session| {
                 // A wake queued before the page hid fires nothing.
-                if inner.timers().since.is_none() {
+                if host.upgrade().is_none_or(|inner| inner.timers().since.is_none()) {
                     return Ok(false);
                 }
                 session.run_timers()

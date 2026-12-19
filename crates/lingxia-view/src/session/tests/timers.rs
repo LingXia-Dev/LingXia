@@ -146,3 +146,33 @@ fn a_dropped_host_with_a_pending_timer_releases_its_worker() {
     drop(host);
     assert_eq!(Arc::strong_count(&worker), without_host);
 }
+
+/// A timer wake queued as the page closes, whose follow-up never reaches a main thread that is
+/// gone, leaves neither the host nor its worker behind.
+#[test]
+fn a_host_closed_with_a_timer_wake_queued_releases_its_worker() {
+    let worker = ViewWorker::spawn("test-timer-wake-close").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let without_host = Arc::strong_count(&worker);
+    let host = timer_page(&platform, &worker);
+    click(&platform, &host, "go");
+    // The worker is busy, so the wake's input is still queued when the page closes.
+    let (release, held) = channel::<()>();
+    worker.run(move |_| {
+        let _ = held.recv();
+    });
+    assert!(platform.advance_clocked(&[&host], Duration::from_millis(600)) > 0);
+    host.dispose();
+    drop(host);
+    drop(release);
+    let (done, idle) = channel();
+    worker.run_background(move |_| {
+        let _ = done.send(());
+    });
+    idle.recv_timeout(Duration::from_secs(30)).unwrap();
+    while let Ok(task) = platform.tasks.try_recv() {
+        drop(task);
+    }
+    platform.timers.lock().unwrap().clear();
+    assert_eq!(Arc::strong_count(&worker), without_host);
+}
