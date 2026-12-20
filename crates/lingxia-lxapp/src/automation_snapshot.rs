@@ -297,6 +297,9 @@ pub fn node_line(node: &Value) -> String {
     if let Some(url) = node["url"].as_str() {
         line += &format!(" [url={url}]");
     }
+    if let Some(description) = node["description"].as_str() {
+        line += &format!(" [description={}]", quote(description));
+    }
     if let Some(value) = node["value"].as_str() {
         line += &format!(": {}", quote(value));
     }
@@ -378,6 +381,13 @@ fn gpu_node(node: &Value) -> Value {
     };
     if let Some(value) = value.filter(|value| !value.is_empty()) {
         out.insert("value".into(), json!(clip(&value)));
+    }
+    if let Some(description) = node["description"]
+        .as_str()
+        .map(clip)
+        .filter(|text| !text.is_empty())
+    {
+        out.insert("description".into(), json!(description));
     }
     if node["offscreen"] == true {
         out.insert("offscreen".into(), json!(true));
@@ -481,9 +491,9 @@ mod tests {
             "role": "dialog", "name": "Settings", "ref": "e1", "bounds": [0, 0, 390, 844],
             "children": [
                 { "role": "heading", "name": "Account", "ref": "e2", "level": 2, "bounds": [0, 0, 1, 1] },
-                { "role": "checkbox", "name": "Sync", "ref": "e3", "checked": false, "bounds": [0, 0, 1, 1] },
+                { "role": "checkbox", "name": "Sync", "ref": "e3", "checked": false, "description": "Uses  mobile\ndata", "bounds": [0, 0, 1, 1] },
                 { "role": "checkbox", "name": "Some", "ref": "e4", "mixed": true, "bounds": [0, 0, 1, 1] },
-                { "role": "textbox", "name": "Email", "ref": "e5", "value": "a@b.c", "focused": true, "required": true, "bounds": [0, 0, 1, 1] },
+                { "role": "textbox", "name": "Email", "ref": "e5", "value": "a@b.c", "focused": true, "required": true, "description": "We send the receipt here.", "bounds": [0, 0, 1, 1] },
                 { "role": "button", "name": "Save", "ref": "e6", "disabled": true, "offscreen": true, "testId": "save", "bounds": [0, 0, 1, 1] },
                 { "role": "view", "name": "Sheet", "ref": "e7", "drag": { "axis": "y", "index": 1, "count": 3 }, "bounds": [0, 0, 1, 1] },
                 { "role": "text", "name": "  Signed   in ", "ref": "e8", "bounds": [0, 0, 1, 1] },
@@ -509,9 +519,9 @@ mod tests {
             [
                 "- dialog \"Settings\" [ref=e1]",
                 "  - heading \"Account\" [ref=e2] [level=2]",
-                "  - checkbox \"Sync\" [ref=e3] [unchecked]",
+                "  - checkbox \"Sync\" [ref=e3] [unchecked] [description=\"Uses mobile data\"]",
                 "  - checkbox \"Some\" [ref=e4] [checked=mixed]",
-                "  - textbox \"Email\" [ref=e5] [required] [focused]: \"a@b.c\"",
+                "  - textbox \"Email\" [ref=e5] [required] [focused] [description=\"We send the receipt here.\"]: \"a@b.c\"",
                 "  - button \"Save\" [ref=e6] [disabled] [offscreen]",
                 "  - view \"Sheet\" [ref=e7] [drag=y:1/3]",
                 "  - text: \"Signed in\"",
@@ -534,6 +544,8 @@ mod tests {
         let out = render(&nodes(), &options, "json\u{0}page");
         let children = &out["nodes"][0]["children"];
         assert_eq!(children[1]["states"], json!({ "checked": false }));
+        assert_eq!(children[1]["description"], "Uses mobile data");
+        assert!(children[0].get("description").is_none());
         assert_eq!(children[2]["states"], json!({ "checked": "mixed" }));
         assert_eq!(children[4]["testId"], "save");
         assert_eq!(children[4]["states"], json!({ "disabled": true }));
@@ -548,7 +560,10 @@ mod tests {
             ..Default::default()
         };
         let out = render(&nodes(), &options, "filter\u{0}page");
-        assert_eq!(out["text"], "- checkbox \"Sync\" [ref=e3] [unchecked]");
+        assert_eq!(
+            out["text"],
+            "- checkbox \"Sync\" [ref=e3] [unchecked] [description=\"Uses mobile data\"]"
+        );
     }
 
     #[test]
@@ -585,7 +600,7 @@ mod tests {
         let second = render(&changed, &since, "diff\u{0}page");
         assert_eq!(
             second["diff"]["text"],
-            "- - checkbox \"Sync\" [ref=e3] [unchecked]\n+ - checkbox \"Sync\" [ref=e3] [checked]"
+            "- - checkbox \"Sync\" [ref=e3] [unchecked] [description=\"Uses mobile data\"]\n+ - checkbox \"Sync\" [ref=e3] [checked] [description=\"Uses mobile data\"]"
         );
         assert!(second.get("text").is_none());
         let other_root = render(&changed, &since, "diff\u{0}root:e1");
