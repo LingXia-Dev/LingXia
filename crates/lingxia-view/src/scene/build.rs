@@ -836,6 +836,9 @@ impl Renderer {
                 paint_style.slider = Some(parts);
             }
             let mut text_offset_y = 0.0;
+            // Where the text's lines start across its content box: a right or centred line moved
+            // onto the rounded box. Selection and hit testing read it as paint does.
+            let mut text_offset_x = 0.0;
             let mut full_input = None;
             let mut highlights = Vec::new();
             let text_start = commands.len();
@@ -843,9 +846,22 @@ impl Renderer {
             let mut truncated = false;
             if let Some(text) = &mut layouts[index] {
                 let started = std::time::Instant::now();
-                let content_width = (layout.size.width
+                // Lines break at the unrounded width layout measured them at: the rounded box
+                // can be a fraction narrower and wrap a line the row has no height for. The box
+                // stays rounded, so start-aligned ink may sit a fraction past its edge.
+                let exact = tree.unrounded_layout(ids[index]);
+                let content_width = (exact.size.width
+                    - exact.padding.left
+                    - exact.padding.right
+                    - exact.border.left
+                    - exact.border.right
+                    - check_reserve(record))
+                .max(0.0);
+                let painted_width = (layout.size.width
                     - layout.padding.left
                     - layout.padding.right
+                    - layout.border.left
+                    - layout.border.right
                     - check_reserve(record))
                 .max(0.0);
                 // Overflowing single-line editors retain a nonnegative text origin;
@@ -914,13 +930,28 @@ impl Renderer {
                 let [r, g, b, a] = color(tint)?;
                 self.text_time += started.elapsed();
 
+                // Right and centred lines, aligned within the unrounded width, move onto the
+                // rounded box so they end on its painted edge. An editor keeps its origin, which
+                // its caret and hit testing share.
+                let end_shift = if matches!(record.tag, tag::INPUT | tag::TEXTAREA) {
+                    0.0
+                } else {
+                    let rtl = text.is_rtl();
+                    match styles[index].align {
+                        parley::Alignment::Right => 1.0,
+                        parley::Alignment::End if !rtl => 1.0,
+                        parley::Alignment::Start if rtl => 1.0,
+                        parley::Alignment::Center => 0.5,
+                        _ => 0.0,
+                    }
+                } * (painted_width - content_width);
                 let label_x = if matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
                     && crate::layout::style::mark_on_left(record, directions[index])
                 {
                     check_reserve(record)
                 } else {
                     0.0
-                };
+                } + end_shift;
                 let label_y = if matches!(
                     record.tag,
                     tag::BUTTON | tag::INPUT | tag::CHECKBOX | tag::SWITCH | tag::SELECT
@@ -935,6 +966,7 @@ impl Renderer {
                     0.0
                 };
                 text_offset_y = label_y;
+                text_offset_x = label_x;
                 let broken = text.broken_id();
                 let shown_lines = record
                     .number(field::TEXT_LINES)
@@ -1180,7 +1212,7 @@ impl Renderer {
                         Arc::new(crate::scene::retained::SelectableText {
                             layout: text.shared(),
                             origin: [
-                                x + layout.padding.left,
+                                x + layout.padding.left + text_offset_x,
                                 y + layout.padding.top + text_offset_y,
                             ],
                             content: [

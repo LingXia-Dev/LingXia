@@ -412,3 +412,40 @@ fn a_page_change_to_an_end_text_drops_a_selection_across_texts() {
     assert!(changed.nodes.iter().all(|n| n.selection_range.is_none()));
     assert_eq!(session.selected_text(), None);
 }
+
+/// Right-aligned text in a box on a fraction of a point: what it selects is where it paints.
+#[test]
+fn a_right_aligned_text_selects_under_its_glyphs() {
+    for align in ["right", "center"] {
+        let mut session = page(&format!(
+            "h('view',{{style:{{flexDirection:'row',paddingLeft:40.5}}}},h('text',{{'data-testid':'p',style:{{userSelect:'text',fontSize:16,width:100.3,textAlign:'{align}'}}}},'hello'))"
+        ));
+        let display = session.layout(320, 200, 1.0).unwrap();
+        let first = display
+            .commands
+            .iter()
+            .find_map(|paint| match paint {
+                crate::scene::paint::Paint::Text { glyphs, .. } => glyphs.first().map(|g| g.x),
+                _ => None,
+            })
+            .unwrap();
+        let text = node(&display, "p").clone();
+        let y = text.bounds[1] + text.bounds[3] / 2.0;
+        assert!(
+            session
+                .select_text(session.generation(), &text.identity, [first + 4.0, y])
+                .unwrap()
+        );
+        assert_eq!(session.selected_text().as_deref(), Some("hello"));
+        let selected = session.layout(320, 200, 1.0).unwrap();
+        let start = node(&selected, "p")
+            .text_selection
+            .as_ref()
+            .unwrap()
+            .selection[0][0];
+        assert!(
+            (start - first).abs() < 0.05,
+            "{align}: the selection starts at {start}, its first glyph at {first}"
+        );
+    }
+}

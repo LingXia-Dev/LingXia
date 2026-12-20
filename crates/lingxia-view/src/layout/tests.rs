@@ -1091,6 +1091,9 @@ mod sticky;
 #[path = "tests/wrap_by_word.rs"]
 mod wrap_by_word;
 
+#[path = "tests/wrapped_row.rs"]
+mod wrapped_row;
+
 /// `aspect-square w-full max-w-60` in an auto-height column: the column is the box's height,
 /// not its unclamped width (native items do not shrink by default).
 #[test]
