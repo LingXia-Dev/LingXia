@@ -137,6 +137,9 @@ pub struct BrowserTabInfo {
     pub can_go_back: bool,
     #[serde(default)]
     pub can_go_forward: bool,
+    /// The tab is on its start: the shell shows the browser's start page over it.
+    #[serde(default)]
+    pub at_start: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

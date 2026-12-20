@@ -83,6 +83,11 @@ pub(crate) struct BrowserTabState {
     /// Session that owned the tab. Keeping this separately from the browser
     /// lxapp's `session_id` lets shells retire tabs after their owner restarts.
     pub(crate) owner_session_id: Option<u64>,
+    /// The browser's load-error document is showing. It sits at `about:blank`, so a load
+    /// whose failing URL was empty would otherwise read as the tab's start.
+    pub(crate) error_document: bool,
+    /// The user's new-tab action asked the start page to take focus; taken once.
+    pub(crate) start_focus: bool,
 }
 
 fn tab_generation_matches(tab: &BrowserTabState, session_id: u64, create_token: u64) -> bool {
@@ -411,11 +416,19 @@ fn set_active_browser_tab(tab_id: &str) -> bool {
     }
     // The graph may have selected another main since; selecting is idempotent there.
     select_window_main(tab_id);
-    let mut active = lock_active_tab();
-    if active.as_deref() == Some(tab_id) {
-        return false;
+    let previous = {
+        let mut active = lock_active_tab();
+        if active.as_deref() == Some(tab_id) {
+            return false;
+        }
+        active.replace(tab_id.to_string())
+    };
+    // A switch away drops the focus the user's new tab asked for.
+    if let Some(previous) = previous
+        && let Some(tab) = lock_state().tabs.get_mut(&previous)
+    {
+        tab.start_focus = false;
     }
-    *active = Some(tab_id.to_string());
     true
 }
 
@@ -625,6 +638,79 @@ fn build_tab_info(tab_id: &str, state: &BrowserTabState) -> BrowserTabInfo {
         title: state.title.clone(),
         can_go_back: state.can_go_back,
         can_go_forward: state.can_go_forward,
+        at_start: tab_at_start(state),
+    }
+}
+
+/// Whether the tab shows the browser's start page: a main tab opened without a page that is
+/// still, or again, on its first blank entry.
+fn tab_at_start(tab: &BrowserTabState) -> bool {
+    let blank = |url: &Option<String>| url.as_deref().is_none_or(is_blank_url);
+    !tab.standalone
+        && !tab.aside
+        && !tab.url_callback.load(Ordering::Acquire)
+        && !tab.error_document
+        && blank(&tab.initial_url)
+        && blank(&tab.pending_url)
+        && blank(&tab.current_url)
+}
+
+fn is_blank_url(url: &str) -> bool {
+    url.trim().eq_ignore_ascii_case("about:blank")
+}
+
+/// Whether the start page over `tab_id` should take focus now, which only the user's
+/// new-tab action asks for; the request is consumed.
+pub fn browser_take_start_focus(tab_id: &str) -> bool {
+    let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
+        return false;
+    };
+    let active = lock_active_tab().clone();
+    let mut state = lock_state();
+    let Some(tab) = state.tabs.get_mut(&normalized) else {
+        return false;
+    };
+    let requested = std::mem::take(&mut tab.start_focus);
+    requested && active.as_deref() == Some(normalized.as_str()) && tab_at_start(tab)
+}
+
+/// Marks a freshly opened tab as opened by the user's new-tab action. The open already
+/// announced the tab, so a shell that applied it before this flag hears again.
+pub(crate) fn request_start_focus(tab_id: &str) {
+    let marked = match lock_state().tabs.get_mut(tab_id) {
+        Some(tab) => {
+            tab.start_focus = true;
+            true
+        }
+        None => false,
+    };
+    if marked {
+        notify_tabs_changed();
+    }
+}
+
+/// Records whether the browser's load-error document shows in this generation of the tab.
+pub(crate) fn browser_set_error_document_if_token_matches(
+    tab_id: &str,
+    session_id: u64,
+    create_token: u64,
+    showing: bool,
+) {
+    let changed = {
+        let mut state = lock_state();
+        match state.tabs.get_mut(tab_id) {
+            Some(tab)
+                if tab_generation_matches(tab, session_id, create_token)
+                    && tab.error_document != showing =>
+            {
+                tab.error_document = showing;
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        notify_tabs_changed();
     }
 }
 
@@ -754,6 +840,9 @@ fn browser_update_tab_info_inner(
         if current_url.is_some() {
             let value = normalize_optional_string(current_url);
             if tab.current_url != value {
+                if value.as_deref().is_some_and(|url| !is_blank_url(url)) {
+                    tab.start_focus = false;
+                }
                 tab.current_url = value;
                 changed = true;
             }
@@ -1109,6 +1198,8 @@ fn open_internal_browser_tab_with_scope(
                     aside,
                     owner_appid,
                     owner_session_id,
+                    error_document: false,
+                    start_focus: false,
                 },
             );
             url_callback_policy
@@ -1559,6 +1650,8 @@ pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), lingxia_error::Err
     if let Some(state) = lock_state().tabs.get_mut(&normalized) {
         state.discarded = true;
         state.create_in_flight = false;
+        // The recreated WebView loads the page, not the error document it last showed.
+        state.error_document = false;
         if state.pending_url.is_none() {
             state.pending_url = state.current_url.clone();
         }
@@ -1721,14 +1814,161 @@ pub fn reopen_closed(id: Option<&str>) -> Result<String, lingxia_error::Error> {
     }
 }
 
+/// A main tab opened without a page, as the user's new tab leaves it before its WebView reports.
+#[cfg(test)]
+pub(crate) fn insert_blank_main_tab_for_test(tab_id: &str, session_id: u64) {
+    lock_state().tabs.insert(
+        tab_id.to_string(),
+        BrowserTabState {
+            session_id,
+            created_order: next_browser_created_order(),
+            create_token: 1,
+            create_in_flight: false,
+            pending_url: None,
+            initial_url: None,
+            current_url: None,
+            title: None,
+            title_url: None,
+            favicon_png: None,
+            can_go_back: false,
+            can_go_forward: false,
+            discarded: false,
+            data_mode: WebViewDataMode::ProfileDefault,
+            url_callback: Arc::new(AtomicBool::new(false)),
+            standalone: false,
+            aside: false,
+            owner_appid: None,
+            owner_session_id: None,
+            error_document: false,
+            start_focus: false,
+        },
+    );
+}
+
+#[cfg(test)]
+pub(crate) fn active_tab_test_lock_for_webview() -> MutexGuard<'static, ()> {
+    tests::active_tab_test_lock()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// The active product tab is process-global: tests that set or read it take turns.
-    fn active_tab_test_lock() -> MutexGuard<'static, ()> {
+    pub(super) fn active_tab_test_lock() -> MutexGuard<'static, ()> {
         static LOCK: Mutex<()> = Mutex::new(());
         LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn at_start(tab_id: &str) -> bool {
+        browser_tab_info(tab_id).unwrap().at_start
+    }
+
+    #[test]
+    fn a_main_tab_opened_without_a_page_is_at_its_start_until_it_leaves_and_again_when_back() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        assert!(at_start(&tab_id), "before its WebView reports");
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        assert!(at_start(&tab_id), "on its first blank entry");
+        browser_update_tab_info(&tab_id, Some("https://example.test/"), None);
+        assert!(!at_start(&tab_id), "a site was committed");
+        // Back lands on the first entry the WebView loaded for the blank tab.
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        assert!(at_start(&tab_id), "back at its start");
+        // A navigation queued while the blank page shows is not the start any more.
+        lock_state().tabs.get_mut(&tab_id).unwrap().pending_url = Some("https://next.test/".into());
+        assert!(!at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn only_a_main_tab_opened_blank_has_a_start() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        let set = |edit: &dyn Fn(&mut BrowserTabState)| {
+            let mut state = lock_state();
+            let tab = state.tabs.get_mut(&tab_id).unwrap();
+            edit(tab);
+        };
+        // `window.open('')` and an automation `open("about:blank")` open a blank main tab.
+        set(&|tab| tab.initial_url = Some("about:blank".into()));
+        assert!(at_start(&tab_id));
+        set(&|tab| tab.initial_url = Some("https://first.test/".into()));
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        assert!(
+            !at_start(&tab_id),
+            "a tab opened on a site has that site as its start"
+        );
+        set(&|tab| tab.initial_url = None);
+        set(&|tab| tab.aside = true);
+        assert!(!at_start(&tab_id), "an aside");
+        set(&|tab| tab.aside = false);
+        set(&|tab| tab.standalone = true);
+        assert!(!at_start(&tab_id), "standalone");
+        set(&|tab| tab.standalone = false);
+        set(&|tab| tab.url_callback.store(true, Ordering::Release));
+        assert!(!at_start(&tab_id), "a URL callback");
+        set(&|tab| tab.url_callback.store(false, Ordering::Release));
+        assert!(at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn a_discarded_start_tab_comes_back_at_its_start() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        // What discard leaves: the WebView gone, its last URL queued for the recreate.
+        {
+            let mut state = lock_state();
+            let tab = state.tabs.get_mut(&tab_id).unwrap();
+            tab.discarded = true;
+            tab.pending_url = tab.current_url.clone();
+        }
+        assert!(at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn only_the_users_new_tab_asks_the_start_page_for_focus_and_only_once() {
+        let _active = active_tab_test_lock();
+        let (first, second) = (generate_tab_id(), generate_tab_id());
+        insert_blank_main_tab_for_test(&first, 5);
+        insert_blank_main_tab_for_test(&second, 5);
+        let _ = set_active_browser_tab(&first);
+        assert!(
+            !browser_take_start_focus(&first),
+            "a blank tab not opened by the user's action"
+        );
+        request_start_focus(&first);
+        assert!(browser_take_start_focus(&first));
+        assert!(!browser_take_start_focus(&first), "taken once");
+
+        request_start_focus(&first);
+        let _ = set_active_browser_tab(&second);
+        let _ = set_active_browser_tab(&first);
+        assert!(
+            !browser_take_start_focus(&first),
+            "a tab switch drops the request"
+        );
+
+        request_start_focus(&first);
+        browser_update_tab_info(&first, Some("https://example.test/"), None);
+        browser_update_tab_info(&first, Some("about:blank"), None);
+        assert!(!browser_take_start_focus(&first), "a navigation drops it");
+
+        request_start_focus(&second);
+        assert!(
+            !browser_take_start_focus(&second),
+            "only the active tab's page takes focus"
+        );
+        lock_state().tabs.remove(&first);
+        lock_state().tabs.remove(&second);
+        clear_active_browser_tab();
     }
 
     #[test]
@@ -1753,6 +1993,8 @@ mod tests {
             aside: false,
             owner_appid: Some("owner".into()),
             owner_session_id: Some(42),
+            error_document: false,
+            start_focus: false,
         };
         let entry = ClosedBrowserTab::from_tab(&tab).unwrap();
         assert_eq!(entry.url, "https://example.test/");
@@ -1797,6 +2039,8 @@ mod tests {
                     aside,
                     owner_appid: None,
                     owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
                 },
             );
             tab_id
@@ -1852,6 +2096,8 @@ mod tests {
                     aside: false,
                     owner_appid: None,
                     owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
                 },
             );
             previous
@@ -1901,6 +2147,8 @@ mod tests {
                     aside: false,
                     owner_appid: None,
                     owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
                 },
             );
         }
@@ -1943,6 +2191,8 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
         };
 
         assert!(tab_generation_matches(&tab, 42, 8));
@@ -2008,6 +2258,8 @@ mod tests {
                 aside: false,
                 owner_appid: None,
                 owner_session_id: None,
+                error_document: false,
+                start_focus: false,
             },
         );
         assert!(browser_update_tab_info(
@@ -2124,6 +2376,8 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
         };
 
         assert!(validate_reused_tab_policy(&tab, WebViewDataMode::ProfileDefault, false).is_ok());
@@ -2169,6 +2423,8 @@ mod tests {
                 aside: false,
                 owner_appid: Some("app.demo".to_string()),
                 owner_session_id: Some(3),
+                error_document: false,
+                start_focus: false,
             },
         );
 
@@ -2208,6 +2464,8 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
         };
         lock_state()
             .tabs
@@ -2274,6 +2532,8 @@ mod tests {
             aside: false,
             owner_appid: Some("app.demo".to_string()),
             owner_session_id: Some(3),
+            error_document: false,
+            start_focus: false,
         };
         lock_state().tabs.insert(
             docked_tab_id.clone(),
@@ -2339,6 +2599,8 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
         };
         lock_state().tabs.insert(tab_id.clone(), make_tab(false));
         lock_state()

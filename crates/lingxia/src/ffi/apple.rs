@@ -566,6 +566,18 @@ mod bridge {
         #[swift_bridge(swift_name = "openUnownedBrowserTab")]
         fn open_unowned_browser_tab(url: &str) -> Option<String>;
 
+        // The user's New Tab action. An empty `appid` opens an ownerless tab.
+        #[swift_bridge(swift_name = "openUserNewBrowserTab")]
+        fn open_user_new_browser_tab(appid: &str, session_id: u64) -> Option<String>;
+
+        // The tab is on its start: the start page shows over it.
+        #[swift_bridge(swift_name = "browserTabAtStart")]
+        fn browser_tab_at_start(tab_id: &str) -> bool;
+
+        // Whether the start page over the tab takes focus now; the request is consumed.
+        #[swift_bridge(swift_name = "browserTakeStartFocus")]
+        fn browser_take_start_focus(tab_id: &str) -> bool;
+
         #[swift_bridge(swift_name = "configureAppleUserAgentOverride")]
         fn configure_apple_user_agent_override(
             use_default: bool,
@@ -1486,6 +1498,31 @@ pub fn open_unowned_browser_tab(url: &str) -> Option<String> {
                 None
             }
         }
+    })
+}
+
+pub fn open_user_new_browser_tab(appid: &str, session_id: u64) -> Option<String> {
+    ffi_catch_unwind!("open_user_new_browser_tab", None, || {
+        let owner = (!appid.is_empty()).then_some((appid, session_id));
+        match crate::browser::open_user_new_tab(owner) {
+            Ok(tab_id) => Some(tab_id),
+            Err(error) => {
+                log::error!("open_user_new_browser_tab failed: {error}");
+                None
+            }
+        }
+    })
+}
+
+pub fn browser_tab_at_start(tab_id: &str) -> bool {
+    ffi_catch_unwind!("browser_tab_at_start", false, || {
+        crate::browser::tab_at_start(tab_id)
+    })
+}
+
+pub fn browser_take_start_focus(tab_id: &str) -> bool {
+    ffi_catch_unwind!("browser_take_start_focus", false, || {
+        crate::browser::take_start_focus(tab_id)
     })
 }
 

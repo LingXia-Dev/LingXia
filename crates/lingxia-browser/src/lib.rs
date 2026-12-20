@@ -76,6 +76,29 @@ pub fn open(url: &str, tab_id: Option<&str>) -> Result<String, lingxia_error::Er
     tabs::open_internal_browser_tab(url, tab_id)
 }
 
+/// The user's New Tab action (a "+" button, Cmd/Ctrl+T): a main tab at its start whose start
+/// page takes focus. `owner` is the lxapp session the tab belongs to, if any. Other blank
+/// opens (`window.open('')`, automation) reach the start page without focus.
+pub fn open_user_new_tab(owner: Option<(&str, u64)>) -> Result<String, lingxia_error::Error> {
+    let tab_id = match owner {
+        Some((appid, session_id)) => open_for_app(appid, session_id, "", None)?,
+        None => open("", None)?,
+    };
+    tabs::request_start_focus(&tab_id);
+    Ok(tab_id)
+}
+
+/// Whether `tab_id` is on its start, where the shell shows the start page over it.
+pub fn tab_at_start(tab_id: &str) -> bool {
+    tabs::browser_tab_info(tab_id).is_some_and(|tab| tab.at_start)
+}
+
+/// Whether the start page over `tab_id` takes focus now; see [`open_user_new_tab`]. The
+/// request is consumed, and dropped by a tab switch or a navigation.
+pub fn take_start_focus(tab_id: &str) -> bool {
+    tabs::browser_take_start_focus(tab_id)
+}
+
 /// [`open`] for automation: also brings the tab onscreen and resolves once
 /// the tab reports `url`, so the caller's next action has a live page.
 pub async fn open_and_present(

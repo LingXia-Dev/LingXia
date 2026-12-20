@@ -141,6 +141,42 @@ pub(crate) fn open_aside_for_app(
     }
 }
 
+/// The user's New Tab action; the start page over it takes focus.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn open_user_new_tab(
+    owner: Option<(&str, u64)>,
+) -> Result<String, lingxia_error::Error> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::open_user_new_tab(owner);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = owner;
+        unavailable()
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn tab_at_start(tab_id: &str) -> bool {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::tab_at_start(tab_id);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = tab_id;
+        false
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn take_start_focus(tab_id: &str) -> bool {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::take_start_focus(tab_id);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = tab_id;
+        false
+    }
+}
+
 /// Whether `tab_id` belongs to the API-managed aside browser group.
 pub(crate) fn tab_is_aside(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]

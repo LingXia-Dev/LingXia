@@ -73,6 +73,15 @@ impl BrowserTabDelegate {
             && !crate::tabs::is_standalone_tab(&self.tab_id)
     }
 
+    fn set_error_document(&self, showing: bool) {
+        crate::tabs::browser_set_error_document_if_token_matches(
+            &self.tab_id,
+            self.session_id,
+            self.create_token,
+            showing,
+        );
+    }
+
     fn show_load_error(&self, error: &LoadError) {
         let failing_url = error.failing_url.as_deref().unwrap_or_default();
         let title =
@@ -107,6 +116,7 @@ impl BrowserTabDelegate {
                 navigation.showing_error_page = false;
                 navigation.error_document_pending = false;
             }
+            self.set_error_document(false);
             lxapp::warn!(
                 "[InternalBrowser] Failed to render load error for tab {}: {}",
                 self.tab_id,
@@ -124,8 +134,13 @@ impl WebViewDelegate for BrowserTabDelegate {
             NavigationEvent::Started { .. } => {
                 // The first load after the error document was handed over is
                 // that document; any later navigation ends the error state.
+                let was_showing = navigation.showing_error_page;
                 navigation.showing_error_page =
                     std::mem::take(&mut navigation.error_document_pending);
+                if was_showing && !navigation.showing_error_page {
+                    drop(navigation);
+                    self.set_error_document(false);
+                }
             }
             NavigationEvent::Succeeded { final_url, .. } => {
                 let is_error_document = navigation.showing_error_page;
@@ -151,6 +166,8 @@ impl WebViewDelegate for BrowserTabDelegate {
                     // than looping, and stop suppressing state updates.
                     navigation.showing_error_page = false;
                     navigation.error_document_pending = false;
+                    drop(navigation);
+                    self.set_error_document(false);
                     return;
                 }
                 if !navigation.progress.is_current(*id) {
@@ -158,6 +175,7 @@ impl WebViewDelegate for BrowserTabDelegate {
                 }
                 navigation.showing_error_page = true;
                 navigation.error_document_pending = true;
+                self.set_error_document(true);
                 drop(navigation);
                 self.show_load_error(error);
             }
@@ -607,6 +625,8 @@ mod tests {
                 aside: false,
                 owner_appid: None,
                 owner_session_id: None,
+                error_document: false,
+                start_focus: false,
             },
         );
         let delegate = BrowserTabDelegate {
@@ -676,6 +696,31 @@ mod tests {
             !showing_error(&delegate),
             "a later blank load is the user's"
         );
+    }
+
+    #[test]
+    fn a_blank_tab_whose_load_failed_with_no_url_is_not_at_its_start_while_the_error_shows() {
+        let _active = tabs::active_tab_test_lock_for_webview();
+        let tab_id = "error-without-url".to_string();
+        tabs::insert_blank_main_tab_for_test(&tab_id, 9);
+        let delegate = error_test_delegate(&tab_id);
+        let at_start = || tabs::browser_tab_info(&tab_id).unwrap().at_start;
+        assert!(at_start());
+        started(&delegate, 1, "");
+        delegate.on_navigation_event(NavigationEvent::Failed {
+            id: NavigationId::from_raw(1),
+            error: LoadError {
+                failing_url: None,
+                kind: LoadErrorKind::Network,
+                description: "offline".to_string(),
+            },
+        });
+        assert!(!at_start(), "the error document is not the start");
+        started(&delegate, 2, "about:blank");
+        assert!(!at_start(), "the error document's own load");
+        started(&delegate, 3, "about:blank");
+        assert!(at_start(), "a later blank load ends the error");
+        tabs::lock_state().tabs.remove(&tab_id);
     }
 
     #[test]
