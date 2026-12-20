@@ -528,6 +528,18 @@
     return title ? collapse(title) : '';
   }
 
+  // What `aria-describedby` names, in order; an id the document lacks is skipped.
+  function accessibleDescription(el) {
+    const ids = collapse(el.getAttribute('aria-describedby')).split(' ').filter(Boolean);
+    if (!ids.length) return '';
+    const root = el.getRootNode && el.getRootNode();
+    const scope = root && root.getElementById ? root : document;
+    return collapse(ids.map((id) => {
+      const target = scope.getElementById(id);
+      return target ? target.innerText || target.textContent || '' : '';
+    }).join(' '));
+  }
+
   function isDisabled(el) {
     try {
       if (el.matches(':disabled')) return true;
@@ -793,6 +805,8 @@
         refCount++;
         const value = currentValue(el);
         if (value) node.value = value;
+        const description = accessibleDescription(el);
+        if (description) node.description = clip(description, opts.maxText);
         node.states = statesOf(el, role);
         node.options = Array.from(el.options).slice(0, 50).map((o) => {
           const opt = { label: collapse(o.label || o.text), value: o.value };
@@ -834,6 +848,8 @@
         node.ref = assignRef(el);
         refCount++;
       }
+      const description = accessibleDescription(el);
+      if (description) node.description = clip(description, opts.maxText);
       const states = statesOf(el, role);
       if (Object.keys(states).length) node.states = states;
       if (role === 'heading') node.level = headingLevel(el);
@@ -912,6 +928,7 @@
     if (node.offscreen) line += ' [offscreen]';
     if (node.frame === 'cross-origin') line += ' [cross-origin: contents unavailable]';
     if (node.url) line += ` [url=${node.url}]`;
+    if (node.description) line += ` [description=${quote(node.description)}]`;
     if (node.value !== undefined) line += ': ' + quote(node.value);
     return line;
   }
@@ -959,7 +976,7 @@
   function jsonTree(nodes) {
     return nodes.map((node) => {
       const out = { role: node.role };
-      for (const key of ['name', 'ref', 'level', 'value', 'url', 'offscreen', 'frame', 'states', 'options', 'optionsTruncated']) {
+      for (const key of ['name', 'description', 'ref', 'level', 'value', 'url', 'offscreen', 'frame', 'states', 'options', 'optionsTruncated']) {
         if (node[key] !== undefined) out[key] = node[key];
       }
       if (node.children) out.children = jsonTree(node.children);
