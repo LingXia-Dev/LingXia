@@ -1004,6 +1004,11 @@ impl Page {
         }
     }
 
+    /// Whether the page is told high contrast: the simulated device's, else the system's.
+    pub(crate) fn high_contrast(&self) -> bool {
+        simulation().map_or_else(environment::high_contrast, |s| s.high_contrast)
+    }
+
     /// Measure the window and tell the host; binds a presenter once it can.
     pub fn report(&self) {
         let (window_width, window_height) = view::client_size(self.hwnd);
@@ -1070,9 +1075,7 @@ impl Page {
             fine_pointer: true,
             animation_scale: 1.0,
             reduce_motion: environment::reduce_motion(),
-            high_contrast: simulated
-                .as_ref()
-                .map_or_else(environment::high_contrast, |s| s.high_contrast),
+            high_contrast: self.high_contrast(),
             text_scale,
             hour_cycle: Some(environment::hour_cycle()),
             first_weekday: Some(environment::first_weekday()),

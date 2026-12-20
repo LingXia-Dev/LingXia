@@ -44,9 +44,17 @@ impl HostChrome {
         let palette = env
             .palette
             .as_ref()
-            .and_then(|pushed| Palette::decode(pushed).ok())
-            .unwrap_or_else(|| Palette::builtin_for(dark, high_contrast));
-        HostChrome::from_palette(&palette)
+            .and_then(|pushed| Palette::decode(pushed).ok());
+        palette.map_or_else(
+            || HostChrome::builtin(dark, high_contrast),
+            |palette| HostChrome::from_palette(&palette),
+        )
+    }
+
+    /// The chrome of the built-in palette for a look: what a host paints before a page's own
+    /// palette is known.
+    pub fn builtin(dark: bool, high_contrast: bool) -> HostChrome {
+        HostChrome::from_palette(&Palette::builtin_for(dark, high_contrast))
     }
 }
 

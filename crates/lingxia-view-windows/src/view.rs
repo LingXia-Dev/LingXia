@@ -1068,6 +1068,16 @@ fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
     page.host().key(key, held(VK_SHIFT), repeating)
 }
 
+/// The window's GDI fill: the page palette's `canvas` (a `COLORREF`), or, while it is not
+/// known (`u32::MAX`), the built-in palette's for the look the lxapp resolved.
+fn fill_color(canvas: u32, dark: bool, high_contrast: bool) -> u32 {
+    if canvas != u32::MAX {
+        return canvas;
+    }
+    let [r, g, b, _] = lingxia_view::platform::HostChrome::builtin(dark, high_contrast).canvas;
+    u32::from_le_bytes([r, g, b, 0])
+}
+
 fn paint(page: &Page, hwnd: HWND) {
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: Begin/EndPaint pair on this thread's window; the bitmap rows outlive the call.
@@ -1090,12 +1100,12 @@ fn paint(page: &Page, hwnd: HWND) {
             // WS_CLIPCHILDREN excludes child `<webview>`s, so filling `rcPaint` never
             // covers live content while sealing newly exposed strips during live resize
             // against transparent desktop bleed-through.
-            let color = match page.host().adapter().canvas.load(Ordering::Relaxed) {
-                u32::MAX if page.dark() => 0x0020_2020,
-                u32::MAX => 0x00FF_FFFF,
-                canvas => canvas,
-            };
-            let brush = CreateSolidBrush(COLORREF(color));
+            let canvas = page.host().adapter().canvas.load(Ordering::Relaxed);
+            let brush = CreateSolidBrush(COLORREF(fill_color(
+                canvas,
+                page.dark(),
+                page.high_contrast(),
+            )));
             FillRect(dc, &paint.rcPaint, brush);
             let _ = DeleteObject(brush.into());
         }
@@ -1137,5 +1147,37 @@ fn paint(page: &Page, hwnd: HWND) {
             );
         }
         let _ = EndPaint(hwnd, &paint);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_color;
+
+    #[test]
+    fn a_window_without_its_palette_fills_with_the_canvas_of_its_look() {
+        let light = fill_color(u32::MAX, false, false);
+        let dark = fill_color(u32::MAX, true, false);
+        assert_ne!(light, 0x00FF_FFFF, "never pure white");
+        // GDI's COLORREF is 0x00BBGGRR.
+        let luma = |c: u32| {
+            c.to_le_bytes()[..3]
+                .iter()
+                .map(|&v| u32::from(v))
+                .sum::<u32>()
+        };
+        assert!(
+            luma(dark) < 3 * 64,
+            "a dark app's window is dark: {dark:#08x}"
+        );
+        assert!(
+            luma(light) > 3 * 192,
+            "a light app's window is light: {light:#08x}"
+        );
+        assert_eq!(
+            fill_color(0x0012_3456, true, true),
+            0x0012_3456,
+            "the page's own canvas wins"
+        );
     }
 }
