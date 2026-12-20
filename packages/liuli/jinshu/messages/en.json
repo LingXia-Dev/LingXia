@@ -805,7 +805,7 @@
   },
   "@jinshu.editor.origin.via": {
     "defaultMessage": "{name} via {via}",
-    "description": "An agent and the app it worked through, e.g. Codex via Dazi."
+    "description": "An agent and the app it worked through, e.g. Codex via Helper."
   },
   "@jinshu.editor.origin.you": {
     "defaultMessage": "You",

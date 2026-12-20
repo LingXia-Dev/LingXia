@@ -184,7 +184,7 @@ test('agent activity: a range read marks its first block without Stop; a stream 
   await settle();
   assert.ok(screen.getByText('Codex is reading…'));
   assert.ok(!hasText(screen, 'Stop'), 'a read has nothing to stop');
-  const stream = source.agent({ kind: 'agent', id: 'dazi/conv-2', label: 'Kimi' }).stream({ at: { after: 'p3' } });
+  const stream = source.agent({ kind: 'agent', id: 'helper/conv-2', label: 'Kimi' }).stream({ at: { after: 'p3' } });
   stream.push('<p>Streamed line.</p>');
   await settle();
   assert.ok(screen.getByText('Kimi is writing…'));

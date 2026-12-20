@@ -483,7 +483,7 @@ struct UserAgentParts<'a> {
 }
 
 /// `<Product>/<version> (<Platform> <OS version>) LingXia/<runtime>`,
-/// e.g. `Fusheng/2.3.1 (Android 14) LingXia/0.32.0`.
+/// e.g. `Helper/2.3.1 (Android 14) LingXia/0.32.0`.
 fn http_user_agent(parts: &UserAgentParts) -> String {
     let name: String = parts.product_name.chars().filter(|c| *c != ' ').collect();
     let product = if !name.is_empty() && name.chars().all(is_token_char) {
@@ -588,7 +588,7 @@ mod user_agent_tests {
     fn ua(product_name: &str, os_name: &str, os_version: &str) -> String {
         http_user_agent(&UserAgentParts {
             product_name,
-            product_id: "com.example.fusheng",
+            product_id: "com.example.helper",
             product_version: "2.3.1",
             os_name,
             os_version,
@@ -599,27 +599,27 @@ mod user_agent_tests {
     #[test]
     fn names_the_product_each_platform_and_the_runtime() {
         let cases = [
-            ("Android", "14", "Fusheng/2.3.1 (Android 14) LingXia/0.32.0"),
-            ("iOS", "18.2", "Fusheng/2.3.1 (iOS 18.2) LingXia/0.32.0"),
-            ("macOS", "15.3", "Fusheng/2.3.1 (macOS 15.3) LingXia/0.32.0"),
+            ("Android", "14", "Helper/2.3.1 (Android 14) LingXia/0.32.0"),
+            ("iOS", "18.2", "Helper/2.3.1 (iOS 18.2) LingXia/0.32.0"),
+            ("macOS", "15.3", "Helper/2.3.1 (macOS 15.3) LingXia/0.32.0"),
             (
                 "Harmony",
                 "5.1.0.150",
-                "Fusheng/2.3.1 (HarmonyOS 5.1) LingXia/0.32.0",
+                "Helper/2.3.1 (HarmonyOS 5.1) LingXia/0.32.0",
             ),
             (
                 "Windows",
                 "10.0.26100 (24H2)",
-                "Fusheng/2.3.1 (Windows 11) LingXia/0.32.0",
+                "Helper/2.3.1 (Windows 11) LingXia/0.32.0",
             ),
             (
                 "Windows",
                 "10.0.19045 (22H2)",
-                "Fusheng/2.3.1 (Windows 10) LingXia/0.32.0",
+                "Helper/2.3.1 (Windows 10) LingXia/0.32.0",
             ),
         ];
         for (os, version, expected) in cases {
-            assert_eq!(ua("Fusheng", os, version), expected);
+            assert_eq!(ua("Helper", os, version), expected);
         }
     }
 
@@ -634,35 +634,35 @@ mod user_agent_tests {
     #[test]
     fn a_name_that_is_no_token_falls_back_to_the_app_id() {
         assert_eq!(
-            ua("浮生", "Android", "14"),
-            "com.example.fusheng/2.3.1 (Android 14) LingXia/0.32.0"
+            ua("助手", "Android", "14"),
+            "com.example.helper/2.3.1 (Android 14) LingXia/0.32.0"
         );
         assert_eq!(
-            ua("Fu/sheng", "Android", "14"),
-            "com.example.fusheng/2.3.1 (Android 14) LingXia/0.32.0"
+            ua("Hel/per", "Android", "14"),
+            "com.example.helper/2.3.1 (Android 14) LingXia/0.32.0"
         );
     }
 
     #[test]
     fn an_unknown_os_version_leaves_only_the_platform() {
         assert_eq!(
-            ua("Fusheng", "Android", "Unknown"),
-            "Fusheng/2.3.1 (Android) LingXia/0.32.0"
+            ua("Helper", "Android", "Unknown"),
+            "Helper/2.3.1 (Android) LingXia/0.32.0"
         );
         assert_eq!(
-            ua("Fusheng", "macOS", ""),
-            "Fusheng/2.3.1 (macOS) LingXia/0.32.0"
+            ua("Helper", "macOS", ""),
+            "Helper/2.3.1 (macOS) LingXia/0.32.0"
         );
         assert_eq!(
-            ua("Fusheng", "Windows", "24H2"),
-            "Fusheng/2.3.1 (Windows) LingXia/0.32.0"
+            ua("Helper", "Windows", "24H2"),
+            "Helper/2.3.1 (Windows) LingXia/0.32.0"
         );
     }
 
     #[test]
     fn the_result_is_a_valid_header_value() {
-        let ua = ua("Fusheng", "Android", "14 (beta)\n");
-        assert_eq!(ua, "Fusheng/2.3.1 (Android 14beta) LingXia/0.32.0");
+        let ua = ua("Helper", "Android", "14 (beta)\n");
+        assert_eq!(ua, "Helper/2.3.1 (Android 14beta) LingXia/0.32.0");
         assert!(http::HeaderValue::from_str(&ua).is_ok());
     }
 }

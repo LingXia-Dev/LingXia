@@ -125,7 +125,7 @@ describe('Agent tools: results', () => {
     }, agentCall({ agent: 'Kimi', conversation: 'c9' }));
     assert.equal(res.status, 'ok');
     const entry = source.getState().history.at(-1);
-    assert.deepEqual(entry.origin, { kind: 'agent', id: 'dazi/c9', label: 'Kimi', conversation: 'c9', via: 'Dazi' });
+    assert.deepEqual(entry.origin, { kind: 'agent', id: 'helper/c9', label: 'Kimi', conversation: 'c9', via: 'Helper' });
   });
 
   it('undo reaches only the calling conversation', async () => {
@@ -389,7 +389,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const human = { kind: 'human', id: 'local' };
     source.apply({ batchId: 'h1', origin: human, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
-    source.apply({ batchId: 'a1', origin: { kind: 'agent', id: 'dazi/conv-1' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
+    source.apply({ batchId: 'a1', origin: { kind: 'agent', id: 'helper/conv-1' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     source.undo({ batchId: 'h1' });
     source.undo({ batchId: 'a1' });
     assert.deepEqual(source.getState().doc.blocks.map(b => plainText(b.runs)), ['Week 3', 'First paragraph.', 'Second paragraph.', 'Third.']);
@@ -398,7 +398,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   it('redoes only what the same actor undid', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const human = { kind: 'human', id: 'local' };
-    const agent = { kind: 'agent', id: 'dazi/conv-1' };
+    const agent = { kind: 'agent', id: 'helper/conv-1' };
     source.apply({ batchId: 'h1', origin: human, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
     source.apply({ batchId: 'a1', origin: agent, base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     source.undo({ batchId: 'h1' });
@@ -413,7 +413,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
 
   it('keeps a redo that fails to apply, so it can be tried again', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
-    const agent = { kind: 'agent', id: 'dazi/conv-2' };
+    const agent = { kind: 'agent', id: 'helper/conv-2' };
     source.apply({ batchId: 'h1', origin: { kind: 'human', id: 'local' }, base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     source.undo();
     source.apply({ batchId: 'b1', origin: agent, base: source.getState().revision, ops: [{ op: 'delete', id: 'p2' }] });

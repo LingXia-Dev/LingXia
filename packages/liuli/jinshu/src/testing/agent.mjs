@@ -3,7 +3,7 @@ import { createJinshuTools } from '../source/index.ts';
 /** A `JinshuToolCall` as a host would fill it in. */
 export function agentCall(overrides = {}) {
   return {
-    caller: { appId: 'dazi', name: 'Dazi' },
+    caller: { appId: 'helper', name: 'Helper' },
     conversation: 'conv-1',
     agent: 'Codex',
     approved: true,

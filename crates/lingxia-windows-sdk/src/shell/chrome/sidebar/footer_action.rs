@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn one_icon_and_a_long_value_share_the_standard_row() {
-        let items = vec![item("agent"), valued("brand", "浮生若梦品牌店长名称测试")];
+        let items = vec![item("agent"), valued("brand", "示例助手品牌店长名称测试")];
         assert_eq!(rows(184, &items), vec![0..2]);
     }
 
