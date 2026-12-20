@@ -234,6 +234,29 @@ fn fixed_boxes_measure_insets_from_the_safe_content_box() {
     assert_eq!(fab[1], 640.0 - 300.0 - 16.0 - 20.0);
 }
 
+/// An `absolute inset-0` child of `<page>` spans the whole page, under its insets, where a
+/// `fixed` one fills only the safe box.
+#[test]
+fn an_absolute_child_of_the_page_spans_it_under_the_insets() {
+    let source = crate::session::tests::source(
+        "function render(){return h('page',{},h('view',{style:{flexGrow:1}}),h('view',{'data-testid':'layer',style:{position:'absolute',top:0,right:0,bottom:0,left:0}}),h('view',{'data-testid':'safe',style:{position:'fixed',top:0,right:0,bottom:0,left:0}}))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    page.set_environment(serde_json::json!({"appearance":"light","insets":{"top":24,"right":0,"bottom":80,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false}))
+        .unwrap();
+    let display = page.layout(360, 640, 1.0).unwrap();
+    let at = |id: &str| {
+        display
+            .nodes
+            .iter()
+            .find(|n| n.test_id == id)
+            .unwrap()
+            .bounds
+    };
+    assert_eq!(at("layer"), [0.0, 0.0, 360.0, 640.0]);
+    assert_eq!(at("safe"), [0.0, 24.0, 360.0, 640.0 - 24.0 - 80.0]);
+}
+
 #[test]
 fn a_fixed_box_in_a_top_layer_paints_to_the_system_edge_it_touches() {
     let source = crate::session::tests::source(

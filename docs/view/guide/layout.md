@@ -176,10 +176,14 @@ The bottom inset becomes its own end padding instead, so its last row still scro
 focused or revealed node stops above it. A keyboard taller than the inset still ends the scroll at
 the keyboard.
 
-Insets of `absolute` and `fixed` boxes measure from the padding box, so they do not include the page's
-safe-area padding: a `fixed bottom-4` box sits 16 px above the page's bottom edge. Add
-`env.insets.bottom` (and `env.keyboard.height` if it must clear the keyboard) through `style` when it
-has to stay clear of them.
+A `fixed` box measures its insets from the page's safe box, inside the system bars and above the
+keyboard: a `fixed bottom-4` box sits 16 px above the bottom inset, or above the keyboard while it is
+up, and `fixed inset-0` fills the safe box. Don't add `env.insets` to it. `bleed` on a `fixed` direct child of
+`<page>` extends the named edges to the screen.
+
+An `absolute` box measures from its parent's padding box, as in CSS. Under `<page>` that is
+the whole page, bars included: `absolute inset-0` there runs under the status bar and the home
+indicator, so its top row sits behind the bars. Use `fixed` for a layer that must stay clear of them.
 
 On a page without a nav bar, keep clear of the capsule (the host's ··· and close control):
 `env.capsule` is its box in page coordinates (`{ x, y, width, height }`), or `null` when none floats over
