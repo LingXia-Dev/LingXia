@@ -487,13 +487,17 @@ fn run_watch(
     // are watched, and a save to one of those files counts as an edit of the app it feeds.
     let mut external: std::collections::BTreeMap<PathBuf, Vec<String>> = Default::default();
     let mut external_dirs: BTreeSet<PathBuf> = BTreeSet::new();
+    // Workspace members that build those files: a save under one's `src/` rebuilds it.
+    let mut linked = LinkedBuilds::default();
     refresh_external(
         &mut watcher,
         &roots,
         &record,
         &mut external,
         &mut external_dirs,
+        &mut linked,
     );
+    let mut saved_builds: BTreeSet<PathBuf> = BTreeSet::new();
     // Each route crate's `src/`, with the apps that call it.
     let mut native_srcs: NativeSources = Default::default();
     refresh_native_sources(&mut watcher, &roots, &mut native_srcs);
@@ -551,6 +555,7 @@ fn run_watch(
                 &record,
                 &mut external,
                 &mut external_dirs,
+                &mut linked,
             );
         }
         let swaps_only = mocks_dirty.is_empty()
@@ -570,6 +575,7 @@ fn run_watch(
             && themes_dirty.is_empty()
             && !host_theme_dirty
             && native_dirty.is_empty()
+            && saved_builds.is_empty()
         {
             IDLE_POLL
         } else if swaps_only {
@@ -607,6 +613,10 @@ fn run_watch(
                     }
                     if let Some(app_ids) = native_srcs.callers(&path) {
                         native_dirty.extend(app_ids.iter().cloned());
+                        continue;
+                    }
+                    if let Some(build) = linked.source_of(&path) {
+                        saved_builds.insert(build.dir.clone());
                         continue;
                     }
                     if let Some(change) = subtree_change(&roots, &subtrees, &path) {
@@ -689,6 +699,41 @@ fn run_watch(
                 for app_id in std::mem::take(&mut native_dirty) {
                     if let Some(root) = roots.iter().find(|root| root.app_id == app_id) {
                         regenerate_native(&app_id, &root.path, &mut type_checks);
+                    }
+                }
+                // Each saved member builds once its saves settle; the files of it the apps
+                // compile from are then their edit, as a save to them would be.
+                for dir in std::mem::take(&mut saved_builds) {
+                    let Some(build) = linked.builds.iter().find(|build| build.dir == dir) else {
+                        continue;
+                    };
+                    if let Err(err) = crate::preflight::rebuild_member(&build.packages, &build.name)
+                    {
+                        eprintln!("  {} {err:#}", "✗".red());
+                        continue;
+                    }
+                    // A build that empties its `dist` first can drop the watch on it.
+                    for dir in external_dirs
+                        .iter()
+                        .filter(|dir| dir.starts_with(&build.dir))
+                    {
+                        let _ = watcher.unwatch(dir);
+                        let _ = watcher.watch(dir, RecursiveMode::NonRecursive);
+                    }
+                    for (file, app_ids) in &external {
+                        if !file.starts_with(&build.dir) || !stamps.changed(file) {
+                            continue;
+                        }
+                        for app_id in app_ids {
+                            dirty.insert(app_id.clone());
+                            first_seen
+                                .entry(app_id.clone())
+                                .or_insert_with(std::time::Instant::now);
+                            changed
+                                .entry(app_id.clone())
+                                .or_default()
+                                .insert(file.clone());
+                        }
                     }
                 }
                 if (dirty.is_empty()
@@ -814,6 +859,7 @@ fn run_watch(
                     &record,
                     &mut external,
                     &mut external_dirs,
+                    &mut linked,
                 );
             }
             Err(RecvTimeoutError::Disconnected) => break,
@@ -1295,15 +1341,58 @@ fn subtree_change(
     }
 }
 
-/// Points `external` at the GPU page inputs outside every root, and the watcher at their directories.
+/// The workspace members that build the apps' outside inputs, with their watched `src/`.
+#[derive(Default)]
+struct LinkedBuilds {
+    builds: Vec<crate::preflight::LinkedBuild>,
+    watched: BTreeSet<PathBuf>,
+}
+
+impl LinkedBuilds {
+    /// The member whose sources `path` is one of.
+    fn source_of(&self, path: &Path) -> Option<&crate::preflight::LinkedBuild> {
+        let path = super::gpu_swap::canonical(path);
+        self.builds
+            .iter()
+            .find(|build| path.starts_with(&build.src))
+    }
+
+    fn refresh(
+        &mut self,
+        watcher: &mut RecommendedWatcher,
+        external: &std::collections::BTreeMap<PathBuf, Vec<String>>,
+    ) {
+        self.builds = crate::preflight::linked_builds(external.keys().map(PathBuf::as_path));
+        let wanted: BTreeSet<PathBuf> = self
+            .builds
+            .iter()
+            .map(|build| build.src.clone())
+            .filter(|src| src.is_dir())
+            .collect();
+        for dir in self.watched.difference(&wanted) {
+            let _ = watcher.unwatch(dir);
+        }
+        for dir in wanted.difference(&self.watched) {
+            if let Err(err) = watcher.watch(dir, RecursiveMode::Recursive) {
+                eprintln!("⚠ lxapp watch: {}: {err}", dir.display());
+            }
+        }
+        self.watched = wanted;
+    }
+}
+
+/// Points `external` at the GPU page inputs outside every root, and the watcher at their
+/// directories and at the sources of the members that build them.
 fn refresh_external(
     watcher: &mut RecommendedWatcher,
     roots: &[WatchRoot],
     record: &dyn Fn(&WatchRoot) -> PathBuf,
     external: &mut std::collections::BTreeMap<PathBuf, Vec<String>>,
     dirs: &mut BTreeSet<PathBuf>,
+    linked: &mut LinkedBuilds,
 ) {
     *external = external_inputs(roots, record);
+    linked.refresh(watcher, external);
     let wanted: BTreeSet<PathBuf> = external
         .keys()
         .filter_map(|file| file.parent().map(Path::to_path_buf))
@@ -2063,6 +2152,53 @@ mod tests {
     }
 
     #[test]
+    fn a_save_in_the_sources_of_a_package_an_app_compiles_from_the_dist_of_is_its_build() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(temp.path()).unwrap();
+        write(
+            &base.join("packages/package.json"),
+            r#"{"workspaces":["*"]}"#,
+        );
+        write(
+            &base.join("packages/kit/package.json"),
+            r#"{"name":"@x/kit","scripts":{"build":"tsc"}}"#,
+        );
+        for file in [
+            "lingxia-sdk/.keep",
+            "packages/kit/src/time.ts",
+            "packages/kit/dist/time.js",
+            "app/lxapp.ts",
+        ] {
+            write(&base.join(file), "");
+        }
+        let root = WatchRoot {
+            app_id: "app".into(),
+            path: base.join("app"),
+        };
+        let gpu = record_in_root(&root);
+        write(&gpu, "{}");
+        write(
+            &crate::lxapp::record_beside(&gpu, "logic"),
+            &serde_json::json!([base.join("packages/kit/dist/time.js")]).to_string(),
+        );
+        let external = external_inputs(std::slice::from_ref(&root), &record_in_root);
+        let (tx, _rx) = mpsc::channel();
+        let mut watcher = RecommendedWatcher::new(tx, notify::Config::default()).unwrap();
+        let mut linked = LinkedBuilds::default();
+        linked.refresh(&mut watcher, &external);
+        assert_eq!(linked.watched, [base.join("packages/kit/src")].into());
+        let kit = linked.source_of(&base.join("packages/kit/src/time.ts"));
+        assert_eq!(kit.map(|build| build.name.as_str()), Some("@x/kit"));
+        // Its rebuilt `dist` is the app's edit, and the app's own files are not the kit's.
+        assert!(
+            linked
+                .source_of(&base.join("packages/kit/dist/time.js"))
+                .is_none()
+        );
+        assert!(linked.source_of(&base.join("app/lxapp.ts")).is_none());
+    }
+
+    #[test]
     fn a_build_that_rewrites_the_inputs_is_followed_into_the_linked_package() {
         let temp = tempfile::tempdir().unwrap();
         let base = dunce::canonicalize(temp.path()).unwrap();
@@ -2087,6 +2223,7 @@ mod tests {
             &record_in_root,
             &mut external,
             &mut dirs,
+            &mut LinkedBuilds::default(),
         );
         assert!(dirs.is_empty());
         // The attach's own build writes the record anew; the refresh after it watches the kit.
@@ -2100,6 +2237,7 @@ mod tests {
             &record_in_root,
             &mut external,
             &mut dirs,
+            &mut LinkedBuilds::default(),
         );
         assert_eq!(
             dirs.into_iter().collect::<Vec<_>>(),

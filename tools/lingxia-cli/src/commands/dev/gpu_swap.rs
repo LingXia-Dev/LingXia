@@ -156,6 +156,7 @@ impl Compiler {
     /// A compiler for the lxapp at `dir` that writes into `output`, the session's build of it.
     pub(super) fn spawn(dir: &Path, output: &Path) -> Result<Self> {
         let record = crate::lxapp::session_inputs_record(output);
+        crate::lxapp::view::compiler::current_engine(dir)?;
         let inner = ViewCompiler::new(dir)?;
         Ok(Self {
             dir: dir.to_path_buf(),
@@ -169,7 +170,7 @@ impl Compiler {
     /// the first save of the session compiles warm.
     pub(super) fn prime(&mut self) {
         let pages = self.recorded_pages();
-        if pages.is_empty() {
+        if pages.is_empty() || self.current().is_err() {
             return;
         }
         let Ok(catalogs) = crate::lxapp::gpu_dev_inputs(&self.dir, &pages) else {
@@ -213,12 +214,23 @@ impl Compiler {
         every.into_iter().collect()
     }
 
+    /// Restart on the engine `@lingxia/view` holds now: the one loaded at spawn carries the
+    /// contract its sources declared then, and would stamp it on pages whose runtime declares another.
+    fn current(&mut self) -> Result<()> {
+        if crate::lxapp::view::compiler::current_engine(&self.dir)? != self.inner.fingerprint() {
+            self.inner = ViewCompiler::new(&self.dir)?;
+            println!("  · page compiler restarted on the rebuilt View engine");
+        }
+        Ok(())
+    }
+
     pub(super) fn dir(&self) -> &Path {
         &self.dir
     }
 
     /// Recompile `pages` (`pages/x/index.tsx`) into the lxapp's build output.
     pub(super) fn compile(&mut self, pages: &[String]) -> Result<Compiled> {
+        self.current()?;
         let catalogs = crate::lxapp::gpu_dev_inputs(&self.dir, &self.catalog_pages(pages))?;
         let options = serde_json::json!({
             "dev": true,
@@ -361,6 +373,38 @@ mod tests {
         assert!(
             lxapp.path().join("out/pages/a/index.js").is_file(),
             "the compile still writes its output"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_warm_compiler_writes_the_contract_the_view_package_declares_now() {
+        let base = tempfile::tempdir().unwrap();
+        let view = crate::lxapp::view::compiler::testing::editable_view(base.path());
+        let lxapp = gpu_lxapp();
+        let linked = lxapp.path().join("node_modules/@lingxia/view");
+        std::fs::remove_file(&linked).unwrap();
+        std::os::unix::fs::symlink(&view, &linked).unwrap();
+        let mut compiler = Compiler::spawn(lxapp.path(), &lxapp.path().join("out")).unwrap();
+        let page = ["pages/a/index.tsx".to_owned()];
+        compiler.compile(&page).unwrap();
+
+        // The session regenerates the contract, as `node scripts/regen.mjs` does.
+        let wire = view.join("src/generated/wire.js");
+        let text = std::fs::read_to_string(&wire).unwrap();
+        let declared = text
+            .lines()
+            .find_map(|line| line.strip_prefix("export const viewContract = \""))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap()
+            .to_owned();
+        std::fs::write(&wire, text.replace(&declared, "0123456789abcdef")).unwrap();
+
+        compiler.compile(&page).unwrap();
+        let built = std::fs::read_to_string(lxapp.path().join("out/pages/a/index.js")).unwrap();
+        assert!(
+            built.contains("\"0123456789abcdef\"") && !built.contains(&format!("\"{declared}\"")),
+            "the page names the contract its runtime was built for"
         );
     }
 

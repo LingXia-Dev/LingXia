@@ -330,22 +330,26 @@ fn linked_workspaces(lxapp_root: &Path) -> Vec<PathBuf> {
         let Ok(target) = dunce::canonicalize(entry.path()) else {
             continue;
         };
-        let packages = target
-            .ancestors()
-            .find(|dir| dir.file_name().is_some_and(|name| name == "packages"))
-            .filter(|packages| {
-                packages.join("package.json").is_file()
-                    && packages
-                        .parent()
-                        .is_some_and(|repo| repo.join("lingxia-sdk").is_dir())
-            });
-        if let Some(packages) = packages
-            && !found.iter().any(|known: &PathBuf| known == packages)
+        if let Some(packages) = lingxia_packages(&target)
+            && !found.contains(&packages)
         {
-            found.push(packages.to_path_buf());
+            found.push(packages);
         }
     }
     found
+}
+
+/// The LingXia checkout's `packages/` workspace that `path` lies in.
+fn lingxia_packages(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "packages"))
+        .filter(|packages| {
+            packages.join("package.json").is_file()
+                && packages
+                    .parent()
+                    .is_some_and(|repo| repo.join("lingxia-sdk").is_dir())
+        })
+        .map(Path::to_path_buf)
 }
 
 /// Written into a member's `dist` after this CLI built it. A build can also write beside
@@ -451,6 +455,72 @@ fn rebuild_order(members: &[Member], stale: &[bool]) -> Vec<usize> {
     order
 }
 
+/// A workspace member that builds files an app compiles from, which a save under `src`
+/// rebuilds during a dev session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LinkedBuild {
+    pub packages: PathBuf,
+    pub name: String,
+    pub dir: PathBuf,
+    pub src: PathBuf,
+}
+
+/// The LingXia workspace members that build any of `files` (an app's inputs outside it).
+pub(crate) fn linked_builds<'a>(files: impl IntoIterator<Item = &'a Path>) -> Vec<LinkedBuild> {
+    let mut workspaces: Vec<(PathBuf, Vec<Member>)> = Vec::new();
+    let mut found: Vec<LinkedBuild> = Vec::new();
+    for file in files {
+        let file = resolved(file);
+        let Some(packages) = lingxia_packages(&file) else {
+            continue;
+        };
+        let index = match workspaces.iter().position(|(known, _)| *known == packages) {
+            Some(index) => index,
+            None => {
+                let members = build_members(&packages);
+                workspaces.push((packages.clone(), members));
+                workspaces.len() - 1
+            }
+        };
+        let Some(member) = workspaces[index].1.iter().find(|member| {
+            file.starts_with(&member.dir) && !file.starts_with(member.dir.join("src"))
+        }) else {
+            continue;
+        };
+        if !found.iter().any(|build| build.dir == member.dir) {
+            found.push(LinkedBuild {
+                packages,
+                name: member.name.clone(),
+                dir: member.dir.clone(),
+                src: member.dir.join("src"),
+            });
+        }
+    }
+    found
+}
+
+/// Rebuild the member `name` of the workspace at `packages`, and what depends on it; returns
+/// the members built, in order.
+pub(crate) fn rebuild_member(packages: &Path, name: &str) -> Result<Vec<String>> {
+    let members = build_members(packages);
+    let saved: Vec<bool> = members.iter().map(|member| member.name == name).collect();
+    let order = rebuild_order(&members, &saved);
+    build_round(packages, &members, &order, &saved)?;
+    Ok(order
+        .iter()
+        .map(|&index| members[index].name.clone())
+        .collect())
+}
+
+/// `path` resolved through its nearest existing ancestor, so a file a build has yet to write
+/// compares with the members' canonical directories.
+fn resolved(path: &Path) -> PathBuf {
+    dunce::canonicalize(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolved(parent).join(name),
+        _ => path.to_path_buf(),
+    })
+}
+
 /// Build the workspace members whose `dist` is missing or older than their sources.
 fn ensure_workspace_built(packages: &Path) -> Result<()> {
     let key = packages.join("dist");
@@ -468,7 +538,14 @@ fn ensure_workspace_built(packages: &Path) -> Result<()> {
         })
         .collect();
     let order = rebuild_order(&members, &stale);
-    for &index in &order {
+    build_round(packages, &members, &order, &stale)?;
+    mark_ready(&key);
+    Ok(())
+}
+
+/// Build `order` of `members`, then date every member's `dist` as built here.
+fn build_round(packages: &Path, members: &[Member], order: &[usize], stale: &[bool]) -> Result<()> {
+    for &index in order {
         let member = &members[index];
         let dist = member.dir.join("dist");
         let reason = if !dist.is_dir() {
@@ -504,14 +581,13 @@ fn ensure_workspace_built(packages: &Path) -> Result<()> {
     // Dated only after the whole round: a member's npm lifecycle can rebuild another
     // (`prebuild`), rewriting files beside its `dist`.
     if !order.is_empty() {
-        for member in &members {
+        for member in members {
             let dist = member.dir.join("dist");
             if dist.is_dir() {
                 touch(&dist.join(BUILT_STAMP))?;
             }
         }
     }
-    mark_ready(&key);
     Ok(())
 }
 
@@ -952,6 +1028,92 @@ mod tests {
         assert_eq!(rebuild_order(&members, &[false, true, false]), [1, 0]);
         assert_eq!(rebuild_order(&members, &[true, false, false]), [0]);
         assert!(rebuild_order(&members, &[false, false, false]).is_empty());
+    }
+
+    /// A LingXia checkout's `packages/` with members that build `src/index.js` into `dist`.
+    fn checkout(root: &Path, members: &[(&str, &[&str])]) -> PathBuf {
+        let packages = root.join("packages");
+        write(
+            &packages,
+            "package.json",
+            r#"{"private":true,"workspaces":["*"]}"#,
+        );
+        fs::create_dir_all(root.join("lingxia-sdk")).unwrap();
+        let build = "node -e \"const fs=require('fs');fs.mkdirSync('dist',{recursive:true});fs.copyFileSync('src/index.js','dist/index.js')\"";
+        for (name, deps) in members {
+            let deps: serde_json::Map<String, serde_json::Value> = deps
+                .iter()
+                .map(|dep| (dep.to_string(), "*".into()))
+                .collect();
+            let package = serde_json::json!({
+                "name": name, "scripts": {"build": build}, "dependencies": deps,
+            });
+            write(
+                &packages,
+                &format!("{name}/package.json"),
+                &package.to_string(),
+            );
+            write(
+                &packages,
+                &format!("{name}/src/index.js"),
+                "export const one = 1;\n",
+            );
+        }
+        packages
+    }
+
+    #[test]
+    fn an_app_input_in_a_members_build_output_names_that_member() {
+        let temp = tempfile::tempdir().unwrap();
+        let packages = checkout(temp.path(), &[("logic", &[]), ("webview", &[])]);
+        let elsewhere = write(temp.path(), "other/dist/index.js", "");
+        let files = [
+            packages.join("webview/dist/index.js"),
+            packages.join("webview/dist/bridge.js"),
+            // An app compiling a member's sources sees the save itself.
+            packages.join("logic/src/index.js"),
+            elsewhere,
+        ];
+        let builds = linked_builds(files.iter().map(PathBuf::as_path));
+        let packages = dunce::canonicalize(&packages).unwrap();
+        assert_eq!(
+            builds,
+            [LinkedBuild {
+                packages: packages.clone(),
+                name: "webview".into(),
+                dir: packages.join("webview"),
+                src: packages.join("webview/src"),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_saved_member_rebuilds_itself_and_its_dependents_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let packages = checkout(
+            temp.path(),
+            &[("kit", &["logic"]), ("logic", &[]), ("test", &[])],
+        );
+        write(&packages, "logic/src/index.js", "export const one = 2;\n");
+        assert_eq!(
+            rebuild_member(&packages, "logic").unwrap(),
+            ["logic", "kit"]
+        );
+        assert_eq!(
+            fs::read_to_string(packages.join("logic/dist/index.js")).unwrap(),
+            "export const one = 2;\n"
+        );
+        assert!(packages.join("kit/dist/index.js").is_file());
+        assert!(
+            !packages.join("test/dist").exists(),
+            "an unrelated member is left alone"
+        );
+        // The next session start finds it current.
+        let members = build_members(&packages);
+        assert!(!stale(
+            std::slice::from_ref(&members[1].dir),
+            &[members[1].dir.join("dist").join(BUILT_STAMP)]
+        ));
     }
 
     #[test]

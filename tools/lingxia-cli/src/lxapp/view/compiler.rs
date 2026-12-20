@@ -281,9 +281,12 @@ enum WorkerReq {
 pub(crate) struct ViewCompiler {
     tx: Option<std::sync::mpsc::Sender<WorkerReq>>,
     worker: Option<std::thread::JoinHandle<()>>,
+    /// The `engine/manifest.json` fingerprint of the engine it loaded.
+    fingerprint: String,
 }
 
 struct LocalViewCompiler {
+    fingerprint: String,
     runtime: JSRuntime,
     context: JSContext,
     state: Arc<Mutex<HostState>>,
@@ -294,7 +297,7 @@ impl ViewCompiler {
     pub(crate) fn new(project_root: &Path) -> Result<Self> {
         let project_root = project_root.to_path_buf();
         let (tx, rx) = std::sync::mpsc::channel::<WorkerReq>();
-        let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<()>>();
+        let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<String>>();
 
         let worker = std::thread::Builder::new()
             .name("lingxia-view-compiler".to_string())
@@ -302,7 +305,7 @@ impl ViewCompiler {
             .spawn(move || {
                 let mut local = match LocalViewCompiler::new(&project_root) {
                     Ok(c) => {
-                        let _ = init_tx.send(Ok(()));
+                        let _ = init_tx.send(Ok(c.fingerprint.clone()));
                         c
                     }
                     Err(err) => {
@@ -348,14 +351,19 @@ impl ViewCompiler {
             })
             .context("spawn lingxia-view-compiler worker thread")?;
 
-        init_rx
+        let fingerprint = init_rx
             .recv()
             .map_err(|_| anyhow!("view compiler worker exited during startup"))??;
 
         Ok(Self {
             tx: Some(tx),
             worker: Some(worker),
+            fingerprint,
         })
+    }
+
+    pub(crate) fn fingerprint(&self) -> &str {
+        &self.fingerprint
     }
 
     /// Runs `buildPages(root, pages, output, catalogs, options)` in-process.
@@ -627,6 +635,7 @@ impl LocalViewCompiler {
         let _ = runtime.run_engine_timers();
 
         Ok(Self {
+            fingerprint: engine.fingerprint,
             runtime,
             context,
             state,
@@ -800,6 +809,42 @@ fn load_engine(view_pkg: &Path) -> Result<LoadedEngine> {
         fingerprint: manifest.fingerprint,
         code,
     })
+}
+
+/// The fingerprint of the engine a compiler for `project_root` would load now. A checkout's
+/// engine older than its sources (a regenerated contract) is rebuilt first, as `prepare` does.
+pub(crate) fn current_engine(project_root: &Path) -> Result<String> {
+    // Held across the check and the rebuild: a second caller would read a half-written engine.
+    static REBUILD: Mutex<()> = Mutex::new(());
+    let _rebuild = REBUILD.lock().unwrap_or_else(|p| p.into_inner());
+    let view_pkg = resolve_view_package_dir(project_root)?;
+    let script = view_pkg.join("scripts/build-engine.mjs");
+    let stale = || {
+        fs::read_to_string(view_pkg.join("engine/manifest.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<EngineManifest>(&text).ok())
+            .is_none_or(|manifest| {
+                engine_problem(&manifest, |file| fs::read(view_pkg.join(file)).ok())
+                    == Some(EngineProblem::Stale)
+            })
+    };
+    if script.is_file() && stale() {
+        println!("  ▸ rebuilding the View compiler engine (its sources changed)");
+        let output = std::process::Command::new("node")
+            .arg(&script)
+            .current_dir(&view_pkg)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .context("cannot start node; install Node.js")?;
+        if !output.status.success() {
+            bail!(
+                "{}: rebuilding the View compiler engine failed:\n{}",
+                view_pkg.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
+    }
+    Ok(verify_engine_manifest(&view_pkg)?.fingerprint)
 }
 
 fn cli_line() -> String {
@@ -1465,6 +1510,39 @@ fn convert_program_spans_to_utf16(program: &mut oxc_ast::ast::Program<'_>, map: 
     }
     let mut conv = SpanConverter { map };
     conv.visit_program(program);
+}
+
+#[cfg(all(test, unix))]
+pub(crate) mod testing {
+    use std::path::{Path, PathBuf};
+
+    /// A copy of this repository's `@lingxia/view` the test may edit, beside the workspace's
+    /// `node_modules` its engine build resolves from.
+    pub(crate) fn editable_view(base: &Path) -> PathBuf {
+        fn copy(from: &Path, to: &Path) {
+            std::fs::create_dir_all(to).unwrap();
+            for entry in std::fs::read_dir(from).unwrap().flatten() {
+                let (name, path) = (entry.file_name(), entry.path());
+                if ["corpus", "tests", "node_modules"].contains(&name.to_str().unwrap()) {
+                    continue;
+                }
+                if path.is_dir() {
+                    copy(&path, &to.join(&name));
+                } else {
+                    std::fs::copy(&path, to.join(&name)).unwrap();
+                }
+            }
+        }
+        let packages = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages")
+            .canonicalize()
+            .unwrap();
+        let view = base.join("view");
+        copy(&packages.join("lingxia-view"), &view);
+        std::os::unix::fs::symlink(packages.join("node_modules"), base.join("node_modules"))
+            .unwrap();
+        view
+    }
 }
 
 #[cfg(test)]

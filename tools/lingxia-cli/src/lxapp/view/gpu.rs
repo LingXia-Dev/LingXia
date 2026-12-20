@@ -56,6 +56,10 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
         "looks": looks,
         "languages": crate::lxapp::declared_languages(&project.root),
     });
+    // A session follows its checkout's sources; `lingxia build` refuses a stale engine instead.
+    if options.dev_session {
+        super::compiler::current_engine(&project.root)?;
+    }
     let page_list: Vec<String> = pages.iter().map(|p| (*p).to_owned()).collect();
     // The embedded compiler already streams grouped diagnostics through console.warn.
     let outcome = if dev {
@@ -155,6 +159,50 @@ fn diagnostic(stderr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+
+    /// An lxapp with one GPU page whose `@lingxia/view` is a copy with an engine older than its
+    /// sources, as a regenerated contract leaves a checkout.
+    #[cfg(unix)]
+    fn lxapp_on_a_stale_engine(base: &Path) -> std::path::PathBuf {
+        let view = crate::lxapp::view::compiler::testing::editable_view(base);
+        let wire = view.join("src/generated/wire.js");
+        let text = std::fs::read_to_string(&wire).unwrap();
+        std::fs::write(&wire, format!("{text}\n")).unwrap();
+        let app = base.join("app");
+        for (path, text) in [
+            (
+                "lxapp.json",
+                r#"{"appId":"stale-engine","appName":"Stale","version":"1.0.0","entry":"a"}"#,
+            ),
+            ("package.json", r#"{"name":"stale-engine","private":true}"#),
+            (
+                "pages/a/index.tsx",
+                "export function render() { return <view><text>Hello</text></view>; }\n",
+            ),
+        ] {
+            let path = app.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        std::fs::create_dir_all(app.join("node_modules/@lingxia")).unwrap();
+        std::os::unix::fs::symlink(&view, app.join("node_modules/@lingxia/view")).unwrap();
+        app
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_dev_session_build_rebuilds_a_stale_checkout_engine() {
+        let base = tempfile::tempdir().unwrap();
+        let app = lxapp_on_a_stale_engine(base.path());
+        let project = crate::lxapp::project::Project::discover(&app).unwrap();
+        let mut options = crate::lxapp::options::BuildOptions::cli(false, false, None).unwrap();
+        let refused = format!("{:#}", super::build(&project, &options, false).unwrap_err());
+        assert!(refused.contains("run `npm run prepare`"), "{refused}");
+
+        options.dev_session = true;
+        super::build(&project, &options, true).unwrap();
+        assert!(project.output_dir.join("pages/a/index.js").is_file());
+    }
 
     #[test]
     fn a_package_the_compiler_cannot_find_is_named_with_its_lxapp_folder() {

@@ -146,8 +146,16 @@ restart) always restarts.
 Outside its roots the watcher hears exactly the files the last build's three
 records list (GPU pages, Logic, WebView pages), a linked package's `dist`
 included; `node_modules`, `.lingxia` and the lxapp's own outputs stay unheard.
-A package that ships from `dist` reaches the app only once its `dist` is
-rebuilt: the session builds stale members only at start.
+A save under the `src/` of a workspace member whose build output a record
+lists rebuilds that member and its dependents (`npm run build`) once the saves
+settle; the rewritten files it ships are then the apps' edit, and stamp it built.
+
+The warm page compiler checks the `@lingxia/view` engine before each compile:
+one whose fingerprint moved (a regenerated contract, a new `compiler/` source)
+restarts it, a stale checkout engine being rebuilt first, so a page never
+carries the contract of the engine the session started with. A session's full
+rebuild rebuilds a stale checkout engine the same way; `lingxia build` and
+`package` refuse it with the `npm run prepare` hint.
 
 A new session ends only a leftover Runner whose owner is gone; while the owner
 lives it refuses before building, naming that session. Takeover within one
