@@ -784,7 +784,7 @@ fn run_watch(
                     if let Some(root) = root {
                         type_checks.schedule(&app_id, &root.path);
                     }
-                    if reload_one(&state, &app_id, &options, waited) == Reload::Deferred {
+                    if reload_one(&state, &app_id, &options, &paths, waited) == Reload::Deferred {
                         // A run started while it rebuilt: restart once it ends.
                         dirty.insert(app_id);
                         deferred = true;
@@ -1169,6 +1169,7 @@ fn reload_one(
     state: &DevServerState,
     app_id: &str,
     options: &LxAppWatchOptions,
+    changed: &BTreeSet<PathBuf>,
     waited: Duration,
 ) -> Reload {
     println!("  {} rebuilding {}...", "↻".cyan(), app_id.cyan());
@@ -1179,7 +1180,21 @@ fn reload_one(
     }
     state.recheck_view_wire();
     let build = started.elapsed();
-    let outcome = state.restart_lxapp(app_id);
+    let Some(outcome) = state.reload_rebuilt(app_id) else {
+        let cause = match changed.iter().next() {
+            Some(path) if changed.len() > 1 => {
+                format!("{} and {} more", path.display(), changed.len() - 1)
+            }
+            Some(path) => path.display().to_string(),
+            None => "an edit".to_string(),
+        };
+        println!(
+            "  {} {} unchanged after {cause}, not reloaded",
+            "·".dimmed(),
+            app_id.cyan()
+        );
+        return Reload::Done;
+    };
     let times = ReloadTimes {
         waited,
         build,

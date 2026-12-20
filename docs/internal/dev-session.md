@@ -137,7 +137,11 @@ swaps. The WebView and Logic records plan WebView page reloads: a debug
 session rebuilds only the pages whose files changed, in place (chunks are
 content-named and never deleted, so the other pages keep theirs), then each
 page loads its HTML again, keeping Logic and its `data`. A file Logic, a GPU
-page or no page compiles, or any `.json`, takes the full rebuild.
+page or no page compiles, or any `.json`, takes the full rebuild. A full
+rebuild restarts the app only when its dist hash differs from the one the app
+last synced (at launch, a restart, or a swap or page reload every page took);
+an app owing a reload (stale) or whose sync is unknown (a deferred or failed
+restart) always restarts.
 
 A new session ends only a leftover Runner whose owner is gone; while the owner
 lives it refuses before building, naming that session. Takeover within one

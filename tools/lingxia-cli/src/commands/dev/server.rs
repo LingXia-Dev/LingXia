@@ -411,6 +411,9 @@ pub(crate) struct DevServerState {
     /// App ids rebuilt while the runtime could not restart them. A reconnect
     /// restarts them.
     stale: Mutex<std::collections::BTreeSet<String>>,
+    /// The dist hash of the bundle each lxapp last synced at a restart or page swap; absent
+    /// while unknown, which always reloads.
+    synced: Mutex<std::collections::BTreeMap<String, String>>,
     /// `--installed`: the app was not built by this session, so a View that cannot render
     /// its GPU lxapps ends the session instead of waiting for a rebuild.
     installed_host: AtomicBool,
@@ -690,6 +693,7 @@ impl DevServerState {
             presented: Mutex::new(Vec::new()),
             present_lock: Mutex::new(()),
             stale: Mutex::new(std::collections::BTreeSet::new()),
+            synced: Mutex::new(std::collections::BTreeMap::new()),
             installed_host: AtomicBool::new(false),
             installed_refusal: Mutex::new(None),
             pairing: std::sync::OnceLock::new(),
@@ -1834,7 +1838,14 @@ impl DevServerState {
         config: &crate::config::LingXiaConfig,
     ) -> Result<Vec<super::lxapp_manifest::DevLxAppManifest>> {
         let _build = self.lock_build();
-        super::lxapp_manifest::publish_configured(&self.project_root, config, &self.output)
+        let manifests =
+            super::lxapp_manifest::publish_configured(&self.project_root, config, &self.output)?;
+        // The app syncs these as it starts.
+        let mut synced = self.lock_synced();
+        for manifest in &manifests {
+            synced.insert(manifest.app_id.clone(), manifest.dist_hash.clone());
+        }
+        Ok(manifests)
     }
 
     /// Build an attached lxapp with the release it was attached with into this session's
@@ -1890,6 +1901,46 @@ impl DevServerState {
         outcome
     }
 
+    /// After a full rebuild of `appid`: restart it, or `None` when the runtime already runs the
+    /// bundle just published, so its pages keep their state.
+    pub(crate) fn reload_rebuilt(&self, appid: &str) -> Option<Result<RestartOutcome>> {
+        let published = self.published_hash(appid);
+        let current = published.is_some()
+            && !self.lock_stale().contains(appid)
+            && self.lock_synced().get(appid) == published.as_ref();
+        (!current).then(|| self.restart_lxapp(appid))
+    }
+
+    fn published_hash(&self, appid: &str) -> Option<String> {
+        super::lxapp_manifest::load_manifest(&self.store(), appid)
+            .ok()
+            .map(|manifest| manifest.dist_hash)
+    }
+
+    /// Record what `appid` synced: `hash`, read before the request that made it sync, when
+    /// every page took the request; otherwise what it runs is not known.
+    fn note_synced(&self, appid: &str, hash: Option<String>, outcomes: &[RestartOutcome]) {
+        let took = !outcomes.is_empty()
+            && outcomes.iter().all(|outcome| {
+                matches!(outcome, RestartOutcome::Restarted | RestartOutcome::NotOpen)
+            });
+        let mut synced = self.lock_synced();
+        match hash.filter(|_| took) {
+            Some(hash) => {
+                synced.insert(appid.to_owned(), hash);
+            }
+            None => {
+                synced.remove(appid);
+            }
+        }
+    }
+
+    fn lock_synced(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
+        self.synced
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// Dev sessions: swap the GPU pages at `paths` in the running app, keeping their state,
     /// after one bundle sync. One outcome per page in order, or a single `NotConnected` or
     /// `Deferred` for all of them. `NotOpen` when no live page took one.
@@ -1898,6 +1949,13 @@ impl DevServerState {
         appid: &str,
         paths: &[String],
     ) -> Result<Vec<RestartOutcome>> {
+        let hash = self.published_hash(appid);
+        let outcomes = self.request_hot_swap(appid, paths)?;
+        self.note_synced(appid, hash, &outcomes);
+        Ok(outcomes)
+    }
+
+    fn request_hot_swap(&self, appid: &str, paths: &[String]) -> Result<Vec<RestartOutcome>> {
         if paths.is_empty() {
             return Ok(Vec::new());
         }
@@ -1929,6 +1987,13 @@ impl DevServerState {
         appid: &str,
         paths: &[String],
     ) -> Result<Vec<RestartOutcome>> {
+        let hash = self.published_hash(appid);
+        let outcomes = self.request_web_reload(appid, paths)?;
+        self.note_synced(appid, hash, &outcomes);
+        Ok(outcomes)
+    }
+
+    fn request_web_reload(&self, appid: &str, paths: &[String]) -> Result<Vec<RestartOutcome>> {
         let params = serde_json::json!({ "appid": appid, "paths": paths });
         let method = lingxia_control_protocol::methods::lxapp::RELOAD_VIEW;
         let response = match self.page_request(method, params, HOT_SWAP_TIMEOUT)? {
@@ -2001,6 +2066,17 @@ impl DevServerState {
     }
 
     fn forward_restart(&self, appid: &str) -> Result<RestartOutcome> {
+        let hash = self.published_hash(appid);
+        let outcome = self.request_restart(appid);
+        let outcomes = match &outcome {
+            Ok(outcome) => std::slice::from_ref(outcome),
+            Err(_) => &[],
+        };
+        self.note_synced(appid, hash, outcomes);
+        outcome
+    }
+
+    fn request_restart(&self, appid: &str) -> Result<RestartOutcome> {
         let Some(sender) = self.runtime_sender() else {
             return Ok(RestartOutcome::NotConnected);
         };
@@ -5711,6 +5787,113 @@ mod tests {
             super::takeover_notice("demo", None)
                 .starts_with("Taken over by session demo; stopping")
         );
+    }
+
+    /// A runtime that answers every restart it is sent, reporting the apps it restarted.
+    fn restarting_runtime(
+        state: &Arc<DevServerState>,
+    ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
+        let (tx, rx) = mpsc::channel::<DevSessionMessage>();
+        let (seen_tx, seen) = mpsc::channel();
+        let state = state.clone();
+        thread::spawn(move || {
+            while let Ok(DevSessionMessage::Request(request)) = rx.recv() {
+                let appid = request.params.as_ref().unwrap()["appid"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                let _ = seen_tx.send(format!("{} {appid}", request.method));
+                if let Some(pending) = state.take_pending_result(&request.id) {
+                    let _ = pending.send(DevSessionMessage::Response(
+                        lingxia_control_protocol::ControlResponse {
+                            id: request.id,
+                            result: Some(serde_json::json!({})),
+                            error: None,
+                        },
+                    ));
+                }
+            }
+        });
+        (seen, tx)
+    }
+
+    #[test]
+    fn a_rebuild_that_changes_nothing_the_app_syncs_does_not_restart_it() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+
+        // A save that leaves the bundle as the app launched with it.
+        build(&state, "demo", &[("pages/index.js", "embedded build")]);
+        assert!(state.reload_rebuilt("demo").is_none());
+        assert!(seen.try_recv().is_err(), "no restart was sent");
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Restarted
+        );
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+
+        // The app now runs the rebuilt bundle: the same build again is no edit of it.
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert!(state.reload_rebuilt("demo").is_none());
+        assert!(seen.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_rebuild_the_app_missed_reloads_it_on_connect_and_then_is_unchanged() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::NotConnected
+        );
+        // Built again unchanged before the app is back: it still owes the reload.
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::NotConnected
+        );
+        assert!(state.lock_stale().contains("demo"));
+
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.catch_up_current();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+        assert!(!state.lock_stale().contains("demo"));
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert!(state.reload_rebuilt("demo").is_none());
+    }
+
+    #[test]
+    fn a_reload_a_test_run_deferred_is_not_skipped_when_it_ends() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+
+        state.pause_watch(pause("lease", 60_000, None));
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Deferred
+        );
+        state.resume_watch("lease");
+        // The watcher builds it again once the run ends; that build is what the app lacks.
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Restarted
+        );
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
     }
 
     #[test]
