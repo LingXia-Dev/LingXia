@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,11 +57,17 @@ async function buildApp(app, pages, chunks) {
       if (chunks) assert.match(js, /require\("lx:view\//, `${app.name} ${page}: does not require the shared chunk`);
       out[page] = extractPageTables(js);
     }
-    return out;
+    return { tables: out, inputs: [...new Set(Object.values(result.inputs).flat())].sort() };
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
 }
+
+// The inputs written since `since`, so a test can tell an edit made while it ran from builds that differ.
+const editedSince = (root, files, since) => files.filter(file => {
+  const path = resolve(root, file);
+  return existsSync(path) && statSync(path).mtimeMs >= since;
+});
 
 // Invariants only, no stored answers: class forms are covered by behaviour tests elsewhere.
 for (const app of APPS) {
@@ -74,8 +80,17 @@ for (const app of APPS) {
 
     const pages = discoverPages(app.root);
     assert.ok(pages.length > 0, `${app.name}: no pages discovered`);
-    const single = await buildApp(app, pages, false);
-    const chunked = await buildApp(app, pages, true);
+    // The tree may be shared with someone editing it: builds an edit landed between are rerun once.
+    let single, chunked;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const started = Date.now();
+      const built = await buildApp(app, pages, false);
+      single = built.tables;
+      chunked = (await buildApp(app, pages, true)).tables;
+      const edited = editedSince(app.root, built.inputs, started);
+      if (!edited.length) break;
+      t.diagnostic(`${app.name}: ${edited.join(', ')} changed while it built; building again`);
+    }
 
     const records = new Map();
     for (const page of pages) {
