@@ -46,7 +46,7 @@ control_session:
 
 # GPU 页面恢复界面；与 Android 的 `gpu.*` 文案相同。
 gpu_recovery:
-  update_required: "请更新应用后打开此页面。"
+  update_required: "无法打开此页面：应用与运行时的版本不一致。请更新应用。"
   session_failed: "页面已停止响应，请重新载入后继续。尚未保存的输入可能丢失。"
   update_failed: "页面更新失败，已保留上次显示的内容。"
   display_failed: "暂时无法显示此页面。"

@@ -785,6 +785,48 @@ fn a_module_refused_at_load_asks_for_an_update_and_a_connection_keeps_it() {
     }
 }
 
+/// A page loads as soon as it is made, before a platform has a view to draw its panel on: a
+/// failure that comes first is handed over again when the page first shows, and only then.
+#[test]
+fn a_failure_before_the_page_shows_reaches_recovery_when_it_shows() {
+    let mut manifest = crate::session::tests::manifest();
+    manifest["contract"] = "0000000000000000".into();
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = format!(
+        "// LingXia View module; {manifest}\n{}\nglobalThis.__lingxiaActionCatalog={{__names:[],__modes:{{}}}};",
+        source("function render(){return h('text',{},'hi')}")
+    );
+    let host = platform.host(&worker, &page, false);
+    platform.settle(&[&host]);
+    let failure = host.failure().expect("the load failed");
+    // The panels handed over; the load's own clearing (`None`) comes first.
+    let shown = || {
+        let log = host.adapter().log.lock().unwrap();
+        log.recovery.iter().flatten().cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(shown(), [failure.clone()], "said once while hidden");
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert_eq!(
+        shown(),
+        [failure.clone(), failure.clone()],
+        "handed over again on the first show"
+    );
+    // A host that holds the outgoing page until this one reveals lets go at once: no frame is coming.
+    host.reveal(false);
+    platform.settle(&[&host]);
+    assert_eq!(
+        host.adapter().main().revealed,
+        [false],
+        "revealed on its panel"
+    );
+    host.set_visible(false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert_eq!(shown().len(), 2, "a later show finds the panel already up");
+}
+
 #[test]
 fn a_module_that_throws_while_it_loads_keeps_recovery_when_logic_connects() {
     let worker = ViewWorker::spawn("test-view").unwrap();
@@ -7214,6 +7256,8 @@ mod hover_pin;
 mod link_button;
 #[path = "list_name.rs"]
 mod list_name;
+#[path = "list_overlay.rs"]
+mod list_overlay;
 #[path = "list_end_hold.rs"]
 mod list_end_hold;
 #[path = "orphan_overlays.rs"]

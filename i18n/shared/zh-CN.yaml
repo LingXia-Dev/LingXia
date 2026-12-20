@@ -139,7 +139,7 @@ pull_refresh:
 
 # GPU page recovery UI.
 gpu:
-  update_required: "请更新应用后打开此页面。"
+  update_required: "无法打开此页面：应用与运行时的版本不一致。请更新应用。"
   update_failed: "页面更新失败，已保留上次显示的内容。"
   display_failed: "暂时无法显示此页面。"
   retry: "重试"

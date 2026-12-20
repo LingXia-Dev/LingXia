@@ -151,7 +151,10 @@ removal, reset or bridge replacement.
 
 Failures classify into retryable rebuild, session reload and incompatible
 module. A failed candidate keeps the committed frame and exposes a host Retry
-that rebuilds in the same session. A field whose value the decoder refuses does not fail
+that rebuilds in the same session. A page loads as soon as it is made, before a
+platform has the view its recovery panel sits on, so a failure recorded while the
+page is hidden is handed to `recovery` again at its first show; a reveal over a
+panel that covers the page finishes at once, since no frame is coming. A field whose value the decoder refuses does not fail
 the candidate: it is left off its node, which is ringed in red, and logged
 once as an error. The View runtime does the same on the native engine for a
 style value it refuses (`VIEW_STYLE_VALUE`, `VIEW_COLOR`, `VIEW_SHADOW`,

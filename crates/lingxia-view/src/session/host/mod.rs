@@ -475,6 +475,9 @@ struct Main<F> {
     /// The last flight started when the shown failure was recorded: a frame from it or
     /// earlier (a press's own) can present after the failure and is not recovery.
     failure_flight: u64,
+    /// The shown failure came while the page was hidden: a platform makes the view its panel
+    /// sits on only to show the page, so it is handed over again at the first show.
+    recovery_owed: bool,
     /// The flight of the last presented frame, and of the last whose animation state the
     /// session acknowledged.
     presented_flight: u64,
@@ -811,6 +814,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     ahead_refusals: 0,
                     next_flight: 0,
                     failure_flight: 0,
+                    recovery_owed: false,
                     presented_flight: 0,
                     acked_flight: 0,
                     inputs_in_flight: 0,
@@ -2996,6 +3000,14 @@ impl<A: PlatformAdapter> Inner<A> {
                 .failure
                 .as_ref()
                 .is_some_and(|failure| failure.recovery.retry == Retry::Reload);
+        let owed = shown && !disposed && !reload && {
+            let mut main = self.main();
+            std::mem::take(&mut main.recovery_owed) && main.failure.is_some()
+        };
+        if owed && let Some(failure) = self.main().failure.clone() {
+            log::info!(target: "lingxia_view", "recovery shown again on first show: {}", failure.error);
+            self.adapter.recovery(Some(&failure));
+        }
         if reload {
             log::info!(target: "lingxia_view", "shown again after a discarded session: reloading");
             self.retry();
@@ -3161,6 +3173,9 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             main.failure = Some(failure.clone());
             main.failure_flight = main.next_flight;
+            if !repeated {
+                main.recovery_owed = !main.visible;
+            }
             (failure, effects, main.failure_repeats, repeated)
         };
         if failure.recovery.kind == FailureKind::Session {

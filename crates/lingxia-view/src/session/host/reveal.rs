@@ -1,7 +1,7 @@
 //! When a page being shown replaces the one on screen. The outgoing page stays,
 //! frozen, until the incoming one presents, fails or runs out of time; adapters
 //! only execute [`crate::platform::HostEvents::revealed`].
-use super::{Guard, Inner};
+use super::{Failure, Guard, Inner};
 use crate::platform::PlatformAdapter;
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,6 +92,16 @@ impl<A: PlatformAdapter> Inner<A> {
                 main.telemetry.stats.reveal_current(at);
             }
             return self.finish_reveal(false, "current");
+        }
+        // No frame is coming to a page its recovery panel covers: the panel is what shows.
+        if self
+            .main()
+            .failure
+            .as_ref()
+            .is_some_and(Failure::covers_page)
+        {
+            self.main().reveal.pending = None;
+            return self.finish_reveal(false, "failure");
         }
         let (epoch, delay) = {
             let mut main = self.main();

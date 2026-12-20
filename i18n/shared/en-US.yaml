@@ -140,7 +140,7 @@ pull_refresh:
 # GPU page recovery UI. The host draws it when the page cannot run, so these stay host strings in the
 # host language, not page text.
 gpu:
-  update_required: "Update the app to open this page."
+  update_required: "This page couldn't open: the app and its runtime are different versions. Update the app."
   update_failed: "This page couldn't update. Your previous view is still available."
   display_failed: "This page couldn't be displayed."
   retry: "Retry"

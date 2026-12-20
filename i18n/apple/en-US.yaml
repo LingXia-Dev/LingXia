@@ -49,7 +49,7 @@ control_session:
 
 # GPU page recovery chrome; the same texts as Android's `gpu.*`.
 gpu_recovery:
-  update_required: "Update the app to open this page."
+  update_required: "This page couldn't open: the app and its runtime are different versions. Update the app."
   session_failed: "This page stopped responding. Reload to continue. Unsaved input may be lost."
   update_failed: "This page couldn't update. Your previous view is still available."
   display_failed: "This page couldn't be displayed."
