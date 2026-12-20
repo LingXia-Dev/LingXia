@@ -202,3 +202,20 @@ test('initialFocus={false}: the panel opens leaving focus where it was; a modal 
   screen.press(screen.getByTestId('modal'));
   assert.equal(screen.getByTestId('modal-panel').props.noAutoFocus, undefined, 'a modal panel keeps focus inside, so it takes it');
 });
+
+test('a Button or an IconButton trigger is the one control: one focus stop, named', async () => {
+  const screen = await renderPage(`
+    import { Popover } from '@liulidesign/core/Popover';
+    import { Button } from '@liulidesign/core/Button';
+    import { IconButton } from '@liulidesign/core/IconButton';
+    export function render() {
+      return <page>
+        <Popover label="Engines" content={<text>Pick one</text>}><Button label="New conversation" data-testid="new" /></Popover>
+        <Popover label="Engines" content={<text>Pick one</text>}><IconButton icon="add" label="Start" data-testid="start" /></Popover>
+      </page>;
+    }
+  `);
+  const buttons = screen.queryAll(node => node.tag === 'button');
+  assert.deepEqual(buttons.map(node => [node.testId, node.props.ariaLabel ?? textOf(node)]), [['new', 'New conversation'], ['start', 'Start']]);
+  for (const button of buttons) assert.equal(button.props.ariaExpanded, 0, 'the control itself opens the panel');
+});

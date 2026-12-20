@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'A panel of content beside its trigger, opened by a press or shown on interest',
   description:
     'Popover shows a small panel, its `content`, beside the trigger that opened it: view options, a share link, a short form. Its children are the trigger, ' +
-    'a Button or IconButton, or any element, which is wrapped in a plain button. The panel is a ' +
+    'a Button or IconButton, or any element, which is wrapped in a plain button that takes the Popover\'s `data-testid` and is named by the element\'s text. The panel is a ' +
     'non-modal dialog: Tab can leave it, and a tap outside, Escape or back closes it and focus goes back to the trigger. ' +
     'With `openOn="interest"` it is a preview of what the trigger names, a person, a term, shown while a pointer rests on the trigger or focus is on it, ' +
     'and on a tap where there is no pointer; it goes away by itself, so it holds nothing people must reach. For a list of actions use ' +
