@@ -53,6 +53,9 @@
   "@view.error.notFound": {
     "defaultMessage": "تعذّر العثور على هذا."
   },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "هذا التطبيق غير مثبّت."
+  },
   "@view.error.limit": {
     "defaultMessage": "لقد بلغت الحد المسموح. حاول مرة أخرى لاحقًا."
   }

@@ -98,6 +98,12 @@ test('errorText says a failure by its code, in the page language; a cancel says 
   // Not found says nothing of why: the thing may never have existed.
   assert.equal(said(en, { code: 'E_NOT_FOUND' }), "Couldn't find this.");
   assert.equal(said({ language: 'zh-CN' }, { code: 'E_NOT_FOUND' }), '找不到此内容。');
+  // A reason with its own word says it; any other reason reads as its code.
+  assert.equal(said(en, { code: 'E_NOT_FOUND', reason: 'appNotInstalled' }), "This app isn't installed.");
+  assert.equal(said({ language: 'zh-CN' }, { code: 'E_NOT_FOUND', reason: 'appNotInstalled' }), '未安装此应用。');
+  assert.equal(said(en, { code: 'E_NOT_FOUND', reason: 'pageNotFound' }), "Couldn't find this.");
+  assert.equal(said(en, { code: 'E_NOT_FOUND', reason: 'toString' }), "Couldn't find this.", 'a reason named like an Object member is still only a reason');
+  assert.equal(saidOr({ code: 'E_NOT_FOUND', reason: 'appNotInstalled' }, 'Could not open'), "This app isn't installed.", 'a reason\'s word wins over the fallback');
   assert.equal(said(en, { code: 'E_INTERNAL', message: 'boom' }), "That didn't work. Try again.", 'no code-specific word: the plain failure');
   assert.equal(said(en, new Error('thrown')), "That didn't work. Try again.", 'a codeless error: the plain failure, never its message');
   assert.equal(said({ language: 'zh-CN' }, { code: 'E_PERMISSION_DENIED' }), '需要你的授权，可以在“设置”中开启。');

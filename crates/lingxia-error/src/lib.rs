@@ -80,6 +80,7 @@ pub const REASONS: &[(&str, &str)] = &[
     ("tabBarNotDeclared", code::INVALID_STATE),
     ("directoryNotEmpty", code::INVALID_STATE),
     ("appIncompatible", code::NOT_SUPPORTED),
+    ("appNotInstalled", code::NOT_FOUND),
     ("audioFormatUnsupported", code::NOT_SUPPORTED),
     ("audioOutputUnsupported", code::NOT_SUPPORTED),
     ("audioDisposed", code::INVALID_STATE),

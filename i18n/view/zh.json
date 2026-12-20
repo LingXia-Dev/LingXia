@@ -53,6 +53,9 @@
   "@view.error.notFound": {
     "defaultMessage": "找不到此内容。"
   },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "未安装此应用。"
+  },
   "@view.error.limit": {
     "defaultMessage": "已达到使用上限，请稍后再试。"
   }

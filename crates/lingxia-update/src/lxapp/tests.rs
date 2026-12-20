@@ -13,6 +13,9 @@ struct TestHost {
     pending_checksum: Option<String>,
     downloads: Arc<AtomicUsize>,
     exact_checks: Arc<AtomicUsize>,
+    installed: bool,
+    provider: bool,
+    published: bool,
 }
 
 impl TestHost {
@@ -33,6 +36,9 @@ impl TestHost {
             pending_checksum: None,
             downloads: Arc::new(AtomicUsize::new(0)),
             exact_checks: Arc::new(AtomicUsize::new(0)),
+            installed: true,
+            provider: true,
+            published: true,
         }
     }
 }
@@ -69,13 +75,13 @@ impl LxAppUpdateHost for TestHost {
         })
     }
     fn is_installed(&self) -> BoxFuture<'_, Result<bool, UpdateError>> {
-        Box::pin(async { Ok(true) })
+        Box::pin(async { Ok(self.installed) })
     }
     fn check_latest_update<'a>(
         &'a self,
         _: Option<&'a str>,
     ) -> BoxFuture<'a, Result<Option<UpdatePackageInfo>, UpdateError>> {
-        Box::pin(async { Ok(Some(self.package.clone())) })
+        Box::pin(async { Ok(self.published.then(|| self.package.clone())) })
     }
     fn check_exact_update<'a>(
         &'a self,
@@ -114,7 +120,7 @@ impl LxAppUpdateHost for TestHost {
         unreachable!()
     }
     fn has_update_provider(&self) -> bool {
-        true
+        self.provider
     }
     fn log_warning(&self, _: &str) {}
 }
@@ -163,4 +169,24 @@ async fn exact_version_older_than_the_install_is_rejected() {
         assert_eq!(host.exact_checks.load(Ordering::SeqCst), 0);
         assert_eq!(host.downloads.load(Ordering::SeqCst), 0);
     }
+}
+
+#[tokio::test]
+async fn an_app_nothing_can_install_is_not_installed() {
+    let mut host = TestHost::new(Channel::Release);
+    host.installed = false;
+    host.provider = false;
+    let error: lingxia_error::Error = ensure_first_install(&host).await.unwrap_err().into();
+    assert_eq!(error.code(), lingxia_error::code::NOT_FOUND);
+    assert_eq!(error.reason(), Some(crate::error::APP_NOT_INSTALLED_REASON));
+}
+
+#[tokio::test]
+async fn an_app_the_provider_does_not_publish_is_only_not_found() {
+    let mut host = TestHost::new(Channel::Release);
+    host.installed = false;
+    host.published = false;
+    let error: lingxia_error::Error = ensure_first_install(&host).await.unwrap_err().into();
+    assert_eq!(error.code(), lingxia_error::code::NOT_FOUND);
+    assert_eq!(error.reason(), None);
 }

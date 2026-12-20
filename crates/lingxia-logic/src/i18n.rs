@@ -356,6 +356,7 @@ mod tests {
         }
         let update = std::fs::read_to_string(root.join("../lingxia-update/src/error.rs")).unwrap();
         raised.extend(quoted_after(&update, "APP_INCOMPATIBLE_REASON: &str ="));
+        raised.extend(quoted_after(&update, "APP_NOT_INSTALLED_REASON: &str ="));
         raised.extend(quoted_after(&update, ".with_reason("));
         raised
     }

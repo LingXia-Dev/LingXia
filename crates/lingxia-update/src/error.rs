@@ -3,6 +3,9 @@ use thiserror::Error;
 /// The `reason` of a package this runtime refuses to read; Logic lists it in `LxErrorReason`.
 pub const APP_INCOMPATIBLE_REASON: &str = "appIncompatible";
 
+/// The `reason` of an app that is not installed and that nothing can install.
+pub const APP_NOT_INSTALLED_REASON: &str = "appNotInstalled";
+
 #[derive(Debug, Clone, Error)]
 pub enum UpdateError {
     #[error("invalid parameter: {0}")]
@@ -16,6 +19,9 @@ pub enum UpdateError {
     Incompatible(String),
     #[error("resource not found: {0}")]
     ResourceNotFound(String),
+    /// Not installed, and no update provider to install it: `E_NOT_FOUND` `appNotInstalled`.
+    #[error("{0}")]
+    NotInstalled(String),
     #[error("I/O error: {0}")]
     Io(String),
     /// The device has no room for the package: `E_IO` `storageFull`.
@@ -44,6 +50,10 @@ impl UpdateError {
 
     pub fn not_found(detail: impl Into<String>) -> Self {
         Self::ResourceNotFound(detail.into())
+    }
+
+    pub fn not_installed(detail: impl Into<String>) -> Self {
+        Self::NotInstalled(detail.into())
     }
 
     pub fn io(detail: impl Into<String>) -> Self {
@@ -108,6 +118,9 @@ impl From<UpdateError> for lingxia_error::Error {
                 Error::not_supported(detail).with_reason(APP_INCOMPATIBLE_REASON)
             }
             UpdateError::ResourceNotFound(detail) => Error::not_found(detail),
+            UpdateError::NotInstalled(detail) => {
+                Error::not_found(detail).with_reason(APP_NOT_INSTALLED_REASON)
+            }
             UpdateError::Io(detail) => Error::new(lingxia_error::code::IO, detail),
             UpdateError::StorageFull(detail) => {
                 Error::new(lingxia_error::code::IO, detail).with_reason("storageFull")

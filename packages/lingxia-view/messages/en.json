@@ -71,6 +71,10 @@
     "defaultMessage": "Couldn't find this.",
     "description": "Shown when what the call refers to cannot be found: it may never have existed, or no longer does."
   },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "This app isn't installed.",
+    "description": "Shown when the app asked for is not installed and nothing on this device can install it."
+  },
   "@view.error.limit": {
     "defaultMessage": "You've reached a limit. Try again later.",
     "description": "Shown when a quota or rate limit stopped the call."

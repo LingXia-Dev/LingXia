@@ -53,6 +53,9 @@
   "@view.error.notFound": {
     "defaultMessage": "No se encontró."
   },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "Esta app no está instalada."
+  },
   "@view.error.limit": {
     "defaultMessage": "Has alcanzado un límite. Inténtalo más tarde."
   }

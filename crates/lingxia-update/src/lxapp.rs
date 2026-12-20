@@ -240,7 +240,7 @@ pub async fn ensure_first_install<H: LxAppUpdateHost>(host: &H) -> Result<(), Up
     }
 
     if !host.has_update_provider() {
-        return Err(UpdateError::not_found(format!(
+        return Err(UpdateError::not_installed(format!(
             "lxapp '{}' is not installed; remote install unavailable",
             host.target_appid()
         )));
