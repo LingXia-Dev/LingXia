@@ -62,10 +62,11 @@ export const { renderPage, renderExample } = harnessFor(core);
 // image alternative) in place of its subtree, else its own text, runs included.
 const said = node => [node.props.ariaLabel, node.props.imageAlt, node.tag === 'text' ? textOf(node) : node.text]
   .map(part => (part ?? '').trim()).find(part => part !== '');
-// What a subtree says, in order: a hidden target is still read, but no `aria-hidden` subtree under
-// it, nor a top-layer box written inside it (a hint).
+// What a subtree says, in order: a hidden target is still read, but no `aria-hidden`, inert or
+// undisplayed subtree under it, nor a top-layer box written inside it (a hint).
 const readable = (node, root = true) => {
-  if (!root && (node.props.ariaHidden === 1 || node.props.topLayer === 1)) return [];
+  const unspoken = node.props.ariaHidden === 1 || node.props.inert === 1 || node.props.display === 'none';
+  if (!root && (unspoken || node.props.topLayer === 1)) return [];
   const own = said(node);
   return own !== undefined ? [own] : node.children.flatMap(child => readable(child, false));
 };

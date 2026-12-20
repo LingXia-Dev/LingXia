@@ -106,11 +106,6 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             let scale = if frame.scale > 0.0 { frame.scale } else { 1.0 };
             let point = [point[0] / scale, point[1] / scale];
-            let under = |own: &str, identity: &str| {
-                own.len() > identity.len()
-                    && own.starts_with(identity)
-                    && own.as_bytes()[identity.len()] == b'/'
-            };
             // A top-layer box written inside the control (the hint itself) is not the control:
             // its layer spans the page.
             let on = |identity: &str| {
@@ -136,10 +131,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     let (id, invoker) = node.hint.as_ref()?;
                     // The layer itself may span the page; only its panel counts as the hint.
                     let panel = frame.nodes.iter().any(|child| {
-                        let own = &*child.identity;
-                        own.len() > node.identity.len()
-                            && own.starts_with(&*node.identity)
-                            && own.as_bytes()[node.identity.len()] == b'/'
+                        crate::interaction::frame::descends(child, node)
                             && crate::interaction::frame::contains(child, point, false)
                     });
                     (panel || invoker.as_deref().is_some_and(on)).then(|| id.clone())
@@ -283,4 +275,11 @@ impl<A: PlatformAdapter> Inner<A> {
             );
         });
     }
+}
+
+/// Identity `own` sits inside `identity`'s subtree.
+fn under(own: &str, identity: &str) -> bool {
+    own.len() > identity.len()
+        && own.starts_with(identity)
+        && own.as_bytes()[identity.len()] == b'/'
 }

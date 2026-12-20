@@ -40,19 +40,27 @@ pub(crate) fn said<'a>(label: Option<&'a str>, text: &'a str) -> Option<&'a str>
         .find(|part| !part.is_empty())
 }
 
+/// Whether `record` starts a subtree never read into another node's name or description:
+/// `aria-hidden` on it, not displayed, or inert. Not displayed is layout's own test, so a
+/// name and a description (which also reads layout's `hidden`) leave out the same nodes. A
+/// leaving node is unspoken too, set where it is retained.
+pub(crate) fn unspoken(record: &Record) -> bool {
+    use crate::protocol::field;
+    record.number(field::ARIA_HIDDEN) == Some(1.0)
+        || crate::layout::style::undisplayed(record)
+        || record.number(field::INERT) == Some(1.0)
+}
+
 pub(crate) fn control_groups(records: &[Record]) -> Result<ControlGroups, String> {
     let mut button_owners: Vec<Option<usize>> = Vec::with_capacity(records.len());
     let mut button_hashes: HashMap<usize, DefaultHasher> = HashMap::new();
     let mut names: HashMap<usize, String> = HashMap::new();
-    // Hidden from assistive tech, by itself or by an ancestor: decoration that names nothing.
+    // Unspoken, by itself or by an ancestor: what names nothing.
     let mut hidden: Vec<bool> = Vec::with_capacity(records.len());
     // An owned node that said its part, or sits under one: its label or text speaks for the subtree.
     let mut spoken_for: Vec<bool> = Vec::with_capacity(records.len());
     for (index, record) in records.iter().enumerate() {
-        hidden.push(
-            record.number(crate::protocol::field::ARIA_HIDDEN) == Some(1.0)
-                || record.parent.is_some_and(|parent| hidden[parent]),
-        );
+        hidden.push(unspoken(record) || record.parent.is_some_and(|parent| hidden[parent]));
         // A control nested in a composed one is its own target and semantic node, and a
         // top-layer box written in one (a hint) sits outside it: the outer control's name,
         // content digest and press leave both out.

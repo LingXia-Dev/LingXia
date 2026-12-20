@@ -419,7 +419,7 @@ test('composed buttons take their accessible name from descendant text unless la
 test('composed controls hold controls of their own, never a scroll or list, and never just one control', () => {
   for (const tag of ['scroll', listTag]) {
     function Nested() { return h('view', {}, h(tag, tag === listTag ? { count: 0, row: () => null } : {})); }
-    throwsOn(() => h('button', {}, h(Nested, {})), /VIEW_BUTTON: a scroll or list cannot sit inside a pressable control/);
+    throwsOn(() => h('button', {}, h(Nested, {})), new RegExp(`VIEW_BUTTON: a <${tag === listTag ? 'List' : 'scroll'}> cannot sit inside a pressable control; put it beside the control`));
     throwsOn(() => h('checkbox', {}, h(Nested, {})), /VIEW_BUTTON/);
   }
   const row = rendered(() => h('button', { onClick() {} }, h('view', { style: { flexDirection: 'row' } }, h('text', {}, 'Wi-Fi'),

@@ -48,7 +48,7 @@ test('runtime validates <webview> and useWebView props and refuses children or p
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map' }, 'child'), {}), /VIEW_CHILD: <webview> takes no children/);
   assert.throws(
     () => describe(() => h('button', { onClick() {} }, h('text', {}, 'Open'), h('webview', { src: 'https://example.com', 'aria-label': 'Map' })), {}),
-    /VIEW_BUTTON: a <webview> cannot sit inside a pressable control/,
+    /VIEW_BUTTON: a <webview> cannot sit inside a pressable control; put it beside the control/,
   );
 });
 

@@ -763,7 +763,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (bits & ARIA) ariaProps(props);
   // Controls nest inside a pressable control and take presses in their own bounds; scrolls and webviews do not.
   if (parent.inControl && (tag === 'scroll' || tag === 'list' || tag === 'webview'))
-    throw Error(`VIEW_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
+    throw Error(`VIEW_BUTTON: a <${tag === 'list' ? 'List' : tag}> cannot sit inside a pressable control; put it beside the control`);
   // The cell an editor's `bind` or `defaultValue` writes, for its `useEditor` handle.
   const binding = element.binding ? bind(tag, element, props, identity) : undefined;
   const editor = tag === 'input' || tag === 'textarea';

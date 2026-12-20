@@ -546,7 +546,7 @@ test('a hint may sit inside a pressable control and opens from its trigger there
     }
     reset();
     assert.throws(() => render(() => h('page', {}, control([h('popover', { id: 'full', mode: 'hint', open: true }, h('scroll', {}))]))),
-      /VIEW_BUTTON: a scroll or list cannot sit inside a pressable control/, `${tag}: a hint inside a control is still inside it`);
+      /VIEW_BUTTON: a <scroll> cannot sit inside a pressable control; put it beside the control/, `${tag}: a hint inside a control is still inside it`);
   }
 });
 

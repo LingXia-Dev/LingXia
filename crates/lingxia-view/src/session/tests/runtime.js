@@ -16148,7 +16148,7 @@ ${compose(hook, seen)}`;}
     }
     if (bits & ARIA) ariaProps(props);
     if (parent.inControl && (tag === "scroll" || tag === "list" || tag === "webview"))
-      throw Error(`VIEW_BUTTON: a ${tag === "webview" ? "<webview>" : "scroll or list"} cannot sit inside a pressable control`);
+      throw Error(`VIEW_BUTTON: a <${tag === "list" ? "List" : tag}> cannot sit inside a pressable control; put it beside the control`);
     const binding = element.binding ? bind(tag, element, props, identity2) : void 0;
     const editor2 = tag === "input" || tag === "textarea";
     if (props.dir !== void 0 && !["ltr", "rtl", "auto"].includes(props.dir)) throw Error('VIEW_PROP: dir must be "ltr", "rtl" or "auto"');

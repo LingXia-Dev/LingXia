@@ -28,9 +28,10 @@ pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(
         let mut ancestor = Some(parent);
         while let Some(owner) = ancestor {
             if TAG_ADMISSION[records[owner].tag].children == Children::Content {
-                return Err(
-                    "VIEW_BUTTON: a scroll or list cannot sit inside a pressable control".into(),
-                );
+                let name = if child == tag::LIST { "List" } else { "scroll" };
+                return Err(format!(
+                    "VIEW_BUTTON: a <{name}> cannot sit inside a pressable control; put it beside the control"
+                ));
             }
             ancestor = records[owner].parent;
         }

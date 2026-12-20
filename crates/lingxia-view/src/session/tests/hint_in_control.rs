@@ -3,6 +3,7 @@
 //! free of the control's effects and press state, and it stays out of the control's name. A
 //! control's name and description read a descendant's label in place of its text.
 use super::*;
+use crate::interaction::view::Key;
 use crate::semantics::projection::SemanticNode;
 
 fn shown(
@@ -169,6 +170,79 @@ fn a_held_finger_on_a_hint_trigger_inside_a_pressable_row_asks_for_the_rows_menu
         failure(&host)
     );
     assert!(!red(&host), "the finger asked for the menu, not the hint");
+}
+
+#[test]
+fn a_held_finger_on_a_hint_trigger_in_a_row_without_a_menu_shows_no_hint_and_presses_the_row_once()
+{
+    let worker = ViewWorker::spawn("test-hint-in-row-no-menu").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = shown(
+        &platform,
+        &worker,
+        &ROW.replace("onContextMenu(){menu.set(menu.value+1)},", ""),
+        false,
+    );
+    let at = centre(&host, "when");
+    pointer(&host, PointerPhase::Down, at);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    host.long_press();
+    wait(&platform, &host, 600);
+    assert!(
+        !red(&host),
+        "a held finger in a control is the control's, not the hint's"
+    );
+    pointer(&host, PointerPhase::Up, at);
+    wait(&platform, &host, 600);
+    assert_eq!(
+        query(&host, "log")["text"],
+        "1 0",
+        "the row presses once on release: {}",
+        failure(&host)
+    );
+    assert!(!red(&host), "and the hint stays closed");
+}
+
+#[test]
+fn keyboard_focus_on_a_control_nested_in_a_row_opens_its_hint() {
+    let worker = ViewWorker::spawn("test-nested-hint-focus").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = shown(
+        &platform,
+        &worker,
+        "function render(){return h('page',{},\
+          h('button',{'data-testid':'row','aria-label':'Session',onClick(){},style:{width:100,height:60}},h('text',{},'Session'),\
+            h('button',{'data-testid':'delete','aria-label':'Delete',interestFor:'why',onClick(){},style:{width:40,height:20}},'x'),\
+            h('popover',{id:'why',mode:'hint','data-testid':'why',style:{width:60,height:30,backgroundColor:'#ff0000'}},h('text',{},'Delete this conversation'))))}",
+        true,
+    );
+    assert!(!is_open(&host, "why"));
+    host.key(Key::Tab, false, false);
+    wait(&platform, &host, 0);
+    host.key(Key::Tab, false, false);
+    wait(&platform, &host, 1000);
+    assert!(
+        is_open(&host, "why") && red(&host),
+        "focus on the nested control shows its hint: {}",
+        failure(&host)
+    );
+}
+
+#[test]
+fn a_controls_name_leaves_out_what_is_not_displayed_or_inert() {
+    let worker = ViewWorker::spawn("test-control-name-unspoken").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = shown(
+        &platform,
+        &worker,
+        "function render(){return h('page',{},\
+          h('button',{'data-testid':'row',onClick(){}},h('text',{},'Inbox'),\
+            h('text',{style:{display:'none'}},'Gone'),h('view',{inert:true},h('text',{},'Asleep')),\
+            h('view',{'aria-hidden':true},h('text',{},'Decor'))))}",
+        true,
+    );
+    assert_eq!(semantic(&host, "row").name, "Inbox", "{}", failure(&host));
 }
 
 #[test]

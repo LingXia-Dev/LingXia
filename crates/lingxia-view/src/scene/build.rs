@@ -98,14 +98,14 @@ impl Renderer {
         let parents = crate::layout::style::layout_parents(records);
         let hidden = crate::layout::style::hidden(records);
         let directions = crate::layout::style::directions(records, self.rtl);
-        // `ariaHidden` removes a whole subtree from semantics; a `role="img"` speaks for
-        // its content, so what it draws is not spoken again.
-        let mut unspoken: Vec<bool> = Vec::with_capacity(records.len());
+        // Left out of the semantic tree: `ariaHidden` removes a whole subtree; a `role="img"`
+        // speaks for its content, so what it draws is not spoken again; a modal leaves only itself.
+        let mut silenced: Vec<bool> = Vec::with_capacity(records.len());
         for record in records {
-            unspoken.push(
+            silenced.push(
                 record.number(field::ARIA_HIDDEN) == Some(1.0)
                     || record.parent.is_some_and(|parent| {
-                        unspoken[parent] || records[parent].string(field::ROLE) == Some("img")
+                        silenced[parent] || records[parent].string(field::ROLE) == Some("img")
                     }),
             );
         }
@@ -134,7 +134,7 @@ impl Renderer {
             for (index, record) in records.iter().enumerate() {
                 inside[index] =
                     index == modal || record.parent.is_some_and(|parent| inside[parent]);
-                unspoken[index] |= !inside[index] && !around[index];
+                silenced[index] |= !inside[index] && !around[index];
             }
         }
         let top_layer_z = |mut at: Option<usize>| -> i64 {
@@ -1832,9 +1832,9 @@ impl Renderer {
                         .parent
                         .is_some_and(|p| records[p].number(field::TOP_LAYER).is_some()),
                 top_layer: record.number(field::TOP_LAYER).is_some(),
-                unspoken: record.number(field::ARIA_HIDDEN) == Some(1.0)
+                unspoken: crate::semantics::groups::unspoken(record)
                     || hidden[index]
-                    || node_inert,
+                    || parent_inert,
                 disabled: record.number(field::ENABLED) == Some(0.0),
                 element_id: record.string(field::ELEMENT_ID).map(str::to_owned),
                 hint: (record.number(field::HINT) == Some(1.0))
@@ -2106,7 +2106,7 @@ impl Renderer {
                 },
                 accessibility_hidden: (hidden[index]
                     || node_inert
-                    || unspoken[index]
+                    || silenced[index]
                     || record.tag == tag::SPAN
                     || piece
                     || button_owners[index].is_some()

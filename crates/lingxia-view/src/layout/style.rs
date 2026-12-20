@@ -244,12 +244,17 @@ pub(crate) fn side(
     }
 }
 
+/// `display: none` on the record itself: the one test layout and semantics share.
+pub(crate) fn undisplayed(record: &Record) -> bool {
+    record.string(field::DISPLAY) == Some("none")
+}
+
 /// Records under `display: none`, including their descendants.
 pub(crate) fn hidden(records: &[Record]) -> Vec<bool> {
     let mut hidden = Vec::with_capacity(records.len());
     for record in records {
         let inherited = record.parent.is_some_and(|parent| hidden[parent]);
-        hidden.push(inherited || record.string(field::DISPLAY) == Some("none"));
+        hidden.push(inherited || undisplayed(record));
     }
     hidden
 }
