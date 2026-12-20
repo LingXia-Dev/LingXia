@@ -23,15 +23,22 @@ async function done(promise) {
 const name = promise => done(promise).then(() => 'ok', error => error.name);
 const thrown = run => { try { run(); return 'ok'; } catch (error) { return error.name; } };
 
-// Native bitmaps: made from pixels or another bitmap, decoded on request, closed by id.
+// Bitmap ids across the file: a bitmap a test leaves open is closed when it is collected, which
+// can be during a later test, so no two tests share an id.
+let lastId = 0;
+
+// Native bitmaps: made from pixels or another bitmap, decoded on request, closed by id. `made`
+// lists this test's ids in order; `closed` records only those, not another test's collected ones.
 function natives(t, { budget = Infinity } = {}) {
-  const bitmaps = new Map(), decodes = [], closed = [];
-  let next = 0, bytes = 0;
+  const bitmaps = new Map(), decodes = [], closed = [], made = [];
+  let bytes = 0;
   const make = (width, height) => {
     if (bytes + width * height * 4 > budget) return { error: 'QuotaExceededError', message: 'past the 256 MiB budget' };
     bytes += width * height * 4;
-    bitmaps.set(++next, { width, height });
-    return { id: next, width, height };
+    const id = ++lastId;
+    bitmaps.set(id, { width, height });
+    made.push(id);
+    return { id, width, height };
   };
   Object.assign(globalThis, {
     __lingxiaBitmapMake: (source, pixels, width, height, shape) => {
@@ -43,11 +50,15 @@ function natives(t, { budget = Infinity } = {}) {
       return JSON.stringify(make(w, h));
     },
     __lingxiaBitmapDecode: (bytes, shape) => { decodes.push({ bytes: [...bytes], shape: JSON.parse(shape) }); return decodes.length; },
-    __lingxiaBitmapClose: id => { closed.push(id); bitmaps.delete(id); },
+    __lingxiaBitmapClose: id => {
+      if (!made.includes(id)) return;
+      closed.push(id);
+      bitmaps.delete(id);
+    },
   });
   setPageTasks(true);
   t.after(() => { for (const key of ['__lingxiaBitmapMake', '__lingxiaBitmapDecode', '__lingxiaBitmapClose']) delete globalThis[key]; });
-  return { bitmaps, decodes, closed, make };
+  return { bitmaps, decodes, closed, made, make };
 }
 
 test('ImageBitmap has no public constructor', () => {
@@ -55,23 +66,23 @@ test('ImageBitmap has no public constructor', () => {
 });
 
 test('an ImageData copies at the call; close() frees it natively and reads as 0 × 0', async t => {
-  const { closed } = natives(t);
+  const { closed, made } = natives(t);
   const bitmap = await done(createImageBitmap(new ImageData(3, 2)));
   assert.ok(bitmap instanceof ImageBitmap);
   assert.deepEqual([bitmap.width, bitmap.height], [3, 2]);
   bitmap.close();
   bitmap.close();
-  assert.deepEqual(closed, [1]);
+  assert.deepEqual(closed, made);
   assert.deepEqual([bitmap.width, bitmap.height], [0, 0]);
   assert.equal(await name(createImageBitmap(bitmap)), 'InvalidStateError');
 });
 
 test('a Blob decodes natively with its crop, resize and flip, and resolves when native says', async t => {
-  const { decodes } = natives(t);
+  const { decodes, make } = natives(t);
   const answer = createImageBitmap(new Blob([new Uint8Array([1, 2, 3])]), 4, 5, -2, 3, { imageOrientation: 'flipY', resizeWidth: 8, resizeQuality: 'pixelated' });
   for (let i = 0; i < 5 && !decodes.length; i++) await settle();
   assert.deepEqual(decodes, [{ bytes: [1, 2, 3], shape: { crop: [2, 5, 2, 3], resize: [8, 0], quality: 'pixelated', flipY: true } }]);
-  bitmapDone(1, { id: 9, width: 8, height: 12 });
+  bitmapDone(1, make(8, 12));
   const bitmap = await done(answer);
   assert.deepEqual([bitmap.width, bitmap.height], [8, 12]);
 });
@@ -125,25 +136,26 @@ async function device(t) {
 }
 
 test('copyExternalImageToTexture crosses at the call with the bitmap, origin and flip', async t => {
-  natives(t);
+  const { made } = natives(t);
   const { d, texture, flushed } = await device(t);
   const bitmap = await done(createImageBitmap(new ImageData(4, 4)));
   flushed.length = 0;
   d.queue.copyExternalImageToTexture({ source: bitmap, origin: [1, 2], flipY: true }, { texture, premultipliedAlpha: true }, [3, 2]);
   // Crossed before the task ended: closing right after is safe.
   const copy = flushed.find(command => command.op === 'copyExternalImageToTexture');
-  assert.equal(copy.bitmap, 1);
+  assert.equal(copy.bitmap, made[0]);
   assert.deepEqual([copy.sourceX, copy.sourceY, copy.flipY], [1, 2, true]);
   assert.equal(copy.destination.premultipliedAlpha, true);
   assert.deepEqual(copy.size, { width: 3, height: 2, depthOrArrayLayers: 1 });
 });
 
 test('an ImageData copies through a native bitmap made and closed around the copy', async t => {
-  const { closed } = natives(t);
+  const { closed, made } = natives(t);
   const { d, texture, flushed } = await device(t);
   d.queue.copyExternalImageToTexture({ source: new ImageData(2, 2) }, { texture }, { width: 2, height: 2 });
-  assert.equal(flushed.find(command => command.op === 'copyExternalImageToTexture').bitmap, 1);
-  assert.deepEqual(closed, [1]);
+  assert.equal(made.length, 1);
+  assert.equal(flushed.find(command => command.op === 'copyExternalImageToTexture').bitmap, made[0]);
+  assert.deepEqual(closed, made);
 });
 
 test("the copy's errors in the standard's order, and canvas sources", async t => {
