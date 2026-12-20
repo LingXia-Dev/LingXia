@@ -353,6 +353,56 @@ test('Required: on a phone the actions share the footer equally, the main one la
   }
 });
 
+// A 393 pt phone: the alert's footer is 314 pt inside its padding, so each of two shared Buttons has 119 pt for its label.
+const row = { footer: 314, share: 119, side: 'address-cancel address-confirm', stack: 'address-confirm address-cancel' };
+const box = (width, maxContentWidth) => ({ width, height: 22, minContentWidth: Math.min(width, maxContentWidth), maxContentWidth });
+const alertAt = confirmLabel => renderPage(`
+  import { AlertDialog } from '@liulidesign/core/AlertDialog';
+  export function render() {
+    return <page><AlertDialog open onOpenChange={() => {}} label="Change the address?" confirmLabel=${JSON.stringify(confirmLabel)} data-testid="address" /></page>;
+  }
+`, phone);
+// Nodes are read afresh after each layout: a render replaces them.
+const actionsOf = screen => {
+  const cancel = () => screen.getByTestId('address-cancel'), confirm = () => screen.getByTestId('address-confirm');
+  const footer = () => cancel().parent;
+  return {
+    cancel, confirm, footer,
+    // Side by side the main action is last; stacked, one action a row, each the footer's width, the main one on top
+    // and first to focus and to read, Cancel at the bottom.
+    stacked: () => [footer().props.flexDirection === 'column', cancel().props.grow === 1, confirm().props.grow === 1, footer().children.map(node => node.testId).join(' ')],
+  };
+};
+
+test('AlertDialog on a phone: a confirm label longer than its half of the row stacks the actions, full width, the main one on top', async () => {
+  const screen = await alertAt('Change address');
+  const { cancel, confirm, footer, stacked } = actionsOf(screen);
+  assert.deepEqual(stacked(), [false, true, true, row.side], 'side by side until measured');
+  screen.layout(footer(), box(row.footer, 300));
+  screen.layout(cancel(), box(row.share, 48));
+  screen.layout(confirm(), box(row.share, 124));
+  assert.deepEqual(stacked(), [true, false, false, row.stack], '"Change address" needs 124 pt of its 119');
+  // Stacked, each Button is the footer's width and its label fits; that does not put the row back.
+  screen.layout(cancel(), box(row.footer - 34, 48));
+  screen.layout(confirm(), box(row.footer - 34, 124));
+  assert.deepEqual(stacked(), [true, false, false, row.stack], 'a label that fits the whole width still stacks');
+  // A wider footer, a phone turned on its side, tries the row again, and keeps it where the labels fit their halves.
+  screen.layout(footer(), box(600, 300));
+  assert.deepEqual(stacked(), [false, true, true, row.side], 'a new width tries the row');
+  screen.layout(cancel(), box(262, 48));
+  screen.layout(confirm(), box(262, 124));
+  assert.deepEqual(stacked(), [false, true, true, row.side], 'at 262 pt a half holds the label');
+});
+
+test('AlertDialog on a phone: short labels keep the row, each action half of it', async () => {
+  const screen = await alertAt('Change');
+  const { cancel, confirm, footer, stacked } = actionsOf(screen);
+  screen.layout(footer(), box(row.footer, 200));
+  screen.layout(cancel(), box(row.share, 48));
+  screen.layout(confirm(), box(row.share, 54));
+  assert.deepEqual(stacked(), [false, true, true, row.side]);
+});
+
 test('MoveTo: the header action sits between the title and the close button', async () => {
   const screen = await renderExample('Dialog/Dialog', 'MoveTo');
   screen.press(screen.getByTestId('move-open'));

@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
     { part: 'failed', required: false, description: 'AlertDialog: the failure row, in the body, when `confirmAction` fails.' },
     { part: 'failedIcon', required: false, description: 'AlertDialog: the danger glyph that marks the failure.' },
     { part: 'failedText', required: false, description: 'AlertDialog: the failure message, in the body color.' },
-    { part: 'footer', required: false, description: '`actions`: on a phone they share the width equally, the main one last; wider, they keep their own widths at the end, wrapping when narrow.' },
+    { part: 'footer', required: false, description: '`actions`: on a phone they share the width equally, the main one last, and stack with the main one on top when a label does not fit its share; wider, they keep their own widths at the end, wrapping when narrow.' },
   ],
   accessibility: {
     pattern: 'dialog',
@@ -80,6 +80,7 @@ export const doc: ComponentDoc = {
   examples: [
     { name: 'Confirm', title: 'Confirm a destructive action, as an alert dialog' },
     { name: 'Alert', title: 'AlertDialog: an action that loads, and a failure that stays' },
+    { name: 'LongAnswer', title: 'An answer too long for half the row, stacked on a phone' },
     { name: 'Ask', title: 'A one-line confirm from a handler, useAlertDialog' },
     { name: 'Form', title: 'A short form' },
     { name: 'Full', title: 'Full screen' },
@@ -118,6 +119,7 @@ export const doc: ComponentDoc = {
       parts: { name: 'Parts', title: 'Title, then the body, then the actions with the main one last' },
       variants: [
         { name: 'Alert', title: 'AlertDialog runs the action: loading, then a failure to retry' },
+        { name: 'LongAnswer', title: 'A long answer: on a phone the actions stack, the main one on top' },
         { name: 'Ask', title: 'A one-line confirm from a handler, answered true or false' },
         { name: 'Form', title: 'A short task: renaming' },
         { name: 'Filters', title: 'At the end edge, beside the list it filters' },

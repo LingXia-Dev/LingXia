@@ -101,7 +101,10 @@ export const dialogRecipe = {
     base: 'grow shrink basis-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]',
   },
   footer: {
-    base: 'flex-row flex-wrap justify-end gap-2',
+    base: 'gap-2',
+    row: 'flex-row flex-wrap justify-end',
+    /** On a phone, when a label would not fit its share of the row: one action a row, each the footer's width, the main one on top. */
+    stacked: 'flex-col',
   },
   /**
    * An AlertDialog's failed action, in the body above the buttons: the words in the body color, which

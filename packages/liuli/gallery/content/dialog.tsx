@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Confirm, Parts, Alert, Ask, Form, Filters, Navigation, History, MoveTo, Comments, Detents, Beside, TallForm, Required, Full, Hero } from '../../core/src/Dialog/Dialog.examples';
+import { Confirm, Parts, Alert, LongAnswer, Ask, Form, Filters, Navigation, History, MoveTo, Comments, Detents, Beside, TallForm, Required, Full, Hero } from '../../core/src/Dialog/Dialog.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -18,6 +18,9 @@ export function Content() {
       <PageSection title={t('section.variants')}>
         <Stage caption={doc("Dialog.examples.Alert", "AlertDialog runs the action: loading, then a failure to retry")}>
           <Alert />
+        </Stage>
+        <Stage caption={doc("Dialog.examples.LongAnswer", "A long answer: on a phone the actions stack, the main one on top")}>
+          <LongAnswer />
         </Stage>
         <Stage caption={doc("Dialog.examples.Ask", "A one-line confirm from a handler, answered true or false")}>
           <Ask />

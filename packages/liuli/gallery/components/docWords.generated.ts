@@ -911,6 +911,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "内容交给从末尾开始分页加载的 List",
       "cda4bcc2"
     ],
+    "Dialog.examples.LongAnswer": [
+      "较长的回答：在手机上操作按钮改为上下排列，主操作在最上方",
+      "567089d2"
+    ],
     "Dialog.examples.MoveTo": [
       "位于底部，拇指可及",
       "cd58ebe0"

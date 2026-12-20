@@ -41,7 +41,7 @@ interface DialogOwnProps {
    * the content gives it no height: a centered one at 85% of the screen, a `fit` sheet at 90%. @default false
    */
   contentScrolls?: boolean;
-  /** The footer, typically Buttons, the main action last. */
+  /** The footer, typically Buttons, the main action last. On a phone they share the row equally; when a label would not fit its share on one line they stack, a row each, the main action on top. */
   actions?: Child;
   /** Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. */
   headerEnd?: Child;
@@ -212,7 +212,7 @@ function panel(props: DialogProps, isAlert: boolean) {
           {contentScrolls ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>{children}</scroll>}
         </LayerContext.Provider>
       )}
-      {actions !== undefined && <Footer className={r.footer.base}>{actions}</Footer>}
+      {actions !== undefined && <Footer className={r.footer.base} rowClassName={r.footer.row} stackedClassName={r.footer.stacked}>{actions}</Footer>}
     </>
   );
   const style = isSheet && shape.height !== undefined ? { height: shape.height } : undefined;

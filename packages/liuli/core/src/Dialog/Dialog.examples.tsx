@@ -35,6 +35,27 @@ export function Confirm() {
   );
 }
 
+/** An answer too long for half a phone's row: the actions stack, the main one on top. */
+export function LongAnswer() {
+  const open = useLocal(false);
+  const changed = useLocal(false);
+  return (
+    <view className="gap-2">
+      <Button label="Change address" width="content" onClick={() => open.set(true)} data-testid="address-open" />
+      {changed.value && <text role="status" data-testid="address-outcome" className="text-footnote text-muted">Address changed</text>}
+      <AlertDialog
+        open={open.value}
+        onOpenChange={next => open.set(next)}
+        label="Deliver to the new address?"
+        description="Orders already on the way still go to the old one."
+        confirmLabel="Use the new address"
+        confirmAction={() => changed.set(true)}
+        data-testid="address-dialog"
+      />
+    </view>
+  );
+}
+
 function ArchiveButton() {
   const alert = useAlertDialog();
   const archived = useLocal(0);

@@ -907,6 +907,10 @@
     "text": "Its body handed to a List that pages in from its end",
     "source": "cda4bcc2"
   },
+  "Dialog.examples.LongAnswer": {
+    "text": "A long answer: on a phone the actions stack, the main one on top",
+    "source": "567089d2"
+  },
   "Dialog.examples.MoveTo": {
     "text": "At the bottom, in reach of a thumb",
     "source": "cd58ebe0"

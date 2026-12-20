@@ -42,7 +42,7 @@ export const buttonRecipe = {
       md: 'size-control-md px-0',
       lg: 'size-control-lg px-0',
     } satisfies Record<ButtonSize, string>,
-    /** In a modal footer at compact width: an equal share of the row. */
+    /** In a modal footer at compact width: an equal share of the row, until a label does not fit it and the footer stacks. */
     share: 'grow basis-0',
     width: {
       content: 'self-start',

@@ -82,6 +82,35 @@ export function Alert() {
 }
 ```
 
+### An answer too long for half the row, stacked on a phone
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { AlertDialog } from '@liulidesign/core/Dialog';
+
+/** An answer too long for half a phone's row: the actions stack, the main one on top. */
+export function LongAnswer() {
+  const open = useLocal(false);
+  const changed = useLocal(false);
+  return (
+    <view className="gap-2">
+      <Button label="Change address" width="content" onClick={() => open.set(true)} data-testid="address-open" />
+      {changed.value && <text role="status" data-testid="address-outcome" className="text-footnote text-muted">Address changed</text>}
+      <AlertDialog
+        open={open.value}
+        onOpenChange={next => open.set(next)}
+        label="Deliver to the new address?"
+        description="Orders already on the way still go to the old one."
+        confirmLabel="Use the new address"
+        confirmAction={() => changed.set(true)}
+        data-testid="address-dialog"
+      />
+    </view>
+  );
+}
+```
+
 ### A one-line confirm from a handler, useAlertDialog
 
 ```tsx
@@ -562,7 +591,7 @@ export function Required() {
 | `description` | `string` |  | One or two sentences under the title, read as the dialog's description. |
 | `children` | `Child` |  | The body; it scrolls when the panel reaches its height, unless `contentScrolls`. |
 | `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centered one at 85% of the screen, a `fit` sheet at 90%. |
-| `actions` | `Child` |  | The footer, typically Buttons, the main action last. |
+| `actions` | `Child` |  | The footer, typically Buttons, the main action last. On a phone they share the row equally; when a label would not fit its share on one line they stack, a row each, the main action on top. |
 | `headerEnd` | `Child` |  | Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. |
 | `hasCloseButton` | `boolean` | `true, except at the bottom, where Escape, a tap outside, Back or a drag already close it` | Shows a close button in the header. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
@@ -610,7 +639,7 @@ export function Required() {
 | failed | `<view>` | no | AlertDialog: the failure row, in the body, when `confirmAction` fails. |
 | failedIcon | `<vector>` | no | AlertDialog: the danger glyph that marks the failure. |
 | failedText | `<text>` | no | AlertDialog: the failure message, in the body color. |
-| footer | `<view>` | no | `actions`: on a phone they share the width equally, the main one last; wider, they keep their own widths at the end, wrapping when narrow. |
+| footer | `<view>` | no | `actions`: on a phone they share the width equally, the main one last, and stack with the main one on top when a label does not fit its share; wider, they keep their own widths at the end, wrapping when narrow. |
 
 ## What an app may override
 

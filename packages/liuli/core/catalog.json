@@ -8506,7 +8506,7 @@
           "name": "actions",
           "type": "Child",
           "required": false,
-          "description": "The footer, typically Buttons, the main action last."
+          "description": "The footer, typically Buttons, the main action last. On a phone they share the row equally; when a label would not fit its share on one line they stack, a row each, the main action on top."
         },
         {
           "name": "headerEnd",
@@ -8795,6 +8795,11 @@
           "source": "import { useLocal, useView, type View } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Switch } from '@liulidesign/core/Switch';\nimport { AlertDialog } from '@liulidesign/core/Dialog';\n\ntype Actions = { publish(): Promise<void> };\n\n/** AlertDialog runs the action itself: the button loads until it settles, and a failure stays in the dialog to try again. */\nexport function Alert() {\n  const { actions } = useView() as View<Actions>;\n  const open = useLocal(false);\n  const offline = useLocal(true);\n  const deleted = useLocal(false);\n  return (\n    <view className=\"gap-3\">\n      <Switch label=\"Fail the request\" bind={offline} data-testid=\"alert-offline\" />\n      <Button label=\"Delete note\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"alert-open\" />\n      {deleted.value && <text role=\"status\" className=\"text-footnote text-muted\">Deleted</text>}\n      <AlertDialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Delete this note?\"\n        description=\"It leaves every device you are signed in on.\"\n        confirmLabel=\"Delete\"\n        destructive\n        confirmAction={async () => {\n          await actions.publish();\n          if (offline.value) throw Error('offline');\n          deleted.set(true);\n        }}\n        data-testid=\"alert\"\n      />\n    </view>\n  );\n}"
         },
         {
+          "name": "LongAnswer",
+          "title": "An answer too long for half the row, stacked on a phone",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { AlertDialog } from '@liulidesign/core/Dialog';\n\n/** An answer too long for half a phone's row: the actions stack, the main one on top. */\nexport function LongAnswer() {\n  const open = useLocal(false);\n  const changed = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Change address\" width=\"content\" onClick={() => open.set(true)} data-testid=\"address-open\" />\n      {changed.value && <text role=\"status\" data-testid=\"address-outcome\" className=\"text-footnote text-muted\">Address changed</text>}\n      <AlertDialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Deliver to the new address?\"\n        description=\"Orders already on the way still go to the old one.\"\n        confirmLabel=\"Use the new address\"\n        confirmAction={() => changed.set(true)}\n        data-testid=\"address-dialog\"\n      />\n    </view>\n  );\n}"
+        },
+        {
           "name": "Ask",
           "title": "A one-line confirm from a handler, useAlertDialog",
           "source": "import { ToastRegion } from '@liulidesign/core/Toast';\nimport { useAlertDialog } from '@liulidesign/core/Dialog';\n\n/** A confirmation from a handler in one line: `await useAlertDialog().confirm(…)` answers true or false. The page's ToastRegion shows it. */\nexport function Ask() {\n  return <ToastRegion><ArchiveButton /></ToastRegion>;\n}"
@@ -8929,6 +8934,10 @@
             {
               "name": "Alert",
               "title": "AlertDialog runs the action: loading, then a failure to retry"
+            },
+            {
+              "name": "LongAnswer",
+              "title": "A long answer: on a phone the actions stack, the main one on top"
             },
             {
               "name": "Ask",

@@ -13,7 +13,7 @@ import { dataOf } from '../internal/data';
 import { buttonRecipe as r } from './Button.recipe';
 import { HoverHint } from '../internal/HoverHint';
 import { LayerContext } from '../internal/layer';
-import { SharedRowContext } from '../internal/footer';
+import { SharedRowContext, useSeat } from '../internal/footer';
 
 // On a solid fill the spinner's ring is the fill's own on-color, faint.
 const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30' };
@@ -127,7 +127,9 @@ export function Button({
       ? <ActionRow label={label} icon={startIcon} to={to} disabled={disabled} variant={variant} testId={testId} />
       : <ActionRow label={label} icon={startIcon} onClick={run} disabled={disabled} variant={variant} testId={testId} />;
   }
-  const shares = useContext(SharedRowContext) && width === undefined && !isIconOnly && group === null;
+  const row = useContext(SharedRowContext);
+  const isSeated = row?.shares === true && width === undefined && !isIconOnly && group === null;
+  const shares = isSeated && row?.stacked !== true;
   const layer = useContext(LayerContext);
   const trigger = useTrigger();
   const variant = ownVariant ?? group?.variant ?? 'secondary';
@@ -145,6 +147,8 @@ export function Button({
   };
   const disabled = ownDisabled || group?.disabled === true;
   const own = useId();
+  // Inside a footer or not is fixed for a mounted Button, so the seat's hooks keep their order.
+  const seat = row === null ? undefined : useSeat(row, own);
   const reasonId = `${own}-reason`;
   const hasReason = disabled && disabledMessage !== undefined;
   // A disabled button that explains itself stays reachable; its reason is a hint unless an overlay already gives one.
@@ -193,7 +197,7 @@ export function Button({
     if (onClick !== undefined || clickAction !== undefined || trigger?.popoverTarget !== undefined) throw Error(`Button "${label}": give to or an action, not both`);
     return withHint(
       <button to={to} id={id} {...identityOf(testId, attributes, trigger)} interestFor={interestFor} aria-label={label} aria-describedby={hasReason ? reasonId : trigger?.describedBy}
-        disabled={disabled && !hasReason} aria-disabled={hasReason || undefined} style={squareStyle} className={classes}>
+        disabled={disabled && !hasReason} aria-disabled={hasReason || undefined} onLayout={isSeated ? seat : undefined} style={squareStyle} className={classes}>
         {content}
       </button>,
     );
@@ -212,6 +216,7 @@ export function Button({
       popoverTarget={trigger?.popoverTarget}
       interestFor={interestFor}
       onClick={press}
+      onLayout={isSeated ? seat : undefined}
       style={squareStyle}
       className={classes}
     >
