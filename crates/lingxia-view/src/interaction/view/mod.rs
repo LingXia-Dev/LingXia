@@ -128,6 +128,8 @@ struct PendingFocus {
     visible: bool,
     /// Arrived by Tab: a text editor starts editing, as a click does.
     edit: bool,
+    /// The reader's key or assistive tool moved it here: its reveal is their scroll.
+    by_reader: bool,
 }
 
 #[derive(Default)]

@@ -335,7 +335,23 @@ impl ViewInteraction {
         activate: bool,
         page: PageTicket,
     ) -> Vec<Effect> {
-        self.navigate_to(index, activate, false, true, page)
+        self.navigate_to(index, activate, false, true, true, page)
+    }
+
+    /// Scrolls a focus target into view: a focus the reader's key or assistive tool moved
+    /// reveals with their scroll, one the page moved with its own.
+    fn reveal_focus(&mut self, frame: &PresentedFrame, index: usize, by_reader: bool) -> bool {
+        if by_reader {
+            self.scroll
+                .reveal_by_reader(frame, &frame.nodes[index], 0.0)
+        } else {
+            self.scroll.reveal(frame, &frame.nodes[index])
+        }
+    }
+
+    /// Focus handed back as a dialog or popover closes: the page's doing, not the reader's.
+    fn restore_focus(&mut self, index: usize, page: PageTicket) -> Vec<Effect> {
+        self.navigate_to(index, false, false, true, false, page)
     }
 
     /// Like `navigate`; `edit` starts editing a text editor it lands on (Tab, not arrows),
@@ -347,6 +363,7 @@ impl ViewInteraction {
         activate: bool,
         edit: bool,
         reveal: bool,
+        by_reader: bool,
         page: PageTicket,
     ) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
@@ -364,15 +381,10 @@ impl ViewInteraction {
             page,
             visible,
             edit,
+            by_reader,
         });
         let mut effects = vec![Effect::StopFling];
-        // A ringed focus came from a key or assistive tech: its reveal is the reader's scroll.
-        if reveal
-            && visible
-            && self
-                .scroll
-                .reveal_by_reader(&frame, &frame.nodes[index], 0.0)
-        {
+        if reveal && visible && self.reveal_focus(&frame, index, by_reader) {
             effects.push(Effect::Redraw);
             return effects;
         }
@@ -401,14 +413,23 @@ impl ViewInteraction {
             .map(|index| frame.nodes[index].identity.to_string())
             .or_else(|| self.invoker.clone());
         let mut effects = Vec::new();
+        // A focus the page moved out, as the box closed or since, is not taken back.
+        let lost = |this: &Self, layer: &str| {
+            this.keyboard_origin().is_none_or(|index| {
+                let focus = &frame.nodes[index].identity;
+                focus.starts_with(layer) && focus.as_bytes().get(layer.len()) == Some(&b'/')
+            })
+        };
         // Dialogs no longer shown hand focus back, innermost first.
         while let Some((dialog, _)) = self.dialogs.last() {
             if shown(dialog) {
                 break;
             }
-            let (_, restore) = self.dialogs.pop().unwrap();
-            if let Some(index) = restore.and_then(|identity| frame.index_of(&identity)) {
-                effects.extend(self.navigate(index, false, page));
+            let (dialog, restore) = self.dialogs.pop().unwrap();
+            if lost(self, &dialog)
+                && let Some(index) = restore.and_then(|identity| frame.index_of(&identity))
+            {
+                effects.extend(self.restore_focus(index, page));
             }
         }
         while let Some((popover, _)) = self.popovers.last() {
@@ -416,14 +437,10 @@ impl ViewInteraction {
                 break;
             }
             let (popover, restore) = self.popovers.pop().unwrap();
-            let focus = self
-                .keyboard_focus
-                .map(|index| frame.nodes[index].identity.to_string());
-            let lost = focus.as_deref().is_none_or(|focus| {
-                focus.starts_with(&*popover) && focus.as_bytes().get(popover.len()) == Some(&b'/')
-            });
-            if lost && let Some(index) = restore.and_then(|identity| frame.index_of(&identity)) {
-                effects.extend(self.navigate(index, false, page));
+            if lost(self, &popover)
+                && let Some(index) = restore.and_then(|identity| frame.index_of(&identity))
+            {
+                effects.extend(self.restore_focus(index, page));
             }
         }
         for node in frame.nodes.iter() {
@@ -472,7 +489,7 @@ impl ViewInteraction {
                     self.remembered(&frame),
                 )
             }) {
-                effects.extend(self.navigate_to(first, false, false, false, page));
+                effects.extend(self.navigate_to(first, false, false, false, false, page));
             }
         }
         effects
@@ -510,11 +527,7 @@ impl ViewInteraction {
         if !navigation::candidate(&frame, index, self.revealable(&frame)) {
             return Vec::new();
         }
-        if pending.visible
-            && self
-                .scroll
-                .reveal_by_reader(&frame, &frame.nodes[index], 0.0)
-        {
+        if pending.visible && self.reveal_focus(&frame, index, pending.by_reader) {
             self.pending_focus = Some(pending);
             return vec![Effect::Redraw];
         }
@@ -1096,7 +1109,7 @@ impl ViewInteraction {
             ) {
                 return (
                     true,
-                    self.navigate_to(next, false, key == Key::Tab, true, page),
+                    self.navigate_to(next, false, key == Key::Tab, true, true, page),
                 );
             }
         }
@@ -1248,7 +1261,7 @@ impl ViewInteraction {
             self.revealable(&frame),
             self.remembered(&frame),
         ) {
-            Some(next) => self.navigate_to(next, false, true, true, page),
+            Some(next) => self.navigate_to(next, false, true, true, true, page),
             None => Vec::new(),
         }
     }

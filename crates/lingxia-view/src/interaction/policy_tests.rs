@@ -551,6 +551,70 @@ fn a_key_focus_reveal_is_the_readers_and_a_page_reveal_is_not() {
     );
 }
 
+/// A focus a closing dialog hands back reveals with the page's scroll, even when the last
+/// input was a key.
+#[test]
+fn a_focus_a_closing_dialog_returns_reveals_with_the_pages_scroll() {
+    // The feed at `offset` of 190: a button at its top, a marker, a button at its end, each
+    // clipped to the 100pt view.
+    let page = |offset: f32| {
+        let child = |identity: &str, tag: &'static str, y: f32| {
+            let mut child = node(identity, tag, [0.0, y - offset, 100.0, 40.0]);
+            let top = (y - offset).clamp(0.0, 100.0);
+            let bottom = (y - offset + 40.0).clamp(0.0, 100.0);
+            child.visible_bounds = [0.0, top, 100.0, bottom - top];
+            child.element_id = Some(identity.into());
+            child.scroll_parent = Some("feed".into());
+            child
+        };
+        let mut first = child("first", "button", 0.0);
+        first.on_click = Some(1);
+        let mut far = child("far", "button", 250.0);
+        far.on_click = Some(2);
+        vec![
+            feed(offset, 190.0),
+            first,
+            child("middle", "view", 170.0),
+            far,
+        ]
+    };
+    let with_dialog = |offset: f32| {
+        let mut dialog = node("dlg", "view", [0.0, 0.0, 100.0, 100.0]);
+        dialog.role = Some("dialog".into());
+        dialog.modal = true;
+        let mut ok = node("dlg/ok", "button", [0.0, 0.0, 100.0, 40.0]);
+        ok.on_click = Some(3);
+        [page(offset), vec![dialog, ok]].concat()
+    };
+    let key = PageTicket::new(1);
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, page(0.0), 1);
+    interaction.key(Key::Tab, false, false, key);
+    interaction.key(Key::Tab, false, false, key);
+    assert_eq!(
+        interaction.scroll().offset("feed"),
+        190.0,
+        "Tab revealed the far button"
+    );
+    presented(&mut interaction, page(190.0), 2);
+    // The page scrolls up to its marker, leaving the focused button half shown; then a dialog
+    // opens and closes over it.
+    interaction.reveal_element("middle");
+    assert_eq!(interaction.scroll().offset("feed"), 170.0);
+    presented(&mut interaction, page(170.0), 3);
+    presented(&mut interaction, with_dialog(170.0), 4);
+    presented(&mut interaction, page(170.0), 5);
+    assert_eq!(
+        interaction.scroll().offset("feed"),
+        190.0,
+        "the returned focus is revealed"
+    );
+    assert_eq!(
+        edges(presented(&mut interaction, page(190.0), 6)),
+        [END_BY_PAGE]
+    );
+}
+
 /// A snap settle carries on the reader's drag; one toward a point the View set is the page's.
 #[test]
 fn a_snap_settle_after_a_drag_is_the_readers_and_one_to_the_views_point_is_not() {

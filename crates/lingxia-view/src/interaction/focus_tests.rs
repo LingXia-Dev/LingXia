@@ -770,3 +770,76 @@ fn a_focus_request_on_a_radio_group_lands_on_its_checked_radio() {
     present(&mut interaction, nodes(Some(1)), 2);
     assert_eq!(interaction.keyboard_focus(), Some(2));
 }
+
+#[test]
+fn a_focus_the_page_asks_for_as_a_dialog_closes_wins_over_the_return_to_its_invoker() {
+    let popover = || {
+        let mut node = dialog("/d");
+        node.panel = true;
+        node.modal = false;
+        node
+    };
+    let page = |request: Option<u64>| {
+        let mut composer = button("/composer", 100.0);
+        composer.focus_request = request;
+        vec![button("/open", 0.0), composer]
+    };
+    let open = || [page(None), vec![popover(), button("/d/item", 220.0)]].concat();
+    // An item's handler closes the dialog and focuses the composer, in one commit.
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, page(None), 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, open(), 2);
+    assert_eq!(
+        interaction.keyboard_focus(),
+        Some(3),
+        "the dialog took focus"
+    );
+    tap(&mut interaction, 230.0);
+    present(&mut interaction, page(Some(1)), 3);
+    assert_eq!(interaction.keyboard_focus(), Some(1), "same commit");
+    // The dialog is still on screen when the focus lands (an exit), and leaves later.
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, page(None), 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, open(), 2);
+    let mut exiting = open();
+    exiting[1].focus_request = Some(1);
+    present(&mut interaction, exiting, 3);
+    assert_eq!(interaction.keyboard_focus(), Some(1));
+    present(&mut interaction, page(Some(1)), 4);
+    assert_eq!(interaction.keyboard_focus(), Some(1), "after the close");
+}
+
+/// The same, with a plain modal dialog: what the close changed for dialogs alone.
+#[test]
+fn a_focus_the_page_asks_for_as_a_modal_dialog_closes_wins_over_the_return_to_its_invoker() {
+    let page = |request: Option<u64>| {
+        let mut composer = button("/composer", 100.0);
+        composer.focus_request = request;
+        vec![button("/open", 0.0), composer]
+    };
+    let open = || [page(None), vec![dialog("/d"), button("/d/item", 220.0)]].concat();
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, page(None), 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, open(), 2);
+    assert_eq!(
+        interaction.keyboard_focus(),
+        Some(3),
+        "the dialog took focus"
+    );
+    tap(&mut interaction, 230.0);
+    present(&mut interaction, page(Some(1)), 3);
+    assert_eq!(interaction.keyboard_focus(), Some(1), "same commit");
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, page(None), 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, open(), 2);
+    let mut exiting = open();
+    exiting[1].focus_request = Some(1);
+    present(&mut interaction, exiting, 3);
+    assert_eq!(interaction.keyboard_focus(), Some(1));
+    present(&mut interaction, page(Some(1)), 4);
+    assert_eq!(interaction.keyboard_focus(), Some(1), "after the close");
+}
