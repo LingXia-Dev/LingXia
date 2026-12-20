@@ -867,6 +867,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
     public let name: String?
     public let role: String?
     public let ariaLabel: String?
+    public let description: String?
     public let placeholder: String?
     public let visible: Bool
     public let inViewport: Bool
@@ -903,6 +904,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
         case name = "name"
         case role = "role"
         case ariaLabel = "ariaLabel"
+        case description = "description"
         case placeholder = "placeholder"
         case visible = "visible"
         case inViewport = "inViewport"

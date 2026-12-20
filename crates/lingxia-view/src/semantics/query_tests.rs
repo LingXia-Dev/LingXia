@@ -1308,3 +1308,24 @@ fn a_match_under_the_top_bars_that_no_scroll_moves_names_the_inset() {
         "{refused}"
     );
 }
+
+#[test]
+fn a_query_reads_the_description_the_tree_gives() {
+    // A switch whose help text inside it is its description, and an editor described by text
+    // beside it.
+    let i = interaction(
+        "h('view',{},h('switch',{'data-testid':'sync','aria-label':'Sync','aria-describedby':'sync-help',value:false,disabled:true,onChange(){}},h('view',{},h('text',{},'Sync'),h('text',{id:'sync-help'},'Uses mobile data'))),h('input',{'data-testid':'zip','aria-label':'ZIP','aria-describedby':'zip-help',value:''}),h('text',{id:'zip-help'},'Five digits'),h('input',{'data-testid':'plain','aria-label':'Name',value:''}))",
+    );
+    let read = |id: &str| {
+        i.automation_query(&format!("[data-testid=\"{id}\"]"), None, false, None)
+            .unwrap()
+    };
+    assert_eq!(read("sync")["description"], "Uses mobile data");
+    assert_eq!(read("zip")["description"], "Five digits");
+    assert_eq!(read("plain")["description"], serde_json::Value::Null);
+    let tree = i.automation_tree().unwrap().to_string();
+    assert!(
+        tree.contains(r#""description":"Uses mobile data""#),
+        "{tree}"
+    );
+}

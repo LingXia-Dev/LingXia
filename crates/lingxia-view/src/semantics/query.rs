@@ -644,7 +644,7 @@ pub fn describe(
     let (text, text_truncated) = truncate(&text_content(&projection.frame.nodes, index), max_text);
     let value = value.map(|value| truncate(&value, max_text));
     let [left, top, width, height] = node.bounds;
-    json!({
+    let mut described = json!({
         "exists": true,
         "renderer": "gpu",
         "ref": projection.ids.id(index).map(|id| format!("e{id}")),
@@ -716,7 +716,10 @@ pub fn describe(
             });
             json!({ "x": x, "y": y })
         }),
-    })
+    });
+    // Set apart: one more key passes `json!`'s recursion limit.
+    described["description"] = json!(semantic.and_then(|s| s.description));
+    described
 }
 
 /// The box a finger reaches when nothing else lies under it: a pressable smaller than the

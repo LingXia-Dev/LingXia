@@ -853,6 +853,8 @@ public final class GpuFrame {
         public String role() { return GpuFrame.readString(json, "role", false); }
         /** `ariaLabel`: string? */
         public String ariaLabel() { return GpuFrame.readString(json, "ariaLabel", false); }
+        /** `description`: string? */
+        public String description() { return GpuFrame.readString(json, "description", false); }
         /** `placeholder`: string? */
         public String placeholder() { return GpuFrame.readString(json, "placeholder", false); }
         /** `visible`: bool */

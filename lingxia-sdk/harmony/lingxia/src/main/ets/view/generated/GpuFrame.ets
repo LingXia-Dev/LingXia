@@ -546,6 +546,7 @@ export interface GpuFrameAutomationElement {
   name?: string | null;
   role?: string | null;
   ariaLabel?: string | null;
+  description?: string | null;
   placeholder?: string | null;
   visible: boolean;
   inViewport: boolean;
