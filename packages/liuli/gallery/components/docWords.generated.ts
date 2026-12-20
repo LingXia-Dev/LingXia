@@ -271,6 +271,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "小、中、大",
       "6094bcf5"
     ],
+    "Button.examples.WrappedLabel": [
+      "标签比按钮长时换行，每行居中",
+      "0eea1d9b"
+    ],
     "Button.examples.StateBusy": [
       "处理中",
       "46b7d56f"

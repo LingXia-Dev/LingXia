@@ -267,6 +267,10 @@
     "text": "小、中、大",
     "source": "6094bcf5"
   },
+  "Button.examples.WrappedLabel": {
+    "text": "标签比按钮长时换行，每行居中",
+    "source": "0eea1d9b"
+  },
   "Button.examples.StateBusy": {
     "text": "处理中",
     "source": "46b7d56f"

@@ -172,8 +172,9 @@ export function Button({
       pending.set(false);
     }
   };
+  const place = group?.orientation === 'vertical' && !isIconOnly ? 'start' : 'center';
   const classes = cx(
-    r.root.base, r.root.justify[group?.orientation === 'vertical' && !isIconOnly ? 'start' : 'center'], !edge && r.root.fit, r.root.variant[variant], variant === 'secondary' && layer === 'overlay' && r.root.overlay, r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
+    r.root.base, r.root.justify[place], !edge && r.root.fit, r.root.variant[variant], variant === 'secondary' && layer === 'overlay' && r.root.overlay, r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
     flush && r.root.flush[flush], group?.attached && (group.orientation === 'vertical' ? r.root.attachedVertical : r.root.attached), group?.fieldEdge && r.root.fieldEdge, width && r.root.width[width], shares && r.root.share, edge && r.root.edge[edge][isIconOnly ? 'square' : (edge === 'end' ? endIcon : startIcon) ? 'icon' : 'label'][size], className,
   );
   const content = (
@@ -184,7 +185,7 @@ export function Button({
         startIcon !== undefined && <Glyph name={startIcon} side={glyphSides[size]} className={r.glyph.size[size]} />
       )}
       {/* An icon-only button keeps its label as the name; nothing else is drawn beside the icon. */}
-      {!isIconOnly && <text className={cx(r.label.base, r.label.weight[variant], r.label.size[size])}>{label}</text>}
+      {!isIconOnly && <text className={cx(r.label.align[place], r.label.weight[variant], r.label.size[size])}>{label}</text>}
       {!isIconOnly && endIcon !== undefined && <Glyph name={endIcon} side={glyphSides[size]} className={r.glyph.size[size]} />}
       {!isIconOnly && endContent !== undefined && <view aria-hidden className={r.icon.base}>{endContent}</view>}
       {hasReason && <text id={reasonId} aria-hidden className={r.reason.base}>{disabledMessage}</text>}

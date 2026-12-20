@@ -31,16 +31,20 @@ export const buttonRecipe = {
       link: 'disabled:text-muted',
       destructive: 'disabled:bg-text/6 disabled:text-muted disabled:border-transparent disabled:shadow-none',
     } satisfies Record<ButtonVariant, string>,
+    /**
+     * The vertical padding is a one-line label's own gap, (min height − border − line height) / 2, so one line
+     * still sits at the min height and a wrapped label keeps that room above its first line and below its last.
+     */
     size: {
-      sm: 'min-h-control-sm px-3 gap-1.5',
-      md: 'min-h-control-md px-4 gap-2',
-      lg: 'min-h-control-lg px-5 gap-2',
+      sm: 'min-h-control-sm px-3 py-1.5 gap-1.5',
+      md: 'min-h-control-md px-4 py-2 gap-2',
+      lg: 'min-h-control-lg px-5 py-2.75 gap-2',
     } satisfies Record<ButtonSize, string>,
     /** Square, for a trigger that shows only its icon. */
     square: {
-      sm: 'size-control-sm px-0',
-      md: 'size-control-md px-0',
-      lg: 'size-control-lg px-0',
+      sm: 'size-control-sm p-0',
+      md: 'size-control-md p-0',
+      lg: 'size-control-lg p-0',
     } satisfies Record<ButtonSize, string>,
     /** In a modal footer at compact width: an equal share of the row, until a label does not fit it and the footer stacks. */
     share: 'grow basis-0',
@@ -92,7 +96,8 @@ export const buttonRecipe = {
     size: { sm: 'size-4', md: 'size-4', lg: 'size-5' } satisfies Record<ButtonSize, string>,
   },
   label: {
-    base: 'text-start',
+    /** As the button places it: a label that wraps fills the button's width, so each line is centred, or starts with its neighbours'. */
+    align: { center: 'text-center', start: 'text-start' },
     /** A link reads as text in a sentence, so it keeps the regular weight. */
     weight: { primary: 'font-medium', secondary: 'font-medium', tonal: 'font-medium', ghost: 'font-medium', link: 'font-normal', destructive: 'font-medium' } satisfies Record<ButtonVariant, string>,
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<ButtonSize, string>,

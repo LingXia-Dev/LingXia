@@ -96,9 +96,9 @@ test('disabled: a neutral fill with muted text for every variant, never a faded 
   assert.equal(enabled.props.borderTopWidth, screen.getByTestId('primary').props.borderTopWidth, 'same box size either way');
 });
 
-test('labels start-align when they wrap, and a content-width button in a column sits at the start', async () => {
+test('a content-width button in a column sits at the start, and its label stays centred', async () => {
   const screen = await renderExample('Button/Button', 'DisabledWithReason');
-  assert.equal(screen.getByTestId('continue').children[0].props.textAlign, 'start');
+  assert.equal(screen.getByTestId('continue').children[0].props.textAlign, 'center');
   assert.equal(screen.getByTestId('toggle-terms').props.alignSelf, 'start');
 });
 
@@ -254,4 +254,27 @@ test('id: another element names the button by it, as a plot offers it as an acti
   `);
   const named = screen.queryAll(node => node.props.elementId === screen.getByTestId('plot').props.ariaActions);
   assert.deepEqual(named.map(node => node.testId), ['reset']);
+});
+
+test('a label that wraps centres each line in a centred button; in a vertical group, where buttons start together, its lines start too', async () => {
+  // A wrapped label's box is the button's whole content width, so only its own alignment places the lines.
+  // A long button in a column looked ragged with centred lines beside its start-aligned neighbours.
+  const screen = await renderPage(`
+    import { Button } from '@liulidesign/core/Button';
+    import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+    export function render() {
+      return <page>
+        <view className="w-30"><Button label="Change address" data-testid="alone" /></view>
+        <view className="w-40">
+          <ButtonGroup label="Arrange" orientation="vertical">
+            <Button label="Group" data-testid="short" />
+            <Button label="Bring to the front of every layer" data-testid="long" />
+          </ButtonGroup>
+        </view>
+      </page>;
+    }
+  `);
+  const label = id => screen.getByTestId(id).children.find(node => node.tag === 'text').props.textAlign;
+  assert.deepEqual([label('alone'), label('short'), label('long')], ['center', 'start', 'start']);
+  assert.deepEqual(['short', 'long'].map(id => screen.getByTestId(id).props.justify), ['start', 'start'], 'the group starts its buttons');
 });

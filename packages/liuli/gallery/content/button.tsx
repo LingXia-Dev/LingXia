@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Hero, VariantsEveryday, VariantTonal, VariantDestructive, VariantLink, ToPage, WithIcons, Sizes, StateDefault, StateBusy, StateDisabled, StateSecondaryDisabled, DisabledWithReason, AsyncAction, Floating } from '../../core/src/Button/Button.examples';
+import { Hero, VariantsEveryday, VariantTonal, VariantDestructive, VariantLink, ToPage, WithIcons, Sizes, WrappedLabel, StateDefault, StateBusy, StateDisabled, StateSecondaryDisabled, DisabledWithReason, AsyncAction, Floating } from '../../core/src/Button/Button.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -33,6 +33,9 @@ export function Content() {
       <PageSection title={t('section.sizes')}>
         <Stage caption={doc("Button.examples.Sizes", "Small, medium and large")}>
           <Sizes />
+        </Stage>
+        <Stage caption={doc("Button.examples.WrappedLabel", "A label longer than its button wraps, each line centred")}>
+          <WrappedLabel />
         </Stage>
       </PageSection>
       <PageSection title={t('section.states')} note={t('section.statesNote')}>

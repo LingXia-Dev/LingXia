@@ -103,7 +103,10 @@ export const doc: ComponentDoc = {
         { name: 'ToPage', title: 'Going to a page with `to`: a link drawn as a button' },
         { name: 'WithIcons', title: 'An icon before the label for the kind of action, after it for where it leads' },
       ],
-      sizes: [{ name: 'Sizes', title: 'Small, medium and large' }],
+      sizes: [
+        { name: 'Sizes', title: 'Small, medium and large' },
+        { name: 'WrappedLabel', title: 'A label longer than its button wraps, each line centred' },
+      ],
       states: [
         { name: 'StateDefault', title: 'Default' },
         { name: 'StateBusy', title: 'While busy' },

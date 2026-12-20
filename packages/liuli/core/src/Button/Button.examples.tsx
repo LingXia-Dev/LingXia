@@ -34,6 +34,21 @@ export function Sizes() {
   );
 }
 
+/** A button narrower than its label, at each size: the label wraps, each line centred, with a one-line button's room above and below. */
+export function WrappedLabel() {
+  return (
+    <Said>
+      {say => (
+        <view className="flex-row flex-wrap items-start gap-3">
+          <view className="w-24"><Button label="Change address" size="sm" onClick={() => say('Chose to change the address')} data-testid="wrapped-sm" /></view>
+          <view className="w-30"><Button label="Change address" onClick={() => say('Chose to change the address')} data-testid="wrapped-md" /></view>
+          <view className="w-36"><Button label="Change address" size="lg" onClick={() => say('Chose to change the address')} data-testid="wrapped-lg" /></view>
+        </view>
+      )}
+    </Said>
+  );
+}
+
 type Actions = { publish(): Promise<void> };
 
 /** `clickAction` takes a Logic action as it is; the button shows loading until it settles. */

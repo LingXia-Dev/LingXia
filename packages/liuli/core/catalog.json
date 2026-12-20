@@ -2601,6 +2601,10 @@
             {
               "name": "Sizes",
               "title": "Small, medium and large"
+            },
+            {
+              "name": "WrappedLabel",
+              "title": "A label longer than its button wraps, each line centred"
             }
           ],
           "states": [

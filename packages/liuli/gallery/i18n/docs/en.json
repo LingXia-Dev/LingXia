@@ -307,6 +307,10 @@
     "text": "An icon before the label for the kind of action, after it for where it leads",
     "source": "2ebc455d"
   },
+  "Button.examples.WrappedLabel": {
+    "text": "A label longer than its button wraps, each line centred",
+    "source": "0eea1d9b"
+  },
   "Button.lead": {
     "text": "Use a button to start an action: save, send, delete or open a dialog. Keep one primary button per view.",
     "source": "53a3043e"
