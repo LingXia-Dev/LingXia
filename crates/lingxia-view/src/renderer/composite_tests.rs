@@ -556,9 +556,11 @@ fn a_composited_frame_drawn_over_the_last_where_it_changed_matches_it_drawn_whol
         let over = previous
             .take()
             .and_then(|(list, surface): (DisplayList, _)| {
-                display
-                    .damage_since(&list, false)
-                    .map(|boxes| Kept { surface, boxes })
+                display.damage_since(&list, false).map(|boxes| Kept {
+                    surface,
+                    boxes,
+                    canvas: display.canvas,
+                })
             });
         if over.is_some() {
             partial += 1;

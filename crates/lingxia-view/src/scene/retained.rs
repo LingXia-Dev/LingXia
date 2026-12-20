@@ -167,6 +167,8 @@ pub(crate) struct RetainedLayout {
     pub(crate) selectables: Vec<Option<Arc<SelectableText>>>,
     /// Behind selected text, resolved from the palette.
     pub(crate) selection_fill: [u8; 4],
+    /// The frame's base fill: the palette's canvas, opaque.
+    pub(crate) canvas: [u8; 4],
     /// Each node that roots a top-layer box (a dialog, a popover) that is shown.
     pub(crate) top_layer: Vec<bool>,
 }
@@ -2316,6 +2318,7 @@ impl RetainedLayout {
             device_raster: None,
             web_pictures: false,
             see_through: false,
+            canvas: self.canvas,
             retained: Arc::clone(self),
             flipped,
             popover_caps,

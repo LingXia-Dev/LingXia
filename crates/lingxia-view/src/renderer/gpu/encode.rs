@@ -60,7 +60,7 @@ impl DisplayList {
         let (background, paints) = self.composition_span(span)?;
         let shift = (-f64::from(origin.0), -f64::from(origin.1));
         if background && !self.see_through {
-            context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
+            context.set_paint(self.canvas_paint());
             context.fill_rect(&PaintRect::new(
                 0.0,
                 0.0,
@@ -105,7 +105,7 @@ impl DisplayList {
             );
         }
         if segment.background {
-            context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
+            context.set_paint(self.canvas_paint());
             context.fill_rect(&PaintRect::new(
                 0.0,
                 0.0,
@@ -133,6 +133,13 @@ impl DisplayList {
             context.pop_clip();
         }
         Ok(())
+    }
+
+    /// The frame fill, in the page palette's canvas.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn canvas_paint(&self) -> AlphaColor<Srgb> {
+        let [r, g, b, a] = self.canvas;
+        AlphaColor::from_rgba8(r, g, b, a)
     }
 
     /// Fills `area` with the kept base's pixels.
@@ -224,7 +231,7 @@ impl DisplayList {
             context.set_transform(Affine::IDENTITY);
             context.push_clip_rect(&bounds);
             // Opaque, so it replaces what the target held in the box.
-            context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
+            context.set_paint(self.canvas_paint());
             context.fill_rect(&bounds);
             self.sparse_paints(
                 cache,
@@ -261,7 +268,7 @@ impl DisplayList {
         context.set_transform(Affine::IDENTITY);
         context.push_clip_rect(&bounds);
         if segment.background {
-            context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
+            context.set_paint(self.canvas_paint());
             context.fill_rect(&bounds);
         }
         let device = Affine::translate((-x, row - y)) * Affine::scale(self.scale as f64);

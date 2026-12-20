@@ -73,6 +73,60 @@ fn near(actual: [u8; 4], expected: [u8; 4], tolerance: u8, what: &str) {
 
 const WHITE: [u8; 4] = [255; 4];
 
+/// A page in `appearance`, its root bare but for one red box at the top left.
+fn bare_page(appearance: &str) -> DisplayList {
+    let module = crate::session::tests::source(
+        "function render(){return h('view',{},h('view',{style:{width:20,height:20,backgroundColor:'#ff0000'}}))}",
+    );
+    let mut session = ViewSession::new(&module).unwrap();
+    session
+        .set_environment(serde_json::json!({"appearance":appearance,"insets":{"top":0,"right":0,"bottom":0,"left":0},
+            "keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":true}))
+        .unwrap();
+    session.layout(120, 120, 1.0).unwrap()
+}
+
+#[test]
+fn the_frame_fill_is_the_page_palettes_canvas_in_every_look() {
+    for (appearance, dark) in [("light", false), ("dark", true)] {
+        let display = bare_page(appearance);
+        let canvas =
+            crate::theme::Palette::builtin_for(dark, false).role(lingxia_theme::Role::Canvas);
+        // The GPU paths fill from the same colour.
+        assert_eq!(display.canvas, canvas, "{appearance}: the list's fill");
+        let shot = Shot {
+            pixels: display.rasterize().unwrap().pixels,
+            scale: 1.0,
+        };
+        near(
+            shot.at(10.0, 10.0),
+            [255, 0, 0, 255],
+            0,
+            "the page's own box",
+        );
+        near(
+            shot.at(80.0, 80.0),
+            canvas,
+            0,
+            &format!("{appearance}: what the page leaves bare"),
+        );
+    }
+}
+
+/// The same page laid out light then dark paints the same boxes on another fill: a kept
+/// frame is redrawn whole.
+#[test]
+fn a_kept_frame_whose_fill_changes_is_redrawn_whole() {
+    let (light, dark) = (bare_page("light"), bare_page("dark"));
+    assert_ne!(light.canvas, dark.canvas);
+    assert_eq!(dark.damage_since(&light, false), None);
+    // The fill alone: the paints are the same, so only the fill says to redraw.
+    let mut refilled = light.clone();
+    refilled.canvas = dark.canvas;
+    assert_eq!(light.damage_since(&light.clone(), false), Some(Vec::new()));
+    assert_eq!(refilled.damage_since(&light, false), None);
+}
+
 #[test]
 fn boxes_fill_their_rectangles_and_round_their_corners() {
     for scale in SCALES {
@@ -326,7 +380,7 @@ fn bands_draw_what_one_painter_draws() {
         super::paint::fold_opacity(&mut commands);
         let mut pixels = Pixmap::new(whole.width, whole.height);
         let px = super::backend::pixels(&mut pixels);
-        px.fill(super::BACKGROUND);
+        px.fill(whole.canvas);
         let mut buffers = super::Buffers::default();
         let mut painter = super::painter::Painter::band(
             px,

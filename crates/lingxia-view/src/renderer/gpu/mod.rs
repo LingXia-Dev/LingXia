@@ -274,7 +274,11 @@ impl PrepareJob {
             let kept = match (held, recycled) {
                 (Some(held), Some(surface)) if held.composed && in_place => display
                     .damage_since(&held.list, false)
-                    .map(|boxes| crate::renderer::gpu::composite::Kept { surface, boxes }),
+                    .map(|boxes| crate::renderer::gpu::composite::Kept {
+                        surface,
+                        boxes,
+                        canvas: display.canvas,
+                    }),
                 _ => None,
             };
             let output = match kept {

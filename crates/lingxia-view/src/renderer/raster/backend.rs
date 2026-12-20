@@ -132,7 +132,7 @@ impl Backend for RasterBackend<'_> {
         let background = if self.list.see_through {
             [0; 4]
         } else {
-            super::BACKGROUND
+            self.list.canvas
         };
         match self.limit {
             Some(limit) if self.list.covers(limit) => {}
@@ -176,7 +176,7 @@ impl Backend for RasterBackend<'_> {
             push_clips(painter, clips);
             if background && !filled && !list.see_through {
                 let frame = painter.frame;
-                painter.draw(&RectCov::from(frame), Source::Solid(super::BACKGROUND));
+                painter.draw(&RectCov::from(frame), Source::Solid(list.canvas));
             }
             list.paint_raster(painter, start, &commands)
         };

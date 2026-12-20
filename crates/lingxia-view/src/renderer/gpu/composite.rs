@@ -398,6 +398,8 @@ struct Gpu<'a, F> {
 pub(crate) struct Kept {
     pub(crate) surface: Surface,
     pub(crate) boxes: Vec<[u16; 4]>,
+    /// The page background the boxes start from: its palette's canvas.
+    pub(crate) canvas: [u8; 4],
 }
 
 impl Kept {
@@ -675,15 +677,14 @@ where
             return self.blank(extent);
         }
         let surface = kept.surface.clone();
+        let [r, g, b, a] = kept.canvas;
         // The boxes start from the page background, which is opaque: drawn over the kept
         // frame, they replace it there.
         let index = self.pending(&surface);
         let scene = &mut self.pending[index].scene;
         origin(scene, extent);
         hold(scene, &self.kept);
-        scene.set_paint(peniko::color::AlphaColor::<peniko::color::Srgb>::from_rgb8(
-            246, 247, 251,
-        ));
+        scene.set_paint(peniko::color::AlphaColor::<peniko::color::Srgb>::from_rgba8(r, g, b, a));
         scene.fill_rect(&kurbo::Rect::new(
             0.0,
             0.0,

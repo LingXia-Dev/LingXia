@@ -2301,6 +2301,10 @@ impl Renderer {
                 .map(|(record, collapsed)| record.number(field::TOP_LAYER).is_some() && !collapsed)
                 .collect(),
             selection_fill: palette.role(Role::Selection),
+            canvas: {
+                let [r, g, b, _] = palette.role(Role::Canvas);
+                [r, g, b, 255]
+            },
             editor_parts: self.editor_parts.clone(),
             unobscured: {
                 let [top, right, bottom, left] = self.safe_area.insets;

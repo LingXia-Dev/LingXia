@@ -231,6 +231,7 @@ impl DisplayList {
     fn same_frame(&self, previous: &DisplayList) -> bool {
         (self.width, self.height, self.scale) == (previous.width, previous.height, previous.scale)
             && self.see_through == previous.see_through
+            && self.canvas == previous.canvas
             && self.web_pictures == previous.web_pictures
     }
 

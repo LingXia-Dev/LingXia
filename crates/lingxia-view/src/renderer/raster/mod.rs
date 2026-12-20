@@ -27,9 +27,6 @@ use crate::scene::node::Frame;
 use canvas::IRect;
 use kurbo::Affine;
 
-/// The page background under every opaque frame.
-const BACKGROUND: canvas::Px = [246, 247, 251, 255];
-
 /// A partial frame met a backdrop to filter whose source lies past its limit: it is drawn
 /// whole instead.
 const STALE_BACKDROP: &str = "VIEW_COMPOSITE: a spared backdrop is no longer kept";
@@ -367,7 +364,11 @@ impl DisplayList {
         }
         let mut commands = self.commands.clone();
         paint::fold_opacity(&mut commands);
-        let background = if self.see_through { [0; 4] } else { BACKGROUND };
+        let background = if self.see_through {
+            [0; 4]
+        } else {
+            self.canvas
+        };
         let width = usize::from(self.width);
         let px = backend::pixels(&mut pixels);
         if !self.covers(area) {

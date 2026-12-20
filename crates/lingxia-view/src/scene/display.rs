@@ -32,6 +32,8 @@ pub struct DisplayList {
     pub(crate) web_pictures: bool,
     /// A window overlay: no frame fill, and the surface composites with alpha.
     pub(crate) see_through: bool,
+    /// The frame fill under the page: its palette's canvas, so nothing it leaves bare is lighter.
+    pub(crate) canvas: [u8; 4],
     pub(crate) retained: Arc<RetainedLayout>,
     /// Anchored popovers this composition placed on another side than authored, by identity.
     pub(crate) flipped: HashMap<String, crate::scene::anchor::LogicalSide>,
