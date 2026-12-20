@@ -285,12 +285,21 @@ class LxAppActivity : AppCompatActivity() {
         }
 
         @JvmStatic
-        fun updateNavigationBarTransparency(activity: AppCompatActivity, isTabBarTransparent: Boolean, tabBarBackgroundColor: Int? = null) {
+        /**
+         * [scrim]: a transparent bar over page content takes the system's contrast scrim, which
+         * three-button navigation draws behind its buttons and gesture navigation does not.
+         */
+        fun updateNavigationBarTransparency(
+            activity: AppCompatActivity,
+            isTabBarTransparent: Boolean,
+            tabBarBackgroundColor: Int? = null,
+            scrim: Boolean = false,
+        ) {
             val window = activity.window
             val color = if (isTabBarTransparent) Color.TRANSPARENT else tabBarBackgroundColor ?: Color.WHITE
-            // Light backgrounds keep the system contrast scrim; transparent and dark ones do not.
-            val contrast = !isTabBarTransparent &&
-                (Color.red(color) * 0.299 + Color.green(color) * 0.587 + Color.blue(color) * 0.114) > 128
+            // Light backgrounds keep the system contrast scrim; dark ones do not.
+            val contrast = if (isTabBarTransparent) scrim
+                else (Color.red(color) * 0.299 + Color.green(color) * 0.587 + Color.blue(color) * 0.114) > 128
             // Unchanged bars skip the window update: every call re-dispatches insets to the
             // whole window, which a tab switch would pay for nothing.
             val noLimits = (window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0

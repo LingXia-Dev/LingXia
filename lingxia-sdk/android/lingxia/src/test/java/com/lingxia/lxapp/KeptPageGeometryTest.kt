@@ -56,6 +56,27 @@ class KeptPageGeometryTest {
     }
 
     @Test
+    fun aGpuPageReachesTheBottomEdgeOnEveryPathThatShowsIt() {
+        val bars = bars(300, 0).copy(systemBottom = 132)
+        val bottom = { current: String?, incoming: String? ->
+            val page = KeptPageGeometry.framedPage(current, incoming)
+            KeptPageGeometry.margins(
+                KeptPageGeometry.Chrome(navigationBar = true, tabBar = false, fullscreen = false, gpu = page == "gpu"),
+                bars,
+            ).bottom
+        }
+        // First screen and a reload measure with the GPU page already current.
+        assertEquals("first screen", 0, bottom("gpu", null))
+        // A transition measures before the incoming page becomes current: after an app switch
+        // emptied the pane, from a WebView page, and between two GPU pages.
+        assertEquals("after an app switch", 0, bottom(null, "gpu"))
+        assertEquals("from a WebView page", 0, bottom("web", "gpu"))
+        assertEquals("between GPU pages", 0, bottom("gpu", "gpu"))
+        // A WebView page keeps the band above the system bar, arriving from a GPU page too.
+        assertEquals("to a WebView page", 132, bottom("gpu", "web"))
+    }
+
+    @Test
     fun aKeptPageReportsTheOverlapOfItsOwnTabBarAsShown() {
         // Transparent bar above a three-button navigation bar: the page runs under both.
         val page = KeptPageGeometry.Box(0, 0, 1080, 2160)

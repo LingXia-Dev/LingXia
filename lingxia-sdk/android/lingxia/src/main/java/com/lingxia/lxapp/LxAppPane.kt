@@ -802,7 +802,8 @@ internal class LxAppPane(
         tabBar.setPadding(padLeft, 0, padRight, extra)
     }
 
-    internal fun updateLayoutMargins() {
+    /** [incoming]: the page a transition is about to make current, framed in its place. */
+    internal fun updateLayoutMargins(incoming: View? = null) {
         if (activity.isMediaFullscreen) {
             navigationBar?.visibility = View.GONE
             tabBar?.visibility = View.GONE
@@ -823,7 +824,7 @@ internal class LxAppPane(
             navigationBar = navigationBar?.visibility == View.VISIBLE,
             tabBar = tabBar?.visibility == View.VISIBLE,
             fullscreen = activity.isPageFullscreen,
-            gpu = currentWebView is GpuPage,
+            gpu = KeptPageGeometry.framedPage(currentWebView, incoming) is GpuPage,
         )
         val margins = KeptPageGeometry.margins(chrome, bars, activity.imeContentBottomInset)
         FrameLayout.LayoutParams(webViewContainer.layoutParams as FrameLayout.LayoutParams).apply {
@@ -1705,15 +1706,17 @@ internal class LxAppPane(
             return
         }
         val config = tabBar?.config
+        // Page content runs under the buttons: they keep the system scrim. A transparent bar's
+        // own strip under them does not, nor does the launch cover above.
         if (!visible || config == null) {
-            LxAppActivity.updateNavigationBarTransparency(activity, isTabBarTransparent = true)
+            LxAppActivity.updateNavigationBarTransparency(activity, isTabBarTransparent = true, scrim = true)
             return
         }
         val background = config.backgroundColor
         val isTransparent = background == Color.TRANSPARENT ||
                             (background?.let { Color.alpha(it) < 255 } == true)
         if (tabBar?.shape == TabBarShape.FLOATING) {
-            LxAppActivity.updateNavigationBarTransparency(activity, isTabBarTransparent = true)
+            LxAppActivity.updateNavigationBarTransparency(activity, isTabBarTransparent = true, scrim = true)
             return
         }
         val actual: Int = when {
@@ -1796,6 +1799,8 @@ internal class LxAppPane(
         // App-context webviews miss the activity's night override; sync the
         // freshly attached tree (see setupWebViewContentWithExisting).
         newContainer.dispatchConfigurationChanged(activity.resources.configuration)
+        // Margins are measured before the caller makes it current.
+        val incoming = newContainer.getChildAt(0)
 
         if (shouldAnimate) {
             // Set up animation based on navigation direction
@@ -1814,7 +1819,7 @@ internal class LxAppPane(
             }
 
             // Update layout margins after navbar state change
-            updateLayoutMargins()
+            updateLayoutMargins(incoming)
 
             // Animate new container sliding in - SAME TIME AS NAVBAR
             newContainer.animate()
@@ -1845,7 +1850,7 @@ internal class LxAppPane(
             }
 
             // Update layout margins after navbar state change
-            updateLayoutMargins()
+            updateLayoutMargins(incoming)
 
             newContainer.translationX = 0f
 

@@ -39,6 +39,12 @@ internal object KeptPageGeometry {
     /** Size, and the offset from where the parent's current margins place a child. */
     data class Frame(val width: Int, val height: Int, val translationX: Float, val translationY: Float)
 
+    /**
+     * The page the container is framed for: the one arriving when a transition measures before
+     * it becomes current, else the current one.
+     */
+    fun <T> framedPage(current: T?, incoming: T?): T? = incoming ?: current
+
     fun margins(chrome: Chrome, bars: Bars, ime: Int = 0): Margins {
         if (chrome.gpu) return Margins(top = 0, bottom = ime, left = 0, right = 0)
         var bottom = 0
