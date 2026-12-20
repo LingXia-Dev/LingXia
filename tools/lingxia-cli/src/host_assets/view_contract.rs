@@ -1,0 +1,202 @@
+//! A host refuses a GPU page compiled for another View contract (`VIEW_COMPAT`) on the device;
+//! a build that bundles one refuses it here instead.
+use crate::commands::dev::lxapp_manifest::view_requirement;
+use anyhow::{Context, Result, bail};
+use lingxia_control_protocol::dev_session::ViewWire;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const FIX: &str = "build the lxapp and the app with the same LingXia version: link @lingxia/* to \
+                   the packages of the LingXia commit the app is pinned to, or pin the app to the \
+                   commit those packages come from (`lingxia pin <commit>`)";
+
+/// Fails when a bundle's compiled GPU pages need another View contract than the one the host
+/// at `native_dir` compiles. A host without a native crate links a prebuilt SDK whose contract
+/// the CLI cannot read; it is said, not refused.
+pub(super) fn ensure_host_renders(native_dir: &Path, bundles: &[&Path]) -> Result<()> {
+    let needs: Vec<(String, ViewWire)> = bundles
+        .iter()
+        .filter_map(|dist| Some((app_id(dist), view_requirement(dist)?)))
+        .collect();
+    if needs.is_empty() {
+        return Ok(());
+    }
+    if !native_dir.join("Cargo.toml").is_file() {
+        eprintln!(
+            "note: {} has no Cargo.toml, so the View contract of the SDK it links is not checked against its GPU lxapps",
+            native_dir.display()
+        );
+        return Ok(());
+    }
+    let hosts = host_contracts(native_dir)?;
+    if hosts.is_empty() {
+        bail!(
+            "{} compiles no GPU View (no lingxia-view crate), so it cannot render {}'s GPU pages",
+            native_dir.display(),
+            needs[0].0
+        );
+    }
+    for (app_id, need) in &needs {
+        if let Some((host, source)) = hosts.iter().find(|(host, _)| !host.renders(need)) {
+            bail!(
+                "{app_id}: this View bundle needs View contract {need}, but the native host has {host} (lingxia-view at {}); {FIX}",
+                source.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn app_id(dist: &Path) -> String {
+    std::fs::read(dist.join("lxapp.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|manifest| manifest["appId"].as_str().map(str::to_string))
+        .unwrap_or_else(|| dist.display().to_string())
+}
+
+/// The View contract of each `lingxia-view` the host crate's build resolves, with its source: the
+/// pinned checkout, a local override or the registry, as cargo itself would build it.
+fn host_contracts(native_dir: &Path) -> Result<Vec<(ViewWire, PathBuf)>> {
+    let mut command = Command::new("cargo");
+    command
+        .args([
+            "metadata",
+            "--color",
+            "never",
+            "--format-version",
+            "1",
+            "--manifest-path",
+        ])
+        .arg(native_dir.join("Cargo.toml"))
+        .current_dir(native_dir);
+    crate::pin::overrides::apply(&mut command, native_dir)?;
+    let output = command.output().context("run cargo metadata")?;
+    if !output.status.success() {
+        bail!(
+            "cargo metadata for {} failed, so its View contract is unknown: {}",
+            native_dir.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&output.stdout).context("parse cargo metadata")?;
+    let mut contracts = Vec::new();
+    for package in metadata["packages"].as_array().into_iter().flatten() {
+        if package["name"] != "lingxia-view" {
+            continue;
+        }
+        let Some(root) = package["manifest_path"]
+            .as_str()
+            .and_then(|path| Path::new(path).parent())
+        else {
+            continue;
+        };
+        contracts.push((source_contract(root)?, root.to_path_buf()));
+    }
+    Ok(contracts)
+}
+
+/// The contract a `lingxia-view` source compiles: its generated protocol constants.
+fn source_contract(crate_root: &Path) -> Result<ViewWire> {
+    let path = crate_root.join("src/protocol/generated.rs");
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+    let constant = |name: &str| {
+        text.lines()
+            .find_map(|line| line.trim().strip_prefix(&format!("pub const {name}: ")))
+            .and_then(|rest| {
+                rest.split_once('=').map(|(_, value)| {
+                    value
+                        .trim()
+                        .trim_end_matches(';')
+                        .trim()
+                        .trim_matches('"')
+                        .to_string()
+                })
+            })
+    };
+    match (
+        constant("VIEW_ABI").and_then(|abi| abi.parse().ok()),
+        constant("VIEW_CONTRACT"),
+    ) {
+        (Some(view_abi), Some(contract)) => Ok(ViewWire { view_abi, contract }),
+        _ => bail!("{} names no VIEW_ABI and VIEW_CONTRACT", path.display()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A host crate whose `lingxia-view` is a path dependency compiling `contract`.
+    fn host(contract: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let view = dir.path().join("lingxia-view");
+        std::fs::create_dir_all(view.join("src/protocol")).unwrap();
+        std::fs::write(
+            view.join("Cargo.toml"),
+            "[package]\nname = \"lingxia-view\"\nversion = \"0.32.0\"\nedition = \"2024\"\n",
+        )
+        .unwrap();
+        std::fs::write(view.join("src/lib.rs"), "").unwrap();
+        std::fs::write(
+            view.join("src/protocol/generated.rs"),
+            format!("pub const VIEW_ABI: u32 = 7;\n/// The contract.\npub const VIEW_CONTRACT: &str = \"{contract}\";\n"),
+        )
+        .unwrap();
+        let native = dir.path().join("native");
+        std::fs::create_dir_all(native.join("src")).unwrap();
+        std::fs::write(
+            native.join("Cargo.toml"),
+            "[package]\nname = \"host\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nlingxia-view = { path = \"../lingxia-view\" }\n\n[workspace]\n",
+        )
+        .unwrap();
+        std::fs::write(native.join("src/lib.rs"), "").unwrap();
+        dir
+    }
+
+    /// An lxapp's build output whose GPU page was compiled for `contract`.
+    fn bundle(contract: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("lxapp.json"),
+            r#"{"appId":"heights","pages":[{"path":"pages/home/index.js"}]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.path().join("pages/home")).unwrap();
+        std::fs::write(
+            dir.path().join("pages/home/index.js"),
+            format!("// LingXia View module; {{\"viewAbi\":7,\"contract\":\"{contract}\",\"compiler\":\"0.32.0\",\"checkpoints\":1}}\n(function(){{}})\n"),
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_bundle_for_another_contract_is_refused_with_the_runtime_words_and_the_fix() {
+        let host = host("1d539de62207d5a5");
+        let bundle = bundle("9065d127f73a48dd");
+        let error = ensure_host_renders(&host.path().join("native"), &[bundle.path()])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("heights: this View bundle needs View contract 7/9065d127f73a48dd, but the native host has 7/1d539de62207d5a5"),
+            "{error}"
+        );
+        assert!(
+            error.contains(
+                "link @lingxia/* to the packages of the LingXia commit the app is pinned to"
+            ),
+            "{error}"
+        );
+        assert!(error.contains("`lingxia pin <commit>`"), "{error}");
+    }
+
+    #[test]
+    fn a_bundle_for_the_host_contract_passes() {
+        let host = host("1d539de62207d5a5");
+        let bundle = bundle("1d539de62207d5a5");
+        ensure_host_renders(&host.path().join("native"), &[bundle.path()]).unwrap();
+    }
+}

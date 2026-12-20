@@ -23,7 +23,7 @@ use sysinfo::{ProcessesToUpdate, Signal, System};
 mod companion;
 pub(crate) mod gpu_swap;
 pub(crate) mod log_store;
-mod lxapp_manifest;
+pub(crate) mod lxapp_manifest;
 mod lxapp_watch;
 mod mocks;
 pub(crate) mod operator;
