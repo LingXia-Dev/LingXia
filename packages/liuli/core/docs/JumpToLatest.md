@@ -8,7 +8,7 @@ Back to the newest message. Status: preview.
 import { useFollowLatest, JumpToLatest } from '@liulidesign/core/JumpToLatest';
 ```
 
-`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `ref`, `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.
+Following is the List's own: `useFollowLatest(items, getKey)` gives it `anchor="end"`, so it stays at its end as rows arrive, grow or are measured, holds the reader's row once they scroll up, and follows again once it is back at its end. The hook reports whether the List is at its end and counts the rows that arrived since it left; spread its `list` onto the List. JumpToLatest shows only while the List is away from its end: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Put it after the List in the box that holds both. Pass a `scrollEdgeAction` option to hear the edges too, such as the start to load older messages. A different conversation is a different list: key it by its thread.
 
 ## Examples
 
@@ -32,12 +32,8 @@ export function Follow() {
     <view className="gap-3">
       <view className="h-80 overflow-hidden rounded-container border border-line bg-canvas">
         <List
+          {...scroll.list}
           aria-label="Messages"
-          items={list}
-          getKey={message => message.id}
-          ref={scroll.ref}
-          anchor={scroll.anchor}
-          scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className="pb-1" data-testid={`message-${message.id}`} />}
           className="grow basis-0 min-h-0 px-3 pt-3"
           data-testid="messages"
@@ -54,7 +50,8 @@ export function Follow() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `scroll` (required) | `FollowLatest` |  | The List's `useFollowLatest`. |
+| `scroll` (required) | `JumpToLatestScroll` |  | The List's `useFollowLatest`. |
+| `count` | `number` |  | How many are new, on the badge and in the default label, for a count of its own, such as unread messages only. Defaults to `scroll.unseen`. |
 | `label` | `string` |  | The button's name. Defaults to "Jump to the latest message" in the page's language, with the count of new ones. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -63,12 +60,10 @@ export function Follow() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `ref` (required) | `ListHandle` |  | The List's handle, for `jumpToLatest`. |
-| `anchor` (required) | `{ index: number; align: "end"; }` |  | None while the List is empty. |
-| `scrollEdgeAction` (required) | `(event: ScrollEdgeEvent) => void \| Promise<unknown>` |  |  |
-| `atEnd` (required) | `boolean` |  | The newest message is in view. |
-| `unseen` (required) | `number` |  | Messages that arrived while the reader was further up. |
-| `jumpToLatest` (required) | `() => void` |  | Scrolls to the newest message. |
+| `list` (required) | `{ items: readonly T[]; getKey: (item: T, index: number) => string; ref: ListHandle; anchor: "end"; scrollEdgeAction: (event: ScrollEdgeEvent) => void \| Promise<unknown>; }` |  | Spread onto the List. |
+| `atEnd` (required) | `boolean` |  | The List is at its end; true when empty. |
+| `unseen` (required) | `number` |  | Rows that arrived since it left the end. |
+| `jumpToLatest` (required) | `(options?: { durationMs?: number \| undefined; } \| undefined) => void` |  | Goes to the newest row; the List follows from there. |
 
 ## Anatomy
 
@@ -107,6 +102,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- It counts messages, not unread ones; a list with read state counts those itself and passes `label`.
+- It counts rows, not unread messages; a list with read state counts those itself and passes `count`.
 
 Related: MessageBubble, Composer, LogStream.

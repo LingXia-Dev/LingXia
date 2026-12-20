@@ -2689,11 +2689,12 @@ test('a scrollable editor reveals a toolbar insert without issuing a list comman
   screen.press(byLabel(screen, 'Insert Table'));
   await settle();
   screen.press(byLabel(screen, 'Insert a table, 3 by 3'));
+  // The reveal is a move the handle asks for once, on the render the insert causes.
+  const { listScroll, listCount } = screen.getByTestId('w3-blocks').props;
   await settle();
   assert.equal(source.getState().doc.blocks.at(-1).type, 'table');
-  const { listAnchor, listCount } = screen.getByTestId('w3-blocks').props;
-  const anchor = typeof listAnchor === 'string' ? JSON.parse(listAnchor) : listAnchor;
-  assert.equal(anchor.index, listCount - 2, 'the inserted table precedes the trailing space');
+  const request = typeof listScroll === 'string' ? JSON.parse(listScroll) : listScroll;
+  assert.equal(request?.index, listCount - 2, 'the inserted table precedes the trailing space');
 });
 
 test('touch: both table entry points wait for confirmation and count the header in the selected rows', async () => {

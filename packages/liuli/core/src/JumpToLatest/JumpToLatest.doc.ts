@@ -7,9 +7,11 @@ export const doc: ComponentDoc = {
   since: '2026-11-27',
   summary: 'Back to the newest message',
   description:
-    '`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. ' +
-    'JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, ' +
-    'with the count of messages that arrived meanwhile on its corner. Pass the hook\'s `ref`, `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.',
+    'Following is the List\'s own: `useFollowLatest(items, getKey)` gives it `anchor="end"`, so it stays at its end as rows arrive, grow or are measured, holds the reader\'s row once they scroll up, and follows again once it is back at its end. ' +
+    'The hook reports whether the List is at its end and counts the rows that arrived since it left; spread its `list` onto the List. ' +
+    'JumpToLatest shows only while the List is away from its end: a round button at the end corner over the bottom of the conversation that goes back to the newest message, ' +
+    'with the count of messages that arrived meanwhile on its corner. Put it after the List in the box that holds both. ' +
+    'Pass a `scrollEdgeAction` option to hear the edges too, such as the start to load older messages. A different conversation is a different list: key it by its thread.',
   keywords: ['scroll to bottom', 'jump to latest', 'follow latest', 'new messages', 'conversation', 'chat', 'log', 'follow', 'streaming', 'unread'],
   propsType: 'JumpToLatestProps',
   otherPropsTypes: ['FollowLatest'],
@@ -47,7 +49,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'It counts messages, not unread ones; a list with read state counts those itself and passes `label`.',
+    'It counts rows, not unread messages; a list with read state counts those itself and passes `count`.',
   ],
   related: ['MessageBubble', 'Composer', 'LogStream'],
   gallery: {

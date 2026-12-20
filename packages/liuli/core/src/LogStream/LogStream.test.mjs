@@ -4,7 +4,7 @@ import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 import { ansiRuns, ansiText } from './ansi.ts';
 
-const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
+const wire = value => JSON.parse(JSON.stringify(value));
 const list = screen => screen.getByTestId('build-list');
 const anchor = screen => wire(list(screen).props.listAnchor);
 // The keys of the lines shown; the List draws rows only as they come into view.
@@ -56,17 +56,16 @@ test('Live: the level toggles and the search narrow the lines, the search marks 
   assert.equal(textOf(screen.getByTestId('build-empty')), 'No lines match');
 });
 
-test('Live: at the end it follows new lines; read up, it holds and counts them, and the button goes back', async () => {
+test('Live: the List follows at its end; read up, it counts new lines, and the button goes back', async () => {
   const screen = await renderExample('LogStream/LogStream', 'Live');
-  assert.equal(anchor(screen).index, 23);
+  assert.equal(anchor(screen), 'end');
+  assert.throws(() => screen.getByTestId('build-latest'));
+  screen.fire(list(screen), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at: false, reason: 'scroll' }));
   screen.press(screen.getByTestId('write'));
-  assert.equal(anchor(screen).index, 27);
-  screen.fire(list(screen), 'scrollEdgeAction', JSON.stringify({ edge: 'end', at: false }));
-  screen.press(screen.getByTestId('write'));
-  assert.equal(anchor(screen).index, 27);
+  assert.equal(anchor(screen), 'end');
   assert.equal(screen.getByTestId('build-latest').props.ariaLabel, 'Jump to the latest line, 4 new');
   screen.press(screen.getByTestId('build-latest'));
-  assert.equal(anchor(screen).index, 31);
+  assert.equal(wire(list(screen).props.listScroll).end, true);
 });
 
 test('Live: scrolled down from the first line, the top edge fades; back at it, it is sharp', async () => {

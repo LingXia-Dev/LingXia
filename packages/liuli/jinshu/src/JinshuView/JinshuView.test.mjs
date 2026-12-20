@@ -400,8 +400,8 @@ test('scrollable: a long document builds only the rows near the screen, and a ju
   assert.equal(screen.lastRender().components < 40, true);
 
   screen.press(screen.getByTestId('jump'));
-  const anchor = wired(list().props.listAnchor);
-  assert.deepEqual([anchor.index, anchor.align], [701, 'start'], 'the row of b700, after the title row');
+  const request = wired(list().props.listScroll);
+  assert.deepEqual([request.index, request.align], [701, 'start'], 'the row of b700, after the title row');
   // Native picks the window around the anchor; the rows there are built, block 700 among them.
   const window = { start: 699, end: 705, leading: 699 * 60, trailing: 96 * 60 };
   const rows = decode(screen.host.__lingxiaPrepareWindows({ [list().props.listId]: window }));
@@ -439,5 +439,5 @@ export function render() {
   const anchor = () => wired(screen.getByTestId('r-list').props.listAnchor);
   assert.deepEqual({ ...anchor() }, { index: 251, align: 'start' }, 'opens at b250');
   screen.press(screen.getByTestId('r-resume'));
-  assert.equal(anchor().index, 121, 'Continue goes to b120');
+  assert.equal(wired(screen.getByTestId('r-list').props.listScroll).index, 121, 'Continue goes to b120');
 });

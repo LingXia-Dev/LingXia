@@ -12,7 +12,8 @@ type Message = View['data']['messages'][number];
 export function render({ data, actions }: View) {
   const draft = useLocal('');
   const list = data.messages;
-  // Keeps the newest message in view as each arrives, unless the reader has scrolled up.
+  // The List keeps the newest message in view as each arrives, unless the reader has scrolled up;
+  // the hook counts what arrived meanwhile. Another conversation is another list: key it by its thread.
   const scroll = useFollowLatest(list, message => message.id);
   const sameWriter = (a: Message | undefined, b: Message) => a !== undefined && a.mine === b.mine;
   const send = (text: string) => {
@@ -35,12 +36,8 @@ export function render({ data, actions }: View) {
           <EmptyState title={t('__KEY__.empty')} description={t('__KEY__.emptyHelp', { name: data.contact })} className="grow" />
         ) : (
           <List
+            {...scroll.list}
             aria-label={t('__KEY__.messages', { name: data.contact })}
-            items={list}
-            getKey={message => message.id}
-            ref={scroll.ref}
-            anchor={scroll.anchor}
-            scrollEdgeAction={scroll.scrollEdgeAction}
             renderItem={(message, index) => {
               // A bubble joins the one beside it when the same person wrote both.
               const startsRun = !sameWriter(list[index - 1], message);

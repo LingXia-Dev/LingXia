@@ -12067,7 +12067,7 @@
       "status": "preview",
       "since": "2026-11-27",
       "summary": "Back to the newest message",
-      "description": "`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `ref`, `anchor` and `scrollEdgeAction` to the List, and put the button after the List in the box that holds both.",
+      "description": "Following is the List's own: `useFollowLatest(items, getKey)` gives it `anchor=\"end\"`, so it stays at its end as rows arrive, grow or are measured, holds the reader's row once they scroll up, and follows again once it is back at its end. The hook reports whether the List is at its end and counts the rows that arrived since it left; spread its `list` onto the List. JumpToLatest shows only while the List is away from its end: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Put it after the List in the box that holds both. Pass a `scrollEdgeAction` option to hear the edges too, such as the start to load older messages. A different conversation is a different list: key it by its thread.",
       "keywords": [
         "scroll to bottom",
         "jump to latest",
@@ -12083,9 +12083,15 @@
       "props": [
         {
           "name": "scroll",
-          "type": "FollowLatest",
+          "type": "JumpToLatestScroll",
           "required": true,
           "description": "The List's `useFollowLatest`."
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many are new, on the badge and in the default label, for a count of its own, such as unread messages only. Defaults to `scroll.unseen`."
         },
         {
           "name": "label",
@@ -12109,40 +12115,28 @@
       "otherProps": {
         "FollowLatest": [
           {
-            "name": "ref",
-            "type": "ListHandle",
+            "name": "list",
+            "type": "{ items: readonly T[]; getKey: (item: T, index: number) => string; ref: ListHandle; anchor: \"end\"; scrollEdgeAction: (event: ScrollEdgeEvent) => void | Promise<unknown>; }",
             "required": true,
-            "description": "The List's handle, for `jumpToLatest`."
-          },
-          {
-            "name": "anchor",
-            "type": "{ index: number; align: \"end\"; }",
-            "required": true,
-            "description": "None while the List is empty."
-          },
-          {
-            "name": "scrollEdgeAction",
-            "type": "(event: ScrollEdgeEvent) => void | Promise<unknown>",
-            "required": true,
-            "description": ""
+            "description": "Spread onto the List."
           },
           {
             "name": "atEnd",
             "type": "boolean",
             "required": true,
-            "description": "The newest message is in view."
+            "description": "The List is at its end; true when empty."
           },
           {
             "name": "unseen",
             "type": "number",
             "required": true,
-            "description": "Messages that arrived while the reader was further up."
+            "description": "Rows that arrived since it left the end."
           },
           {
             "name": "jumpToLatest",
-            "type": "() => void",
+            "type": "(options?: { durationMs?: number | undefined; } | undefined) => void",
             "required": true,
-            "description": "Scrolls to the newest message."
+            "description": "Goes to the newest row; the List follows from there."
           }
         ]
       },
@@ -12193,12 +12187,12 @@
         {
           "name": "Follow",
           "title": "A conversation that follows new messages, with the button while reading up",
-          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          ref={scroll.ref}\n          anchor={scroll.anchor}\n          scrollEdgeAction={scroll.scrollEdgeAction}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
+          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          {...scroll.list}\n          aria-label=\"Messages\"\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
       "limits": [
-        "It counts messages, not unread ones; a list with read state counts those itself and passes `label`."
+        "It counts rows, not unread messages; a list with read state counts those itself and passes `count`."
       ],
       "theming": {
         "classProps": [

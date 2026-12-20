@@ -96,8 +96,10 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
   const needle = query.value.trim();
   const lower = needle.toLowerCase();
   const shown = held.filter(entry => levels.value.includes(entry.level) && (lower === '' || ansiText(entry.text).toLowerCase().includes(lower)));
-  const scroll = useFollowLatest(shown, entry => entry.id);
   const atTop = useLocal(true);
+  const scroll = useFollowLatest(shown, entry => entry.id, {
+    scrollEdgeAction: event => { if (event.edge === 'start') atTop.set(event.at); },
+  });
   const waiting = items.length - held.length;
   const clock = hasTimestamps ? clockOf(env.language, env.timeZone) : null;
   const timeOf = (time: number) => `${clock!.format(time)}.${String(((time % 1000) + 1000) % 1000).padStart(3, '0')}`;
@@ -159,21 +161,14 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
           <text className={r.empty.base} data-testid={sub('empty')}>{empty}</text>
         ) : (
           <List
+            {...scroll.list}
             aria-label={label}
-            items={shown}
-            getKey={entry => entry.id}
-            ref={scroll.ref}
-            anchor={scroll.anchor}
-            scrollEdgeAction={event => {
-              if (event.edge === 'start') atTop.set(event.at);
-              return scroll.scrollEdgeAction(event);
-            }}
             renderItem={row}
             className={cx(r.list.base, !atTop.value && r.list.more)}
             data-testid={sub('list')}
           />
         )}
-        {empty === null && <JumpToLatest scroll={scroll} label={liuliText('@liuli.log.latest', { count: scroll.unseen })} data-testid={sub('latest')} />}
+        <JumpToLatest scroll={scroll} label={liuliText('@liuli.log.latest', { count: scroll.unseen })} data-testid={sub('latest')} />
       </view>
     </view>
   );

@@ -55,13 +55,9 @@ export function Content() {
         </view>
         <view className="grow basis-0 min-h-0">
         <List
+          // The List keeps the newest message in view as each one arrives, unless the reader is further up.
+          {...scroll.list}
           aria-label={t('content.conversation.messagesWith', { name: 'Kai Chen' })}
-          items={list}
-          getKey={entry => entry.id}
-          // The newest message is kept in view as each one arrives, unless the reader is further up.
-          ref={scroll.ref}
-          anchor={scroll.anchor}
-          scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={(entry, index) => {
             if (entry.kind === 'day') return <Divider label={t(entry.label)} className="py-2" />;
             const [before, after] = [list[index - 1], list[index + 1]];

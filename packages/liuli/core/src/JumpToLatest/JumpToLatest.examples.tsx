@@ -15,12 +15,8 @@ export function Follow() {
     <view className="gap-3">
       <view className="h-80 overflow-hidden rounded-container border border-line bg-canvas">
         <List
+          {...scroll.list}
           aria-label="Messages"
-          items={list}
-          getKey={message => message.id}
-          ref={scroll.ref}
-          anchor={scroll.anchor}
-          scrollEdgeAction={scroll.scrollEdgeAction}
           renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className="pb-1" data-testid={`message-${message.id}`} />}
           className="grow basis-0 min-h-0 px-3 pt-3"
           data-testid="messages"

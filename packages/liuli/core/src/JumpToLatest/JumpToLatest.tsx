@@ -4,56 +4,81 @@ import { Glyph } from '../internal/Glyph';
 import { jumpToLatestRecipe as r } from './JumpToLatest.recipe';
 import { dataOf } from '../internal/data';
 
-/** A growing List's place: pass `ref`, `anchor` and `scrollEdgeAction` to the List, the whole to a JumpToLatest. */
-export interface FollowLatest {
-  /** The List's handle, for `jumpToLatest`. */
-  ref: ListHandle;
-  /** None while the List is empty. */
-  anchor: { index: number; align: 'end' } | undefined;
-  scrollEdgeAction: (event: ScrollEdgeEvent) => void | Promise<unknown>;
-  /** The newest message is in view. */
-  atEnd: boolean;
-  /** Messages that arrived while the reader was further up. */
-  unseen: number;
-  /** Scrolls to the newest message. */
-  jumpToLatest: () => void;
+/** What `useFollowLatest` reports of a List anchored at its end. */
+export interface FollowLatest<T> {
+  /** Spread onto the List. */
+  readonly list: {
+    items: readonly T[];
+    getKey: (item: T, index: number) => string;
+    ref: ListHandle;
+    anchor: 'end';
+    scrollEdgeAction: (event: ScrollEdgeEvent) => void | Promise<unknown>;
+  };
+  /** The List is at its end; true when empty. */
+  readonly atEnd: boolean;
+  /** Rows that arrived since it left the end. */
+  readonly unseen: number;
+  /** Goes to the newest row; the List follows from there. */
+  jumpToLatest(options?: { durationMs?: number }): void;
 }
 
 /**
- * Keeps a List on its newest row, such as a conversation's last message or a log's last line, as rows
- * arrive while the reader is there, and holds still while they read further up, counting what arrives
- * meanwhile. `items` are the List's rows and `getKey` names each, so rows dropped from the start or a
- * conversation swapped out keep the count right.
+ * Following is the List's own (`anchor="end"`); the hook reports whether it is at its end and counts
+ * what arrived since it left. A row already in view at the end is not held: the list is at its end and
+ * keeps following. Key the conversation by its thread.
  */
-export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => string): FollowLatest {
+export function useFollowLatest<T>(
+  items: readonly T[],
+  getKey: (item: T, index: number) => string,
+  options?: {
+    /** Hears every scroll edge, such as `start` to load older rows; what it returns, such as the load's Promise, is what the List receives. */
+    scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
+  },
+): FollowLatest<T> {
   const count = items.length;
-  const following = useLocal(true);
-  const newestKey = count === 0 ? null : getKey(items[count - 1]);
-  // The newest row the reader has seen, by key.
-  const seen = useLocal<string | null>(newestKey);
   const ref = useList();
-  const atEnd = following.value;
-  const seenAt = atEnd || seen.value === null ? -1 : items.findIndex(item => getKey(item) === seen.value);
-  // A seen row that is gone (the rows were swapped or cleared) leaves nothing to hold: follow the end.
-  const held = seenAt < 0 ? count - 1 : seenAt;
+  // The List's last end edge, whatever moved it; it opens at its end.
+  const end = useLocal(true);
+  // The newest row when the List left its end, by key.
+  const seen = useLocal<string | null>(null);
+  const atEnd = count === 0 || end.value;
+  let unseen = 0;
+  if (!atEnd) {
+    // Counted back from the newest row; once the seen row is gone, every row is new.
+    let at = count - 1;
+    while (at >= 0 && getKey(items[at], at) !== seen.value) at--;
+    unseen = at < 0 ? count : count - 1 - at;
+  }
+  const newest = count === 0 ? null : getKey(items[count - 1], count - 1);
+  const onEdge = options?.scrollEdgeAction;
   return {
-    ref,
-    // At the end every new message moves the anchor, so the List follows; further up it stays put, index and all.
-    anchor: count === 0 ? undefined : { index: Math.max(0, held), align: 'end' },
-    scrollEdgeAction: event => {
-      if (event.edge !== 'end') return;
-      following.set(event.at);
-      seen.set(newestKey);
+    list: {
+      items,
+      getKey,
+      ref,
+      anchor: 'end',
+      scrollEdgeAction: event => {
+        if (event.edge === 'end' && event.at !== end.value) {
+          if (!event.at) seen.set(newest);
+          end.set(event.at);
+        }
+        return onEdge?.(event);
+      },
     },
     atEnd,
-    unseen: atEnd ? 0 : count - 1 - held,
-    jumpToLatest: () => { seen.set(newestKey); ref.scrollToIndex(Math.max(0, count - 1), { align: 'end' }); },
+    unseen,
+    jumpToLatest: options => ref.scrollToEnd(options),
   };
 }
 
+/** What JumpToLatest reads from a `useFollowLatest`. */
+export type JumpToLatestScroll = Pick<FollowLatest<unknown>, 'atEnd' | 'unseen' | 'jumpToLatest'>;
+
 export interface JumpToLatestProps {
   /** The List's `useFollowLatest`. */
-  scroll: FollowLatest;
+  scroll: JumpToLatestScroll;
+  /** How many are new, on the badge and in the default label, for a count of its own, such as unread messages only. Defaults to `scroll.unseen`. */
+  count?: number;
   /** The button's name. Defaults to "Jump to the latest message" in the page's language, with the count of new ones. */
   label?: string;
   className?: string;
@@ -61,16 +86,16 @@ export interface JumpToLatestProps {
 }
 
 /**
- * Shown while the reader is up the List: a button at the end corner over its bottom that goes
+ * Shown while the List is away from its end: a button at the end corner over its bottom that goes
  * back to the newest message, with how many arrived meanwhile. Put it after the List in a box that holds both.
  */
-export function JumpToLatest({ scroll, label, className, 'data-testid': testId, ...attributes }: JumpToLatestProps) {
+export function JumpToLatest({ scroll, count, label, className, 'data-testid': testId, ...attributes }: JumpToLatestProps) {
   if (scroll.atEnd) return null;
-  const { unseen } = scroll;
+  const unseen = count ?? scroll.unseen;
   return (
     <button
       aria-label={label ?? liuliText('@liuli.conversation.latest', { count: unseen })}
-      onClick={scroll.jumpToLatest}
+      onClick={() => scroll.jumpToLatest()}
       data-testid={testId} {...dataOf(attributes)}
       className={cx(r.root.base, className)}
     >
