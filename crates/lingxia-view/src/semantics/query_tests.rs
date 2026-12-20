@@ -1285,3 +1285,26 @@ fn query_within_scopes_to_a_single_parent_and_keeps_global_indices() {
         .unwrap();
     assert_eq!(missing["count"], 0);
 }
+
+#[test]
+fn a_match_under_the_top_bars_that_no_scroll_moves_names_the_inset() {
+    // An `absolute inset-0` page layer starts at the page's edge, under its top inset.
+    let mut i = interaction(
+        "h('page',{},h('scroll',{style:{flexGrow:1}},h('view',{style:{height:900}})),h('view',{style:{position:'absolute',top:0,left:0,right:0,bottom:0}},h('view',{style:{flexDirection:'row',height:40}},h('button',{'data-testid':'back',onClick(){}},'Back'))))",
+    );
+    i.set_obscured([[58.6, 0.0, 34.0, 0.0], [58.6, 0.0, 34.0, 0.0]]);
+    let refused = i
+        .automate(
+            "[data-testid=\"back\"]",
+            None,
+            AutomationAct::ScrollIntoView,
+            false,
+            PageTicket::new(1),
+        )
+        .unwrap_err();
+    assert!(refused.contains("no scroll brings"), "{refused}");
+    assert!(
+        refused.contains("under the top inset (59 px covered); lay it out with `fixed`, which stays inside the bars"),
+        "{refused}"
+    );
+}

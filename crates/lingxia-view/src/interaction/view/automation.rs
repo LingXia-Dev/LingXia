@@ -100,6 +100,33 @@ fn control_ancestor(frame: &super::PresentedFrame, node: usize) -> Option<usize>
         .map(|(index, _)| index)
 }
 
+/// The covered root edge (`obscured` is top, right, bottom, left) a drawn `node` lies wholly
+/// under, with that edge's inset.
+fn covering_edge(
+    frame: &super::PresentedFrame,
+    node: &crate::scene::node::NodeSnapshot,
+    obscured: [f32; 4],
+) -> Option<(&'static str, f32)> {
+    let [x, y, w, h] = node.visible_bounds;
+    let [width, height] = frame
+        .nodes
+        .first()
+        .map(|root| [root.bounds[2], root.bounds[3]])?;
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let [top, right, bottom, left] = obscured;
+    [
+        ("top", top, y + h <= top),
+        ("bottom", bottom, y >= height - bottom),
+        ("left", left, x + w <= left),
+        ("right", right, x >= width - right),
+    ]
+    .into_iter()
+    .find(|(_, inset, under)| *inset > 0.0 && *under)
+    .map(|(edge, inset, _)| (edge, inset))
+}
+
 impl ViewInteraction {
     /// The WebView query payload for `selector` over the presented frame.
     pub fn automation_query(
@@ -373,9 +400,17 @@ impl ViewInteraction {
                 )
             });
             if !moved && !in_viewport {
-                return Err(format!(
-                    "Element not interactable: no scroll brings {selector} on screen"
-                ));
+                let under =
+                    node.and_then(|node| covering_edge(&frame, node, self.scroll.obscured(&frame)));
+                return Err(match under {
+                    Some((edge, inset)) => format!(
+                        "Element not interactable: no scroll brings {selector} on screen: it lies under the {edge} inset ({} px covered); lay it out with `fixed`, which stays inside the bars",
+                        inset.round()
+                    ),
+                    None => {
+                        format!("Element not interactable: no scroll brings {selector} on screen")
+                    }
+                });
             }
             return Ok(if moved {
                 vec![Effect::StopFling, Effect::Redraw]
