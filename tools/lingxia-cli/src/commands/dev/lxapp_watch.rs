@@ -5,7 +5,8 @@
 //! accepts one more directory while a standalone `lingxia dev listen` holds
 //! its connection; that root leaves when the connection closes. Build outputs
 //! (the session's under `.lingxia`, a `lingxia build`'s `dist`, `node_modules`, …) are not
-//! watched, so a rebuild cannot loop; neither are the lxapp's specs in `tests/`.
+//! watched, so a rebuild cannot loop; neither are the lxapp's specs in `tests/`. Outside the
+//! roots, the files the last build's GPU, Logic and WebView records list are watched.
 //! The `src/` of each lxapp's route crate is watched too: a saved `.rs` regenerates the native
 //! clients and type-checks the pages against them, without cargo.
 
@@ -200,18 +201,31 @@ fn is_output(path: &Path, outputs: &[PathBuf]) -> bool {
     is_ignored_path(path) || outputs.iter().any(|dir| path.starts_with(dir))
 }
 
+/// A file a linked package's build wrote that the last build compiled from (`kit/dist/x.js`):
+/// an edit, though `dist` is an output name, since that package's build, not this session,
+/// writes it.
+fn is_linked_input(
+    path: &Path,
+    external: &std::collections::BTreeMap<PathBuf, Vec<String>>,
+) -> bool {
+    !has_ignored_dir(path, &["dist"]) && external.contains_key(&super::gpu_swap::canonical(path))
+}
+
 pub(super) fn is_ignored_path(path: &Path) -> bool {
-    if path.components().any(|component| {
-        component
-            .as_os_str()
-            .to_str()
-            .is_some_and(|name| IGNORED_DIR_NAMES.contains(&name) || is_build_staging(name))
-    }) {
+    if has_ignored_dir(path, &[]) {
         return true;
     }
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(is_ignored_file_name)
+}
+
+fn has_ignored_dir(path: &Path, except: &[&str]) -> bool {
+    path.components().any(|component| {
+        component.as_os_str().to_str().is_some_and(|name| {
+            (IGNORED_DIR_NAMES.contains(&name) && !except.contains(&name)) || is_build_staging(name)
+        })
+    })
 }
 
 /// A build's `.dist.building-<pid>` / `.dist.previous-<pid>` siblings of its output.
@@ -581,7 +595,10 @@ fn run_watch(
                     }
                 }
                 for path in paths {
-                    if is_output(strip_verbatim_prefix(&path), &outputs) || !stamps.changed(&path) {
+                    let path_in = strip_verbatim_prefix(&path);
+                    if (is_output(path_in, &outputs) && !is_linked_input(path_in, &external))
+                        || !stamps.changed(&path)
+                    {
                         continue;
                     }
                     if is_host_theme(strip_verbatim_prefix(&path), &host_themes) {
@@ -1310,7 +1327,7 @@ fn external_inputs(
 ) -> std::collections::BTreeMap<PathBuf, Vec<String>> {
     let mut external: std::collections::BTreeMap<PathBuf, Vec<String>> = Default::default();
     for root in roots {
-        for file in super::gpu_swap::external_inputs(&root.path, &record(root)) {
+        for file in recorded_inputs(root, &record(root)) {
             if root_for_path(roots, &file).is_none() {
                 let apps = external.entry(file).or_default();
                 if !apps.contains(&root.app_id) {
@@ -1320,6 +1337,29 @@ fn external_inputs(
         }
     }
     external
+}
+
+/// The files `root`'s last build compiled from outside it: its GPU pages', its Logic
+/// bundle's and its WebView pages', each as its record (`gpu_record` and those beside it) lists them.
+fn recorded_inputs(root: &WatchRoot, gpu_record: &Path) -> BTreeSet<PathBuf> {
+    let mut files = super::gpu_swap::external_inputs(&root.path, gpu_record);
+    let read = |kind: &str| fs::read_to_string(crate::lxapp::record_beside(gpu_record, kind)).ok();
+    let mut listed: Vec<String> = read("logic")
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    if let Some(pages) = read("webview").and_then(|text| {
+        serde_json::from_str::<std::collections::BTreeMap<String, Vec<String>>>(&text).ok()
+    }) {
+        listed.extend(pages.into_values().flatten());
+    }
+    let inside = super::gpu_swap::canonical(&root.path);
+    files.extend(
+        listed
+            .iter()
+            .map(|file| super::gpu_swap::canonical(&root.path.join(file)))
+            .filter(|file| !file.starts_with(&inside)),
+    );
+    files
 }
 
 /// The `src/` of each route crate the roots call, and the apps that call it.
@@ -1971,6 +2011,55 @@ mod tests {
             external_inputs(&[root("guest", "guest")], &record_in_root).len(),
             0
         );
+    }
+
+    #[test]
+    fn a_linked_package_file_only_logic_or_a_webview_page_compiles_from_is_an_edit() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(temp.path()).unwrap();
+        for file in [
+            "kit/dist/time.js",
+            "kit/src/util.ts",
+            "kit/src/web.tsx",
+            "app/lxapp.ts",
+            "app/pages/a/index.tsx",
+        ] {
+            write(&base.join(file), "");
+        }
+        let root = WatchRoot {
+            app_id: "app".into(),
+            path: base.join("app"),
+        };
+        let gpu = record_in_root(&root);
+        write(&gpu, r#"{"pages/a/index.tsx":["pages/a/index.tsx"]}"#);
+        let abs = |file: &str| base.join(file).to_string_lossy().into_owned();
+        write(
+            &crate::lxapp::record_beside(&gpu, "logic"),
+            &serde_json::json!([
+                abs("app/lxapp.ts"),
+                abs("kit/dist/time.js"),
+                abs("kit/src/util.ts")
+            ])
+            .to_string(),
+        );
+        write(
+            &crate::lxapp::record_beside(&gpu, "webview"),
+            &serde_json::json!({ "pages/w/index.tsx": [abs("kit/src/web.tsx")] }).to_string(),
+        );
+        let external = external_inputs(std::slice::from_ref(&root), &record_in_root);
+        assert_eq!(
+            external.keys().cloned().collect::<Vec<_>>(),
+            [
+                base.join("kit/dist/time.js"),
+                base.join("kit/src/util.ts"),
+                base.join("kit/src/web.tsx"),
+            ]
+        );
+        // A linked package's build output is what its importers compile from: a rebuilt
+        // `dist` is an edit, though the lxapp's own `dist` never is.
+        assert!(is_linked_input(&base.join("kit/dist/time.js"), &external));
+        assert!(!is_linked_input(&base.join("kit/dist/other.js"), &external));
+        assert!(!is_linked_input(&base.join("app/dist/time.js"), &external));
     }
 
     #[test]

@@ -143,6 +143,12 @@ last synced (at launch, a restart, or a swap or page reload every page took);
 an app owing a reload (stale) or whose sync is unknown (a deferred or failed
 restart) always restarts.
 
+Outside its roots the watcher hears exactly the files the last build's three
+records list (GPU pages, Logic, WebView pages), a linked package's `dist`
+included; `node_modules`, `.lingxia` and the lxapp's own outputs stay unheard.
+A package that ships from `dist` reaches the app only once its `dist` is
+rebuilt: the session builds stale members only at start.
+
 A new session ends only a leftover Runner whose owner is gone; while the owner
 lives it refuses before building, naming that session. Takeover within one
 instance tells the old session who replaced it. Runner data lives under
