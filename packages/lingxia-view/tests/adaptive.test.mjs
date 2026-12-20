@@ -39,6 +39,70 @@ test('regular: variant follows env.sizeClass and nearest SizeClassScope', async 
   assert.equal(byId(compactNodes, 'outer').props.gridTemplateColumns, 'repeat(1, minmax(0, 1fr))');
 });
 
+test('a <dialog> opened inside a SizeClassScope takes the window\'s size class; a scope inside it still applies', async () => {
+  reset();
+  configureClasses(await compileUtilities(['flex-col', 'regular:flex-row']));
+
+  function Actions({ testId }) {
+    const env = useEnv();
+    return h('view', { 'data-testid': testId, className: 'flex-col regular:flex-row' },
+      h('text', { 'data-testid': `${testId}-sc` }, env.sizeClass));
+  }
+
+  const view = () => h('page', {},
+    h(SizeClassScope, { value: 'compact' },
+      h('view', {},
+        h(Actions, { testId: 'opener' }),
+        h('dialog', { open: true, 'aria-label': 'Confirm' },
+          h(Actions, { testId: 'actions' }),
+          h(SizeClassScope, { value: 'compact' }, h(Actions, { testId: 'inner' }))))),
+  );
+
+  const nodes = render(view, { sizeClass: 'regular', viewport: { width: 1280, height: 800 } });
+  assert.equal(byId(nodes, 'opener-sc').text, 'compact');
+  assert.equal(byId(nodes, 'actions-sc').text, 'regular');
+  assert.equal(byId(nodes, 'actions').props.flexDirection, 'row');
+  assert.equal(byId(nodes, 'inner-sc').text, 'compact');
+  assert.equal(byId(nodes, 'inner').props.flexDirection, 'column');
+});
+
+test('SizeClassScope value="page" reads the page\'s size class under a compact scope; a scope inside it still applies', async () => {
+  reset();
+  configureClasses(await compileUtilities(['flex-col', 'regular:flex-row']));
+  function Actions({ testId }) {
+    return h('view', { 'data-testid': testId, className: 'flex-col regular:flex-row' },
+      h('text', { 'data-testid': `${testId}-sc` }, useEnv().sizeClass));
+  }
+  const view = () => h('page', {},
+    h(SizeClassScope, { value: 'compact' },
+      h('view', {},
+        h(Actions, { testId: 'pane' }),
+        h(SizeClassScope, { value: 'page' },
+          h('view', {},
+            h(Actions, { testId: 'page' }),
+            h(SizeClassScope, { value: 'compact' }, h(Actions, { testId: 'inner' })))))));
+  const nodes = render(view, { sizeClass: 'regular', viewport: { width: 1280, height: 800 } });
+  assert.equal(byId(nodes, 'pane-sc').text, 'compact');
+  assert.equal(byId(nodes, 'page-sc').text, 'regular');
+  assert.equal(byId(nodes, 'page').props.flexDirection, 'row');
+  assert.equal(byId(nodes, 'inner-sc').text, 'compact');
+  assert.equal(byId(nodes, 'inner').props.flexDirection, 'column');
+  // With no outer scope it changes nothing.
+  const bare = render(() => h('page', {}, h(SizeClassScope, { value: 'page' }, h(Actions, { testId: 'bare' }))), { sizeClass: 'compact', viewport: { width: 390, height: 800 } });
+  assert.equal(byId(bare, 'bare-sc').text, 'compact');
+});
+
+test('a <dialog> element\'s own regular: classes read the page\'s size class, not its opener\'s scope', async () => {
+  reset();
+  configureClasses(await compileUtilities(['flex-col', 'regular:flex-row']));
+  const view = () => h('page', {},
+    h(SizeClassScope, { value: 'compact' },
+      h('dialog', { open: true, 'aria-label': 'Confirm', 'data-testid': 'panel', className: 'flex-col regular:flex-row' },
+        h('text', {}, 'x'))));
+  const nodes = render(view, { sizeClass: 'regular', viewport: { width: 1280, height: 800 } });
+  assert.equal(byId(nodes, 'panel').props.flexDirection, 'row');
+});
+
 test('a recalled component restyles when the SizeClassScope its regular: classes read changes', async () => {
   reset();
   configureClasses(await compileUtilities(['grid', 'grid-cols-1', 'regular:grid-cols-2']));

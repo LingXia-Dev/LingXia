@@ -240,6 +240,21 @@ test('a side panel with labelHidden keeps the label as the name without a title,
   assert.equal(close.parent.props.justify, 'end');
 });
 
+test('a side panel opened inside a compact scope on a wide window stays a side panel, with no grabber or drag', async () => {
+  const screen = await renderPage(`
+    import { Dialog } from '@liulidesign/core/Dialog';
+    import { SizeClassScope } from '@lingxia/view';
+    export function render() {
+      return <page><SizeClassScope value="compact"><view>
+        <Dialog placement="end" open onOpenChange={() => {}} label="Inspector" data-testid="inspector"><text>Body</text></Dialog>
+      </view></SizeClassScope></page>;
+    }`, wide);
+  const panel = screen.getByTestId('inspector');
+  assert.equal(panel.props.drag, undefined);
+  assert.equal(screen.queryAll(node => node.props.ariaHidden && node.parent === panel && node.children.length === 0).length, 0, 'no grabber');
+  assert.deepEqual([panel.props.heightPercent, panel.props.marginInlineStart, panel.props.marginInlineEnd], [100, 'auto', 0], 'full height on the end edge');
+});
+
 test('Filters: on a compact window the side panel comes up from the bottom, as a sheet that drags off, its close button kept', async () => {
   const screen = await renderExample('Dialog/Dialog', 'Filters', phone);
   screen.press(screen.getByTestId('filters-open'));
@@ -373,6 +388,22 @@ const actionsOf = screen => {
     stacked: () => [footer().props.flexDirection === 'column', cancel().props.grow === 1, confirm().props.grow === 1, footer().children.map(node => node.testId).join(' ')],
   };
 };
+
+test('AlertDialog opened from a compact scope in a wide window keeps its actions in one row at their own width', async () => {
+  const screen = await renderPage(`
+    import { AlertDialog } from '@liulidesign/core/AlertDialog';
+    import { SizeClassScope } from '@lingxia/view';
+    export function render() {
+      return <page><SizeClassScope value="compact"><view>
+        <AlertDialog open onOpenChange={() => {}} label="Change the address?" confirmLabel="Change address" data-testid="address" />
+      </view></SizeClassScope></page>;
+    }
+  `, wide);
+  const { footer, stacked } = actionsOf(screen);
+  // Not shared: the footer is the window's, so neither Button grows to a share of the row and neither is measured to stack.
+  assert.deepEqual(stacked(), [false, false, false, row.side]);
+  assert.equal(footer().props.flexDirection, 'row');
+});
 
 test('AlertDialog on a phone: a confirm label longer than its half of the row stacks the actions, full width, the main one on top', async () => {
   const screen = await alertAt('Change address');

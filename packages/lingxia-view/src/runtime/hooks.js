@@ -14,11 +14,12 @@ const SIZE_CLASS_CONTEXT_ID = '@lingxia/view:SizeClassScope';
 const SizeClassContext = createContext(null);
 Object.defineProperty(SizeClassContext, '__lxid', { value: SIZE_CLASS_CONTEXT_ID });
 
-/** Overrides `env.sizeClass` and `regular:` class matching for its subtree. */
+/** Overrides `env.sizeClass` and `regular:` class matching for its subtree; `"page"` ends any outer scope. */
 export function SizeClassScope({ value, children }) {
-  if (value !== 'compact' && value !== 'regular')
-    throw Error('VIEW_PROP: SizeClassScope value must be "compact" or "regular"');
-  return h(SizeClassContext.Provider, { value }, children);
+  if (value !== 'compact' && value !== 'regular' && value !== 'page')
+    throw Error('VIEW_PROP: SizeClassScope value must be "compact", "regular" or "page"');
+  // A null entry masks the outer scopes, as a <dialog>'s layer does.
+  return h(SizeClassContext.Provider, { value: value === 'page' ? null : value }, children);
 }
 
 /** Active `SizeClassScope` value in the current render context chain, or undefined. */
@@ -27,6 +28,11 @@ export function scopedSizeClass(contexts = render.contexts, track = true) {
   if (!entry) return undefined;
   if (track) noteContext(SIZE_CLASS_CONTEXT_ID, SizeClassContext, entry.value);
   return entry.value;
+}
+
+/** The chain without its SizeClassScope, for a subtree laid out against the page: a <dialog>'s top layer. */
+export function pageSized(contexts) {
+  return lookup(contexts, SIZE_CLASS_CONTEXT_ID) ? { id: SIZE_CLASS_CONTEXT_ID, value: null, next: contexts } : contexts;
 }
 
 const bindings = new WeakMap();

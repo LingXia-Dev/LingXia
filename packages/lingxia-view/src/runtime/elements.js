@@ -6,7 +6,7 @@ import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
+import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead, pageSized } from './hooks.js';
 import { attachRef, editorRequest, layoutReached, scrollRequest } from './element.js';
 import { located, hostFailure } from './errors.js';
 import { pageFamily } from './fonts.js';
@@ -704,7 +704,9 @@ export function resolveNode(node, identity, depth = 0, parent = {}, site = undef
     if (expansion === null) return null;
     if (tag === 'slider' && (original.values !== undefined || (original.bind !== undefined && original.thumbLabels !== undefined))) expansion = rangeSlider(original, location);
     if (expansion) {
-      const result = resolveNode(expansion.node, identity, depth + 1, { ...parent, extra: undefined, every: undefined, sibling: undefined });
+      // A dialog covers the page, so its content reads the page's size class, not the opener's scope.
+      const contexts = tag === 'dialog' ? pageSized(parent.contexts) : parent.contexts;
+      const result = resolveNode(expansion.node, identity, depth + 1, { ...parent, contexts, extra: undefined, every: undefined, sibling: undefined });
       expansion.finish(result);
       return result;
     }

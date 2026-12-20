@@ -522,7 +522,15 @@ it as `env.insets`. One rule on every page and platform:
     hysteresis), computed from the page's own viewport, so a narrow aside in a
     `regular` window reads `compact`. Crossing the 820 dp sidebar budget never
     changes it. `<ListDetail>` and `<Split>` scope it, and `regular:` classes,
-    for a subtree through `<SizeClassScope>`; nothing else does.
+    for a subtree through `<SizeClassScope>`; nothing else does. A `<dialog>`
+    covers the page, so a scope around its opener stops at it: a dialog opened
+    inside a compact pane, or inside a scope that previews a phone frame,
+    reads the page's `sizeClass`. To show phone layout in a dialog, put the
+    `<SizeClassScope>` inside the dialog. `<SizeClassScope value="page">`
+    ends any outer scope for its subtree. A component that chooses a
+    `<dialog>`'s form from the size class wraps itself in
+    `<SizeClassScope value="page">`, since its own body still runs under the
+    opener's scope.
   - `canDock`: true while the window's size class is `regular`; false
     otherwise and before the host has reported a layout. It says nothing about
     where the page is shown; the page is not told its role or edge.

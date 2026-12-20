@@ -5808,15 +5808,18 @@ ${compose(hook, seen)}`;}
   var SizeClassContext = createContext(null);
   Object.defineProperty(SizeClassContext, "__lxid", { value: SIZE_CLASS_CONTEXT_ID });
   function SizeClassScope({ value, children }) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    if (value !== "compact" && value !== "regular")
-      throw Error('VIEW_PROP: SizeClassScope value must be "compact" or "regular"');
-    return h(SizeClassContext.Provider, { value }, children);
+    if (value !== "compact" && value !== "regular" && value !== "page")
+      throw Error('VIEW_PROP: SizeClassScope value must be "compact", "regular" or "page"');
+    return h(SizeClassContext.Provider, { value: value === "page" ? null : value }, children);
   }
   function scopedSizeClass(contexts2 = render.contexts, track2 = true) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const entry = lookup(contexts2, SIZE_CLASS_CONTEXT_ID);
     if (!entry) return void 0;
     if (track2) noteContext(SIZE_CLASS_CONTEXT_ID, SizeClassContext, entry.value);
     return entry.value;
+  }
+  function pageSized(contexts2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    return lookup(contexts2, SIZE_CLASS_CONTEXT_ID) ? { id: SIZE_CLASS_CONTEXT_ID, value: null, next: contexts2 } : contexts2;
   }
   var bindings = /* @__PURE__ */ new WeakMap();
   function cellOf(binding) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -16173,7 +16176,8 @@ ${compose(hook, seen)}`;}
       if (expansion === null) return null;
       if (tag === "slider" && (original.values !== void 0 || original.bind !== void 0 && original.thumbLabels !== void 0)) expansion = rangeSlider(original, location2);
       if (expansion) {
-        const result2 = resolveNode(expansion.node, identity2, depth + 1, { ...parent, extra: void 0, every: void 0, sibling: void 0 });
+        const contexts2 = tag === "dialog" ? pageSized(parent.contexts) : parent.contexts;
+        const result2 = resolveNode(expansion.node, identity2, depth + 1, { ...parent, contexts: contexts2, extra: void 0, every: void 0, sibling: void 0 });
         expansion.finish(result2);
         return result2;
       }

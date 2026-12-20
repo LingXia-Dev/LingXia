@@ -1,4 +1,4 @@
-import { cx, useContext, useEnv, useId, useLocal, type Child } from '@lingxia/view';
+import { cx, SizeClassScope, useContext, useEnv, useId, useLocal, type Child } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
@@ -142,7 +142,12 @@ export function Dialog(props: DialogProps) {
   return panel(props, false);
 }
 
+// A dialog covers the page, but this body runs under its opener's scope: its form follows the page's size class.
 function panel(props: DialogProps, isAlert: boolean) {
+  return <SizeClassScope value="page"><Panel props={props} isAlert={isAlert} /></SizeClassScope>;
+}
+
+function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
   const {
     open, onOpenChange, label, labelHidden = false, description, children, contentScrolls = false, actions, headerEnd,
     closeLabel = liuliText('@liuli.close'), closedBy = isAlert ? 'closerequest' : 'any', className, 'data-testid': testId,

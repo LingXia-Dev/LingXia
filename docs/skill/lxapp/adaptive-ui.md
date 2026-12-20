@@ -63,7 +63,9 @@ export function render({ data }: View) {
 - Columns and visibility by class: `grid-cols-1 regular:grid-cols-2`, `regular:hidden`.
   `regular:` follows the nearest `<SizeClassScope value>`, then `env.sizeClass`. `<Split>` sets it
   from each pane's width; `<ListDetail>` makes both panes `compact`, so `regular:` never applies inside
-  them.
+  them. A `<dialog>` takes the page's `env.sizeClass`, not its opener's scope; put a scope inside it to change that.
+  `<SizeClassScope value="page">` ends any outer scope: a component that chooses a `<dialog>`'s form from the size
+  class wraps itself in it, since its own body still runs under the opener's scope.
 - `useBackHandler(onBack, { enabled })` takes Back (never Home) while `enabled` (default true), the latest first. On
   the Control app's first page only it holds Back; a leave guard alone there lets Back background the app.
 

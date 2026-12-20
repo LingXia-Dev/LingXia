@@ -147,7 +147,10 @@ later and renders the page again.
 
 `<SizeClassScope value="compact">` gives its subtree another size class: `useEnv().sizeClass` and
 `regular:` classes inside it read `value`. A pane narrower than the window, such as the list beside a
-detail, lays out as the phone layout it is.
+detail, lays out as the phone layout it is. A `<dialog>` covers the page, so it reads the page's size
+class, not a scope around its opener; a popover is anchored to its opener and keeps the opener's.
+`<SizeClassScope value="page">` ends any outer scope: a component that picks a `<dialog>`'s form from
+the size class wraps itself in it, since its own body still runs under the opener's scope.
 
 ### Bleeding to the screen edge
 

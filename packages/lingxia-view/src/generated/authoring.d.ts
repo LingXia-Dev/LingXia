@@ -1055,8 +1055,8 @@ export interface HingeRect extends Rect {
 /** Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts. */
 export type BleedEdge = boolean | "top" | "bottom" | "horizontal";
 
-/** Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`). */
-export declare function SizeClassScope(props: { value: "compact" | "regular"; key?: string | number; children?: JSX.Element | null | false }): JSX.Element;
+/** Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`); `"page"` ends any outer scope, so the subtree reads the page's own. */
+export declare function SizeClassScope(props: { value: "compact" | "regular" | "page"; key?: string | number; children?: JSX.Element | null | false }): JSX.Element;
 
 /** While `enabled` (by default), Back calls `onBack` instead of leaving; the newest handler wins, and Home is never caught. */
 export declare function useBackHandler(onBack: () => void, options?: { enabled?: boolean }): void;

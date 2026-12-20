@@ -831,15 +831,15 @@
       "path": "SizeClassScope",
       "kind": "component",
       "entry": "@lingxia/view",
-      "summary": "Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`).",
-      "description": "Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`).",
+      "summary": "Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`); `\"page\"` ends any outer scope, so the subtree reads the page's own.",
+      "description": "Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`); `\"page\"` ends any outer scope, so the subtree reads the page's own.",
       "signatures": [
         {
-          "text": "SizeClassScope(props: { value: \"compact\" | \"regular\"; key?: string | number; children?: JSX.Element | null | false }): JSX.Element",
+          "text": "SizeClassScope(props: { value: \"compact\" | \"regular\" | \"page\"; key?: string | number; children?: JSX.Element | null | false }): JSX.Element",
           "parameters": [
             {
               "name": "props",
-              "type": "{ value: \"compact\" | \"regular\"; key?: string | number; children?: JSX.Element | null | false }",
+              "type": "{ value: \"compact\" | \"regular\" | \"page\"; key?: string | number; children?: JSX.Element | null | false }",
               "required": true
             }
           ],
