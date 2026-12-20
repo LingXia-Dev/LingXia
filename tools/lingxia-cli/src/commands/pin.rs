@@ -68,6 +68,14 @@ pub fn execute(args: PinArgs) -> Result<i32> {
     let root = crate::commands::project_upgrade::find_project_root().context(
         "no LingXia project here: run `lingxia pin` inside a project (lingxia.yaml or lxapp.json)",
     )?;
+    pin_project(&root, args)
+}
+
+fn pin_project(root: &Path, args: PinArgs) -> Result<i32> {
+    let root = root.to_path_buf();
+    if !args.no_local {
+        pin::require_root_workspace(&root, pin::LayoutUse::Pin)?;
+    }
     if args.check {
         return check(&root);
     }
@@ -220,7 +228,11 @@ pub fn execute(args: PinArgs) -> Result<i32> {
     for change in changed {
         println!("  {change}");
     }
-    println!("Commit lingxia.lock, Cargo.toml and Cargo.lock.");
+    if manifest.is_file() {
+        println!("Commit lingxia.lock, Cargo.toml and Cargo.lock.");
+    } else {
+        println!("Commit lingxia.lock.");
+    }
     Ok(0)
 }
 
@@ -331,5 +343,42 @@ fn check(root: &Path) -> Result<i32> {
             println!("{} {problem}", "drift".red());
         }
         Ok(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_native_crate_that_is_its_own_workspace_is_refused_before_anything_is_written() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::write(root.join("lingxia.yaml"), "name: old\n").unwrap();
+        fs::create_dir_all(root.join("native/src")).unwrap();
+        fs::write(
+            root.join("native/Cargo.toml"),
+            "[package]\nname = \"old\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nlingxia = \"~0.32.0\"\n\n[workspace]\n\n[profile.release]\nlto = true\n",
+        )
+        .unwrap();
+        fs::write(root.join("native/src/lib.rs"), "").unwrap();
+        let error = pin_project(
+            root,
+            PinArgs {
+                reference: Some("0123456789abcdef0123456789abcdef01234567".into()),
+                git: Some(root.join("no-such-repo").to_string_lossy().into_owned()),
+                check: false,
+                no_local: false,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            "native/Cargo.toml is its own workspace, so pin has no root Cargo.toml to patch; make the project root the workspace, as `lingxia new` does: a root Cargo.toml with `[workspace]`, `members = [\"native\"]` (with \"windows\" too for a Windows host), `default-members = [\"native\"]` and `resolver = \"3\"`, then remove native/Cargo.toml's `[workspace]` and move its `[profile.*]` sections up to the root Cargo.toml",
+            "the refusal names what was found and the fix"
+        );
+        assert!(!root.join("lingxia.lock").exists(), "no lingxia.lock");
+        assert!(!root.join(".lingxia").exists(), "nor a checkout");
+        assert!(!root.join("Cargo.toml").exists());
     }
 }

@@ -37,6 +37,8 @@ pub(crate) fn host(
     ci: bool,
     sdk_resources: bool,
 ) -> Result<()> {
+    // A pinned commit reaches cargo only through the root workspace; say so before any work.
+    crate::pin::patched_pin(project_root)?;
     let roots = host_lxapp_roots(project_root, config, platforms);
     // `lingxia:prepare` runs before dependency installation.
     for root in &roots {
