@@ -8,7 +8,7 @@ public class GpuApiProbe {
   if(!id.startsWith("api-")||id.endsWith("-section")||id.equals("api-location"))return null;
   if(id.startsWith("api-cloud-"))return "cloud";
   if(id.equals("api-stream")||id.equals("api-channel")||id.equals("api-bridge"))return "bridge";
-  if(id.equals("api-deepseek")||id.equals("api-showcase-web-sheet"))return "navigation";
+  if(id.equals("api-deepseek")||id.equals("api-showcase-web"))return "navigation";
   if(id.startsWith("api-ui-")||id.equals("api-refresh")||id.equals("api-surface"))return "interface";
   if(id.startsWith("api-system-")||id.equals("api-exit"))return "system";
   if(id.startsWith("api-media-"))return "media";

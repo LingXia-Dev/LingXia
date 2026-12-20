@@ -183,6 +183,14 @@
     "defaultMessage": "Default browser",
     "description": "Where to open a website: the system browser."
   },
+  "api.openIn.default": {
+    "defaultMessage": "Default",
+    "description": "Where to open an app: its own default opening."
+  },
+  "api.openIn.sheet": {
+    "defaultMessage": "Bottom sheet",
+    "description": "Where to open an app: a bottom sheet over this one."
+  },
   "api.openIn.self": {
     "defaultMessage": "This window",
     "description": "Where to open a website: here."
@@ -190,10 +198,6 @@
   "api.openPageFailed": {
     "defaultMessage": "Unable to open the page. Please try again.",
     "description": "Toast when opening a website fails."
-  },
-  "api.showcaseWebSheet": {
-    "defaultMessage": "Open Showcase Web Chat as a sheet",
-    "description": "API list entry (api-showcase-web-sheet): opens the WebView showcase's chat page as a 70% bottom sheet on phones, full screen elsewhere."
   },
   "api.refresh": {
     "defaultMessage": "Pull to refresh",
@@ -213,7 +217,7 @@
   },
   "api.showcaseWeb": {
     "defaultMessage": "Open Showcase Web",
-    "description": "API list entry (api-showcase-web): opens the bundled WebView showcase lxapp."
+    "description": "API list entry (api-showcase-web): asks how to open the bundled WebView showcase lxapp: its default opening, or its chat page as a bottom sheet (70% on phones, full screen elsewhere)."
   },
   "api.stream": {
     "defaultMessage": "Stream",

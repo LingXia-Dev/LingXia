@@ -4,7 +4,7 @@ import { Card } from '@liulidesign/core/Card';
 import { Icon, type IconName } from '@liulidesign/core/Icon';
 import type { View } from './$types';
 
-type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; openChatSheet(): unknown; website(): unknown; exit(): unknown };
+type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; showcaseWeb(): unknown; website(): unknown; exit(): unknown };
 // An entry either opens a page (`LinkTarget`) or runs an action that decides for itself.
 type Go = LinkTarget | ((runs: Runs) => unknown);
 type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean };
@@ -33,8 +33,7 @@ export const groups: Group[] = [
       entry('api-liuli-gallery', 'api.liuliGallery', r => r.open({ app: 'liuli-gallery' })),
       entry('api-jinshu-showcase', 'api.jinshuShowcase', r => r.open({ app: 'jinshu-showcase' })),
       entry('api-lingxia-game', 'api.lingxiaGame', r => r.open({ app: 'lingxia-game' })),
-      entry('api-showcase-web', 'api.showcaseWeb', r => r.open({ app: 'lingxia-showcase-web' })),
-      entry('api-showcase-web-sheet', 'api.showcaseWebSheet', r => r.openChatSheet()),
+      entry('api-showcase-web', 'api.showcaseWeb', r => r.showcaseWeb()),
     ],
   },
   {
@@ -128,11 +127,11 @@ export function render({ data, actions }: View) {
   const expanded = useLocal<Record<string, boolean>>({});
   const toggle = (id: string) => expanded.set({ ...expanded.value, [id]: !expanded.value[id] });
   const open = useAction(actions.openApp);
-  const sheet = useAction(actions.openChatSheet);
+  const showcaseWeb = useAction(actions.openShowcaseWeb);
   const website = useAction(actions.openWebsite);
   const exit = useAction(actions.exitApp);
-  const runs: Runs = { open: open.run, openChatSheet: sheet.run, website: website.run, exit: exit.run };
-  const openError = open.error ?? sheet.error;
+  const runs: Runs = { open: open.run, showcaseWeb: showcaseWeb.run, website: website.run, exit: exit.run };
+  const openError = open.error ?? showcaseWeb.error;
   const failure = openError ? errorText(openError, t('api.openAppFailed'))
     : website.error ? errorText(website.error, t('api.openPageFailed'))
       : errorText(exit.error);

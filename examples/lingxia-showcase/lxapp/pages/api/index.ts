@@ -9,12 +9,17 @@ export default definePage({
       page.update(d => { d.loadCount += 1; });
     },
     actions: {
-      openApp(target: { app: 'liuli-gallery' } | { app: 'jinshu-showcase' } | { app: 'lingxia-game' } | { app: 'lingxia-showcase-web'; page?: 'chat' }) {
+      openApp(target: { app: 'liuli-gallery' } | { app: 'jinshu-showcase' } | { app: 'lingxia-game' }) {
         return lx.nav.go(target);
       },
-      /** Showcase Web's chat as a bottom sheet over this app; the main area where hosts have no sheets. */
-      async openChatSheet() {
-        await lx.nav.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'sheet' }).opened;
+      /** Showcase Web where the person picks: its own default opening, or its chat as a bottom sheet over this app (the main area where hosts have no sheets). */
+      async openShowcaseWeb() {
+        const choice = await lx.ui.actionSheet({
+          items: [{ id: 'default', label: lx.app.t('api.openIn.default') }, { id: 'sheet', label: lx.app.t('api.openIn.sheet') }],
+        });
+        if (choice.status === 'canceled') return;
+        if (choice.id === 'sheet') await lx.nav.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'sheet' }).opened;
+        else await lx.nav.go({ app: 'lingxia-showcase-web' });
       },
       async openWebsite() {
         const choice = await lx.ui.actionSheet({
