@@ -718,7 +718,11 @@ pub fn describe(
         }),
     });
     // Set apart: one more key passes `json!`'s recursion limit.
-    described["description"] = json!(semantic.and_then(|s| s.description));
+    described["description"] = json!(
+        semantic
+            .and_then(|s| s.description)
+            .map(|description| truncate(&description, max_text).0)
+    );
     described
 }
 

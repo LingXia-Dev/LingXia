@@ -1603,13 +1603,16 @@ pub fn build_query_script_within(
       const state = el.getAttribute(name);
       return state === "true" ? true : state === "false" || state === "mixed" ? false : null;
     }};
-    // What `aria-describedby` names, in order, as the GPU renderer reads it.
-    const description = String(el.getAttribute("aria-describedby") || "").split(/\s+/)
-      .map((id) => id && document.getElementById(id))
+    // What `aria-describedby` names, in order, as the GPU renderer reads it; ids resolve in
+    // the element's own root first, so a shadow root's ids are its own. No `?.`/`??`: old
+    // WebViews run this script too.
+    const root = el.getRootNode ? el.getRootNode() : document;
+    const description = truncate(String(el.getAttribute("aria-describedby") || "").split(/\s+/)
+      .map((id) => id && ((root.getElementById && root.getElementById(id)) || document.getElementById(id)))
       .filter(Boolean)
       .map((node) => String(node.innerText || node.textContent || "").replace(/\s+/g, " ").trim())
       .filter(Boolean)
-      .join(" ");
+      .join(" "));
     const checkable = tag === "input" && (inputType === "checkbox" || inputType === "radio");
     const details = tag === "summary" ? el.parentElement : null;
     return {{
@@ -1622,7 +1625,7 @@ pub fn build_query_script_within(
       name: el.getAttribute("name"),
       role: el.getAttribute("role"),
       ariaLabel: el.getAttribute("aria-label"),
-      description: description || null,
+      description: description.value || null,
       placeholder: el.getAttribute("placeholder"),
       visible,
       inViewport,

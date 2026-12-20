@@ -1323,6 +1323,10 @@ fn a_query_reads_the_description_the_tree_gives() {
     assert_eq!(read("sync")["description"], "Uses mobile data");
     assert_eq!(read("zip")["description"], "Five digits");
     assert_eq!(read("plain")["description"], serde_json::Value::Null);
+    let clipped = i
+        .automation_query("[data-testid=\"sync\"]", None, false, Some(4))
+        .unwrap();
+    assert_eq!(clipped["description"], "Uses", "cut at the text limit");
     let tree = i.automation_tree().unwrap().to_string();
     assert!(
         tree.contains(r#""description":"Uses mobile data""#),

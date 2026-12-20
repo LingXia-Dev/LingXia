@@ -675,6 +675,10 @@ jobs:
           node --test scripts/ci/check-crate-layers.test.mjs
           cargo metadata --format-version 1 --no-deps | node scripts/ci/check-crate-layers.mjs
 
+      # The WebView page script's snapshot and the locator query script, over stand-in documents.
+      - name: Test the WebView page scripts
+        run: node --test crates/lingxia-webview/tests/page_script.test.mjs crates/lingxia-lxapp/tests/query_script.test.mjs
+
       # @lingxia/logic ships the lxapp.json schema, generated from the runtime's types.
       - name: Verify the lxapp.json schema matches its types
         run: bash scripts/schemas.sh --check
