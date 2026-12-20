@@ -158,7 +158,7 @@ function reuse(node) {
   const { pure } = list, cache = new Map();
   for (const [i, row] of list.cache) if (pure.has(i)) cache.set(i, row);
   return { ...node, children, list: { ...list, states: new Map(list.states), cache, pure: new Set(cache.keys()),
-    reusable: null, anchorChanged: false, anchorCache: null } };
+    reusable: null, request: undefined, anchorChanged: false, anchorCache: null } };
 }
 
 function keep(record) {

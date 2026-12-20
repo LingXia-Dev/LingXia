@@ -273,7 +273,10 @@ impl ViewInteraction {
                 .map_or(0.0, |last| now.saturating_sub(last).as_secs_f32().min(0.05));
             if speed != 0.0 && dt > 0.0 {
                 let offset = self.scroll.offset(&region);
-                if self.scroll.scroll_to(&region, offset + sign * speed * dt) {
+                if self
+                    .scroll
+                    .scroll_to_by_reader(&region, offset + sign * speed * dt)
+                {
                     let pointer = self.reorder.pointer().unwrap_or_default();
                     let scroll = sign * self.scroll.offset(&region);
                     self.reorder.follow(pointer, scroll);

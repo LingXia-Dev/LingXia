@@ -1,6 +1,7 @@
 use super::*;
 use crate::interaction::scroll::FIELD_REVEAL_MARGIN;
 use crate::session::state::PatchOp;
+use std::collections::HashSet;
 
 /// Where the whole data tree waits for the frame's `__lingxiaCreateView` to take it.
 const VIEW_DATA: &str = "__lingxiaViewData";
@@ -386,6 +387,23 @@ impl ViewSession {
         self.pinned_rows = pinned;
     }
 
+    /// The regions the reader or a reveal moved that no presented frame shows yet, each with
+    /// whether it is at the bottom the host shows: a list there no longer rests where it was laid
+    /// out, unless it is back at its end.
+    pub fn set_scroll_moves(&mut self, moves: HashMap<String, bool>) {
+        self.scroll_moves = moves;
+    }
+
+    /// How far measuring had moved each list's rows under the offsets the host sends.
+    pub fn set_scroll_bases(&mut self, bases: HashMap<String, (u64, f64)>) {
+        self.scroll_bases = bases;
+    }
+
+    /// The regions a host glide is moving: a shown glide not among them is over.
+    pub fn set_gliding(&mut self, gliding: HashSet<String>) {
+        self.gliding = gliding;
+    }
+
     /// Like `prepare_view_animated`, sampling at `sample` (when the frame is expected on
     /// screen). With `ahead`, the frame builds on the newest unpresented frame instead of
     /// replacing it; at most one frame may wait under it.
@@ -576,12 +594,50 @@ impl ViewSession {
                 && (self.input_dirty || self.pointer_dirty)
                 && self.input_records.is_some()
                 && self.viewport == Some((width, height, scale)));
+        let offsets_given = offsets.is_some();
         let mut offsets = offsets.unwrap_or(&self.scroll_offsets).clone();
-        // The host's offsets predate an anchor it has not shown a frame for: there the list is
-        // where this session last put it.
-        for id in crate::layout::list_layout::unsettled(&self.lists) {
+        crate::layout::list_layout::settle_moves(
+            &mut self.lists,
+            &self.scroll_moves,
+            &self.gliding,
+        );
+        // The host's offsets predate an anchor it has not shown a frame for, or the end a list
+        // rests at: there the list is where this session last put it.
+        let mut placements = HashMap::<String, crate::scene::node::Placement>::new();
+        // The host's offsets may predate measuring in frames it has not shown yet: they move by
+        // what that measuring moved.
+        for (id, (epoch, basis)) in crate::layout::list_layout::bases(&self.lists) {
+            let from = self
+                .scroll_bases
+                .get(id)
+                .filter(|(known, _)| offsets_given && *known == epoch)
+                .map(|(_, from)| *from);
+            if let Some(at) = offsets.get_mut(id)
+                && let Some(from) = from
+            {
+                *at += (basis - from) as f32;
+            }
+            let placement = placements.entry(id.clone()).or_default();
+            placement.basis = (from.unwrap_or(basis), basis);
+            placement.epoch = epoch;
+        }
+        for (id, glide) in crate::layout::list_layout::unsettled(&self.lists) {
             if let Some(offset) = self.scroll_offsets.get(id) {
                 offsets.insert(id.clone(), *offset);
+                // A glide's frames carry it; the host steps it from there.
+                if !glide {
+                    placements.entry(id.clone()).or_default().placed = Some(true);
+                }
+            }
+        }
+        for (id, end) in crate::layout::list_layout::resting_at_end(&self.lists) {
+            if !self.scroll_moves.contains_key(id)
+                && offsets
+                    .get(id)
+                    .is_some_and(|at| (at - end).abs() > crate::layout::list_layout::AT_END)
+            {
+                offsets.insert(id.clone(), end);
+                placements.entry(id.clone()).or_default().placed = Some(false);
             }
         }
         // A reveal the host has not seen yet holds; scroll input since the reveal wins, and an
@@ -708,6 +764,7 @@ impl ViewSession {
                         self.input_records.as_deref().unwrap_or_default(),
                         &display,
                     );
+                    mark_placements(&mut display, &self.lists, &placements);
                     let started = std::time::Instant::now();
                     let frame = build(display)?;
                     self.anchors = anchors;
@@ -1019,12 +1076,19 @@ impl ViewSession {
                     offsets = candidate;
                     revealed.extend(anchored);
                 }
+                // This frame's own reveals move a list off its end too.
+                let mut moves = self.scroll_moves.clone();
+                for id in revealed.keys() {
+                    moves.insert(id.clone(), false);
+                }
                 if let Some(windows) = crate::layout::list_layout::reconcile(
                     &records,
                     &mut display,
                     &mut lists,
                     &mut offsets,
                     &self.pinned_rows,
+                    &moves,
+                    &mut placements,
                 )? {
                     let win_json = serde_json::to_string(&windows).map_err(|e| e.to_string())?;
                     prepared_js = true;
@@ -1047,6 +1111,13 @@ impl ViewSession {
                 } else {
                     let applied = applied_offsets(&display);
                     let retained = Arc::clone(&display.retained);
+                    // An animation composes from the retained layout, which has no glides.
+                    let glides: Vec<_> = display
+                        .nodes
+                        .iter()
+                        .filter_map(|node| node.scroll.as_ref())
+                        .filter_map(|scroll| Some((scroll.id.clone(), scroll.glide.clone()?)))
+                        .collect();
                     let started = std::time::Instant::now();
                     let (composed, redecorate) = animation.compose(
                         &records,
@@ -1055,6 +1126,17 @@ impl ViewSession {
                         &self.renderer.palette,
                     )?;
                     display = composed.into_owned();
+                    if !glides.is_empty() {
+                        for node in std::sync::Arc::make_mut(&mut display.nodes) {
+                            if let Some(scroll) = node.scroll.as_mut()
+                                && let Some((_, glide)) =
+                                    glides.iter().find(|(id, _)| *id == scroll.id)
+                            {
+                                scroll.glide = Some(glide.clone());
+                            }
+                        }
+                    }
+                    mark_placements(&mut display, &lists, &placements);
                     metrics.compose_us += crate::session::metrics::micros(started);
                     if redecorate {
                         inputs.decorate(&mut display, &mut self.renderer)?;
@@ -1069,7 +1151,11 @@ impl ViewSession {
                         self.budget_warned.insert("listUnbounded");
                         self.budget_warnings.push(hint);
                     }
-                    crate::layout::list_layout::commit(&mut lists, self.generation.get() + 1);
+                    crate::layout::list_layout::commit(
+                        &mut lists,
+                        self.generation.get() + 1,
+                        &placements,
+                    );
                     let wanted = display
                         .image_sources()
                         .map(std::borrow::Cow::into_owned)
@@ -1483,5 +1569,35 @@ impl ViewSession {
             "VIEW_POPOVER: the height of {} did not settle between capped and uncapped; it stays capped",
             named.join(", ")
         ));
+    }
+}
+
+/// Tells the host what this frame did to each list's offset; a list it only composed did nothing.
+fn mark_placements(
+    display: &mut DisplayList,
+    lists: &crate::layout::list_layout::Lists,
+    placements: &HashMap<String, crate::scene::node::Placement>,
+) {
+    let placement = |id: &str| {
+        let mut placement = placements.get(id).copied().unwrap_or_default();
+        placement.basis.1 += f64::from(placement.shift);
+        Some(placement)
+    };
+    // Nodes shared with an earlier frame are copied only if a placement changed.
+    let changed = !lists.is_empty()
+        && display.nodes.iter().any(|node| {
+            node.scroll.as_ref().is_some_and(|scroll| {
+                lists.contains_key(&scroll.id) && scroll.placement != placement(&scroll.id)
+            })
+        });
+    if !changed {
+        return;
+    }
+    for node in std::sync::Arc::make_mut(&mut display.nodes) {
+        if let Some(scroll) = node.scroll.as_mut()
+            && lists.contains_key(&scroll.id)
+        {
+            scroll.placement = placement(&scroll.id);
+        }
     }
 }

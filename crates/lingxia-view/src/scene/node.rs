@@ -765,19 +765,38 @@ pub struct ScrollSnapshot {
     pub(crate) on_snap: Option<u64>,
     #[serde(skip)]
     pub(crate) on_visible: Option<u64>,
-    /// A list anchor with a `durationMs`: where its row sits now, for the host to scroll to.
+    /// A list move with a `durationMs`: where it goes now, for the host to scroll to.
     #[serde(skip)]
     pub(crate) glide: Option<Glide>,
+    /// A list's: what the frame did to the offset the host asked for.
+    #[serde(skip)]
+    pub(crate) placement: Option<Placement>,
     /// A list's gap between rows, resolved (an `em` step in px).
     #[serde(skip)]
     pub(crate) row_gap: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Placement {
+    /// How far measuring rows moved the content under the offset the frame laid out from.
+    pub shift: f32,
+    /// The frame put the list where it is rather than where the host's offset carried it:
+    /// `Some(true)` for the page's own move, `Some(false)` for the hold at its end.
+    pub placed: Option<bool>,
+    /// A layout pass measured it: later passes lay out from where a placement put it.
+    pub measured: bool,
+    /// How far measuring has moved the list's rows in all, as the host's offsets counted it when
+    /// asking for the frame, and with the frame.
+    pub basis: (f64, f64),
+    /// Which life of the list the basis counts in: a list made again under its id starts over.
+    pub epoch: u64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Glide {
-    /// The encoded anchor, which later frames re-aim by.
+    /// The encoded move, which later frames re-aim by.
     pub key: String,
-    /// The anchor changed with this frame: a glide starts from where the region is.
+    /// The move began with this frame: a glide starts from where the region is.
     pub start: bool,
     pub to: f32,
     pub duration_ms: f32,

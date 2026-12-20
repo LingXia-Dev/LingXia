@@ -343,9 +343,9 @@ impl ViewInteraction {
         self.scroll.take_moved_snaps()
     }
 
-    /// Place region `id` at `offset` without counting as input (a snap settling).
+    /// A snap settle step: the reader's unless it heads for a point the View set.
     pub fn set_scroll_offset(&mut self, id: &str, offset: f32) -> bool {
-        self.scroll.scroll_to(id, offset)
+        self.scroll.settle_to(id, offset)
     }
 
     /// Regions whose list anchor began a glide with the last presented frame.
@@ -458,7 +458,7 @@ impl ViewInteraction {
     /// Automation: scroll a list to an off-screen row's offset, and the list itself on screen;
     /// a list below the fold mounts no rows.
     pub fn scroll_list_to(&mut self, id: &str, offset: f32) -> bool {
-        let moved = self.scroll.scroll_to(id, offset);
+        let moved = self.scroll.scroll_to_by_reader(id, offset);
         let Some(frame) = self.frame.clone() else {
             return moved;
         };
@@ -466,7 +466,7 @@ impl ViewInteraction {
             .nodes
             .iter()
             .find(|node| node.scroll.as_ref().is_some_and(|scroll| scroll.id == id));
-        list.is_some_and(|list| self.scroll.reveal(&frame, list)) || moved
+        list.is_some_and(|list| self.scroll.reveal_by_reader(&frame, list, 0.0)) || moved
     }
 
     pub fn frame(&self) -> Option<&Arc<PresentedFrame>> {
@@ -899,7 +899,8 @@ impl ViewInteraction {
         }
         let moved = self.reorder_moved(&next);
         effects.extend(moved);
-        let Reached { edges, more } = self.reach.presented(&next);
+        let moved = self.scroll.take_reader_moved(requested_revision);
+        let Reached { edges, more } = self.reach.presented(&next, |id| moved.contains(id));
         let reach = (!edges.is_empty() || more).then(|| Dispatch::Reach {
             commit: next.commit,
             edges,

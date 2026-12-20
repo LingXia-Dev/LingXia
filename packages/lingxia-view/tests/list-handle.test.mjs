@@ -1,62 +1,79 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, List, prepare, takeMovedAnchors, commit, discard, reset, useList, useLocal } from '../src/internal.js';
+import { h, List, prepare, prepareWindows, takeMovedAnchors, commit, discard, reset, useList, useLocal } from '../src/internal.js';
 import { decode } from './support/wire.mjs';
 
 const rows = count => Object.freeze(Array.from({ length: count }, (_, i) => `r${i}`));
-const render = page => {
+const wire = page => {
   const nodes = decode(prepare(page, { env: {} }));
   commit();
-  return nodes.find(node => node.tag === 'list')?.props.listAnchor;
+  const props = nodes.find(node => node.tag === 'list')?.props;
+  return { anchor: props?.listAnchor, request: props?.listScroll };
 };
+const render = page => wire(page).request;
 
-test('a List rests where its anchor prop or a scrollToIndex last put it', () => {
+test('a request moves the List once, beside its anchor prop, which stays where it rests', () => {
   reset();
-  let anchor = { index: 2, align: 'start' }, items = rows(50), list;
+  let anchor = 'end', items = rows(50), list;
   const page = () => { list = useList(); return h('view', {}, h(List, { ref: list, items, anchor, getKey: String, renderItem: item => h('text', {}, item) })); };
-  assert.deepEqual(render(page), { index: 2, align: 'start' });
+  assert.deepEqual(wire(page), { anchor: 'end', request: undefined });
   list.scrollToIndex(40, { align: 'end' });
-  const jump = render(page);
-  assert.deepEqual({ ...jump, seq: 0 }, { index: 40, align: 'end', seq: 0 });
-  assert.deepEqual(render(page), jump, 'an unchanged prop leaves the command in place');
+  const jump = wire(page);
+  assert.equal(jump.anchor, 'end', 'the prop is still on the wire');
+  assert.deepEqual({ ...jump.request, seq: 0 }, { index: 40, align: 'end', seq: 0 });
+  const windowPass = decode(prepareWindows({})).find(node => node.tag === 'list').props;
+  commit();
+  assert.deepEqual([windowPass.listAnchor, windowPass.listScroll], ['end', undefined], 'a window pass over the committed page does not send it again');
+  assert.deepEqual(wire(page), { anchor: 'end', request: undefined }, 'the request is sent once');
   list.scrollToIndex(40, { align: 'end' });
-  assert.ok(render(page).seq > jump.seq, 'the same row again is a new request');
-  anchor = { index: 5, align: 'start' };
-  assert.deepEqual(render(page), anchor, 'a changed prop wins after a command');
-  list.scrollToIndex(10);
-  anchor = { index: 7, align: 'end' };
-  assert.equal(render(page).index, 10, 'the command wins a tie with a prop changed by the same handler');
+  assert.ok(render(page).seq > jump.request.seq, 'the same row again is a new request');
   list.scrollToIndex(999, { durationMs: 300 });
   const glide = render(page);
   assert.deepEqual([glide.index, glide.align, glide.durationMs], [49, 'start', 300], 'past the end it goes to the last row');
-  items = rows(30);
-  assert.equal(render(page), undefined, 'a requested row the list lost leaves it where it is');
-  list.scrollToIndex(3);
-  render(page);
   items = rows(0);
   list.scrollToIndex(3);
-  assert.equal(render(page), undefined, 'an empty list stays');
-  list.scrollToIndex(3);
-  anchor = 'end';
-  assert.equal(render(page), 'end', 'a prop changed with a request an empty list cannot take still holds');
+  assert.deepEqual(wire(page), { anchor: 'end', request: undefined }, 'an empty list stays');
+  items = rows(5);
+  assert.equal(render(page), undefined, 'and does not take it later');
 });
 
-test('scrollToIndex on the last row with align end keeps the native hold at the end', () => {
+test('a request wins a tie with a prop changed by the same handler; a later prop moves it again', () => {
+  reset();
+  let anchor = { index: 2, align: 'start' }, list;
+  const page = () => { list = useList(); return h(List, { ref: list, items: rows(50), anchor, getKey: String, renderItem: item => h('text', {}, item) }); };
+  render(page);
+  list.scrollToIndex(10);
+  anchor = { index: 7, align: 'end' };
+  assert.equal(prepare(page, { env: {} }, {}, true).length, 0);
+  assert.equal(JSON.parse(Object.values(JSON.parse(takeMovedAnchors()))[0]).index, 10, 'native moves to the request');
+  prepareWindows({});
+  commit();
+  anchor = { index: 5, align: 'start' };
+  assert.equal(prepare(page, { env: {} }, {}, true).length, 0);
+  assert.deepEqual(JSON.parse(Object.values(JSON.parse(takeMovedAnchors()))[0]), anchor, 'a changed prop moves it');
+  discard();
+});
+
+test('scrollToEnd counts the rows of the render the handler causes; an empty list stays', () => {
   reset();
   let items = rows(20), list;
   const page = () => { list = useList(); return h(List, { ref: list, items, anchor: 'end', getKey: String, renderItem: item => h('text', {}, item) }); };
-  assert.equal(render(page), 'end');
+  render(page);
   list.scrollToIndex(0);
   render(page);
-  list.scrollToIndex(items.length - 1, { align: 'end' });
-  // A jump lets native pick the destination window first, as a changed prop does.
-  assert.deepEqual(prepare(page, { env: {} }, {}, true), []);
-  const [moved] = Object.values(JSON.parse(takeMovedAnchors()));
-  discard();
-  // Native holds a list at its end while its anchor is `"end"` or the last row with align end.
-  const { seq, ...held } = JSON.parse(moved);
-  assert.deepEqual(held, { index: 19, align: 'end' });
+  list.scrollToEnd();
+  items = rows(25);
+  const { seq, ...end } = render(page);
+  assert.deepEqual(end, { end: true });
   assert.ok(Number.isSafeInteger(seq));
+  list.scrollToEnd({ durationMs: 250 });
+  assert.equal(render(page).durationMs, 250);
+  items = rows(0);
+  list.scrollToEnd();
+  assert.equal(render(page), undefined);
+  for (const options of [{ align: 'end' }, { durationMs: -1 }, null, 'smooth'])
+    assert.throws(() => list.scrollToEnd(options), /VIEW_PROP: scrollToEnd options/);
+  assert.throws(() => render(() => { const own = useList(); own.scrollToEnd(); return h('view'); }), /scrollToEnd/);
 });
 
 test('scrollToIndex checks its index and options, and runs only in a handler', () => {

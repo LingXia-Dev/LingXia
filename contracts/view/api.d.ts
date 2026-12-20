@@ -321,11 +321,15 @@ export interface ListHandle extends ElementMembers {
   /**
    * Scrolls row `index` to the list's top (`align` `start`, the default) or bottom (`end`) with the
    * frame of the render the handler causes, counting that render's rows: past the last row it goes to
-   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. It moves the list as
-   * a new `anchor` value does, and holds until the next one; `{ align: 'end' }` on the last row keeps
-   * the list at its end when its height changes.
+   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. Moves once; it
+   * does not change where the list rests.
    */
   scrollToIndex(index: number, options?: { align?: 'start' | 'end'; durationMs?: number }): void;
+  /**
+   * Goes to the end; with `anchor="end"` the list then follows. It counts the rows of the render the
+   * handler causes; an empty list stays. Over `durationMs` it glides, re-aiming as rows are measured.
+   */
+  scrollToEnd(options?: { durationMs?: number }): void;
   readonly [handleKind]: "list";
 }
 /** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
@@ -883,8 +887,11 @@ export interface EditorSelection {
 export interface SelectionChangeEvent extends EditorSelection, TimeStamped {}
 /**
  * A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the
- * edges its content starts at: both when the content fits. `reason` is `layout` when the content's
- * extent changed under a scroll still at the edge (at most once a frame), `scroll` otherwise.
+ * edges its content starts at: both when the content fits. `reason` is `scroll` only for a change
+ * the reader's scrolling made: a drag, wheel, keys, a fling, a snap settling after them, a reveal of
+ * the focus they moved by key or assistive tech, and a test's scroll. Anything else is `layout`: the
+ * mount, content that changed (also an edge reported again under a scroll still at it, at most once a
+ * frame), and the page's own scrolling (`anchor`, `scrollToIndex`, a reveal it asked for).
  */
 export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | "end"; readonly at: boolean; readonly reason: "scroll" | "layout" }
 /**

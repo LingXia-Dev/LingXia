@@ -35,10 +35,10 @@ import { enterScope } from './hot-swap.js';
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
 export function List({ items, getKey, renderItem, getItemHeight, ...props }) {
-  // `seq` and `durationMs` are the wire anchor's own; a page moves the list with scrollToIndex.
+  // `seq` and `durationMs` are the internal list's own; a page moves the list with its useList handle.
   const { anchor } = props;
   if (anchor !== undefined && anchor !== 'end' && (!anchor || typeof anchor !== 'object' || Object.keys(anchor).some(key => key !== 'index' && key !== 'align')))
-    throw Error('VIEW_LIST: anchor is "end" or { index, align }; scroll from a handler with useList().scrollToIndex');
+    throw Error('VIEW_LIST: anchor is "end" or { index, align }; move the list from a handler with useList().scrollToIndex or scrollToEnd');
   if (!isFrozen(items) && items.length && !isFrozen(items[0]) && typeof globalThis.__lingxiaWarn === 'function') warnUnfrozen(props, renderItem);
   const itemKeys = keysOf(items, getKey);
   const row = index => renderItem(items[index], index);
@@ -158,7 +158,7 @@ export function prepareWindows(windows) {
     candidate.fullscreenHandlers = base.fullscreenHandlers;
     candidate.webFullscreenHandlers = base.webFullscreenHandlers;
     candidate.webSources = base.webSources && new Map(base.webSources);
-    candidate.tree = copyTree(base.tree);
+    candidate.tree = copyTree(base.tree, base === page.committed);
     candidate.memo = new Map(base.memo);
     candidate.closures = new Map(base.closures);
     candidate.canvases = new Map(base.canvases);

@@ -67,7 +67,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - Lay out from `useEnv()` (`viewport`, `sizeClass`, `insets`, `textScale`); `page.env.watch` is for Logic acting on a change itself, never to forward it with `page.update`. `env` has no `os`: lay out from `pointer` and `sizeClass`, and show a shortcut with `keyCaps(key)`.
 - Text follows the system font size (up to 2× by default; lxapp.json `maxTextScale`): prefer `min-h-*` over fixed heights. Whitespace collapses as in CSS; `whitespace-pre-line` keeps authored newlines.
 - A `<List>` needs a bounded height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`); grown to its rows it never scrolls (`VIEW_LIST_UNBOUNDED`). Use `<List items getKey renderItem>` past 50 rows.
-- `<List anchor>` is where it opens and rests (`"end"` follows new rows; `{ index, align }`); a new value moves it again. From a handler, `useList()` on `ref` and `scrollToIndex(index, { align, durationMs })`; whichever changed last wins.
+- `<List anchor>` is where it rests. A chat takes `anchor="end"`: at its end it stays there as rows arrive or grow, scrolled away it holds the row in view, back at its end it follows again. `{ index, align }` moves the list each time its value changes, so it is no chat anchor. From a handler, `useList()` on `ref` and `scrollToIndex(index, { align, durationMs })` or `scrollToEnd({ durationMs })`: each moves once and leaves the anchor as it is.
 
 ## State and handlers
 
@@ -84,7 +84,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - Include every value a control can write in its cell type. Use `useLocal<number | null>(1)` for NumberInput and `useLocal<Plan | null>(null)` for Select with `hasClear`. Pass `cell.value` for display.
 - Use `bind={cell}` with an optional `onChange` that runs once after the write, or `value` + `onChange` to control the value externally. An unbound native control keeps its own state. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - An `<input>`/`<textarea>`'s commands are on `useEditor()` given as `ref`: `setSelection`, `showPicker`, and `replaceRange` for a format command (one undo step, also with `value` + `onChange`); a cell's `set()` while focused starts a new undo history.
-- Keyed lists keep the row the reader sees in place when items are inserted above. `scrollEdgeAction` returns the load's Promise; the edge is asked again once it settles.
+- Keyed lists keep the row the reader sees in place when items are inserted above. `scrollEdgeAction` returns the load's Promise; the edge is asked again once it settles. Its `reason` is `"scroll"` only when the reader scrolled (a test's scroll counts); follow-the-latest state should stop only then and resume on any `at: true` at the end.
 
 ## Pointer and gestures
 

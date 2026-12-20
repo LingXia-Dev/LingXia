@@ -607,6 +607,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "VIEW_LIST: invalid extent",
         ),
         field::LIST_ANCHOR => list_anchor(value),
+        field::LIST_SCROLL => list_scroll(value),
         field::SNAP_INDEX => ensure(
             value.as_u64().is_some_and(|index| index < 4096),
             "VIEW_PROP: invalid snap index",
@@ -877,6 +878,35 @@ fn list_anchor(value: &Value) -> Result<(), String> {
         {
             return Err("VIEW_LIST: invalid anchor".into());
         }
+    }
+    Ok(())
+}
+
+/// A handle's request: `{seq, end: true}` or `{seq, index, align}`, with an optional `durationMs`.
+fn list_scroll(value: &Value) -> Result<(), String> {
+    let object = value
+        .as_object()
+        .ok_or("VIEW_LIST: invalid scroll request")?;
+    let to_end = object.get("end") == Some(&Value::Bool(true));
+    let fits = |key: &str| match key {
+        "seq" | "durationMs" => true,
+        "end" => to_end,
+        "index" | "align" => !to_end,
+        _ => false,
+    };
+    if !object.keys().all(|key| fits(key))
+        || object.get("seq").and_then(Value::as_u64).is_none()
+        || (!to_end
+            && (object.get("index").and_then(Value::as_u64).is_none()
+                || !matches!(
+                    object.get("align").and_then(Value::as_str),
+                    Some("start" | "end")
+                )))
+        || object
+            .get("durationMs")
+            .is_some_and(|v| v.as_f64().is_none_or(|d| !(0.0..=60000.0).contains(&d)))
+    {
+        return Err("VIEW_LIST: invalid scroll request".into());
     }
     Ok(())
 }

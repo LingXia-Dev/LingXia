@@ -46,3 +46,36 @@ fn a_handler_reveals_an_element_by_id_including_one_its_own_render_mounts() {
     click(&platform, &host, "back");
     assert!(in_viewport(&host, "row-0"));
 }
+
+/// In an end-anchored `<List>` resting at its end, the page's `reveal(id)` of an early row and a
+/// `focus()` of a field in one both move the list off its end: it stays there as rows arrive.
+#[test]
+fn a_reveal_in_a_list_at_its_end_stays_as_rows_arrive() {
+    let worker = ViewWorker::spawn("test-reveal-list").unwrap();
+    let platform = Platform::new(&[&worker]);
+    // Twelve 30 pt rows in a 100 pt List; row 6, above the fold but built, holds a field.
+    let host = platform.host(
+        &worker,
+        &source("function render(){const n=useLocal(12),list=useList(),field=useEditor(),text=useLocal('');const items=Array.from({length:n.value},(_,i)=>i);return h('page',{},h(List,{items,getKey:i=>'r'+i,anchor:'end',ref:list,style:{height:100},renderItem:i=>h('view',{id:'row-'+i,'data-testid':'row-'+i,style:{height:30}},i===6?h('input',{'data-testid':'field',ref:field,bind:text,style:{height:30}}):null)}),h('view',{style:{flexDirection:'row'}},h('button',{'data-testid':'reveal',onClick(){reveal('row-6')}},'R'),h('button',{'data-testid':'focus',onClick(){field.focus()}},'F'),h('button',{'data-testid':'add',onClick(){n.set(n.value+1)}},'A'),h('button',{'data-testid':'end',onClick(){list.scrollToEnd()}},'E')))}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert!(in_viewport(&host, "row-11") && !in_viewport(&host, "row-6"));
+    click(&platform, &host, "reveal");
+    assert!(in_viewport(&host, "row-6"), "revealed");
+    click(&platform, &host, "add");
+    assert!(
+        in_viewport(&host, "row-6"),
+        "the reveal stays as a row arrives"
+    );
+    click(&platform, &host, "end");
+    assert!(in_viewport(&host, "row-12") && !in_viewport(&host, "row-6"));
+    click(&platform, &host, "focus");
+    assert!(in_viewport(&host, "field"), "the focused field is revealed");
+    click(&platform, &host, "add");
+    assert!(
+        in_viewport(&host, "field"),
+        "the field stays revealed as a row arrives"
+    );
+}

@@ -366,7 +366,13 @@ impl ViewInteraction {
             edit,
         });
         let mut effects = vec![Effect::StopFling];
-        if reveal && visible && self.scroll.reveal(&frame, &frame.nodes[index]) {
+        // A ringed focus came from a key or assistive tech: its reveal is the reader's scroll.
+        if reveal
+            && visible
+            && self
+                .scroll
+                .reveal_by_reader(&frame, &frame.nodes[index], 0.0)
+        {
             effects.push(Effect::Redraw);
             return effects;
         }
@@ -504,7 +510,11 @@ impl ViewInteraction {
         if !navigation::candidate(&frame, index, self.revealable(&frame)) {
             return Vec::new();
         }
-        if pending.visible && self.scroll.reveal(&frame, &frame.nodes[index]) {
+        if pending.visible
+            && self
+                .scroll
+                .reveal_by_reader(&frame, &frame.nodes[index], 0.0)
+        {
             self.pending_focus = Some(pending);
             return vec![Effect::Redraw];
         }

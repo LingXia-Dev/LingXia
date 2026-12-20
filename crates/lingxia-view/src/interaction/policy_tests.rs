@@ -140,6 +140,7 @@ pub(crate) fn region(id: &str, parent: Option<&str>, offset: f32, max: f32) -> S
         on_snap: None,
         on_visible: None,
         glide: None,
+        placement: None,
         row_gap: 0.0,
     }
 }
@@ -299,9 +300,10 @@ fn scroll_edge_reports_each_change_of_being_at_an_edge() {
         feed.scroll = Some(snapshot);
         feed
     };
-    let told = |reach: &mut ReachTracker, offset, max| {
+    // `read`: the reader scrolled it since the last frame.
+    let told = |reach: &mut ReachTracker, offset, max, read: bool| {
         reach
-            .presented(&frame(vec![feed(offset, max)]))
+            .presented(&frame(vec![feed(offset, max)]), |_| read)
             .edges
             .into_iter()
             .map(|edge| {
@@ -312,61 +314,282 @@ fn scroll_edge_reports_each_change_of_being_at_an_edge() {
     };
     let mut reach = ReachTracker::default();
     assert_eq!(
-        told(&mut reach, 0.0, 0.0),
+        told(&mut reach, 0.0, 0.0, false),
         [
-            r#"{"edge":"start","at":true,"reason":"scroll"}"#,
-            r#"{"edge":"end","at":true,"reason":"scroll"}"#
+            r#"{"edge":"start","at":true,"reason":"layout"}"#,
+            r#"{"edge":"end","at":true,"reason":"layout"}"#
         ],
         "content that fits is at both edges"
     );
-    assert!(told(&mut reach, 0.0, 0.0).is_empty(), "once per change");
+    assert!(
+        told(&mut reach, 0.0, 0.0, false).is_empty(),
+        "once per change"
+    );
     assert_eq!(
-        told(&mut reach, 0.0, 200.0),
+        told(&mut reach, 0.0, 200.0, false),
         [
             r#"{"edge":"start","at":true,"reason":"layout"}"#,
-            r#"{"edge":"end","at":false,"reason":"scroll"}"#
+            r#"{"edge":"end","at":false,"reason":"layout"}"#
         ],
         "growing past the viewport leaves the end; the start it is still at reports again"
     );
     assert_eq!(
-        told(&mut reach, 200.0, 200.0),
+        told(&mut reach, 200.0, 200.0, true),
         [
             r#"{"edge":"start","at":false,"reason":"scroll"}"#,
             r#"{"edge":"end","at":true,"reason":"scroll"}"#
-        ]
+        ],
+        "the reader scrolled to the end"
     );
     assert!(
-        told(&mut reach, 199.995, 200.0).is_empty(),
+        told(&mut reach, 199.995, 200.0, true).is_empty(),
         "within the tolerance"
     );
     assert_eq!(
-        told(&mut reach, 200.0, 0.0),
+        told(&mut reach, 200.0, 0.0, false),
         [
-            r#"{"edge":"start","at":true,"reason":"scroll"}"#,
+            r#"{"edge":"start","at":true,"reason":"layout"}"#,
             r#"{"edge":"end","at":true,"reason":"layout"}"#
         ],
         "content that shrank to fit, before any scroll clamps the offset, is at both edges"
     );
     assert_eq!(
-        told(&mut reach, 0.0, 300.0),
+        told(&mut reach, 0.0, 300.0, false),
         [
             r#"{"edge":"start","at":true,"reason":"layout"}"#,
-            r#"{"edge":"end","at":false,"reason":"scroll"}"#
+            r#"{"edge":"end","at":false,"reason":"layout"}"#
         ],
         "content that grew with no scroll leaves the end"
     );
+    assert_eq!(
+        told(&mut reach, 150.0, 300.0, false),
+        [r#"{"edge":"start","at":false,"reason":"layout"}"#],
+        "the page scrolled it off its start"
+    );
     assert!(
-        told(&mut reach, 150.0, 300.0).len() == 1 && told(&mut reach, 150.0, 400.0).is_empty(),
+        told(&mut reach, 150.0, 400.0, false).is_empty(),
         "growth in mid-scroll reports nothing"
     );
     let mut reach = ReachTracker::default();
     assert_eq!(
-        told(&mut reach, 0.0, 200.0),
+        told(&mut reach, 0.0, 200.0, false),
         [
-            r#"{"edge":"start","at":true,"reason":"scroll"}"#,
-            r#"{"edge":"end","at":false,"reason":"scroll"}"#
+            r#"{"edge":"start","at":true,"reason":"layout"}"#,
+            r#"{"edge":"end","at":false,"reason":"layout"}"#
         ],
         "a new scroll reports both edges it starts at: a remounted body corrects a stale end"
+    );
+}
+
+/// A scroll `feed` at `offset` of `max`, with a scroll edge handle.
+fn feed(offset: f32, max: f32) -> NodeSnapshot {
+    let mut feed = node("feed", "scroll", [0.0, 0.0, 100.0, 100.0]);
+    let mut snapshot = region("feed", None, offset, max);
+    snapshot.on_scroll_edge = Some(7);
+    feed.scroll = Some(snapshot);
+    feed
+}
+
+/// The edge payloads a presentation delivered.
+fn edges(presented: Presented) -> Vec<String> {
+    let Some(Dispatch::Reach { edges, .. }) = presented.reach else {
+        return Vec::new();
+    };
+    edges.into_iter().map(|edge| edge.payload).collect()
+}
+
+/// `nodes` with the feed at the interaction's own offset.
+fn shown(interaction: &ViewInteraction, mut nodes: Vec<NodeSnapshot>) -> Vec<NodeSnapshot> {
+    nodes[0].scroll.as_mut().unwrap().offset = interaction.scroll().offset("feed");
+    nodes
+}
+
+const START_LEFT_BY_PAGE: &str = r#"{"edge":"start","at":false,"reason":"layout"}"#;
+const END_BY_PAGE: &str = r#"{"edge":"end","at":true,"reason":"layout"}"#;
+const START_BY_READER: &str = r#"{"edge":"start","at":true,"reason":"scroll"}"#;
+const START_LEFT_BY_READER: &str = r#"{"edge":"start","at":false,"reason":"scroll"}"#;
+const END_BY_READER: &str = r#"{"edge":"end","at":true,"reason":"scroll"}"#;
+
+/// Only the reader's scrolling reports `reason: "scroll"`: a frame that shows their drag does,
+/// one that moved the region itself does not, and a frame requested before the drag reports what
+/// it shows (content grown past the end) as layout, leaving the drag to the frame that shows it.
+#[test]
+fn an_edge_the_reader_scrolled_to_is_a_scroll_and_one_the_page_moved_to_is_not() {
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, vec![feed(0.0, 200.0)], 1);
+    assert_eq!(
+        edges(presented(&mut interaction, vec![feed(200.0, 200.0)], 2)),
+        [START_LEFT_BY_PAGE, END_BY_PAGE],
+        "the page scrolled it to its end: an anchor, `scrollToIndex`"
+    );
+    // The reader drags it back to its start; a frame requested before the drag shows it where
+    // it was, with content grown past the end.
+    assert!(interaction.scroll_by("feed", -400.0));
+    let stale = interaction.presented(
+        Arc::new(PresentedFrame::new(
+            CommitTicket::new(3),
+            2.0,
+            vec![feed(200.0, 300.0)],
+        )),
+        interaction.scroll().revision() - 1,
+        &HashMap::from([("feed".to_owned(), 200.0)]),
+        PageTicket::new(1),
+    );
+    assert_eq!(
+        edges(stale),
+        [r#"{"edge":"end","at":false,"reason":"layout"}"#]
+    );
+    assert_eq!(
+        edges(presented(&mut interaction, vec![feed(0.0, 300.0)], 4)),
+        [START_BY_READER],
+        "the drag's own frame"
+    );
+    assert_eq!(
+        edges(presented(&mut interaction, vec![feed(300.0, 300.0)], 5)),
+        [START_LEFT_BY_PAGE, END_BY_PAGE],
+        "shown, the drag is spent: the page's next move is its own"
+    );
+}
+
+/// Every way the reader moves a scroll without dragging it reports `scroll`: a fling step,
+/// automation, and a scroll given back to the first finger when a pinch takes over.
+#[test]
+fn a_fling_automation_and_a_scroll_a_pinch_undid_are_the_readers() {
+    let mut interaction = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    presented(&mut interaction, vec![feed(0.0, 200.0)], 1);
+    // A fling step, in screen pixels at scale 2.
+    assert!(interaction.scroll_by("feed", 400.0));
+    let nodes = shown(&interaction, vec![feed(0.0, 200.0)]);
+    assert_eq!(
+        edges(presented(&mut interaction, nodes, 2)),
+        [START_LEFT_BY_READER, END_BY_READER]
+    );
+    // Automation scrolls the list, as a test acting for the reader.
+    assert!(interaction.scroll_list_to("feed", 0.0));
+    let nodes = shown(&interaction, vec![feed(0.0, 200.0)]);
+    assert_eq!(
+        edges(presented(&mut interaction, nodes, 3)),
+        [
+            START_BY_READER,
+            r#"{"edge":"end","at":false,"reason":"scroll"}"#
+        ]
+    );
+    // A finger drags it, then a second finger lands on the zoomable content inside: the scroll
+    // goes back to where the first finger found it.
+    let mut zoom = node("zoom", "view", [0.0, 0.0, 100.0, 100.0]);
+    zoom.scroll_parent = Some("feed".into());
+    zoom.on_pinch_event = Some(5);
+    let with_zoom =
+        |interaction: &ViewInteraction| shown(interaction, vec![feed(0.0, 200.0), zoom.clone()]);
+    let nodes = with_zoom(&interaction);
+    presented(&mut interaction, nodes, 4);
+    let at = |phase, id, x: f32, y: f32, ms| Pointer {
+        id,
+        time: Some(std::time::Duration::from_millis(ms)),
+        ..press(phase, x, y)
+    };
+    interaction.pointer(at(PointerPhase::Down, 0, 100.0, 150.0, 0), page);
+    interaction.pointer(at(PointerPhase::Move, 0, 100.0, 70.0, 20), page);
+    let dragged = interaction.scroll().offset("feed");
+    assert!(dragged > 0.0, "the finger scrolled it");
+    assert_eq!(
+        {
+            let nodes = with_zoom(&interaction);
+            edges(presented(&mut interaction, nodes, 5))
+        },
+        [START_LEFT_BY_READER]
+    );
+    interaction.pointer(at(PointerPhase::Down, 1, 120.0, 120.0, 60), page);
+    assert_eq!(
+        interaction.scroll().offset("feed"),
+        0.0,
+        "the pinch undid it"
+    );
+    assert_eq!(
+        {
+            let nodes = with_zoom(&interaction);
+            edges(presented(&mut interaction, nodes, 6))
+        },
+        [START_BY_READER]
+    );
+}
+
+/// A focus the reader moved by key reveals its target with the reader's scroll; a reveal the
+/// page asked for (`reveal(id)`) is the page's.
+#[test]
+fn a_key_focus_reveal_is_the_readers_and_a_page_reveal_is_not() {
+    let mut first = node("first", "button", [0.0, 0.0, 100.0, 40.0]);
+    first.on_click = Some(1);
+    first.scroll_parent = Some("feed".into());
+    let mut far = node("far", "button", [0.0, 250.0, 100.0, 40.0]);
+    far.visible_bounds = [0.0, 250.0, 100.0, 0.0];
+    far.on_click = Some(2);
+    far.element_id = Some("far".into());
+    far.scroll_parent = Some("feed".into());
+    let nodes = vec![feed(0.0, 300.0), first, far];
+    let page = PageTicket::new(1);
+
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, nodes.clone(), 1);
+    interaction.reveal_element("far");
+    let moved = shown(&interaction, nodes.clone());
+    assert_eq!(
+        edges(presented(&mut interaction, moved, 2)),
+        [START_LEFT_BY_PAGE]
+    );
+
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, nodes.clone(), 1);
+    interaction.key(Key::Tab, false, false, page);
+    interaction.key(Key::Tab, false, false, page);
+    assert!(interaction.scroll().offset("feed") > 0.0, "Tab revealed it");
+    let moved = shown(&interaction, nodes);
+    assert_eq!(
+        edges(presented(&mut interaction, moved, 2)),
+        [START_LEFT_BY_READER]
+    );
+}
+
+/// A snap settle carries on the reader's drag; one toward a point the View set is the page's.
+#[test]
+fn a_snap_settle_after_a_drag_is_the_readers_and_one_to_the_views_point_is_not() {
+    let snapping = |offset: f32, index: Option<usize>| {
+        let mut node = feed(offset, 200.0);
+        let scroll = node.scroll.as_mut().unwrap();
+        scroll.snap = vec![0.0, 100.0, 200.0];
+        scroll.snap_index = index;
+        node
+    };
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, vec![snapping(0.0, None)], 1);
+    // The reader drags it most of the way; the drag's frame shows it before the settle runs.
+    assert!(interaction.scroll_by("feed", 360.0));
+    let at = interaction.scroll().offset("feed");
+    assert_eq!(
+        edges(presented(&mut interaction, vec![snapping(at, None)], 2)),
+        [START_LEFT_BY_READER]
+    );
+    let to = interaction.scroll().snap_target("feed").unwrap();
+    assert_eq!(to, 200.0);
+    interaction.set_scroll_offset("feed", to);
+    assert_eq!(
+        edges(presented(&mut interaction, vec![snapping(to, None)], 3)),
+        [END_BY_READER],
+        "the settle the drag left"
+    );
+    interaction.snap_settled("feed");
+    // The View binds it to its first point: the settle there is the page's.
+    presented(&mut interaction, vec![snapping(200.0, Some(0))], 4);
+    let goal = interaction.scroll().snap_target("feed").unwrap();
+    assert_eq!(goal, 0.0);
+    interaction.set_scroll_offset("feed", goal);
+    assert_eq!(
+        edges(presented(&mut interaction, vec![snapping(0.0, Some(0))], 5)),
+        [
+            r#"{"edge":"start","at":true,"reason":"layout"}"#,
+            r#"{"edge":"end","at":false,"reason":"layout"}"#
+        ]
     );
 }
 

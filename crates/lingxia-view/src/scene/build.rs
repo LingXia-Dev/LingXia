@@ -339,6 +339,7 @@ impl Renderer {
                         (start.min(at - before), end.max(at + size + after))
                     });
                 ScrollSnapshot {
+                    placement: None,
                     extent: (span.1 - span.0).max(0.0),
                     row_gap: if record.tag == tag::LIST {
                         record.number(field::GAP).unwrap_or(0.0)

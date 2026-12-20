@@ -114,7 +114,11 @@ impl ViewInteraction {
             .map_or(0.0, |last| now.saturating_sub(last).as_secs_f32().min(0.05));
         self.select_clock = Some(now);
         let offset = self.scroll.offset(&region);
-        if dt > 0.0 && self.scroll.scroll_to(&region, offset + velocity * dt) {
+        if dt > 0.0
+            && self
+                .scroll
+                .scroll_to_by_reader(&region, offset + velocity * dt)
+        {
             effects.push(Effect::Redraw);
             // An end held past the scroll still selects inside it while it scrolls.
             let point = inside(drag.point, viewport);

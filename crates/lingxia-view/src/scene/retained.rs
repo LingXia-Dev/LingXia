@@ -310,7 +310,10 @@ impl RetainedLayout {
             // Anchors affect scroll reconciliation; callback identities do not affect paint; a
             // transform moves and scales paint without laying anything out again.
             let kept = |(id, _): &&(usize, serde_json::Value)| {
-                *id != field::LIST_ANCHOR && *id != field::TRANSFORM
+                !matches!(
+                    *id,
+                    field::LIST_ANCHOR | field::LIST_SCROLL | field::TRANSFORM
+                )
             };
             let mut a = old.fields.iter().filter(kept);
             let mut b = new.fields.iter().filter(kept);

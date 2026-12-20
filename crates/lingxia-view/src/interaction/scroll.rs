@@ -18,6 +18,15 @@ pub struct ScrollModel {
     revision: u64,
     /// Snapping regions a finger, wheel or fling moved since the last settle.
     moved_snaps: std::collections::BTreeSet<String>,
+    /// Regions the reader moved, with the revision of their last such move, until a frame
+    /// requested at or after it presents.
+    reader_moved: HashMap<String, u64>,
+    /// Regions a reveal moved, the same way: like the reader's, a move off a list's resting end.
+    revealed: HashMap<String, u64>,
+    /// How far measuring had moved each list's rows when the frame its offset came from was laid out.
+    bases: HashMap<String, (u64, f64)>,
+    /// Regions whose snap goal the View set (a `snapIndex` or bind), not input.
+    view_goals: std::collections::HashSet<String>,
     /// Snap points regions head for instead of the nearest: a `bind` the View set, a
     /// `snap-always` fling, an assistive step.
     goals: HashMap<String, f32>,
@@ -138,14 +147,47 @@ impl ScrollModel {
                     // The View holds this index now: landing anywhere else is news to it.
                     self.reported.insert(scroll.id.clone(), index);
                     self.goals.insert(scroll.id.clone(), *point);
+                    self.view_goals.insert(scroll.id.clone());
                     self.moved_snaps.insert(scroll.id.clone());
                 }
             }
             self.regions.insert(scroll.id.clone(), scroll.clone());
             // Measurement can move the frame's origin while newer finger deltas are pending.
             let correction = scroll.offset - requested.get(&scroll.id).copied().unwrap_or(0.0);
+            // A list's frame says how far measuring had moved its rows in all: a scroll made since
+            // the request moves by what that adds to the offset now, once, however many frames of
+            // a pipelined run carry it. The hold loses to such a scroll and a reveal; the page's
+            // own move loses only to a reveal.
+            let moved_since = |moves: &HashMap<String, u64>| {
+                moves
+                    .get(&scroll.id)
+                    .is_some_and(|moved| *moved > requested_revision)
+            };
+            let correction = match scroll.placement {
+                Some(placement) => {
+                    let (from, basis) = placement.basis;
+                    // A basis from another life of the list does not count in this one.
+                    let now = self
+                        .bases
+                        .insert(scroll.id.clone(), (placement.epoch, basis))
+                        .filter(|(epoch, _)| *epoch == placement.epoch)
+                        .map_or(from, |(_, now)| now);
+                    if placement.placed.is_some() {
+                        (basis - now) as f32
+                    } else {
+                        correction + (from - now) as f32
+                    }
+                }
+                None => correction,
+            };
             let desired = if requested_revision == self.revision {
                 scroll.offset
+            } else if let Some(explicit) = scroll.placement.and_then(|p| p.placed) {
+                if moved_since(&self.revealed) || (!explicit && moved_since(&self.reader_moved)) {
+                    self.offset(&scroll.id) + correction
+                } else {
+                    scroll.offset
+                }
             } else {
                 self.offset(&scroll.id) + correction
             };
@@ -172,6 +214,9 @@ impl ScrollModel {
                     run.from += correction;
                     run.to = to;
                 }
+            } else if scroll.placement.is_some_and(|p| p.placed.is_some()) {
+                // A move without a glide replaced the glide.
+                self.glides.remove(&scroll.id);
             } else if let Some(run) = self.glides.get_mut(&scroll.id) {
                 run.from += correction;
                 run.to = (run.to + correction).clamp(0.0, max);
@@ -179,10 +224,14 @@ impl ScrollModel {
         }
         let regions = &self.regions;
         self.offsets.retain(|id, _| regions.contains_key(id));
+        self.bases.retain(|id, _| regions.contains_key(id));
         self.goals.retain(|id, _| regions.contains_key(id));
         self.wheeled_from.retain(|id, _| regions.contains_key(id));
         self.reported.retain(|id, _| regions.contains_key(id));
         self.glides.retain(|id, _| regions.contains_key(id));
+        self.reader_moved.retain(|id, _| regions.contains_key(id));
+        self.revealed.retain(|id, _| regions.contains_key(id));
+        self.view_goals.retain(|id| regions.contains_key(id));
     }
 
     /// Regions whose glide began with the last accepted frame.
@@ -257,7 +306,9 @@ impl ScrollModel {
         .or_else(|| nearest(&region.snap, offset));
         if let Some(goal) = goal {
             self.goals.insert(id.to_owned(), goal);
+            self.view_goals.remove(id);
             self.moved_snaps.insert(id.to_owned());
+            self.glides.remove(id);
             self.revision += 1;
         }
     }
@@ -284,7 +335,9 @@ impl ScrollModel {
         };
         let Some(goal) = goal else { return false };
         self.goals.insert(id.to_owned(), goal);
+        self.view_goals.remove(id);
         self.moved_snaps.insert(id.to_owned());
+        self.glides.remove(id);
         self.revision += 1;
         true
     }
@@ -292,6 +345,7 @@ impl ScrollModel {
     /// A region came to rest: its snap index, with the handle to tell when it changed.
     pub fn snap_settled(&mut self, id: &str) -> Option<(u64, usize)> {
         self.goals.remove(id);
+        self.view_goals.remove(id);
         self.wheeled_from.remove(id);
         let region = self.regions.get(id)?;
         let handle = region.on_snap?;
@@ -323,6 +377,70 @@ impl ScrollModel {
         self.offsets.insert(id.to_owned(), offset);
         self.revision += 1;
         true
+    }
+
+    /// [`Self::scroll_to`] for the reader's own scrolling: a fling, an autoscroll, automation.
+    pub fn scroll_to_by_reader(&mut self, id: &str, offset: f32) -> bool {
+        let moved = self.scroll_to(id, offset);
+        if moved {
+            self.mark_reader(id);
+        }
+        moved
+    }
+
+    /// A snap settle step: the reader's unless it heads for a point the View set.
+    pub fn settle_to(&mut self, id: &str, offset: f32) -> bool {
+        let moved = self.scroll_to(id, offset);
+        if moved && !self.view_goals.contains(id) {
+            self.mark_reader(id);
+        }
+        moved
+    }
+
+    /// The reader's move ends a glide there.
+    fn mark_reader(&mut self, id: &str) {
+        self.reader_moved.insert(id.to_owned(), self.revision);
+        self.glides.remove(id);
+    }
+
+    /// How far measuring had moved each list's rows under the offsets the host has.
+    pub fn bases(&self) -> HashMap<String, (u64, f64)> {
+        self.bases.clone()
+    }
+
+    /// Regions a glide is moving.
+    pub fn gliding(&self) -> std::collections::HashSet<String> {
+        self.glides.keys().cloned().collect()
+    }
+
+    /// The regions the reader or a reveal moved that no presented frame shows yet, each with
+    /// whether it is at the bottom of the frame shown last: a list's end may since have moved on.
+    pub fn moves(&self) -> HashMap<String, bool> {
+        self.reader_moved
+            .keys()
+            .chain(self.revealed.keys())
+            .map(|id| {
+                let max = self.regions.get(id).map_or(0.0, |r| r.max_offset.max(0.0));
+                (id.clone(), self.offset(id) >= max - 1.0)
+            })
+            .collect()
+    }
+
+    /// The regions a frame requested at `requested_revision` shows the reader's moves of; they
+    /// are forgotten, while moves made after that request wait for a later frame.
+    pub fn take_reader_moved(
+        &mut self,
+        requested_revision: u64,
+    ) -> std::collections::HashSet<String> {
+        let shown: std::collections::HashSet<String> = self
+            .reader_moved
+            .iter()
+            .filter(|(_, moved)| requested_revision >= **moved)
+            .map(|(id, _)| id.clone())
+            .collect();
+        self.reader_moved.retain(|id, _| !shown.contains(id));
+        self.revealed.retain(|_, moved| requested_revision < *moved);
+        shown
     }
 
     /// Snapping regions moved by input since the last call.
@@ -392,6 +510,7 @@ impl ScrollModel {
         let axis = self.axis(id);
         let mut id = Some(id.to_owned());
         let mut changed = false;
+        let mut moved = Vec::new();
         for _ in 0..MAX_DEPTH {
             let Some(current) = id.take() else { break };
             if delta.abs() <= 0.001 {
@@ -409,7 +528,9 @@ impl ScrollModel {
                 if after != before {
                     if !region.snap.is_empty() {
                         self.moved_snaps.insert(current.clone());
+                        self.view_goals.remove(&current);
                     }
+                    moved.push(current.clone());
                     self.offsets.insert(current, after);
                     changed = true;
                 }
@@ -422,6 +543,9 @@ impl ScrollModel {
         }
         if changed {
             self.revision += 1;
+            for id in moved {
+                self.mark_reader(&id);
+            }
         }
         changed
     }
@@ -443,9 +567,11 @@ impl ScrollModel {
         }
         if !region.snap.is_empty() {
             self.moved_snaps.insert(id.to_owned());
+            self.view_goals.remove(id);
         }
         self.offsets.insert(id.to_owned(), after);
         self.revision += 1;
+        self.mark_reader(id);
         sign * (after - before)
     }
 
@@ -676,16 +802,49 @@ impl ScrollModel {
         margin: f32,
         block_start: bool,
     ) -> bool {
+        let moved = self.reveal_moved(frame, target, margin, block_start);
+        for id in &moved {
+            self.revealed.insert(id.clone(), self.revision);
+        }
+        !moved.is_empty()
+    }
+
+    /// `reveal_with` for the reader: a focus they moved by key or assistive tech, a test acting
+    /// for them. The scrolls it moves count as theirs.
+    pub fn reveal_by_reader(
+        &mut self,
+        frame: &PresentedFrame,
+        target: &NodeSnapshot,
+        margin: f32,
+    ) -> bool {
+        let moved = self.reveal_moved(frame, target, margin, false);
+        for id in &moved {
+            self.mark_reader(id);
+        }
+        !moved.is_empty()
+    }
+
+    fn reveal_moved(
+        &mut self,
+        frame: &PresentedFrame,
+        target: &NodeSnapshot,
+        margin: f32,
+        block_start: bool,
+    ) -> Vec<String> {
         if target.scroll_parent.is_none() {
-            return false;
+            return Vec::new();
         }
         match self.reveal_offsets_aligned(frame, target, margin, block_start) {
             Some(changes) if !changes.is_empty() => {
+                let moved: Vec<String> = changes.keys().cloned().collect();
+                for id in &moved {
+                    self.glides.remove(id);
+                }
                 self.offsets.extend(changes);
                 self.revision += 1;
-                true
+                moved
             }
-            _ => false,
+            _ => Vec::new(),
         }
     }
 }

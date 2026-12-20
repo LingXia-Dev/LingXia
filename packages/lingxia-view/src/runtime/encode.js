@@ -9,16 +9,18 @@ import { keyPayload, settled } from './keys.js';
 import { resolveNode, handlesIssued, liftedFrom } from './elements.js';
 import { finishTopLayerRow } from './toplayer.js';
 
-export function copyTree(node) {
+/** A copy encoding may write into; `spent` drops the list requests a committed tree already sent. */
+export function copyTree(node, spent = false) {
   // Encoding mutates list windows/maps only; ordinary resolved nodes can be shared.
   let children = node.children;
   for (let i = 0; i < children.length; i++) {
-    const child = copyTree(node.children[i]);
+    const child = copyTree(node.children[i], spent);
     if (child === node.children[i]) continue;
     if (children === node.children) children = children.slice();
     children[i] = child;
   }
-  if (node.list) return { ...node, children, list: { ...node.list, states: new Map(node.list.states), cache: new Map(node.list.cache), pure: new Set(node.list.pure) } };
+  if (node.list) return { ...node, children, list: { ...node.list, states: new Map(node.list.states), cache: new Map(node.list.cache), pure: new Set(node.list.pure),
+    ...(spent ? { request: undefined } : {}) } };
   return children === node.children ? node : { ...node, children };
 }
 
@@ -241,10 +243,10 @@ export function encodeTree(tree, windows) {
       }
       node.list.reusable = null;
       node.list.typography = typography;
-      const anchor = node.list.wire;
-      const target = anchor === 'end' ? props.count - 1 : Math.min(anchor?.index ?? 0, props.count - 1);
-      // A gliding anchor scrolls natively: the window follows the scroll, not the target.
-      if (node.list.anchorChanged && !anchor?.durationMs && props.count > 0 && (target < window.start || target >= window.end)) {
+      const { move } = node.list;
+      const target = move === 'end' || move?.end ? props.count - 1 : Math.min(move?.index ?? 0, props.count - 1);
+      // A glide scrolls natively: the window follows the scroll, not the target.
+      if (node.list.anchorChanged && !move?.durationMs && props.count > 0 && (target < window.start || target >= window.end)) {
         // Keep old geometry only until native chooses the destination window.
         // These rows cannot be committed for an anchor outside this window.
         node.list.cache = new Map([...node.list.anchorCache].filter(([i, row]) =>
@@ -263,7 +265,8 @@ export function encodeTree(tree, windows) {
         if (itemKeyBytes > limits.itemKeyBytes) throw Error('VIEW_LIST: itemKeys page budget exceeded');
         put('listItemKeys', keyChange(node.list, props.itemKeys, serial));
       }
-      if (anchor !== undefined) put('listAnchor', anchor);
+      if (props.anchor !== undefined) put('listAnchor', props.anchor);
+      if (node.list.request) put('listScroll', node.list.request);
       candidate.lists.set(identity, node.list);
     }
     output[start - 1] = (output.length - start) / 2;

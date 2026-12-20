@@ -23,7 +23,8 @@ are on the `@lingxia/test` declarations.
   text assertions wait until the row draws.
 - `.opacity()` is as drawn, ancestors included (`isVisible()` stays true at 0);
   `.touchTarget()` is the box a finger reaches. `scrollIntoView()` before a
-  `swipe` or a box check; actions scroll for themselves.
+  `swipe` or a box check; actions scroll for themselves. A test's scroll is the
+  reader's: `scrollEdgeAction` hears `reason: "scroll"`.
 - `locator.hover()` moves a mouse onto it on macOS/Windows only;
   `locator.pin({ hover: true })` holds `hover:` styles on every platform until
   `{ hover: false }` or the test's end, sending no pointer events.

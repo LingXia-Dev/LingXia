@@ -155,7 +155,7 @@ impl ViewInteraction {
                 (true, effects)
             }
             AccessibilityAction::ShowOnScreen if projection::meaningful(node) => {
-                let moved = self.scroll.reveal(&frame, node);
+                let moved = self.scroll.reveal_by_reader(&frame, node, 0.0);
                 let mut effects = vec![Effect::StopFling];
                 if moved {
                     effects.push(Effect::Redraw);

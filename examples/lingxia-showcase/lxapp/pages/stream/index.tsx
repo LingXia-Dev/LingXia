@@ -1,4 +1,4 @@
-import { cx, t, List, useList, useLocal, useRead, useRef, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { cx, t, List, useLocal, useRead, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import { Chart } from '../../components/chart';
 import type { ChartData } from '../../shared/stream-types';
 import { Banner } from '@liulidesign/core/Banner';
@@ -46,14 +46,10 @@ export function render({ data, actions }: View) {
   const draft = useLocal('');
   const tokens = useLocal('');
   const artifact = useLocal<ChartData | null>(null);
-  const list = useList();
-  const tail = useRef(0);
   const stream = useAction(actions.onSend, {
     onData(chunk) {
       if (chunk.type === 'token') tokens.set(tokens.value + chunk.token);
       else artifact.set(chunk.chart);
-      // The growing reply keeps its end in view.
-      list.scrollToIndex(tail.current, { align: 'end' });
     },
   });
   const conversation = useRead(actions.onConversation);
@@ -69,9 +65,6 @@ export function render({ data, actions }: View) {
   const messages = data.messages;
   const keys = messages.map(message => `stream-message-${message.id}`);
   if (pending) keys.push('stream-live');
-  tail.current = Math.max(0, keys.length - 1);
-  // A new message moves the list to it; scrolling by the reader does not.
-  const anchor = { index: tail.current, align: 'end' as const };
   const empty = !messages.length && !pending;
   return (
     <page
@@ -112,8 +105,8 @@ export function render({ data, actions }: View) {
           className="grow basis-0 min-h-0 pt-3 pb-4"
           items={keys}
           getKey={key => key}
-          ref={list}
-          anchor={anchor}
+          // At its end it follows new messages and the growing reply; scrolled up, it stays put.
+          anchor="end"
           renderItem={(_, index) =>
             index < messages.length ? (
               <Bubble id={keys[index]} content={messages[index].content} user={messages[index].role === 'user'} chart={messages[index].chart} />

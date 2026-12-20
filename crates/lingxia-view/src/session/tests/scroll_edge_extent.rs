@@ -52,8 +52,9 @@ impl Edges {
         self.commit += 1;
         let presented =
             PresentedFrame::new(CommitTicket::new(self.commit), 1.0, frame.nodes.clone());
+        // An offset the test sets is the reader's scroll.
         self.reach
-            .presented(&presented)
+            .presented(&presented, |_| offset.is_some())
             .edges
             .into_iter()
             .map(|edge| edge.payload)
@@ -74,11 +75,12 @@ fn scroll(frame: &crate::DisplayList) -> &crate::scene::node::ScrollSnapshot {
         .unwrap()
 }
 
-const START: &str = r#"{"edge":"start","at":true,"reason":"scroll"}"#;
 const END: &str = r#"{"edge":"end","at":true,"reason":"scroll"}"#;
 const LEFT_START: &str = r#"{"edge":"start","at":false,"reason":"scroll"}"#;
 const LEFT_END: &str = r#"{"edge":"end","at":false,"reason":"scroll"}"#;
-// Told again for an edge it is still at, because the content changed under it.
+// Left by growing, not by the reader.
+const GREW_PAST_END: &str = r#"{"edge":"end","at":false,"reason":"layout"}"#;
+// Told on mount, or again for an edge it is still at because the content changed under it.
 const STILL_START: &str = r#"{"edge":"start","at":true,"reason":"layout"}"#;
 const STILL_END: &str = r#"{"edge":"end","at":true,"reason":"layout"}"#;
 
@@ -91,7 +93,11 @@ fn an_edge_reports_again_when_the_content_changes_under_it() {
             reach: ReachTracker::default(),
             commit: 0,
         };
-        assert_eq!(edges.told("", None), [START, END], "{kind}: mount");
+        assert_eq!(
+            edges.told("", None),
+            [STILL_START, STILL_END],
+            "{kind}: mount"
+        );
         assert_eq!(
             edges.told("globalThis.n=4", None),
             [STILL_START, STILL_END],
@@ -113,7 +119,7 @@ fn an_edge_reports_again_when_the_content_changes_under_it() {
         );
         assert_eq!(
             edges.told("globalThis.n=20;globalThis.last=40", None),
-            [STILL_START, LEFT_END],
+            [STILL_START, GREW_PAST_END],
             "{kind}: grown past the viewport, it is still at its start and leaves its end"
         );
         let end = edges.end();

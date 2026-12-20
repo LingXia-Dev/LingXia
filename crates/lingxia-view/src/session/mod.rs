@@ -151,6 +151,9 @@ pub struct ViewSession {
     lists: crate::layout::list_layout::Lists,
     /// `<List>` rows the interaction keeps built outside their window, by list id.
     pinned_rows: crate::layout::list_layout::Pinned,
+    scroll_moves: HashMap<String, bool>,
+    gliding: std::collections::HashSet<String>,
+    scroll_bases: HashMap<String, (u64, f64)>,
     /// What each plain scroll showed first in the last committed frame.
     anchors: crate::layout::scroll_anchor::Anchors,
     images: HashMap<String, crate::scene::image::Bitmap>,
@@ -665,6 +668,9 @@ impl ViewSession {
             offsets_revision: None,
             lists: HashMap::new(),
             pinned_rows: HashMap::new(),
+            scroll_moves: Default::default(),
+            gliding: Default::default(),
+            scroll_bases: Default::default(),
             anchors: HashMap::new(),
             images: HashMap::new(),
             image_cache: None,

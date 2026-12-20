@@ -68,22 +68,60 @@ pub(crate) struct ListState {
     measurement_dirty: bool,
     padding: f32,
     window: Request,
-    /// The anchor the host has shown a frame for.
+    /// The `anchor` prop as last laid out: where the list rests.
     anchor: Option<serde_json::Value>,
-    next_anchor: Option<serde_json::Value>,
-    /// An anchor a committed frame moved to and the first such frame, until one presents: a
-    /// frame the host drops must not use the anchor up.
-    applied: Option<(u64, Option<serde_json::Value>)>,
+    /// The newest handle request taken.
+    request_seq: u64,
+    /// Where a new prop value or a handle request is moving the list.
+    moving: Option<Move>,
     /// The viewport height and the offset of the end, as last laid out.
     height: f32,
     end: f32,
-    /// This frame resized an end-anchored list that rested at its end: it stays there.
-    held_at_end: bool,
+    /// The list was at its end as last laid out, or a glide is taking it there. Until the reader
+    /// scrolls or a reveal moves it, it stays there, wherever the end moves and whatever offset
+    /// the host still shows.
+    at_end: bool,
+    /// How far measuring has moved the rows under an offset, in all, as last committed.
+    basis: f64,
+    /// This life of the list, never reused: a list made again under its id starts a new one.
+    epoch: u64,
     /// The rows' `itemKeys` as last laid out, so a keyed insert or removal keeps the reader's row.
     keys: Option<serde_json::Value>,
 }
 
 pub(crate) type Lists = HashMap<String, ListState>;
+
+/// A move to an anchor value (`"end"`, `{index, align}`, or a request's `{end: true}`); one with a
+/// `durationMs` glides there.
+#[derive(Clone)]
+struct Move {
+    to: serde_json::Value,
+    /// A handle's request, not a prop value.
+    request: bool,
+    /// The first committed frame that moved there, until one presents: a frame the host drops
+    /// must not use the move up.
+    applied: Option<u64>,
+    /// A frame that moved there presented.
+    shown: bool,
+}
+
+impl Move {
+    fn new(to: serde_json::Value, request: bool) -> Self {
+        Self {
+            to,
+            request,
+            applied: None,
+            shown: false,
+        }
+    }
+
+    fn duration_ms(&self) -> Option<f32> {
+        self.to["durationMs"]
+            .as_f64()
+            .filter(|d| *d > 0.0)
+            .map(|d| d as f32)
+    }
+}
 
 /// Rows past the needed window a rendered window may hold and still be kept.
 const SPARE_ROWS: usize = 2;
@@ -127,7 +165,7 @@ fn anchor_target(
         .as_ref()
         .ok_or("VIEW_LIST: missing scroll geometry")?;
     let [padding, _, bottom, _] = scroll.content_insets;
-    if value == "end" {
+    if value == "end" || value["end"] == true {
         return Ok(
             (state.metrics.total() + (padding + bottom) as f64 - node.bounds[3] as f64).max(0.0)
                 as f32,
@@ -276,6 +314,8 @@ pub(crate) fn reconcile(
     lists: &mut Lists,
     offsets: &mut HashMap<String, f32>,
     pinned: &Pinned,
+    moves: &HashMap<String, bool>,
+    placements: &mut HashMap<String, crate::scene::node::Placement>,
 ) -> Result<Option<Windows>, String> {
     let mut glides = Vec::new();
     let mut alive = HashSet::new();
@@ -323,16 +363,19 @@ pub(crate) fn reconcile(
                         pinned_spacer: None,
                     },
                     anchor: None,
-                    next_anchor: None,
-                    applied: None,
+                    request_seq: 0,
+                    moving: None,
                     height: node.bounds[3],
                     end: f32::INFINITY,
-                    held_at_end: false,
+                    at_end: false,
+                    basis: 0.0,
+                    epoch: EPOCHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
                     keys: None,
                 },
             );
         }
         let state = lists.get_mut(&id).unwrap();
+        placements.entry(id.clone()).or_default().epoch = state.epoch;
         if state.width != width || state.measurement_dirty {
             position = state.metrics.invalidate(64.0, position, viewport)?;
             state.width = width;
@@ -367,51 +410,102 @@ pub(crate) fn reconcile(
             .collect();
         let measured = state.metrics.measure(&rows, position, viewport)?;
         let measured = state.metrics.adapt_estimate(measured, viewport)?;
-        let mut target = scroll.offset + (measured - original_position) as f32;
+        let shift = (measured - original_position) as f32;
+        let mut target = scroll.offset + shift;
         let mut glide = None;
-        let next_anchor = record.get(field::LIST_ANCHOR).cloned();
-        let changed_anchor = next_anchor != state.anchor;
-        if let Some(value) = &next_anchor
-            && (changed_anchor || value.get("durationMs").is_some())
+        let anchor = record.get(field::LIST_ANCHOR).cloned();
+        // A request moves the list; the prop is where it rests. Whichever changed last moves
+        // it, a request in the same render as a new prop value.
+        let seq = |request: &serde_json::Value| request["seq"].as_u64().unwrap_or(0);
+        if let Some(request) = record
+            .get(field::LIST_SCROLL)
+            .filter(|request| seq(request) > state.request_seq)
         {
-            let to = anchor_target(state, node, value)?;
-            match value["durationMs"].as_f64().filter(|d| *d > 0.0) {
-                // The host scrolls there; each frame re-aims it as rows are measured.
-                Some(duration) => glide = Some((value.to_string(), to, duration as f32)),
+            state.request_seq = seq(request);
+            state.moving = Some(Move::new(request.clone(), true));
+        } else if anchor != state.anchor {
+            state.moving = anchor.clone().map(|to| Move::new(to, false));
+        }
+        state.anchor = anchor;
+        // A request whose row the list has since lost goes nowhere; a jump is spent once shown.
+        if state.moving.as_ref().is_some_and(|m| {
+            m.request && m.to["index"].as_u64().is_some_and(|i| i as usize >= count)
+                || (m.shown && m.duration_ms().is_none())
+        }) {
+            state.moving = None;
+        }
+        let mut fresh = false;
+        if let Some(m) = &state.moving {
+            let to = anchor_target(state, node, &m.to)?;
+            fresh = !m.shown;
+            match m.duration_ms() {
+                // The host scrolls there; each frame re-aims it as rows are measured. Frames
+                // built before the first one commits start it.
+                Some(duration) => {
+                    glide = Some((
+                        m.to.to_string(),
+                        to,
+                        duration,
+                        m.applied.is_none() && !m.shown,
+                    ))
+                }
                 None => target = to,
             }
         }
-        // A keyboard, a rotation or a growing neighbour resized it: one that showed its end
-        // still does, and one the reader scrolled away from keeps its place.
-        let end = anchor_target(state, node, &serde_json::Value::from("end"))?;
-        if (state.height - node.bounds[3]).abs() > 0.01
-            && scroll.offset >= state.end - 1.0
-            && next_anchor
-                .as_ref()
-                .is_some_and(|anchor| anchors_end(anchor, count))
+        // A glide that landed is over.
+        if let Some((_, to, _, _)) = glide
+            && state.moving.as_ref().is_some_and(|m| m.shown)
+            && (scroll.offset - to.clamp(0.0, scroll.max_offset.max(0.0))).abs() <= 0.5
         {
-            state.held_at_end = true;
+            state.moving = None;
+            glide = None;
         }
+        // Anchored at its end and resting there, it stays there through whatever moves the end,
+        // either way and by any amount: a row measured, growing or gone, a keyboard, a rotation.
+        // The reader's scroll and a reveal let go; the reader back at the bottom the host shows
+        // holds it again, though the end has moved on since. The host's offset may predate
+        // frames the hold moved. Only the prop decides; a fresh move wins in its frame, and a
+        // glide moves the list itself, resting at its end after only if it was going there.
+        let end = anchor_target(state, node, &serde_json::Value::from("end"))?;
+        let gliding_to = glide.as_ref().map(|(_, to, _, _)| *to);
+        let held = gliding_to.is_none()
+            && moves
+                .get(&id)
+                .copied()
+                .unwrap_or(state.at_end || scroll.offset >= state.end - 1.0)
+            && state
+                .anchor
+                .as_ref()
+                .is_some_and(|anchor| anchors_end(anchor, count));
         state.height = node.bounds[3];
         state.end = end;
-        if state.held_at_end && glide.is_none() {
+        if held && !fresh {
             target = end;
         }
-        state.next_anchor = next_anchor;
-        if let Some((key, to, duration_ms)) = glide {
+        // The first pass measures from the offset the frame started at, and each later one
+        // from the last one's: their shifts add up, until one placed the list somewhere else.
+        let placement = placements.entry(id.clone()).or_default();
+        if placement.placed.is_none() || !placement.measured {
+            placement.shift += shift;
+        }
+        placement.measured = true;
+        if fresh && gliding_to.is_none() && state.moving.is_some() {
+            placement.placed = Some(true);
+        } else if held && !fresh {
+            placement.placed.get_or_insert(false);
+        }
+        if let Some((key, to, duration_ms, start)) = glide {
             glides.push((
                 index,
                 crate::scene::node::Glide {
                     key,
-                    // Frames built before the first one presents continue its glide.
-                    start: changed_anchor
-                        && state.applied.as_ref().map(|(_, anchor)| anchor)
-                            != Some(&state.next_anchor),
+                    start,
                     to,
                     duration_ms,
                 },
             ));
         }
+        state.at_end = gliding_to.unwrap_or(target) >= end - 1.0;
         let moved = (target - scroll.offset).abs() > 0.01;
         if moved {
             offsets.insert(id.clone(), target);
@@ -474,33 +568,96 @@ pub(crate) fn reconcile(
     Ok(changed.then_some(windows))
 }
 
-/// A frame of `generation` was committed. Its anchors stay unsettled until it, or a later
+/// A frame of `generation` was committed. Its move stays unsettled until it, or a later
 /// frame, presents: see [`presented`].
-pub(crate) fn commit(lists: &mut Lists, generation: u64) {
-    for state in lists.values_mut() {
-        if state.next_anchor == state.anchor {
-            state.applied = None;
-        } else if state.applied.as_ref().map(|(_, anchor)| anchor) != Some(&state.next_anchor) {
-            state.applied = Some((generation, state.next_anchor.clone()));
+/// `placements` say how far its measuring moved each list's rows.
+pub(crate) fn commit(
+    lists: &mut Lists,
+    generation: u64,
+    placements: &HashMap<String, crate::scene::node::Placement>,
+) {
+    for (id, state) in lists.iter_mut() {
+        if let Some(m) = &mut state.moving
+            && !m.shown
+        {
+            m.applied.get_or_insert(generation);
         }
-        state.held_at_end = false;
+        if let Some(placement) = placements.get(id) {
+            state.basis += f64::from(placement.shift);
+        }
     }
 }
 
-/// Lists moved to an anchor by a frame the host has not shown yet.
-pub(crate) fn unsettled(lists: &Lists) -> impl Iterator<Item = &String> {
+/// The lives of lists, counted across sessions so that none repeats.
+static EPOCHS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// How far measuring has moved each list's rows, in all, and in which life of the list.
+pub(crate) fn bases(lists: &Lists) -> impl Iterator<Item = (&String, (u64, f64))> {
     lists
         .iter()
-        .filter(|(_, state)| state.applied.is_some())
-        .map(|(id, _)| id)
+        .map(|(id, state)| (id, (state.epoch, state.basis)))
 }
 
-/// The host showed the frame of `generation`: the anchors it and earlier frames moved to are
-/// where the host's lists now are.
+/// What the host did since the frames the lists remember: a list the reader or a reveal moved
+/// rests at its end only if that left it at the bottom, and a glide the host no longer runs is
+/// over, landed or taken over.
+pub(crate) fn settle_moves(
+    lists: &mut Lists,
+    moves: &HashMap<String, bool>,
+    gliding: &HashSet<String>,
+) {
+    for (id, state) in lists.iter_mut() {
+        if let Some(at_bottom) = moves.get(id) {
+            state.at_end = *at_bottom;
+        }
+        if state.moving.as_ref().is_some_and(|m| {
+            m.shown
+                && m.duration_ms().is_some()
+                && (moves.contains_key(id) || !gliding.contains(id))
+        }) {
+            state.moving = None;
+        }
+    }
+}
+
+/// Within this of its end, a list is at it, as a scroll edge is.
+pub(crate) const AT_END: f32 = 0.5;
+
+/// Lists resting at their end that nothing moved since, with that end as last laid out: there
+/// they are, whatever offset the host still has from older frames.
+pub(crate) fn resting_at_end(lists: &Lists) -> impl Iterator<Item = (&String, f32)> {
+    lists
+        .iter()
+        .filter(|(_, state)| {
+            state.at_end
+                && state.moving.is_none()
+                && state
+                    .anchor
+                    .as_ref()
+                    .is_some_and(|anchor| anchors_end(anchor, state.metrics.len()))
+        })
+        .map(|(id, state)| (id, state.end))
+}
+
+/// Lists moved by a frame the host has not shown yet, and whether the move glides.
+pub(crate) fn unsettled(lists: &Lists) -> impl Iterator<Item = (&String, bool)> {
+    lists.iter().filter_map(|(id, state)| {
+        state
+            .moving
+            .as_ref()
+            .filter(|m| m.applied.is_some() && !m.shown)
+            .map(|m| (id, m.duration_ms().is_some()))
+    })
+}
+
+/// The host showed the frame of `generation`: the moves it and earlier frames made are where
+/// the host's lists now are.
 pub(crate) fn presented(lists: &mut Lists, generation: u64) {
     for state in lists.values_mut() {
-        if let Some((_, anchor)) = state.applied.take_if(|(first, _)| *first <= generation) {
-            state.anchor = anchor;
+        if let Some(m) = &mut state.moving
+            && m.applied.take_if(|first| *first <= generation).is_some()
+        {
+            m.shown = true;
         }
     }
 }

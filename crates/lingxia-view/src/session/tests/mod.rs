@@ -20,6 +20,8 @@ mod invisible;
 mod large_page;
 mod list_append;
 mod list_end_resize;
+mod list_follow;
+mod list_hold;
 mod lowered;
 mod offscreen2d;
 mod popover_room;

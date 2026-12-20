@@ -119,20 +119,31 @@ function editorMembers(cell, describe) {
   };
 }
 
-/** `<List>`'s command. The request rides the render it causes; the list applies it in `listState`. */
+const badDuration = durationMs => durationMs !== undefined && (!Number.isFinite(durationMs) || durationMs < 0 || durationMs > 60000);
+
+/** `<List>`'s commands. A request rides the render it causes; the list applies it in `listState`. */
 function listMembers(cell) {
+  const ask = (target, durationMs) => {
+    // A list the render this handler causes brings on takes it then.
+    if (!attached.has(cell)) pendingScroll.add(cell);
+    cell.scroll = { seq: ++scrollSeq, ...target, ...(durationMs ? { durationMs } : {}) };
+    touch(cell);
+  };
   return {
     scrollToIndex: { enumerable: true, value(index, options) {
       outsideRender('scrollToIndex');
       if (!Number.isSafeInteger(index) || index < 0) throw Error(`VIEW_PROP: scrollToIndex takes a row index, an integer from 0; got ${index}`);
       const { align = 'start', durationMs, ...rest } = options ?? {};
-      if ((options !== undefined && (options === null || typeof options !== 'object')) || Object.keys(rest).length || !['start', 'end'].includes(align) ||
-          (durationMs !== undefined && (!Number.isFinite(durationMs) || durationMs < 0 || durationMs > 60000)))
+      if ((options !== undefined && (options === null || typeof options !== 'object')) || Object.keys(rest).length || !['start', 'end'].includes(align) || badDuration(durationMs))
         throw Error('VIEW_PROP: scrollToIndex options are { align?: "start" | "end", durationMs?: 0 to 60000 }');
-      // A list the render this handler causes brings on takes it then.
-      if (!attached.has(cell)) pendingScroll.add(cell);
-      cell.scroll = { seq: ++scrollSeq, index, align, ...(durationMs ? { durationMs } : {}) };
-      touch(cell);
+      ask({ index, align }, durationMs);
+    } },
+    scrollToEnd: { enumerable: true, value(options) {
+      outsideRender('scrollToEnd');
+      const { durationMs, ...rest } = options ?? {};
+      if ((options !== undefined && (options === null || typeof options !== 'object')) || Object.keys(rest).length || badDuration(durationMs))
+        throw Error('VIEW_PROP: scrollToEnd options are { durationMs?: 0 to 60000 }');
+      ask({ end: true }, durationMs);
     } },
   };
 }
@@ -186,7 +197,7 @@ export function useEditor() {
   return handle;
 }
 
-/** `<List>`'s handle: the element's members and `scrollToIndex`. */
+/** `<List>`'s handle: the element's members, `scrollToIndex` and `scrollToEnd`. */
 export function useList() {
   if (arguments.length) throw Error('VIEW_REF: useList takes no arguments');
   const key = hookKey('useList');
@@ -263,10 +274,11 @@ export function commitRefs(refs) {
   }
   pendingSelection.clear();
   for (const cell of pendingScroll) if (!attached.has(cell)) {
+    const asked = cell.scroll?.end ? 'scrollToEnd' : 'scrollToIndex';
     cell.scroll = undefined;
     if (!cell.warned && marksDropped()) {
       cell.warned = true;
-      globalThis.__lingxiaWarn?.(`VIEW_REF: scrollToIndex() on ${cell.describe()} did nothing: its <List> is not on the page`);
+      globalThis.__lingxiaWarn?.(`VIEW_REF: ${asked}() on ${cell.describe()} did nothing: its <List> is not on the page`);
     }
   }
   pendingScroll.clear();

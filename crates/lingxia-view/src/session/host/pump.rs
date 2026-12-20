@@ -183,6 +183,13 @@ struct Request {
     revision: u64,
     offsets: HashMap<String, f32>,
     pinned_rows: HashMap<String, usize>,
+    /// Regions the reader or a reveal moved that no presented frame shows yet, each with
+    /// whether it is at its bottom.
+    scroll_moves: HashMap<String, bool>,
+    /// Regions a glide is moving.
+    gliding: std::collections::HashSet<String>,
+    /// How far measuring had moved each list's rows under `offsets`.
+    bases: HashMap<String, (u64, f64)>,
     caret: bool,
     /// A hidden page's catch-up frame keeps animation time parked.
     visible: bool,
@@ -341,6 +348,9 @@ impl<A: PlatformAdapter> Inner<A> {
                 revision: main.interaction.scroll().revision(),
                 offsets: main.interaction.offsets(),
                 pinned_rows: main.interaction.pinned_rows(),
+                scroll_moves: main.interaction.scroll().moves(),
+                gliding: main.interaction.scroll().gliding(),
+                bases: main.interaction.scroll().bases(),
                 caret: !main.caret.hidden,
                 visible: main.visible,
                 sample: Duration::ZERO,
@@ -820,6 +830,9 @@ impl<A: PlatformAdapter> Inner<A> {
         // commit (layout, viewport, generation) and the next attempt starts from it.
         session.set_offsets_revision(request.revision);
         session.set_pinned_rows(request.pinned_rows.clone());
+        session.set_scroll_moves(request.scroll_moves.clone());
+        session.set_gliding(request.gliding.clone());
+        session.set_scroll_bases(request.bases.clone());
         let prepared = session.prepare_view_sampled(
             width,
             height,
@@ -1404,6 +1417,8 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             (presented, recovered, drawn_before, rehover, recursor)
         };
+        // Acknowledged before anything schedules: the next frame must know this one showed.
+        self.acknowledge_animation(surface, snapshot.generation, flight);
         if snapshot.canvas_stepped {
             self.step_frames();
         }
@@ -1435,7 +1450,6 @@ impl<A: PlatformAdapter> Inner<A> {
         if recovered {
             self.adapter.recovery(None);
         }
-        self.acknowledge_animation(surface, snapshot.generation, flight);
         // A running animation's next frame queues right behind the acknowledgement on the
         // worker instead of waiting for its wakeup to come back through the main thread.
         let now = self.adapter.now();

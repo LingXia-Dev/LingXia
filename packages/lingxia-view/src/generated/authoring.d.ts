@@ -310,11 +310,15 @@ export interface ListHandle extends ElementMembers {
   /**
    * Scrolls row `index` to the list's top (`align` `start`, the default) or bottom (`end`) with the
    * frame of the render the handler causes, counting that render's rows: past the last row it goes to
-   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. It moves the list as
-   * a new `anchor` value does, and holds until the next one; `{ align: 'end' }` on the last row keeps
-   * the list at its end when its height changes.
+   * the last; an empty list stays. Over `durationMs` it glides; without, it jumps. Moves once; it
+   * does not change where the list rests.
    */
   scrollToIndex(index: number, options?: { align?: 'start' | 'end'; durationMs?: number }): void;
+  /**
+   * Goes to the end; with `anchor="end"` the list then follows. It counts the rows of the render the
+   * handler causes; an empty list stays. Over `durationMs` it glides, re-aiming as rows are measured.
+   */
+  scrollToEnd(options?: { durationMs?: number }): void;
   readonly [handleKind]: "list";
 }
 /** A handle to the `<List>` `ref` attaches it to; each handle attaches to one list. */
@@ -872,8 +876,11 @@ export interface EditorSelection {
 export interface SelectionChangeEvent extends EditorSelection, TimeStamped {}
 /**
  * A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the
- * edges its content starts at: both when the content fits. `reason` is `layout` when the content's
- * extent changed under a scroll still at the edge (at most once a frame), `scroll` otherwise.
+ * edges its content starts at: both when the content fits. `reason` is `scroll` only for a change
+ * the reader's scrolling made: a drag, wheel, keys, a fling, a snap settling after them, a reveal of
+ * the focus they moved by key or assistive tech, and a test's scroll. Anything else is `layout`: the
+ * mount, content that changed (also an edge reported again under a scroll still at it, at most once a
+ * frame), and the page's own scrolling (`anchor`, `scrollToIndex`, a reveal it asked for).
  */
 export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | "end"; readonly at: boolean; readonly reason: "scroll" | "layout" }
 /**
@@ -2745,7 +2752,7 @@ export type ScrollRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree"
 export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: ScrollRole; style?: ScrollStyle; children?: Child;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: LayoutEvent) => void;
-  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
+  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. `reason` is "scroll" only for a change the reader's scrolling made. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
 } & ({
@@ -2766,10 +2773,10 @@ type ListElementProps = Omit<Props, "style" | "children" | "role" | "ref"> & { r
   /** How many rows the list has. */ count: number;
   /** Renders the row at an index; only rows near the screen are rendered. */ row: (index: number) => JSX.Element;
   /** The height of the row at an index, when rows differ; rows are measured otherwise. */ height?: (index: number) => number;
-  /** Where the list opens and rests: `"end"` at its last row, following rows added there; `{ index, align }` with that row at the top or bottom. A new value moves it again; `useList().scrollToIndex` moves it from a handler. */ anchor?: "end" | { index: number; align: "start" | "end" };
+  /** Where the list rests. `"end"`: it opens at its end and, while at its end, stays there as rows arrive, grow or are measured; scrolled away from it, by the reader or by `scrollToIndex`, it holds the row in view, and follows again once it is back at its end. `{ index, align }`: it opens with that row at the top or bottom and moves there again each time the value changes. A `useList()` handle moves it from a handler without changing where it rests. */ anchor?: "end" | { index: number; align: "start" | "end" };
   /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: ElementHandle | ListHandle;
   /** A stable key per row, so state and position follow an item when rows move. */ itemKeys?: readonly string[];
-  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
+  /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. `reason` is "scroll" only for a change the reader's scrolling made. */ scrollEdgeAction?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;

@@ -220,7 +220,35 @@ the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
   reorders without calling offscreen factories. On the wire it goes as
   `[head, tail, ...keys]` against the roster of the buffer the host still
   holds, so an unchanged long list costs two numbers. Anchors move the window
-  without rendering skipped rows.
+  without rendering skipped rows. A move (a new `anchor` value or a `listScroll`
+  request) holds until a frame that made it presents; one with `durationMs` glides,
+  re-aimed each frame by its key until it lands. A list whose `anchor` prop aims
+  at its end and that was at its end as last laid out stays there through any
+  relayout (rows measured, grown or removed, a resize), however far the end
+  moves either way and whatever offset the host still shows from older frames;
+  a move not yet shown wins over that hold. The reader's scroll, a reveal (the
+  page's `reveal(id)`, a focus the page moves, a reorder, a field or option the
+  session brings into view) and a glide end it: each frame request names the
+  regions the reader or a reveal moved that no presented frame shows yet, with
+  whether each sits at the bottom of the frame shown last, and there the list
+  stays where it was put unless that is its bottom, which holds the end again
+  however far it has moved since; a frame composed without layout keeps the
+  hold too. A glide holds the end after it lands only if it was going there,
+  and it is over once the host no longer steps it (each request names the
+  regions still gliding); a jump, a reveal, a snap or the reader's scroll ends
+  it. A list's scroll in a frame carries its basis: how far measuring had
+  moved the rows in all, under the host's offset and with the frame. Each
+  request sends the basis of the host's offsets; a frame laid out from an
+  older one moves the offset by the measuring since, and the host moves a
+  scroll made since the request by what the frame's basis adds to its own, so
+  a pipelined run applies a shift once. A frame also says whether it put the
+  list somewhere: the hold loses to a scroll or a reveal made since, the
+  page's own move only to a reveal.
+- Scroll edge `reason` is `scroll` only for an edge change the reader made: the
+  interaction core records, per region, the input revision of the reader's last
+  move (input, automation, a key or assistive focus reveal, a snap settle toward
+  a goal input set) and counts the region once a frame requested at or after
+  that revision presents; every other change is `layout`.
 - The interaction pins at most one row per list outside its window (a lifted
   `onReorder` row, or the place a key move goes to): the window request carries
   it as `pinned`, and the rows between it and the window lay out as one

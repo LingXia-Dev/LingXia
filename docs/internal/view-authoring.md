@@ -265,13 +265,15 @@ cannot state.
   call on an unattached handle does nothing (dev builds warn once). The
   element's id is the author's `id`, else one derived from the handle's site.
   Members throw `VIEW_RENDER` in render.
-- A `useList` handle's `scrollToIndex` is a request the list takes as it resolves (`listState`).
-  The wire anchor is whichever changed last, the `anchor` prop or a request (a request wins a tie);
-  a request goes out as `{ index, align, seq, durationMs? }` with a page-wide `seq`, so native sees a
-  repeat as a change and still holds `{ index: last, align: 'end' }` at the end. A request whose row
-  the list later loses drops off the wire. A mounting list takes only a request made while the handle
-  was detached. `<List>` refuses `seq` and `durationMs`
-  on its prop; the internal list element (the picker) still takes the wire form.
+- A `useList` handle's `scrollToIndex` and `scrollToEnd` are requests the list takes as it resolves
+  (`listState`). The `anchor` prop always goes as `listAnchor`: it is where the list rests, and only it
+  decides native's hold at the end. A request goes beside it as `listScroll`, `{ seq, index, align }` or
+  `{ seq, end: true }` with an optional `durationMs` and a page-wide `seq`, in the one render that takes
+  it (a window pass over the committed page and a recalled subtree drop it); native moves once per new
+  `seq`. What moves the list is whichever changed last, a new prop value or a request (a request wins a
+  tie); the moved value goes to `movedAnchors`. A mounting list takes only a request made while the
+  handle was detached. `<List>` refuses `seq` and `durationMs` on its prop; the internal list element
+  (the picker) still takes them.
 - A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
   component renders (a recalled subtree keeps its canvases through the memo frame)
   and from the element's layout event; `pad.draw`/`append` throw in render and, once the element

@@ -1,5 +1,8 @@
 //! Scroll edge events. Only presented frames deliver them: `scrollEdgeAction` once per change of
 //! being at an edge, and again for an edge it is still at when the content's extent changes.
+//! `reason` is `scroll` only for a change the reader's scrolling made (including a reveal of a
+//! focus they moved by key); a mount, a content change or the page's own scrolling (an anchor,
+//! `scrollToIndex`, a reveal it asked for) is `layout`.
 use super::frame::{PresentedFrame, visible};
 use std::collections::HashMap;
 
@@ -43,7 +46,12 @@ impl ReachTracker {
         self.told.clear();
     }
 
-    pub fn presented(&mut self, frame: &PresentedFrame) -> Reached {
+    /// `by_reader` names the scrolls this frame shows the reader's moves of.
+    pub fn presented(
+        &mut self,
+        frame: &PresentedFrame,
+        by_reader: impl Fn(&str) -> bool,
+    ) -> Reached {
         let mut edges = Vec::new();
         let mut more = false;
         let mut alive_told = Vec::new();
@@ -77,11 +85,12 @@ impl ReachTracker {
                         continue;
                     }
                     told.owed[edge] = false;
-                    // Told again for an edge it is still at: the content's extent changed.
-                    let reason = if told.at[edge] == Some(at[edge]) {
-                        "layout"
-                    } else {
+                    // Told again for an edge it is still at, or moved there by anything but
+                    // the reader.
+                    let reason = if told.at[edge] != Some(at[edge]) && by_reader(&scroll.id) {
                         "scroll"
+                    } else {
+                        "layout"
                     };
                     edges.push(Edge {
                         handle,

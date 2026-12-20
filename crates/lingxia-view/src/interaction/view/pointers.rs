@@ -281,7 +281,11 @@ impl ViewInteraction {
         }
         self.gesture.dragging = false;
         match self.gesture.target.clone() {
-            Some(region) if self.scroll.scroll_to(&region, self.gesture.scroll_from) => {
+            Some(region)
+                if self
+                    .scroll
+                    .scroll_to_by_reader(&region, self.gesture.scroll_from) =>
+            {
                 vec![Effect::Redraw]
             }
             _ => Vec::new(),

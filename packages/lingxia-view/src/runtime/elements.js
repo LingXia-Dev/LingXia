@@ -1684,29 +1684,28 @@ function listState(props, identity, direction, contexts, refCell) {
     noteViewportRead();
     noteEnv('*');
   }
-  // The anchor on the wire: whichever changed last, the prop or a `scrollToIndex` (which wins a tie).
+  // The prop is where the list rests and always goes on the wire; a handle's request only moves it,
+  // so it goes beside the prop, in the one render that takes it.
   const prop = props.anchor === undefined ? null : JSON.stringify(props.anchor);
-  const request = scrollRequest(refCell, !old);
-  let wire = old ? old.wire : props.anchor, scrollSeq = old?.scrollSeq ?? 0, requested = old?.requested ?? false;
-  const fresh = request?.seq > scrollSeq;
-  if (fresh) scrollSeq = request.seq;
-  // The index counts this render's rows; an empty list has none to go to, so its prop still counts.
-  if (fresh && props.count > 0) {
-    wire = { index: Math.min(request.index, props.count - 1), align: request.align, seq: request.seq,
-      ...(request.durationMs ? { durationMs: request.durationMs } : {}) };
-    requested = true;
-  } else if (old && prop !== old.prop) [wire, requested] = [props.anchor, false];
-  // A request's row the list has since lost is no place to rest; the list stays where it is.
-  if (requested && wire.index >= props.count) [wire, requested] = [undefined, false];
-  const anchor = wire === undefined ? null : JSON.stringify(wire);
+  const asked = scrollRequest(refCell, !old);
+  let scrollSeq = old?.scrollSeq ?? 0, request;
+  if (asked?.seq > scrollSeq) {
+    scrollSeq = asked.seq;
+    // The index counts this render's rows; an empty list has none to go to and stays.
+    if (props.count > 0) request = { seq: asked.seq, ...(asked.end ? { end: true } : { index: Math.min(asked.index, props.count - 1), align: asked.align }),
+      ...(asked.durationMs ? { durationMs: asked.durationMs } : {}) };
+  }
+  // What this render moves the list to: a request, else a new prop value (a request wins a tie).
+  const move = request ?? (old && prop !== old.prop ? props.anchor : undefined);
+  const anchor = move === undefined ? null : JSON.stringify(move);
   // Row state is remapped by key only when there is some; a fresh list needs no positions.
   const positions = props.itemKeys && old?.states?.size ? keyPositions(props.itemKeys) : null;
   const states = positions
     ? new Map([...(old?.states ?? [])].flatMap(([, state]) => positions.has(state.key) ? [[positions.get(state.key), state]] : []))
     : new Map([...(old?.states ?? [])].filter(([i]) => i < props.count));
-  const anchorChanged = Boolean(old && old.count === props.count && anchor !== null && anchor !== old.anchor);
-  if (anchorChanged && !wire.durationMs) render.candidate?.movedAnchors?.set(identity, anchor);
-  return { count: props.count, previousCount: old?.count ?? props.count, prop, wire, scrollSeq, requested, anchor, anchorChanged,
+  const anchorChanged = Boolean(old && old.count === props.count && anchor !== null);
+  if (anchorChanged && !move.durationMs) render.candidate?.movedAnchors?.set(identity, anchor);
+  return { count: props.count, previousCount: old?.count ?? props.count, prop, scrollSeq, request, move, anchorChanged,
     // After a hot swap no row built by the old module stands in for one.
     anchorCache: page.swap === null ? old?.cache ?? null : null,
     states, cache: new Map(), pure: new Set(), reusable: page.swap === null ? reusableRows(old, props, rowEnv, direction) : null, rowSource, rowEnv, direction, contexts,

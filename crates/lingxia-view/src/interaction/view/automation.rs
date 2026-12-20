@@ -306,12 +306,13 @@ impl ViewInteraction {
             return Err(format!("Element not interactable: {selector} is hidden"));
         }
         // `fill` sets text without the pointer: it brings the field fully into view itself, with
-        // room around it, also when only an edge is cut off.
+        // room around it, also when only an edge is cut off. A test acts for the reader, so its
+        // scrolls are theirs.
         let mut revealed = Vec::new();
         if matches!(act, AutomationAct::Fill(_))
             && let Some(frame) = self.frame.clone()
             && let Some(node) = self.ids.index(id).map(|index| &frame.nodes[index])
-            && self.scroll.reveal_with(
+            && self.scroll.reveal_by_reader(
                 &frame,
                 node,
                 crate::interaction::scroll::FIELD_REVEAL_MARGIN,
@@ -365,7 +366,7 @@ impl ViewInteraction {
                 .ok_or("E_PAGE_NOT_READY: no presented frame")?;
             let node = self.ids.index(id).map(|index| &frame.nodes[index]);
             let moved = node.is_some_and(|node| {
-                self.scroll.reveal_with(
+                self.scroll.reveal_by_reader(
                     &frame,
                     node,
                     crate::interaction::scroll::FIELD_REVEAL_MARGIN,
