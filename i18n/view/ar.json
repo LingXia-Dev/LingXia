@@ -51,7 +51,7 @@
     "defaultMessage": "غير متاح على هذا الجهاز."
   },
   "@view.error.notFound": {
-    "defaultMessage": "لم يعد هذا متاحًا."
+    "defaultMessage": "تعذّر العثور على هذا."
   },
   "@view.error.limit": {
     "defaultMessage": "لقد بلغت الحد المسموح. حاول مرة أخرى لاحقًا."

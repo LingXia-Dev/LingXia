@@ -51,7 +51,7 @@
     "defaultMessage": "此设备不支持该功能。"
   },
   "@view.error.notFound": {
-    "defaultMessage": "内容已不存在。"
+    "defaultMessage": "找不到此内容。"
   },
   "@view.error.limit": {
     "defaultMessage": "已达到使用上限，请稍后再试。"

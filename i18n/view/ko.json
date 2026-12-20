@@ -51,7 +51,7 @@
     "defaultMessage": "이 기기에서는 사용할 수 없습니다."
   },
   "@view.error.notFound": {
-    "defaultMessage": "더 이상 사용할 수 없습니다."
+    "defaultMessage": "찾을 수 없습니다."
   },
   "@view.error.limit": {
     "defaultMessage": "한도에 도달했습니다. 나중에 다시 시도하세요."

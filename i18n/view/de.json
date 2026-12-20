@@ -51,7 +51,7 @@
     "defaultMessage": "Auf diesem Gerät nicht verfügbar."
   },
   "@view.error.notFound": {
-    "defaultMessage": "Das ist nicht mehr verfügbar."
+    "defaultMessage": "Das wurde nicht gefunden."
   },
   "@view.error.limit": {
     "defaultMessage": "Du hast ein Limit erreicht. Versuche es später noch einmal."

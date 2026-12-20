@@ -30,9 +30,10 @@ lxapp:
   page_config_error_title: "This page can't open"
   page_config_error_message: "Its settings in this app have a problem. Try again, or update the app."
 
-# A notification whose target was removed, replaced, or already opened
+# A tapped notification, link or shortcut whose target can't be opened: a missing app or
+# page, an expired token, a route removed since, or a failed open
 notification:
-  target_unavailable: "This is no longer available."
+  target_unavailable: "Couldn't open this."
 
 # Tab bar
 tabbar:

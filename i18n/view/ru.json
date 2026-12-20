@@ -51,7 +51,7 @@
     "defaultMessage": "Недоступно на этом устройстве."
   },
   "@view.error.notFound": {
-    "defaultMessage": "Это больше недоступно."
+    "defaultMessage": "Не удалось найти."
   },
   "@view.error.limit": {
     "defaultMessage": "Достигнут лимит. Попробуйте позже."

@@ -68,8 +68,8 @@
     "description": "Shown when the device or platform cannot do what was asked."
   },
   "@view.error.notFound": {
-    "defaultMessage": "This is no longer available.",
-    "description": "Shown when what the call refers to does not exist any more."
+    "defaultMessage": "Couldn't find this.",
+    "description": "Shown when what the call refers to cannot be found: it may never have existed, or no longer does."
   },
   "@view.error.limit": {
     "defaultMessage": "You've reached a limit. Try again later.",

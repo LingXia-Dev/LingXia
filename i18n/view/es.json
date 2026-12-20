@@ -51,7 +51,7 @@
     "defaultMessage": "No está disponible en este dispositivo."
   },
   "@view.error.notFound": {
-    "defaultMessage": "Ya no está disponible."
+    "defaultMessage": "No se encontró."
   },
   "@view.error.limit": {
     "defaultMessage": "Has alcanzado un límite. Inténtalo más tarde."

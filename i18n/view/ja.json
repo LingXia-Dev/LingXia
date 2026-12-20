@@ -51,7 +51,7 @@
     "defaultMessage": "このデバイスではご利用いただけません。"
   },
   "@view.error.notFound": {
-    "defaultMessage": "このコンテンツは利用できなくなりました。"
+    "defaultMessage": "見つかりませんでした。"
   },
   "@view.error.limit": {
     "defaultMessage": "上限に達しました。しばらくしてからお試しください。"

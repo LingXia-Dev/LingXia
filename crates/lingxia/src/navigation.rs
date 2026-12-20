@@ -236,5 +236,5 @@ fn unavailable_message() -> String {
 
 #[cfg(not(feature = "standard"))]
 fn unavailable_message() -> String {
-    "This is no longer available.".to_string()
+    "Couldn't open this.".to_string()
 }
