@@ -1277,14 +1277,16 @@ test('a pressable control around a single control fails the build; controls besi
 });
 
 test('lingxia check reports an overlay, scroll or webview written inside a pressable control, as the runtime words it; a hint and a component\'s own output pass', () => {
-  const page = body => `export function render(){ const mode = 'auto'; const Panel = () => null; return ${body}; }`;
+  const page = body => `import { List } from '@lingxia/view';\nimport * as V from '@lingxia/view';\nexport function render(){ const mode = 'auto'; const Panel = () => null; return ${body}; }`;
   const refused = [
     ['<button onClick={() => {}}><text>Row</text><dialog open aria-label="Delete?" /></button>', 'VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control'],
     ['<button onClick={() => {}}><view><text>Row</text><view><popover id="m" /></view></view></button>', 'VIEW_BUTTON: a <popover mode="auto"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
     ['<checkbox value={false} onChange={() => {}}><view>{[1].map(n => <popover key={n} id="t" mode="manual" />)}</view></checkbox>', 'VIEW_BUTTON: a <popover mode="manual"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
     ['<switch value={false} onChange={() => {}}><view><text>Sync</text><popover id="m" mode={"auto"} /></view></switch>', 'VIEW_BUTTON: a <popover mode="auto"> cannot sit inside a pressable control; put it beside the control (a mode="hint" may stay)'],
-    ['<button onClick={() => {}}><view><text>Row</text><scroll /></view></button>', 'VIEW_BUTTON: a scroll or list cannot sit inside a pressable control'],
-    ['<button onClick={() => {}}><view><text>Row</text>{true && <webview src="https://example.com" aria-label="Help" />}</view></button>', 'VIEW_BUTTON: a <webview> cannot sit inside a pressable control'],
+    ['<button onClick={() => {}}><view><text>Row</text><scroll /></view></button>', 'VIEW_BUTTON: a <scroll> cannot sit inside a pressable control; put it beside the control'],
+    ['<button onClick={() => {}}><view><text>Row</text><List items={[]} getKey={String} renderItem={() => <text>x</text>} /></view></button>', 'VIEW_BUTTON: a <List> cannot sit inside a pressable control; put it beside the control'],
+    ['<button onClick={() => {}}><view><text>Row</text><V.List items={[]} getKey={String} renderItem={() => <text>x</text>} /></view></button>', 'VIEW_BUTTON: a <List> cannot sit inside a pressable control; put it beside the control'],
+    ['<button onClick={() => {}}><view><text>Row</text>{true && <webview src="https://example.com" aria-label="Help" />}</view></button>', 'VIEW_BUTTON: a <webview> cannot sit inside a pressable control; put it beside the control'],
   ];
   for (const [body, message] of refused) {
     const found = audit(page(body), 'page.tsx');
@@ -1296,6 +1298,7 @@ test('lingxia check reports an overlay, scroll or webview written inside a press
     '<button onClick={() => {}}><text>Row</text><Panel><dialog open aria-label="Delete?" /></Panel></button>',
     '<button onClick={() => {}}><text>Row</text><popover id="m" mode={mode} /></button>',
     '<view><dialog open aria-label="Delete?" /><button onClick={() => {}}>Delete</button></view>',
+    '<view><List items={[]} getKey={String} renderItem={() => <button onClick={() => {}}>Row</button>} /></view>',
   ]) assert.deepEqual(audit(page(body), 'page.tsx'), [], body);
 });
 

@@ -7617,8 +7617,8 @@
           "name": "aria-describedby",
           "type": "string",
           "required": false,
-          "summary": "Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error.",
-          "description": "Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error."
+          "summary": "Ids of elements (1..8, space-separated) whose label, else text, is read after the name, as a hint or error.",
+          "description": "Ids of elements (1..8, space-separated) whose label, else text, is read after the name, as a hint or error."
         },
         {
           "name": "tabIndex",
@@ -9655,7 +9655,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "drag",
@@ -9739,7 +9739,7 @@
           "name": "interestFor",
           "type": "string",
           "required": false,
-          "doc": "The id of a `<popover mode=\"hint\">` shown while the pointer rests on it, or on a long press unless it is selectable text or has `onContextMenu`. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`."
+          "doc": "The id of a `<popover mode=\"hint\">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`."
         },
         {
           "name": "onReorder",
@@ -9866,7 +9866,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "onLayout",
@@ -9993,7 +9993,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         }
       ],
       "styles": [
@@ -10036,7 +10036,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "aria-sort",
@@ -10054,7 +10054,7 @@
           "name": "interestFor",
           "type": "string",
           "required": false,
-          "doc": "The id of a `<popover mode=\"hint\">` shown while the pointer rests on it, or on a long press unless it is selectable text or has `onContextMenu`. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`."
+          "doc": "The id of a `<popover mode=\"hint\">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`."
         }
       ],
       "styles": [
@@ -10171,7 +10171,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "popoverTarget",
@@ -10437,7 +10437,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "onReorder",
@@ -10641,7 +10641,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "placeholder",
@@ -10849,7 +10849,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "placeholder",
@@ -10966,7 +10966,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "disabled",
@@ -11031,7 +11031,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "disabled",
@@ -11142,7 +11142,7 @@
           "name": "aria-label",
           "type": "string",
           "required": true,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "aria-valuetext",
@@ -11223,7 +11223,7 @@
           "name": "aria-label",
           "type": "string",
           "required": true,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "drag",
@@ -11425,7 +11425,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "disabled",
@@ -11515,7 +11515,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "disabled",
@@ -11609,7 +11609,7 @@
           "name": "aria-label",
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "onLoadedMetadata",
@@ -11731,7 +11731,7 @@
           "name": "aria-label",
           "type": "string",
           "required": true,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         },
         {
           "name": "handlesDrags",
@@ -11857,7 +11857,7 @@
           "name": "aria-label",
           "type": "string",
           "required": true,
-          "doc": "The accessible name, spoken in place of its text."
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it."
         }
       ],
       "styles": [
@@ -12085,7 +12085,7 @@
         {
           "type": "string",
           "required": false,
-          "doc": "Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error.",
+          "doc": "Ids of elements (1..8, space-separated) whose label, else text, is read after the name, as a hint or error.",
           "elements": [
             "*"
           ]
@@ -12423,7 +12423,7 @@
         {
           "type": "string",
           "required": false,
-          "doc": "The accessible name, spoken in place of its text.",
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it.",
           "elements": [
             "view",
             "popover",
@@ -12443,7 +12443,7 @@
         {
           "type": "string",
           "required": true,
-          "doc": "The accessible name, spoken in place of its text.",
+          "doc": "The accessible name, spoken in place of its text, and in the name or description of what contains it.",
           "elements": [
             "slider",
             "dialog",
@@ -12700,7 +12700,7 @@
         {
           "type": "string",
           "required": false,
-          "doc": "The id of a `<popover mode=\"hint\">` shown while the pointer rests on it, or on a long press unless it is selectable text or has `onContextMenu`. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`.",
+          "doc": "The id of a `<popover mode=\"hint\">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`.",
           "elements": [
             "view",
             "text"

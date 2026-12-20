@@ -37,7 +37,7 @@ export const doc: ComponentDoc = {
   accessibility: {
     pattern: 'button',
     name: 'label',
-    description: ['description, or disabledMessage while disabled', 'then what endContent says, on a pressable row: a Timestamp\'s full moment, not its short form'],
+    description: ['description, or disabledMessage while disabled', 'what endContent says, on a pressable row: a Timestamp\'s full moment, not its short form'],
     states: [{ state: 'disabled', from: 'disabled' }, { state: 'selected', from: 'selected' }],
     keyboard: [
       { keys: 'Left and Right', effect: 'On a row with `swipeActions`: opens and closes the row; Tab then reaches the actions' },

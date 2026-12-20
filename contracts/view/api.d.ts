@@ -80,7 +80,7 @@ export interface Props extends DataAttributes {
   "aria-invalid"?: boolean;
   /** A field that must be filled in. */
   "aria-required"?: boolean;
-  /** Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. */
+  /** Ids of elements (1..8, space-separated) whose label, else text, is read after the name, as a hint or error. */
   "aria-describedby"?: string;
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;

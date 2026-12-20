@@ -186,7 +186,7 @@ export function Button({
       {hasReason && <text id={reasonId} aria-hidden className={r.reason.base}>{disabledMessage}</text>}
     </>
   );
-  // A popover cannot sit inside a pressable, so the hint goes beside it, as a Tooltip's does.
+  // The reason's hint sits beside the button, as a Tooltip's does, so the button's children stay its content alone.
   const withHint = (control: JSX.Element) => (reasonHint ? <>{control}<HoverHint id={reasonHint} text={disabledMessage!} /></> : control);
   if (to !== undefined) {
     // A hint may ride on a link; opening a panel is an action of its own.

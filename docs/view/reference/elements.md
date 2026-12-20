@@ -24,7 +24,7 @@ Styles each element accepts are in [styles.md](styles.md).
 | `"aria-busy"` | `boolean` | The element is still loading or updating; assistive tech waits to read it. |
 | `"aria-invalid"` | `boolean` | A field's error state; the error text belongs in `aria-describedby`. |
 | `"aria-required"` | `boolean` | A field that must be filled in. |
-| `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. |
+| `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose label, else text, is read after the name, as a hint or error. |
 | `tabIndex` | `-1` | `-1` makes a non-interactive element programmatically focusable without entering the Tab order. |
 | `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an `<input>` or `<textarea>` also takes `useEditor()`, a `<List>` `useList()`. One handle per element; a component forwards its caller's with `ref={props.ref ?? own}`. |
 
@@ -51,7 +51,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
@@ -65,7 +65,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `aria-level` | `number` |  | A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. |
 | `onAdjust` | `(event: AdjustEvent) => void` |  | Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. |
 | `aria-current` | `"page" \| "step" \| "location" \| "date" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. |
-| `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text or has `onContextMenu`. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. |
+| `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. |
 | `onReorder` | `(event: ReorderEvent) => void` |  | Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. |
 | `reorderHandle` | `boolean` |  | On a view inside a child of an `onReorder` element: its grip. Pressing and moving it lifts the child with any pointer; it is a Tab stop whose arrow keys (Home and End too) move the child, and a screen reader offers Move earlier and Move later on it. |
 | `reorderFixed` | `boolean` |  | On a child of an `onReorder` element: it never lifts, and no child is dropped across it. `fromIndex` and `toIndex` still count it. |
@@ -92,7 +92,7 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; w
 | `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. |
 | `closedBy` | `"closerequest" \| "none"` |  | On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfterMs`) never takes them. |
 | `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
 | `onPointer` | `(event: PointerInputEvent) => void` |  | Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
@@ -117,7 +117,7 @@ Children: any elements and text. The page root.
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `title` | `string` |  | The title the host navigation bar shows for the page; the page's only title writer, so Logic changes it through page data, not `navigationBar.update`. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 
 ## `<text>`
 
@@ -128,10 +128,10 @@ Children: text, `<span>` and `<link>` runs.
 | `aria-level` | `1 \| 2 \| 3 \| 4 \| 5 \| 6` |  | A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `aria-sort` | `"ascending" \| "descending"` |  | With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. |
 | `aria-current` | `"page" \| "step" \| "location" \| "date" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. |
-| `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text or has `onContextMenu`. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. |
+| `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it, or on a long press unless it is selectable text, has `onContextMenu` or sits inside a pressable control, where a held finger is the control's. A longer form of what is already shown; a keyboard cannot reach it, so anything a person needs goes on a `<button>`. |
 
 ## `<button>`
 
@@ -155,7 +155,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `popoverTarget` | `string` |  | The id of a popover a press opens or closes. |
 | `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it or it has focus. |
 | `aria-current` | `"page" \| "step" \| "location" \| "date" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. |
@@ -211,7 +211,7 @@ A component from `@lingxia/view`, rendered as the `list` element.
 | `ref` | `ElementHandle \| ListHandle` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `scrollEdgeAction` | `(event: ScrollEdgeEvent) => void \| Promise<unknown>` |  | Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. `reason` is "scroll" only for a change the reader's scrolling made. |
 | `onVisibleChange` | `(event: VisibleChangeEvent) => void` |  | Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `onReorder` | `(event: ReorderEvent) => void` |  | Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `fromIndex` and the place `toIndex` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. |
 
 ## `<image>`
@@ -252,7 +252,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
 | `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. |
 | `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with a `useEditor()` handle's `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
 | `type` | `"text" \| "password" \| "email" \| "number" \| "tel" \| "search" \| "date" \| "time"` |  | The kind of value: picks the keyboard, masking, and the date or time picker. |
 | `inputMode` | `"text" \| "numeric" \| "decimal" \| "tel" \| "email"` |  | The on-screen keyboard to show, without changing what is accepted. |
@@ -289,7 +289,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with a `useEditor()` handle's `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `rows` | `number` |  | Lines it shows when empty; it grows with its text up to `maxRows`. |
 | `maxRows` | `number` |  | Lines it grows to before it scrolls. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
 | `inputMode` | `"text" \| "numeric" \| "decimal" \| "tel" \| "email"` |  | The on-screen keyboard to show, without changing what is accepted. |
 | `autoFocus` | `boolean` |  | Focus the editor when it first appears. |
@@ -311,7 +311,7 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, `value` plus `onChange(
 | --- | --- | --- | --- |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `indeterminate` | `boolean` |  | Shows a mixed state, as for a parent of partly checked items; a press clears it. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `readOnly` | `boolean` |  | Shows its state and takes focus, but a press does not change it. |
 
@@ -326,7 +326,7 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, `value` plus `onChange(
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `readOnly` | `boolean` |  | Shows its state and takes focus, but a press does not change it. |
 | `trackPlacement` | `"start" \| "end"` |  | `start` puts the track before its label; by default it comes after. The whole row stays one target either way. `start` and `end` follow the reading direction: in a right-to-left layout the start is the right edge. |
@@ -350,7 +350,7 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 | `max` | `number` |  | The highest value it accepts. |
 | `step` | `number` |  | The interval values snap to. |
 | `bufferedValue` | `number` |  | A second range drawn behind the value, such as buffered media. |
-| `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` | yes | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `aria-valuetext` | `string` |  | Spoken in place of the number, such as "1:20 of 3:05". |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `onPressChange` | `(event: PressChangeEvent) => void` |  | Called with `true` when a finger or pointer takes the thumb and `false` when it lets go. |
@@ -372,7 +372,7 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; i
 | `onOpenChange` | `(open: boolean) => void` |  | Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfterMs`, or its anchor leaving. Not called when you set `open` or the bound local yourself. |
 | `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. |
 | `closedBy` | `"any" \| "closerequest" \| "none"` |  | The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. |
-| `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` | yes | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
@@ -419,7 +419,7 @@ Children: text and `<span>` runs; links do not nest. Only inside `<text>`. It ta
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
 | `to` | `LinkTarget` |  | The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `popoverTarget` | `string` |  | The id of a popover a press opens or closes. |
 | `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it or it has focus. |
@@ -437,7 +437,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `options` | `readonly ChoiceOption[]` | yes | The choices, each a value and a label. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
@@ -459,7 +459,7 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 | `autoPlay` | `boolean` |  | Start playing once it can. |
 | `muted` | `boolean` |  | Start muted; read and change it later through the player (`player.muted`, `setMuted`). |
 | `loop` | `boolean` |  | Start over at the end. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `onLoadedMetadata` | `(event: LoadedMetadataEvent) => void` |  | Called when the duration and size are known. |
 | `onPlay` | `(event: VideoEvent) => void` |  | Called when playback is asked to start. |
 | `onPlaying` | `(event: VideoEvent) => void` |  | Called when frames start moving, after a start or a stall. |
@@ -486,7 +486,7 @@ Children: none. Not allowed inside a pressable control (`VIEW_BUTTON`). Moves li
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `src` | `string` |  | The page to load. |
 | `webView` | `WebView` |  | The `useWebView()` page it shows, so another `<webview>` can take the same live page; `ref` stays the element's own handle. |
-| `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` | yes | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `handlesDrags` | `boolean` |  | The web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. |
 | `onFullscreenChange` | `(event: FullscreenChangeEvent) => void` |  | Called when it enters or leaves full screen. |
 | `onLoad` | `(event: WebViewLoadEvent) => void` |  | Called when a page has loaded, with its address and title. |
@@ -514,4 +514,4 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `paintFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
 | `frameRate` | `number` |  | The most frames a second `paintFrame` runs at; default the display's rate. |
 | `ref` | `Canvas` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a 2D `<canvas>` takes `useCanvas()` (a `context="webgpu"` one keeps `useElement()`), an `<input>` or `<textarea>` also `useEditor()`, and a `<List>` also `useList()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
-| `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
+| `aria-label` | `string` | yes | The accessible name, spoken in place of its text, and in the name or description of what contains it. |

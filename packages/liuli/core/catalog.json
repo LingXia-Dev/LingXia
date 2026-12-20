@@ -11694,7 +11694,7 @@
         "name": "label",
         "description": [
           "description, or disabledMessage while disabled",
-          "then what endContent says, on a pressable row: a Timestamp's full moment, not its short form"
+          "what endContent says, on a pressable row: a Timestamp's full moment, not its short form"
         ],
         "states": [
           {

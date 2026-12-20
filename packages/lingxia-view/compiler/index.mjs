@@ -110,20 +110,23 @@ const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'input'
 const pressableTags = new Set(['button', 'checkbox', 'switch']);
 
 // What written inside a pressable control fails at run time, with the runtime's words. A
-// component's own output is its own; a popover counts only when its mode is written or absent.
-function refusedInControl(node, report) {
-  if (node.type !== 'JSXElement') return forEachChild(node, child => refusedInControl(child, report));
+// component's own output is its own, but for `<List>`, which is a list; a popover counts only
+// when its mode is written or absent.
+function refusedInControl(node, report, isList) {
+  if (node.type !== 'JSXElement') return forEachChild(node, child => refusedInControl(child, report, isList));
   const tag = jsxTagNameText(node.openingElement.name);
+  if (isList(tag)) return report(node.openingElement, refusalInControl('list', []));
   if (!/^[a-z][a-z0-9-]*$/.test(tag) || pressableTags.has(tag)) return;
   const problem = refusalInControl(tag, node.openingElement.attributes);
   if (problem) report(node.openingElement, problem);
-  for (const child of node.children) refusedInControl(child, report);
+  for (const child of node.children) refusedInControl(child, report, isList);
 }
 
 function refusalInControl(tag, attributes) {
-  if (tag === 'dialog') return 'VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control';
-  if (tag === 'scroll' || tag === 'list') return 'VIEW_BUTTON: a scroll or list cannot sit inside a pressable control';
-  if (tag === 'webview') return 'VIEW_BUTTON: a <webview> cannot sit inside a pressable control';
+  const beside = 'cannot sit inside a pressable control; put it beside the control';
+  if (tag === 'dialog') return `VIEW_BUTTON: a <dialog> ${beside}`;
+  if (tag === 'scroll' || tag === 'webview') return `VIEW_BUTTON: a <${tag}> ${beside}`;
+  if (tag === 'list') return `VIEW_BUTTON: a <List> ${beside}`;
   if (tag !== 'popover') return undefined;
   const mode = attributes.find(prop => prop.type === 'JSXAttribute' && jsxAttrName(prop) === 'mode');
   if (!mode && attributes.some(prop => prop.type === 'JSXSpreadAttribute')) return undefined;
@@ -367,6 +370,7 @@ function mutuallyExclusiveCalls(ownerBody, earlier, later) {
 export function audit(source, filename, { appColors, logic = true, file: parsedFile } = {}) {
   const file = parsedFile ?? parseSource(filename, source);
   const checker = sourceChecker(file);
+  const isListTag = listTagOf(file);
   const hookByFn = collectHookCallers(file, checker);
   const hookHelperCalls = new Map();
   const problems = [];
@@ -442,7 +446,7 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
       const inner = only && jsxTagNameText(only.openingElement.name);
       if (inner && interactiveTags.has(inner)) {
         reportNode(node.openingElement, `VIEW_BUTTON: <${jsxTagNameText(node.openingElement.name)}> holds only a <${inner}>; put the action on that control`);
-      } else for (const child of node.children) refusedInControl(child, reportNode);
+      } else for (const child of node.children) refusedInControl(child, reportNode, isListTag);
     }
     if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier' && /^[A-Z]/.test(node.name.name)) {
       // `<Part key={Part.name}>`: release builds rename functions, so the key and every local
@@ -1123,20 +1127,31 @@ function report(problems, page) {
 }
 
 // A warm dev compiler rebuilds the files of one page per save; unchanged ones keep their analysis.
-/** Whether a callee is `cx` from `@lingxia/view` in `file`, under any local or namespace name. */
-function cxCallee(file) {
-  const named = new Set(), namespaces = new Set();
+/** The value imports from `@lingxia/view` in `file`: local name → imported name, and namespace names. */
+function viewImports(file) {
+  const named = new Map(), namespaces = new Set();
   for (const statement of file.body) {
     if (statement.type !== 'ImportDeclaration' || !isStringLiteral(statement.source) || statement.source.value !== '@lingxia/view' || statement.importKind === 'type') continue;
     for (const spec of statement.specifiers) {
       if (spec.importKind === 'type') continue;
       if (spec.type === 'ImportNamespaceSpecifier') namespaces.add(spec.local.name);
-      else if (spec.type === 'ImportSpecifier') {
-        const imported = spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value;
-        if (imported === 'cx') named.add(spec.local.name);
-      }
+      else if (spec.type === 'ImportSpecifier') named.set(spec.local.name, spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value);
     }
   }
+  return { named, namespaces };
+}
+
+/** Whether a JSX tag is `<List>` from `@lingxia/view`, under any local or namespace name. */
+function listTagOf(file) {
+  const { named, namespaces } = viewImports(file);
+  return tag => named.get(tag) === 'List' || (/^[^.]+\.List$/.test(tag) && namespaces.has(tag.split('.')[0]));
+}
+
+/** Whether a callee is `cx` from `@lingxia/view` in `file`, under any local or namespace name. */
+function cxCallee(file) {
+  const imports = viewImports(file);
+  const named = new Set([...imports.named].filter(([, imported]) => imported === 'cx').map(([local]) => local));
+  const namespaces = imports.namespaces;
   return callee =>
     callee.type === 'Identifier'
       ? named.has(callee.name)
