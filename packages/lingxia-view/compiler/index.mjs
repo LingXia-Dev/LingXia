@@ -1826,9 +1826,15 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       // only its error and the files' own problems are reported, not what follows from it.
       const cwd = dev ? root : process.cwd();
       for (const { text, location, notes } of error.errors) {
-        // esbuild's "Did you mean …" is kept; its other notes (mark the path external) are not.
-        const hints = (notes ?? []).map(note => note.text).filter(note => /^Did you mean\b/.test(note ?? ''));
-        const message = `VIEW_MODULE: ${[text, ...hints].join(' ')}`;
+        // esbuild's notes say how to fix the import (the relative path, the exported path); its
+        // advice to mark the path external is no fix for a page, which must bundle.
+        const hints = (notes ?? []).map(note => (note.text ?? '').replace(/:$/, '')).filter(note => note && !/\bas external\b/.test(note));
+        // A file esbuild quotes is named from where it ran; name it from the app instead.
+        const named = text.replace(/"([^"]+\.[cm]?[jt]sx?)"/g, (quoted, file) => {
+          const path = resolve(cwd, file);
+          return existsSync(path) ? `"${relative(root, path).split('\\').join('/')}"` : quoted;
+        });
+        const message = `VIEW_MODULE: ${[named, ...hints].join(' ')}`;
         problems.push(location && location.file !== '<stdin>' ? `${resolve(cwd, location.file)}:${location.line}:${location.column + 1}: ${message}` : message);
       }
       const lines = report(problems.map(line => packageRelative(root, line)), rel);

@@ -1069,8 +1069,17 @@ pub(crate) fn wire_video_audio_focus() {
 
         fn route_media_key(name: &str, repeat: bool) -> bool {
             lingxia_media::audio::get().is_some_and(|audio| {
-                audio.media_key(name, repeat, video::media_key, video::media_seek)
+                audio.media_key(name, repeat, video_media_key, video::media_seek)
             })
+        }
+
+        fn video_media_key(key: &str, name: &str, repeat: bool) -> lingxia_media::audio::VideoKey {
+            use lingxia_media::audio::VideoKey;
+            match video::media_key(key, name, repeat) {
+                video::MediaKeyOutcome::Taken => VideoKey::Taken,
+                video::MediaKeyOutcome::NoSuchCommand => VideoKey::NoSuchCommand,
+                video::MediaKeyOutcome::Away => VideoKey::Away,
+            }
         }
 
         fn on_web_audio(key: &str, focus: &str, playing: bool) {

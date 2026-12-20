@@ -289,6 +289,10 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
                         "`{0}` is this page's Logic; a View takes only its type: `import type page from '{0}'`.",
                         edge.specifier
                     ),
+                    (false, true) if !sources.contains_key(&own) => format!(
+                        "`{}` is another page's Logic; this page has no Logic, so its Views type against none; pass what the component needs as props.",
+                        edge.specifier
+                    ),
                     (false, true) => format!(
                         "`{}` is another page's Logic; a View types only against its own page (`{}`). Pass what the component needs as props.",
                         edge.specifier,
@@ -793,8 +797,8 @@ mod tests {
         assert_eq!(
             problems(temp.path()),
             [
-                "pages/chat/about/card.tsx:1:23: `../index` is another page's Logic; a View types only against its own page (`pages/chat/about/index.ts`). Pass what the component needs as props.",
-                "pages/chat/about/index.tsx:1:23: `../index` is another page's Logic; a View types only against its own page (`pages/chat/about/index.ts`). Pass what the component needs as props.",
+                "pages/chat/about/card.tsx:1:23: `../index` is another page's Logic; this page has no Logic, so its Views type against none; pass what the component needs as props.",
+                "pages/chat/about/index.tsx:1:23: `../index` is another page's Logic; this page has no Logic, so its Views type against none; pass what the component needs as props.",
                 "pages/chat/parts/cross.tsx:1:24: `../../other/index` is another page's Logic; a View types only against its own page (`pages/chat/index.ts`). Pass what the component needs as props.",
                 "pages/chat/parts/value.tsx:1:18: `../index` is this page's Logic; a View takes only its type: `import type page from '../index'`.",
                 "pages/chat/settings/form.tsx:1:23: `../index` is another page's Logic; a View types only against its own page (`pages/chat/settings/index.ts`). Pass what the component needs as props.",

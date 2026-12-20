@@ -318,17 +318,27 @@ const MEDIA_SEEK_INTERVAL: Duration = Duration::from_millis(200);
 /// A held seek key's target: player, seconds, when last sent.
 static MEDIA_SEEK: Mutex<Option<(String, f64, Instant)>> = Mutex::new(None);
 
-/// Media key `name` on player `key`; `false` when the player has no such command (a live stream
-/// does not seek), or its page is hidden or its box out of view, so the key goes elsewhere. A
-/// held key repeats only fast-forward and rewind.
-pub fn media_key(key: &str, name: &str, repeat: bool) -> bool {
+/// What a player did with a media key. It mirrors lingxia-media's `VideoKey`: neither crate
+/// depends on the other, so the host maps one onto the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKeyOutcome {
+    Taken,
+    /// The player has the key but no such command (next track, a seek on a live stream): the key
+    /// is spent.
+    NoSuchCommand,
+    /// Its page is hidden or its box out of view: the key goes to what can be heard.
+    Away,
+}
+
+/// Media key `name` on player `key`. A held key repeats only fast-forward and rewind.
+pub fn media_key(key: &str, name: &str, repeat: bool) -> MediaKeyOutcome {
     let status = {
         let players = players();
         let Some(entry) = players.get(key) else {
-            return false;
+            return MediaKeyOutcome::Away;
         };
         if entry.parked || is_hidden(key) {
-            return false;
+            return MediaKeyOutcome::Away;
         }
         match &entry.state {
             State::Ready(player) => player.status(),
@@ -338,27 +348,27 @@ pub fn media_key(key: &str, name: &str, repeat: bool) -> bool {
     let ops = match name {
         "MediaFastForward" | "MediaRewind" => {
             let Some(duration) = status.duration.filter(|d| d.is_finite()) else {
-                return false;
+                return MediaKeyOutcome::NoSuchCommand;
             };
             let forward = name == "MediaFastForward";
             match media_seek(key, status.current_time, duration, forward, repeat) {
                 Some(target) => vec![VideoOp::Seek(target)],
-                None => return true,
+                None => return MediaKeyOutcome::Taken,
             }
         }
-        _ if repeat => return true,
+        _ if repeat => return MediaKeyOutcome::Taken,
         "MediaPlayPause" if status.ended => vec![VideoOp::Seek(0.0), VideoOp::Play],
         "MediaPlayPause" if !status.paused => vec![VideoOp::Pause],
         "MediaPlayPause" | "MediaPlay" => vec![VideoOp::Play],
         "MediaPause" | "MediaStop" => vec![VideoOp::Pause],
-        _ => return false,
+        _ => return MediaKeyOutcome::NoSuchCommand,
     };
     for op in ops {
         if let Err(error) = command(key, op) {
             log::warn!(target: "lingxia_view", "video {key}: media key refused: {}", error.message);
         }
     }
-    true
+    MediaKeyOutcome::Taken
 }
 
 /// Where a fast-forward or rewind on player `key` goes, in seconds; `None` while a held key waits
@@ -5262,14 +5272,25 @@ mod park_tests {
     #[test]
     fn a_hidden_pages_or_parked_video_declines_media_keys() {
         let clip = Clip::playing(7_800_008);
-        assert!(media_key(&clip.key, "MediaPlayPause", false));
+        assert_eq!(
+            media_key(&clip.key, "MediaPlayPause", false),
+            MediaKeyOutcome::Taken
+        );
         assert!(clip.paused());
         command(&clip.key, VideoOp::Play).unwrap();
+        let ops = clip.ops();
+        assert_eq!(
+            media_key(&clip.key, "MediaTrackNext", false),
+            MediaKeyOutcome::NoSuchCommand,
+            "a shown video has no next track: the key is spent, not passed on"
+        );
+        assert_eq!(clip.ops(), ops);
 
         set_hidden(clip.scope, true);
         let ops = clip.ops();
-        assert!(
-            !media_key(&clip.key, "MediaPlayPause", false),
+        assert_eq!(
+            media_key(&clip.key, "MediaPlayPause", false),
+            MediaKeyOutcome::Away,
             "a hidden page's video leaves the key to what can be heard"
         );
         assert_eq!(clip.ops(), ops);
@@ -5280,7 +5301,10 @@ mod park_tests {
         clip.out(start);
         clip.out(start + PARK_AFTER);
         assert!(clip.parked());
-        assert!(!media_key(&clip.key, "MediaPlayPause", false));
+        assert_eq!(
+            media_key(&clip.key, "MediaPlayPause", false),
+            MediaKeyOutcome::Away
+        );
         assert!(clip.parked(), "the declined key leaves the park as it was");
     }
 }

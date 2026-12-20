@@ -58,7 +58,7 @@ pub(super) fn install(
                 &crate::scene::video::key(scope, &player),
                 &name,
                 repeat,
-            )
+            ) == crate::renderer::video::MediaKeyOutcome::Taken
         },
     )
     .map_err(|e| e.to_string())?;

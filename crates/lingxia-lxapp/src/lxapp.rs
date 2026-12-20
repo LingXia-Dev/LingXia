@@ -281,7 +281,7 @@ fn is_ended_transient_grant(path: &str, grant: impl Fn(&str) -> Option<Transient
         return false;
     }
     match (grant(token), relative) {
-        (None, _) => true,
+        (None, relative) => relative.is_none_or(|r| is_transient_child(&uri::decode_lx_path(r))),
         (Some(TransientPathKind::Directory), Some(relative)) => {
             is_transient_child(&uri::decode_lx_path(relative))
         }
@@ -6005,6 +6005,8 @@ mod ended_grant_tests {
             "lx://temp/file/child",
             "lx://temp/dir/../escape",
             "lx://temp/dir/a:b",
+            "lx://temp/gone/../x",
+            "lx://temp/gone/a:b",
             "lx://temp/gone?x=1",
             "lx://temp/",
             "lx://lxapp/other.app/docs",

@@ -8,6 +8,8 @@ const fileRows: readonly Row[] = [
   ['number extensions', [{ filters: [{ extensions: 1 }] }], 'E_INVALID_ARG'],
   ['native startIn path', [{ startIn: '/etc' }], 'E_INVALID_ARG'],
   ['startIn handle on a read-only pick', [{ startIn: { id: 'missing-handle' } }], 'E_INVALID_ARG'],
+  ["startIn in another app's files", [{ startIn: 'lx://lxapp/other.app/docs' }], 'E_INVALID_ARG'],
+  ['startIn path stepping up', [{ startIn: 'lx://temp/x/../y' }], 'E_INVALID_ARG'],
   ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
 ];
 
@@ -37,6 +39,8 @@ argumentContracts({
       ['both data and from', [{ suggestedName: 'a.md', data: 'x', from: 'lx://userdata/a.md' }], 'E_INVALID_ARG'],
       ['native startIn path', [{ suggestedName: 'a.md', startIn: '/etc' }], 'E_INVALID_ARG'],
       ['unknown startIn handle', [{ suggestedName: 'a.md', startIn: { id: 'missing-handle' } }], 'E_INVALID_ARG'],
+      ["startIn in another app's files", [{ suggestedName: 'a.md', startIn: 'lx://lxapp/other.app/docs' }], 'E_INVALID_ARG'],
+      ['startIn path stepping up', [{ suggestedName: 'a.md', startIn: 'lx://temp/x/../y' }], 'E_INVALID_ARG'],
       ['missing from file', [{ suggestedName: 'a.md', from: 'lx://userdata/does-not-exist-save.md' }], 'E_NOT_FOUND'],
       ['aborted signal', [{ suggestedName: 'a.md', signal: ABORTED }], 'E_ABORT'],
     ],
@@ -46,6 +50,8 @@ argumentContracts({
     refuseOnly: true,
     rows: [
       ['options not object', ['x'], 'E_INVALID_ARG'],
+      ["startIn in another app's files", [{ startIn: 'lx://lxapp/other.app/docs' }], 'E_INVALID_ARG'],
+      ['startIn path stepping up', [{ startIn: 'lx://temp/x/../y' }], 'E_INVALID_ARG'],
       ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
     ],
   },

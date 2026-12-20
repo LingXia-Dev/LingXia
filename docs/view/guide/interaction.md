@@ -497,11 +497,13 @@ a key first:
   Playing session, so there they never arrive.
 
 A media key no binding takes goes to the full-screen video, else to whichever video or `lx.audio`
-player is playing with sound, else to the one that last did, while its page shows: play/pause (from the start once
+player is playing with sound, else to the one that last did: play/pause (from the start once
 ended), play, pause, stop, and fast forward and rewind seek 10 s, stepping again while held (a live
-stream does not seek). An `lx.audio` player also takes next and previous track. With no such player
-the key stays the system's. A wired headset's button on Android is `MediaPlayPause` only where the
-page binds it; otherwise its double and long press stay the system's.
+stream does not seek). A video takes it only while its page shows and its box is in view; otherwise
+the key goes to the `lx.audio` player that last sounded. An `lx.audio` player also takes next and
+previous track. With no such player the key stays the system's. A wired headset's button on
+Android is `MediaPlayPause` only where the page binds it; otherwise its double and long press stay
+the system's.
 
 On a TV remote only Up and Down move focus between controls; Left and Right do so inside a list,
 grid or menu and are otherwise the page's `ArrowLeft` and `ArrowRight`. OK presses the focused

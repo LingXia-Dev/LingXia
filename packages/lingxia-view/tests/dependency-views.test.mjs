@@ -152,7 +152,8 @@ test("an import that does not resolve is the page's problem, not the package cla
   const page = "import { Gone } from 'view-kit/gone';\nexport function render() { return <view className=\"rounded-control\" onTap={() => {}}><Gone /></view>; }\n";
   await project({ ...tokenKit, 'page.tsx': page }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
-    assert.match(message, /^page\.tsx:1:22: VIEW_MODULE: Could not resolve "view-kit\/gone"$/m);
+    assert.match(message, /^page\.tsx:1:22: VIEW_MODULE: Could not resolve "view-kit\/gone" The path "\.\/gone" is not exported by package "view-kit"$/m);
+    assert.doesNotMatch(message, /external/, "esbuild's mark-it-external note is not the page's fix");
     assert.match(message, /VIEW_PROP: onTap/, "the files' own problems still show");
     assert.doesNotMatch(message, /VIEW_CLASS_UNKNOWN/);
   });
@@ -162,8 +163,22 @@ test("a page that does not parse names the place and code, not the classes it le
   const page = "export function render() { return <view className=\"rounded-control\">{1 +}</view>; }\n";
   await project({ ...tokenKit, 'page.tsx': page }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
-    assert.match(message, /^page\.tsx:1:\d+: VIEW_MODULE: /m);
+    assert.match(message, /^page\.tsx:1:73: VIEW_MODULE: Unexpected "}"$/m);
     assert.doesNotMatch(message, /VIEW_CLASS_UNKNOWN/);
+  });
+});
+
+test("a page's import that misses keeps esbuild's fix and names the export it lacks", async () => {
+  const unexported = "import { Chip } from 'view-kit/src/chip.tsx';\nexport function render() { return <view><Chip /></view>; }\n";
+  await project({ ...tokenKit, 'page.tsx': unexported }, async (root, build) => {
+    const message = (await build().catch(error => error)).message;
+    assert.match(message, /^page\.tsx:1:22: VIEW_MODULE: Could not resolve "view-kit\/src\/chip\.tsx" .*Import from "view-kit\/chip" to get the file/m);
+    assert.doesNotMatch(message, /external/);
+  });
+  const misspelled = "import { Chipp } from './chip';\nexport function render() { return <view><Chipp /></view>; }\n";
+  await project({ ...tokenKit, 'chip.tsx': 'export function Chip() { return <view />; }\n', 'page.tsx': misspelled }, async (root, build) => {
+    const message = (await build().catch(error => error)).message;
+    assert.match(message, /^page\.tsx:1:10: VIEW_MODULE: No matching export in "chip\.tsx" for import "Chipp"$/m);
   });
 });
 

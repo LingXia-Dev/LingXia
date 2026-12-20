@@ -178,7 +178,7 @@ impl AudioRuntime {
     }
 
     /// Sends unbound media key `name` (`MediaPlayPause`…) to the player or GPU `<video>` that
-    /// sounds, else to the one that last did; a video that declines it (its page is hidden)
+    /// sounds, else to the one that last did; a video away (its page hidden, its box out of view)
     /// leaves it to the `lx.audio` player that last sounded. False when nothing takes it.
     pub fn media_key(
         &self,
@@ -240,8 +240,19 @@ impl AudioRuntime {
     }
 }
 
-/// Media key `name` on video `key`; false when it declines. `repeat` marks a held key.
-pub type VideoMediaKey = fn(key: &str, name: &str, repeat: bool) -> bool;
+/// What a GPU `<video>` did with a media key. It mirrors lingxia-view's `MediaKeyOutcome`:
+/// neither crate depends on the other, so the host maps one onto the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoKey {
+    Taken,
+    /// The video has no such command (next track, a seek on a live stream): the key is spent.
+    NoSuchCommand,
+    /// Its page is hidden or its box out of view: the key goes to the player that last sounded.
+    Away,
+}
+
+/// Media key `name` on video `key`. `repeat` marks a held key.
+pub type VideoMediaKey = fn(key: &str, name: &str, repeat: bool) -> VideoKey;
 
 #[derive(Debug, PartialEq)]
 enum MediaKeyRoute {
@@ -262,9 +273,12 @@ fn route_media_key(
         owner: MediaOwner::Video(key),
         ..
     }) = &keys.owner
-        && video(key, name, repeat)
     {
-        return MediaKeyRoute::Taken;
+        match video(key, name, repeat) {
+            VideoKey::Taken => return MediaKeyRoute::Taken,
+            VideoKey::NoSuchCommand => return MediaKeyRoute::Declined,
+            VideoKey::Away => {}
+        }
     }
     let Some(MediaTarget {
         owner: MediaOwner::Player(id),
@@ -338,12 +352,20 @@ mod media_key_tests {
         }
     }
 
-    fn takes(_: &str, _: &str, _: bool) -> bool {
-        true
+    fn takes(_: &str, _: &str, _: bool) -> VideoKey {
+        VideoKey::Taken
     }
 
-    fn declines(_: &str, _: &str, _: bool) -> bool {
-        false
+    fn away(_: &str, _: &str, _: bool) -> VideoKey {
+        VideoKey::Away
+    }
+
+    /// A visible video playing a live stream: no next track, no seek.
+    fn live(_: &str, name: &str, _: bool) -> VideoKey {
+        match name {
+            "MediaPlayPause" | "MediaPlay" | "MediaPause" | "MediaStop" => VideoKey::Taken,
+            _ => VideoKey::NoSuchCommand,
+        }
     }
 
     fn step(_: &str, position: f64, _: f64, forward: bool, _: bool) -> Option<f64> {
@@ -351,7 +373,7 @@ mod media_key_tests {
     }
 
     #[test]
-    fn a_key_the_owning_video_declines_reaches_the_player_that_last_sounded() {
+    fn a_key_the_owning_video_is_away_for_reaches_the_player_that_last_sounded() {
         let video = MediaOwner::Video("1/hero".into());
         let paused = keys(video.clone(), PlayerStatus::Paused);
         assert_eq!(
@@ -359,12 +381,12 @@ mod media_key_tests {
             MediaKeyRoute::Taken
         );
         assert_eq!(
-            route_media_key(&paused, "MediaPlayPause", false, declines, step),
+            route_media_key(&paused, "MediaPlayPause", false, away, step),
             MediaKeyRoute::Player(1, PlayerCommand::Play),
             "a hidden page's video leaves play/pause to the paused player"
         );
         assert_eq!(
-            route_media_key(&paused, "MediaFastForward", false, declines, step),
+            route_media_key(&paused, "MediaFastForward", false, away, step),
             MediaKeyRoute::Player(1, PlayerCommand::Seek(40_000))
         );
         let alone = MediaKeys {
@@ -372,9 +394,29 @@ mod media_key_tests {
             player: None,
         };
         assert_eq!(
-            route_media_key(&alone, "MediaPlayPause", false, declines, step),
+            route_media_key(&alone, "MediaPlayPause", false, away, step),
             MediaKeyRoute::Declined,
             "with no player the key stays the system's"
+        );
+    }
+
+    #[test]
+    fn a_visible_video_without_the_command_keeps_the_key_from_the_player() {
+        let video = MediaOwner::Video("1/hero".into());
+        let paused = keys(video, PlayerStatus::Paused);
+        assert_eq!(
+            route_media_key(&paused, "MediaTrackNext", false, live, step),
+            MediaKeyRoute::Declined,
+            "a video has no next track, and the paused player must not skip one"
+        );
+        assert_eq!(
+            route_media_key(&paused, "MediaFastForward", false, live, step),
+            MediaKeyRoute::Declined,
+            "a live stream does not seek, and the paused player must not either"
+        );
+        assert_eq!(
+            route_media_key(&paused, "MediaPlayPause", false, live, step),
+            MediaKeyRoute::Taken
         );
     }
 

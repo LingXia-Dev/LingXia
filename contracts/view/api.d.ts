@@ -676,9 +676,10 @@ export interface Video {
  * A player this page owns, for one or more `<video player>` to show. With no `<video>` showing it, a
  * command rejects `E_NOT_SUPPORTED` (`videoPlayerMissing`); once the calling component unmounts, a
  * command does nothing and rejects `E_ABORT`. A media key no `useKeyCommand` binds drives the player
- * full screen, else one playing with sound, else the last that did, while its page shows: play/pause (from the start once
- * ended), play, pause, stop pauses, fast forward and rewind seek 10 s and repeat while held. With
- * none of these, the key stays the system's.
+ * full screen, else one playing with sound, else the last that did: play/pause (from the start once
+ * ended), play, pause, stop pauses, fast forward and rewind seek 10 s and repeat while held. A video
+ * takes it only while its page shows and its box is in view; otherwise the key goes to the `lx.audio`
+ * player that last sounded. With none of these, the key stays the system's.
  */
 export declare function useVideo(): Video;
 
@@ -1116,7 +1117,8 @@ export interface KeyCommandOptions {
  *   an editor, a slider, a menu, list or tree, an `onContextMenu`. The page gets what focus leaves.
  * - A remote or media key means nothing to focus and always reaches the page. A media key no binding
  *   takes goes to the full-screen video, else to the video or `lx.audio` player playing with sound,
- *   else to the one that last did, while its page shows.
+ *   else to the one that last did. A video takes it only while its page shows and its box is in view;
+ *   otherwise the key goes to the `lx.audio` player that last sounded.
  * @example
  * useKeyCommand("ChannelUp", () => tune(1));
  * useKeyCommand(DIGIT_KEYS, digit => enterChannel(digit));
