@@ -466,7 +466,12 @@ convert OS events and report pointer state; they compute no geometry.
   composite items and owners, required states, one choice per tab list, twin siblings, and
   one Tab stop per composite. Role behaviour itself (arrows, RTL, Escape, focus return) is the
   engine's and is not checked there. `dev` builds run it on each new commit and log each
-  violation once as `VIEW_A11Y <rule>`; release builds never run it.
+  violation once as `VIEW_A11Y <rule>`, naming the element by tag, test id and text, then where
+  it was written and the three nearest components (`page.tsx:5:3 in Card (page.tsx:9:3)`): the
+  runtime sends that chain as `sourceLocation` on judged elements only where the dev compiler
+  recorded `__loc`, so release builds send none. A dialog's or popover's panel and a two-thumb
+  slider's group and thumbs take the place of the element they were made from; an element with
+  no place is named by its identity. Release builds never run the check.
 - Editor focus survives reorder by token; disable, removal and reset end it.
 - An editor's `<span>` runs style its value and nothing else: the value is the source, text
   services, accessibility and every offset see it, and the paragraph is built from the runs

@@ -3192,3 +3192,56 @@ fn rows_loaded_above_a_scrolled_list_leave_the_row_the_reader_sees_in_place() {
     assert_eq!(after, before, "r10 stays where the reader saw it");
     assert_eq!(offset, 410.0 + 3.0 * 40.0);
 }
+
+#[test]
+fn a_runtime_built_for_another_contract_refuses_even_under_this_contracts_header() {
+    // A warm dev compiler started before a regen writes the old contract into the header while
+    // bundling the new runtime: the runtime's own field ids must still meet this host's.
+    let runtime = include_str!("runtime.js");
+    let own = format!("\"{}\"", crate::protocol::VIEW_CONTRACT);
+    assert!(
+        runtime.contains(&own),
+        "the runtime carries the contract its field ids belong to"
+    );
+    let other = runtime.replace(&own, "\"0000000000000000\"");
+    let stale = page(&format!(
+        "{other}\nfunction render(){{return h('view',{{}})}}\n__lingxiaPublish(render);"
+    ));
+    let error = crate::ViewSession::new(&stale).err().unwrap();
+    assert!(
+        error.starts_with("VIEW_COMPAT:") && error.contains("0000000000000000"),
+        "{error}"
+    );
+    // The runtime this crate was built with loads.
+    crate::ViewSession::new(&source("function render(){return h('view',{})}")).unwrap();
+}
+
+#[test]
+fn a_runtime_chunk_built_for_another_contract_refuses() {
+    // The warm-compiler case proper: the page requires the runtime as a shared chunk.
+    let own = format!("\"{}\"", crate::protocol::VIEW_CONTRACT);
+    let mut chunk_manifest = manifest();
+    chunk_manifest["chunkBuildId"] = "test".into();
+    let chunk = script_module(
+        &include_str!("runtime.js").replace(&own, "\"0000000000000000\""),
+        chunk_manifest,
+    );
+    let loader: crate::ChunkLoader = std::sync::Arc::new(move |path: &str| {
+        (path == "_view/dev.js")
+            .then(|| chunk.clone())
+            .ok_or(crate::ChunkLoadError::NotFound)
+    });
+    let mut page_manifest = manifest();
+    page_manifest["chunkBuildId"] = "test".into();
+    let module = script_module(
+        "require('lx:view/dev');\nfunction render(){return h('view',{})}\n__lingxiaPublish(render);",
+        page_manifest,
+    );
+    let error = crate::ViewSession::new_with_chunks(&module, false, loader)
+        .err()
+        .unwrap();
+    assert!(
+        error.starts_with("VIEW_COMPAT:") && error.contains("0000000000000000"),
+        "{error}"
+    );
+}

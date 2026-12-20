@@ -277,7 +277,7 @@ export function seedLowered(text) {
 
 const warnedClamp = new Set();
 const refuseStyle = (name, message) => dropValue(`${message}; ${name} was left off its node`);
-export function resetStyleWarnings() { warnedClamp.clear(); resetDropped(); }
+export function resetStyleWarnings() { warnedClamp.clear(); resetDropped(); owners.length = 0; }
 
 // `sibling` and `flat` give the structural pseudo-classes, built only where a key or a lowering reads them.
 function nodeStyle(tag, props, data, extra, inherited, direction, sibling, flat, every, sizeClass, identity, modal) {
@@ -554,6 +554,7 @@ function contentsRefusal(tag, props, author, extra, classes) {
 
 /** The tag `List` renders; page code reaches the list element only through it. */
 export const listTag = Object.freeze({});
+const relocated = (node, location) => { const [tag, props, children] = readNode(node); return h(tag, { ...props, __loc: location }, ...children); };
 
 const inline = child => typeof child === 'string' || typeof child === 'number';
 
@@ -627,6 +628,19 @@ function openFragment(fragment, site, parent) {
  * `site` is where a parent places this child (`base` its identity prefix, `slot` or `key`, `run`
  * inside a paragraph, the `depth` it places at, fragment `nesting`); without one a component's fragment comes back unresolved, for the caller to refuse.
  */
+// Dev builds: the components being rendered, outermost first, each as `Name (where it was written)`.
+const owners = [];
+// Elements the accessibility rules judge: a dev build tells them where each was written.
+const judged = new Set(['button', 'checkbox', 'switch', 'slider', 'input', 'textarea', 'select', 'image', 'webview', 'link']);
+// Props that make any element a keyboard stop the rules can flag.
+const focusing = ['onClick', 'onPinch', 'onPointer', 'onAdjust', 'drag', 'reorderHandle', 'interestFor', 'ariaDisabled'];
+const sourceOf = location => [location, ...owners.slice(-3).reverse()].join(' in ');
+/** A List's rows render after its components return, so they run under the owners saved with the list. */
+export function withOwners(saved, run) {
+  const outer = owners.splice(0, owners.length, ...saved);
+  try { return run(); } finally { owners.splice(0, owners.length, ...outer); }
+}
+
 export function resolveNode(node, identity, depth = 0, parent = {}, site = undefined) {
   if (depth > limits.depth) throw Error('VIEW_LIMIT: children too deep');
   if (node == null || typeof node === 'boolean' || node === '') return null;
@@ -650,6 +664,10 @@ export function resolveNode(node, identity, depth = 0, parent = {}, site = undef
     const previous = render.scope, scope = `${identity}${own}/component:${componentId(tag)}`, outerPath = render.hookPath, outerSig = render.sig;
     render.scope = scope; render.hookPath = [];
     if (!isProvider(tag)) render.sig = enterScope(scope, tag);
+    // `<List>` is the runtime's own: its call site goes on the list element, not on the owners.
+    const isList = tag.__lxid === '@lingxia/view#List';
+    const owned = location !== undefined && !isProvider(tag) && !isList;
+    if (owned) owners.push(`${tag.name || '<anonymous>'} (${location})`);
     const supplied = children.length === 0 ? undefined : children.length === 1 ? children[0] : children;
     try {
       // Each one called and not recalled is what a test reads as `lastRender().components`.
@@ -666,7 +684,8 @@ export function resolveNode(node, identity, depth = 0, parent = {}, site = undef
       let result;
       try {
         render.contexts = parent.contexts;
-        const output = tag({ ...original, children: supplied });
+        const made = tag({ ...original, children: supplied });
+        const output = isList && location !== undefined ? relocated(made, location) : made;
         render.contexts = outerContexts;
         result = resolveNode(output, scope, depth + 1, parent, site);
       }
@@ -675,21 +694,21 @@ export function resolveNode(node, identity, depth = 0, parent = {}, site = undef
       return result;
     }
     catch (error) { throw located(error, `${tag.name || '<anonymous>'}${location ? ` (${location})` : ''}`); }
-    finally { render.scope = previous; render.hookPath = outerPath; render.sig = outerSig; }
+    finally { if (owned) owners.pop(); render.scope = previous; render.hookPath = outerPath; render.sig = outerSig; }
   }
   try {
     // Checked as authored, so a closed popover or dialog fails too; its expanded panel is not re-checked.
     if (!original[panelMark]) authoredRules(tag, original, parent);
     // An open <dialog> or popover becomes a top-layer box; a closed one renders nothing.
-    let expansion = expand(tag, original, children, identity, parent);
+    let expansion = expand(tag, original, children, identity, parent, location);
     if (expansion === null) return null;
-    if (tag === 'slider' && (original.values !== undefined || (original.bind !== undefined && original.thumbLabels !== undefined))) expansion = rangeSlider(original);
+    if (tag === 'slider' && (original.values !== undefined || (original.bind !== undefined && original.thumbLabels !== undefined))) expansion = rangeSlider(original, location);
     if (expansion) {
       const result = resolveNode(expansion.node, identity, depth + 1, { ...parent, extra: undefined, every: undefined, sibling: undefined });
       expansion.finish(result);
       return result;
     }
-    return resolveElement(tag, original, children, identity, depth, parent);
+    return resolveElement(tag, original, children, identity, depth, parent, location);
   }
   catch (error) { throw located(error, `<${tag}>${location ? ` (${location})` : ''}`); }
 }
@@ -748,7 +767,7 @@ function focusEvents(props, disabled, on) {
   }
 }
 
-function resolveElement(tag, original, children, identity, depth, parent) {
+function resolveElement(tag, original, children, identity, depth, parent, location) {
   if (typeof tag !== 'string' || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
   if (tag === 'link' && !parent.inText) throw Error('VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>');
   const kind = tag;
@@ -986,6 +1005,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     wire('role', props.role ?? 'dialog');
     wire('modal', 1);
   }
+  // A dev build says where each element the accessibility rules judge was written: a control,
+  // an element with a role (as wired, so a dialog's default counts) or one a handler makes a stop.
+  if (location !== undefined && (judged.has(tag) || focusing.some(name => props[name] !== undefined) || result.wire.some(([key]) => key === 'role')))
+    wire('sourceLocation', sourceOf(location));
 
   switch (tag) {
     case 'link': {
@@ -1708,6 +1731,6 @@ function listState(props, identity, direction, contexts, refCell) {
   return { count: props.count, previousCount: old?.count ?? props.count, prop, scrollSeq, request, move, anchorChanged,
     // After a hot swap no row built by the old module stands in for one.
     anchorCache: page.swap === null ? old?.cache ?? null : null,
-    states, cache: new Map(), pure: new Set(), reusable: page.swap === null ? reusableRows(old, props, rowEnv, direction) : null, rowSource, rowEnv, direction, contexts,
+    states, cache: new Map(), pure: new Set(), reusable: page.swap === null ? reusableRows(old, props, rowEnv, direction) : null, rowSource, rowEnv, direction, contexts, owners: owners.slice(-3),
     window: old?.window ? { ...old.window, start: Math.min(old.window.start, props.count), end: Math.min(old.window.end, props.count) } : null };
 }

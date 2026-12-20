@@ -1107,8 +1107,10 @@ ${trace2}`);
   }
 
   // src/generated/wire.js
+  var viewAbi = 7;
+  var viewContract = "3a5ef554981e0803";
   var tags = { "view": 0, "canvas": 1, "text": 2, "button": 3, "webview": 4, "scroll": 5, "list": 6, "image": 7, "input": 8, "textarea": 9, "checkbox": 10, "switch": 11, "video": 12, "select": 13, "link": 14, "slider": 15, "span": 16, "page": 17, "vector": 18 };
-  var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onWheel": 17, "onPinch": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "ariaLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "multiPointer": 47, "fontVariantCaps": 48, "fontStretch": 49, "textLines": 50, "onVisibleChange": 51, "onPaste": 52, "inputFilter": 53, "maxTextScale": 54, "tabIndex": 55, "stateStyles": 56, "canvasDrawing": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "pointerEvents": 85, "inert": 86, "flexWrap": 87, "letterSpacing": 88, "radiusTopLeft": 89, "radiusTopRight": 90, "radiusBottomRight": 91, "radiusBottomLeft": 92, "pointerHold": 93, "backdropBlur": 94, "backdropSaturation": 95, "placeholderColor": 96, "flexBasis": 97, "scrollAxis": 98, "animation": 99, "listItemKeys": 100, "flexDirection": 101, "display": 102, "imageAlt": 103, "imageRetryKey": 104, "onImageLoad": 105, "onImageError": 106, "marginTop": 107, "marginRight": 108, "marginBottom": 109, "marginLeft": 110, "position": 111, "insetTop": 112, "insetRight": 113, "insetBottom": 114, "insetLeft": 115, "zIndex": 116, "overflow": 117, "rowGap": 118, "columnGap": 119, "textTransform": 120, "whiteSpace": 121, "textOverflow": 122, "widthKeyword": 123, "heightKeyword": 124, "borderStyle": 125, "transform": 126, "fontVariantNumeric": 127, "overscroll": 128, "aspectRatio": 129, "maxWidthCh": 130, "gridTemplateColumns": 131, "gridTemplateRows": 132, "gridAutoColumns": 133, "gridAutoRows": 134, "gridAutoFlow": 135, "gridColumn": 136, "gridRow": 137, "justifyItems": 138, "justifySelf": 139, "alignContent": 140, "order": 141, "direction": 142, "marginInlineStart": 143, "marginInlineEnd": 144, "paddingInlineStart": 145, "paddingInlineEnd": 146, "insetInlineStart": 147, "insetInlineEnd": 148, "borderInlineStartWidth": 149, "borderInlineEndWidth": 150, "radiusStartStart": 151, "radiusStartEnd": 152, "radiusEndStart": 153, "radiusEndEnd": 154, "role": 155, "headingLevel": 156, "ariaHidden": 157, "ariaLive": 158, "maxLength": 159, "autoComplete": 160, "enterKeyHint": 161, "autoCapitalize": 162, "spellCheck": 163, "inputMin": 164, "inputMax": 165, "inputStep": 166, "transition": 167, "userSelect": 168, "focusRequest": 169, "ariaPressed": 170, "ariaSelected": 171, "ariaExpanded": 172, "ariaBusy": 173, "selectOptions": 174, "onSelect": 175, "rows": 176, "maxRows": 177, "imagePlaceholder": 178, "imagePosition": 179, "childSlot": 180, "dataAttributes": 181, "backgroundClip": 182, "maskImage": 183, "filterBlur": 184, "anchorTo": 185, "scrollSnap": 186, "snapAlign": 187, "topLayer": 188, "anchorArea": 189, "anchorName": 190, "drag": 191, "onDragEvent": 192, "dragScrim": 193, "elementId": 194, "ariaActions": 195, "snapStop": 196, "snapIndex": 197, "onSnapChange": 198, "videoSrc": 199, "videoPlayer": 200, "videoPoster": 201, "videoPaused": 202, "videoMuted": 203, "videoLoop": 204, "onVideoEvent": 205, "videoSources": 206, "ariaValueNow": 207, "ariaValueMin": 208, "ariaValueMax": 209, "ariaValueText": 210, "ariaInvalid": 211, "ariaRequired": 212, "ariaDescribedBy": 213, "ariaChecked": 214, "trackStyle": 215, "rangeStyle": 216, "secondaryStyle": 217, "thumbStyle": 218, "sliderSecondary": 219, "interestFor": 220, "onPointerEnter": 221, "onPointerLeave": 222, "ring": 223, "hint": 224, "onSliderPress": 225, "closeAfterMs": 226, "touchTarget": 227, "minWidthCh": 228, "widthCh": 229, "displayValue": 230, "sizeText": 231, "alignSafe": 232, "onLayout": 233, "onPointer": 234, "pointerAxis": 235, "onFocus": 236, "onBlur": 237, "readOnly": 238, "keyMap": 239, "onKeyDown": 240, "ariaActiveDescendant": 241, "mixed": 242, "onContextMenu": 243, "onPage": 244, "textDecorationStyle": 245, "textDecorationColor": 246, "sliderOther": 247, "sliderThumb": 248, "webSrc": 249, "webSession": 250, "onWebEvent": 251, "webHandlesDrags": 252, "scrollEdgeAction": 253, "ariaControls": 254, "ariaAutocomplete": 255, "scaleRefs": 256, "minWidthKeyword": 257, "minHeightKeyword": 258, "maxWidthKeyword": 259, "maxHeightKeyword": 260, "defaultValue": 261, "modal": 262, "bleed": 263, "pageTitle": 264, "pickerRequest": 265, "ariaLevel": 266, "ariaCurrent": 267, "keepFocus": 268, "selectionRequest": 269, "onSelectionChange": 270, "ariaSort": 271, "ariaDisabled": 272, "interestDelay": 273, "noAutoFocus": 274, "repeat": 275, "vertical": 276, "trackStart": 277, "disabledDays": 278, "spotlight": 279, "onReorder": 280, "reorderHandle": 281, "onDrop": 282, "onDropOver": 283, "menuTrigger": 284, "listPinnedSpacer": 285, "reorderFixed": 286, "shorthand": 287, "cursor": 288, "cursorActive": 289, "link": 290, "listScroll": 291 };
+  var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onWheel": 17, "onPinch": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "ariaLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "multiPointer": 47, "fontVariantCaps": 48, "fontStretch": 49, "textLines": 50, "onVisibleChange": 51, "onPaste": 52, "inputFilter": 53, "maxTextScale": 54, "tabIndex": 55, "stateStyles": 56, "canvasDrawing": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "pointerEvents": 85, "inert": 86, "flexWrap": 87, "letterSpacing": 88, "radiusTopLeft": 89, "radiusTopRight": 90, "radiusBottomRight": 91, "radiusBottomLeft": 92, "pointerHold": 93, "backdropBlur": 94, "backdropSaturation": 95, "placeholderColor": 96, "flexBasis": 97, "scrollAxis": 98, "animation": 99, "listItemKeys": 100, "flexDirection": 101, "display": 102, "imageAlt": 103, "imageRetryKey": 104, "onImageLoad": 105, "onImageError": 106, "marginTop": 107, "marginRight": 108, "marginBottom": 109, "marginLeft": 110, "position": 111, "insetTop": 112, "insetRight": 113, "insetBottom": 114, "insetLeft": 115, "zIndex": 116, "overflow": 117, "rowGap": 118, "columnGap": 119, "textTransform": 120, "whiteSpace": 121, "textOverflow": 122, "widthKeyword": 123, "heightKeyword": 124, "borderStyle": 125, "transform": 126, "fontVariantNumeric": 127, "overscroll": 128, "aspectRatio": 129, "maxWidthCh": 130, "gridTemplateColumns": 131, "gridTemplateRows": 132, "gridAutoColumns": 133, "gridAutoRows": 134, "gridAutoFlow": 135, "gridColumn": 136, "gridRow": 137, "justifyItems": 138, "justifySelf": 139, "alignContent": 140, "order": 141, "direction": 142, "marginInlineStart": 143, "marginInlineEnd": 144, "paddingInlineStart": 145, "paddingInlineEnd": 146, "insetInlineStart": 147, "insetInlineEnd": 148, "borderInlineStartWidth": 149, "borderInlineEndWidth": 150, "radiusStartStart": 151, "radiusStartEnd": 152, "radiusEndStart": 153, "radiusEndEnd": 154, "role": 155, "headingLevel": 156, "ariaHidden": 157, "ariaLive": 158, "maxLength": 159, "autoComplete": 160, "enterKeyHint": 161, "autoCapitalize": 162, "spellCheck": 163, "inputMin": 164, "inputMax": 165, "inputStep": 166, "transition": 167, "userSelect": 168, "focusRequest": 169, "ariaPressed": 170, "ariaSelected": 171, "ariaExpanded": 172, "ariaBusy": 173, "selectOptions": 174, "onSelect": 175, "rows": 176, "maxRows": 177, "imagePlaceholder": 178, "imagePosition": 179, "childSlot": 180, "dataAttributes": 181, "backgroundClip": 182, "maskImage": 183, "filterBlur": 184, "anchorTo": 185, "scrollSnap": 186, "snapAlign": 187, "topLayer": 188, "anchorArea": 189, "anchorName": 190, "drag": 191, "onDragEvent": 192, "dragScrim": 193, "elementId": 194, "ariaActions": 195, "snapStop": 196, "snapIndex": 197, "onSnapChange": 198, "videoSrc": 199, "videoPlayer": 200, "videoPoster": 201, "videoPaused": 202, "videoMuted": 203, "videoLoop": 204, "onVideoEvent": 205, "videoSources": 206, "ariaValueNow": 207, "ariaValueMin": 208, "ariaValueMax": 209, "ariaValueText": 210, "ariaInvalid": 211, "ariaRequired": 212, "ariaDescribedBy": 213, "ariaChecked": 214, "trackStyle": 215, "rangeStyle": 216, "secondaryStyle": 217, "thumbStyle": 218, "sliderSecondary": 219, "interestFor": 220, "onPointerEnter": 221, "onPointerLeave": 222, "ring": 223, "hint": 224, "onSliderPress": 225, "closeAfterMs": 226, "touchTarget": 227, "minWidthCh": 228, "widthCh": 229, "displayValue": 230, "sizeText": 231, "alignSafe": 232, "onLayout": 233, "onPointer": 234, "pointerAxis": 235, "onFocus": 236, "onBlur": 237, "readOnly": 238, "keyMap": 239, "onKeyDown": 240, "ariaActiveDescendant": 241, "mixed": 242, "onContextMenu": 243, "onPage": 244, "textDecorationStyle": 245, "textDecorationColor": 246, "sliderOther": 247, "sliderThumb": 248, "webSrc": 249, "webSession": 250, "onWebEvent": 251, "webHandlesDrags": 252, "scrollEdgeAction": 253, "ariaControls": 254, "ariaAutocomplete": 255, "scaleRefs": 256, "minWidthKeyword": 257, "minHeightKeyword": 258, "maxWidthKeyword": 259, "maxHeightKeyword": 260, "defaultValue": 261, "modal": 262, "bleed": 263, "pageTitle": 264, "pickerRequest": 265, "ariaLevel": 266, "ariaCurrent": 267, "keepFocus": 268, "selectionRequest": 269, "onSelectionChange": 270, "ariaSort": 271, "ariaDisabled": 272, "interestDelay": 273, "noAutoFocus": 274, "repeat": 275, "vertical": 276, "trackStart": 277, "disabledDays": 278, "spotlight": 279, "onReorder": 280, "reorderHandle": 281, "onDrop": 282, "onDropOver": 283, "menuTrigger": 284, "listPinnedSpacer": 285, "reorderFixed": 286, "shorthand": 287, "cursor": 288, "cursorActive": 289, "link": 290, "listScroll": 291, "sourceLocation": 292 };
   var state = { "focus": 0, "focusVisible": 1, "pressed": 2, "hover": 3, "starting": 4, "exit": 5, "focusWithin": 6, "groupPressed": 7, "checked": 8, "hasChecked": 9, "sideTop": 10, "sideBottom": 11, "sideStart": 12, "sideEnd": 13 };
   var fieldOptions = { "keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "align": ["start", "center", "end", "stretch", "baseline"], "justify": ["start", "center", "end", "between", "around", "evenly"], "alignSelf": ["start", "center", "end", "stretch", "baseline"], "fontVariantCaps": ["normal", "small-caps", "all-small-caps"], "inputFilter": ["number"], "wordBreak": ["normal", "break-all", "keep-all"], "overflowWrap": ["normal", "break-word", "anywhere"], "textAlign": ["start", "end", "left", "center", "right", "justify"], "textDecorationLine": ["none", "line-through", "underline"], "pointerEvents": ["auto", "none"], "flexWrap": ["nowrap", "wrap", "wrap-reverse"], "scrollAxis": ["horizontal", "vertical"], "flexDirection": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block", "contents"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "textTransform": ["none", "uppercase", "lowercase", "capitalize"], "whiteSpace": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "textOverflow": ["clip", "ellipsis"], "widthKeyword": ["fit-content", "max-content", "min-content"], "heightKeyword": ["fit-content", "max-content", "min-content"], "borderStyle": ["solid", "dashed", "dotted"], "overscroll": ["auto", "contain", "none"], "gridAutoFlow": ["row", "column", "row-dense", "column-dense"], "justifyItems": ["start", "center", "end", "stretch", "baseline"], "justifySelf": ["start", "center", "end", "stretch", "baseline"], "alignContent": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "ariaLive": ["off", "polite", "assertive"], "autoComplete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enterKeyHint": ["enter", "done", "go", "next", "previous", "search", "send"], "autoCapitalize": ["none", "sentences", "words", "characters"], "userSelect": ["none", "text", "all"], "backgroundClip": ["border-box", "text"], "scrollSnap": ["none", "x", "y"], "snapAlign": ["none", "start", "center", "end"], "anchorArea": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "snapStop": ["normal", "always"], "touchTarget": ["auto", "none"], "pointerAxis": ["x", "y", "both", "none"], "textDecorationStyle": ["solid", "dashed", "dotted"], "sliderThumb": ["lower", "upper"], "ariaAutocomplete": ["none", "list"], "minWidthKeyword": ["fit-content", "max-content", "min-content"], "minHeightKeyword": ["fit-content", "max-content", "min-content"], "maxWidthKeyword": ["fit-content", "max-content", "min-content"], "maxHeightKeyword": ["fit-content", "max-content", "min-content"], "bleed": ["all", "top", "bottom", "horizontal"], "ariaCurrent": ["page", "step", "location", "date", "true"], "ariaSort": ["ascending", "descending"], "cursor": ["auto", "default", "pointer", "text", "grab", "grabbing", "crosshair", "col-resize", "row-resize"], "cursorActive": ["auto", "default", "pointer", "text", "grab", "grabbing", "crosshair", "col-resize", "row-resize"] };
 
@@ -1239,6 +1241,10 @@ ${trace2}`);
       render.candidate.locals.set(key, cell);
       for (const collector of render.collectors) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;collector.set(key, cell);}
     }
+  }
+  var host = globalThis.__lingxiaViewHost;
+  if (host && (host.viewAbi !== viewAbi || host.contract !== viewContract)) {
+    throw Error(`VIEW_COMPAT: this View runtime writes View contract ${viewAbi}/${viewContract}, but the native host has ${host.viewAbi}/${host.contract}; rebuild the lxapp (restart lingxia dev) and the app with the same LingXia version`);
   }
   var initialWindow = (count) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return ({ start: 0, end: Math.min(1, count), leading: 0, trailing: Math.max(0, count - 1) * 64 })};
   var slices = /* @__PURE__ */ new WeakMap();
@@ -1563,7 +1569,7 @@ ${trace2}`);
   function renderRow(node, i, cells2, depth) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const since = now();
     try {
-      return renderRowTimed(node, i, cells2, depth);
+      return withOwners(node.list.owners ?? [], () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return renderRowTimed(node, i, cells2, depth)});
     } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       spent("rows", since);
     }
@@ -4218,10 +4224,10 @@ ${trace2}`);
       presence: { starting: { ...fades("starting"), ...classes?.backdrop?.starting }, exit: { ...fades("exit"), ...classes?.backdrop?.exit } }
     };
   }
-  function expand(tag, props, children, identity2, parent) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function expand(tag, props, children, identity2, parent, location2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (props[panelMark]) return void 0;
-    if (tag === "dialog") return dialog(props, children, identity2, parent);
-    if (tag === "popover") return popover(props, children, identity2, parent);
+    if (tag === "dialog") return dialog(props, children, identity2, parent, location2);
+    if (tag === "popover") return popover(props, children, identity2, parent, location2);
     return void 0;
   }
   function common(props, parent, what) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -4234,7 +4240,7 @@ ${trace2}`);
       throw Error(`VIEW_PROP: bind on a ${what} takes a mounted boolean useLocal cell, without open`);
     return props.bind;
   }
-  function dialog(props, children, identity2, parent) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function dialog(props, children, identity2, parent, location2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const binding = common(props, parent, "<dialog>");
     if (parent.inControl) throw Error("VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control");
     const { open: open3, bind: bind2, onOpenChange, onCloseRequest, closedBy = "closerequest", ...rest } = props;
@@ -4276,14 +4282,14 @@ ${trace2}`);
           [presenceStyle]: backdrop2.presence,
           style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, ...backdrop2.style }
         }),
-        h("dialog", { ...rest, key: "panel", [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...closedBy === "none" ? {} : { [dragClose]: close2 }, style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)
+        h("dialog", { ...rest, key: "panel", __loc: location2, [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...closedBy === "none" ? {} : { [dragClose]: close2 }, style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)
       ),
       finish: (result2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         result2.wire.push(["topLayer", 1]);
       }
     };
   }
-  function popover(props, children, identity2, parent) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function popover(props, children, identity2, parent, location2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const binding = common(props, parent, "<popover>");
     const { mode = "auto", id, open: open3, bind: bind2, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
     const kind = mode === "auto" || mode === "manual" || mode === "hint" ? mode : null;
@@ -4361,7 +4367,7 @@ ${trace2}`);
         ...rest.drag !== void 0 ? { [scrimMark]: true } : {},
         style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, ...backdrop2 ? dim : { backgroundColor: "transparent" } }
       }),
-      h("popover", { ...rest, id, key: "panel", [panelMark]: true, ...caught ? { [backdropOwner]: true } : {}, ...closeRequest && rest.drag !== void 0 ? { [dragClose]: closeRequest } : {}, [popoverScope]: [...scope2, id], style: style2 }, ...children)
+      h("popover", { ...rest, id, key: "panel", __loc: location2, [panelMark]: true, ...caught ? { [backdropOwner]: true } : {}, ...closeRequest && rest.drag !== void 0 ? { [dragClose]: closeRequest } : {}, [popoverScope]: [...scope2, id], style: style2 }, ...children)
     );
     return {
       node,
@@ -7475,7 +7481,7 @@ ${compose(hook, seen)}`;}
   var keys = (rule) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.keys(rule.style ?? {})};
   var pick = (style2, test) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.fromEntries(Object.entries(style2 ?? {}).filter(([key]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return test(key)}))};
   var over = { position: "absolute", top: 0, left: 0, right: 0 };
-  function rangeSlider(props) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function rangeSlider(props, location2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     let {
       values,
       bind: bind2,
@@ -7529,6 +7535,7 @@ ${compose(hook, seen)}`;}
     const thumb = (at, label3, value, other, extra, ownStyle) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return h("slider", {
       ...rest,
       key: at,
+      __loc: location2,
       min,
       max,
       step: step2,
@@ -7552,7 +7559,7 @@ ${compose(hook, seen)}`;}
     return {
       node: h(
         "view",
-        { key, id, role: "group", "aria-label": ariaLabel, "data-testid": testId, className: placed || void 0, style: groupStyle },
+        { key, __loc: location2, id, role: "group", "aria-label": ariaLabel, "data-testid": testId, className: placed || void 0, style: groupStyle },
         lowerThumb,
         upperThumb
       ),
@@ -15708,6 +15715,7 @@ ${compose(hook, seen)}`;}
   function resetStyleWarnings() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     warnedClamp.clear();
     resetDropped();
+    owners.length = 0;
   }
   function nodeStyle(tag, props, data, extra, inherited2, direction, sibling, flat, every, sizeClass, identity2, modal) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const info = typeof props.className === "string" ? classInfo(props.className) : void 0;
@@ -15950,6 +15958,10 @@ ${compose(hook, seen)}`;}
     if (input) throw Error(`VIEW_STYLE: display: contents draws no box to press, focus, hover, measure or anchor; put ${input} on its children`);
   }
   var listTag = Object.freeze({});
+  var relocated = (node, location2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const [tag, props, children] = readNode(node);
+    return h(tag, { ...props, __loc: location2 }, ...children);
+  };
   var inline = (child) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return typeof child === "string" || typeof child === "number"};
   function editorRuns(tag, value, runs) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (runs.some((run) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return run.element === "link"})) throw Error("VIEW_PROP: a <link> cannot sit in an editor; style the run and offer the link from the caret");
@@ -15999,6 +16011,18 @@ ${compose(hook, seen)}`;}
     }
     return { fragment: out };
   }
+  var owners = [];
+  var judged = /* @__PURE__ */ new Set(["button", "checkbox", "switch", "slider", "input", "textarea", "select", "image", "webview", "link"]);
+  var focusing = ["onClick", "onPinch", "onPointer", "onAdjust", "drag", "reorderHandle", "interestFor", "ariaDisabled"];
+  var sourceOf = (location2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [location2, ...owners.slice(-3).reverse()].join(" in ")};
+  function withOwners(saved2, run) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const outer = owners.splice(0, owners.length, ...saved2);
+    try {
+      return run();
+    } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      owners.splice(0, owners.length, ...outer);
+    }
+  }
   function resolveNode(node, identity2, depth = 0, parent = {}, site = void 0) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (depth > limits.depth) throw Error("VIEW_LIMIT: children too deep");
     if (node == null || typeof node === "boolean" || node === "") return null;
@@ -16019,6 +16043,9 @@ ${compose(hook, seen)}`;}
       render.scope = scope2;
       render.hookPath = [];
       if (!isProvider(tag)) render.sig = enterScope(scope2, tag);
+      const isList = tag.__lxid === "@lingxia/view#List";
+      const owned = location2 !== void 0 && !isProvider(tag) && !isList;
+      if (owned) owners.push(`${tag.name || "<anonymous>"} (${location2})`);
       const supplied = children.length === 0 ? void 0 : children.length === 1 ? children[0] : children;
       try {
         if (isProvider(tag)) {
@@ -16039,7 +16066,8 @@ ${compose(hook, seen)}`;}
         let result2;
         try {
           render.contexts = parent.contexts;
-          const output = tag({ ...original, children: supplied });
+          const made5 = tag({ ...original, children: supplied });
+          const output = isList && location2 !== void 0 ? relocated(made5, location2) : made5;
           render.contexts = outerContexts;
           result2 = resolveNode(output, scope2, depth + 1, parent, site);
         } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -16051,6 +16079,7 @@ ${compose(hook, seen)}`;}
       } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         throw located(error, `${tag.name || "<anonymous>"}${location2 ? ` (${location2})` : ""}`);
       } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        if (owned) owners.pop();
         render.scope = previous;
         render.hookPath = outerPath;
         render.sig = outerSig;
@@ -16058,15 +16087,15 @@ ${compose(hook, seen)}`;}
     }
     try {
       if (!original[panelMark]) authoredRules(tag, original, parent);
-      let expansion = expand(tag, original, children, identity2, parent);
+      let expansion = expand(tag, original, children, identity2, parent, location2);
       if (expansion === null) return null;
-      if (tag === "slider" && (original.values !== void 0 || original.bind !== void 0 && original.thumbLabels !== void 0)) expansion = rangeSlider(original);
+      if (tag === "slider" && (original.values !== void 0 || original.bind !== void 0 && original.thumbLabels !== void 0)) expansion = rangeSlider(original, location2);
       if (expansion) {
         const result2 = resolveNode(expansion.node, identity2, depth + 1, { ...parent, extra: void 0, every: void 0, sibling: void 0 });
         expansion.finish(result2);
         return result2;
       }
-      return resolveElement(tag, original, children, identity2, depth, parent);
+      return resolveElement(tag, original, children, identity2, depth, parent, location2);
     } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       throw located(error, `<${tag}>${location2 ? ` (${location2})` : ""}`);
     }
@@ -16133,7 +16162,7 @@ ${compose(hook, seen)}`;}
       if (!disabled) on(name2, props[name2], "focus");
     }
   }
-  function resolveElement(tag, original, children, identity2, depth, parent) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function resolveElement(tag, original, children, identity2, depth, parent, location2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (typeof tag !== "string" || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
     if (tag === "link" && !parent.inText) throw Error("VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>");
     const kind = tag;
@@ -16353,6 +16382,8 @@ ${compose(hook, seen)}`;}
       wire("role", props.role ?? "dialog");
       wire("modal", 1);
     }
+    if (location2 !== void 0 && (judged.has(tag) || focusing.some((name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return props[name2] !== void 0}) || result2.wire.some(([key]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return key === "role"})))
+      wire("sourceLocation", sourceOf(location2));
     switch (tag) {
       case "link": {
         label(props.ariaLabel, "VIEW_TEXT");
@@ -17067,6 +17098,7 @@ ${compose(hook, seen)}`;}
       rowEnv,
       direction,
       contexts: contexts2,
+      owners: owners.slice(-3),
       window: old?.window ? { ...old.window, start: Math.min(old.window.start, props.count), end: Math.min(old.window.end, props.count) } : null
     };
   }
@@ -18269,12 +18301,12 @@ ${site}` : ""}`);
   // src/runtime/web.js
   var origin = Date.now();
   var last = 0;
-  var host = null;
+  var host2 = null;
   function read2() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const clock5 = globalThis.__lingxiaNow;
     if (typeof clock5 !== "function") return Date.now() - origin;
-    host ?? (host = { clock: clock5, base: clock5() - (Date.now() - origin) });
-    return host.clock() - host.base;
+    host2 ?? (host2 = { clock: clock5, base: clock5() - (Date.now() - origin) });
+    return host2.clock() - host2.base;
   }
   var performance2 = Object.freeze({
     timeOrigin: origin,
@@ -18733,7 +18765,7 @@ ${site}` : ""}`);
     error.name = name2;
     return error;
   };
-  var host2 = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  var host3 = (name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const fn = globalThis[`__lingxiaAudio${name2}`];
     if (typeof fn !== "function") throw named7("NotSupportedError", "Web Audio is not available in this build");
     return fn;
@@ -18771,7 +18803,7 @@ ${site}` : ""}`);
     }
     get value() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { context, node, index } = this[KEY];
-      const value = host2("Value")(context[KEY].id, node, index);
+      const value = host3("Value")(context[KEY].id, node, index);
       return Number.isNaN(value) ? this.defaultValue : value;
     }
     set value(value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -18802,7 +18834,7 @@ ${site}` : ""}`);
       const { context, node, index } = this[KEY];
       const own2 = context[KEY];
       if (own2.closed) return this;
-      const error = host2("Curve")(own2.id, node, index, time(startTime, "setValueCurveAtTime"), span, new Uint8Array(curve.buffer));
+      const error = host3("Curve")(own2.id, node, index, time(startTime, "setValueCurveAtTime"), span, new Uint8Array(curve.buffer));
       if (error) throw named7(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
       return this;
     }
@@ -18818,14 +18850,14 @@ ${site}` : ""}`);
     const { context, node, index } = this[KEY];
     const own2 = context[KEY];
     if (own2.closed) return this;
-    const error = host2("Param")(own2.id, node, index, op, when, value, extra);
+    const error = host3("Param")(own2.id, node, index, op, when, value, extra);
     if (error) throw named7(error.slice(0, error.indexOf(":")), error.slice(error.indexOf(":") + 2));
     return this;
   };
   var param = (context, node, index, value, min = -FLT_MAX2, max = FLT_MAX2, rate = "a-rate") => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return new AudioParam(KEY, context, node, index, value, min, max, rate)};
   var buffers = typeof FinalizationRegistry === "function" ? new FinalizationRegistry((id) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     try {
-      host2("BufferFree")(id);
+      host3("BufferFree")(id);
     } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     }
   }) : null;
@@ -18836,7 +18868,7 @@ ${site}` : ""}`);
       if (channels3 < 1 || channels3 > 2) throw named7("NotSupportedError", `AudioBuffer: ${numberOfChannels} channels; View audio buffers hold 1 or 2`);
       if (frames < 1) throw named7("NotSupportedError", "AudioBuffer: the length is 0");
       if (!(rate >= 3e3 && rate <= 768e3)) throw named7("NotSupportedError", `AudioBuffer: sampleRate ${sampleRate} is outside 3000\u2013768000`);
-      const id = options3?.[KEY] ?? host2("Buffer")(channels3, frames, rate);
+      const id = options3?.[KEY] ?? host3("Buffer")(channels3, frames, rate);
       if (!id) throw named7("QuotaExceededError", "AudioBuffer: the page's audio would pass 128 MiB; long or cross-page music plays through lx.audio in Logic");
       Object.defineProperty(this, KEY, { value: { id, channels: channels3, frames, rate, arrays: [], dirty: false } });
       buffers?.register(this, id);
@@ -18859,7 +18891,7 @@ ${site}` : ""}`);
       const at = Number(channel) >>> 0;
       if (at >= own2.channels) throw named7("IndexSizeError", `getChannelData: channel ${channel} of ${own2.channels}`);
       own2.dirty = true;
-      return (_a2 = own2.arrays)[at] ?? (_a2[at] = new Float32Array(host2("BufferRead")(own2.id, at)));
+      return (_a2 = own2.arrays)[at] ?? (_a2[at] = new Float32Array(host3("BufferRead")(own2.id, at)));
     }
     copyFromChannel(destination, channel, start = 0) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const data = this.getChannelData(channel);
@@ -18876,14 +18908,14 @@ ${site}` : ""}`);
     const own2 = buffer[KEY];
     if (!own2.dirty) return own2.id;
     own2.arrays.forEach((array, channel) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (array) host2("BufferWrite")(own2.id, channel, new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+      if (array) host3("BufferWrite")(own2.id, channel, new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
     });
     own2.dirty = false;
     return own2.id;
   }
   var nodes = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(({ own: own2, node }) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!own2.closed) try {
-      host2("Release")(own2.id, node);
+      host3("Release")(own2.id, node);
     } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     }
   }) : null;
@@ -18893,7 +18925,7 @@ ${site}` : ""}`);
       if (key !== KEY) throw TypeError("Illegal constructor");
       super();
       const own2 = context[KEY];
-      const node = kind === DESTINATION ? DESTINATION : own2.closed ? 0 : host2("Node")(own2.id, kind);
+      const node = kind === DESTINATION ? DESTINATION : own2.closed ? 0 : host3("Node")(own2.id, kind);
       if (kind !== DESTINATION && !own2.closed && !node) throw named7("NotSupportedError", "the context holds too many nodes");
       Object.defineProperties(this, {
         [KEY]: { value: { node, own: own2 } },
@@ -18917,7 +18949,7 @@ ${site}` : ""}`);
         if (Number(output) !== 0) throw named7("IndexSizeError", "connect: View audio nodes have one output");
         if (this.numberOfOutputs === 0) throw named7("IndexSizeError", "connect: this node has no output");
         const { own: own3, node: node2 } = this[KEY];
-        if (!own3.closed) host2("Connect")(own3.id, node2, target.node, target.index);
+        if (!own3.closed) host3("Connect")(own3.id, node2, target.node, target.index);
         return void 0;
       }
       if (!(destination instanceof _AudioNode)) throw TypeError("connect: the destination is not an AudioNode");
@@ -18925,15 +18957,15 @@ ${site}` : ""}`);
       if (Number(output) !== 0 || Number(input) !== 0) throw named7("IndexSizeError", "connect: View audio nodes have one input and one output");
       if (this.numberOfOutputs === 0) throw named7("IndexSizeError", "connect: this node has no output");
       const { own: own2, node } = this[KEY];
-      if (!own2.closed) host2("Connect")(own2.id, node, destination[KEY].node, -1);
+      if (!own2.closed) host3("Connect")(own2.id, node, destination[KEY].node, -1);
       return destination;
     }
     disconnect(destination) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { own: own2, node } = this[KEY];
       if (own2.closed) return;
-      if (destination === void 0 || typeof destination === "number") host2("Disconnect")(own2.id, node, -1, -1);
-      else if (destination instanceof _AudioNode) host2("Disconnect")(own2.id, node, destination[KEY].node, -1);
-      else if (destination instanceof AudioParam) host2("Disconnect")(own2.id, node, destination[KEY].node, destination[KEY].index);
+      if (destination === void 0 || typeof destination === "number") host3("Disconnect")(own2.id, node, -1, -1);
+      else if (destination instanceof _AudioNode) host3("Disconnect")(own2.id, node, destination[KEY].node, -1);
+      else if (destination instanceof AudioParam) host3("Disconnect")(own2.id, node, destination[KEY].node, destination[KEY].index);
       else throw TypeError("disconnect: the destination is not an AudioNode or AudioParam");
     }
   };
@@ -19056,7 +19088,7 @@ ${site}` : ""}`);
   send_fn = function() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const own2 = this[KEY];
     if (own2.own.closed) return;
-    host2("Panner")(own2.own.id, own2.node, JSON.stringify([
+    host3("Panner")(own2.own.id, own2.node, JSON.stringify([
       DISTANCE[own2.distanceModel],
       own2.refDistance,
       own2.maxDistance,
@@ -19092,7 +19124,7 @@ ${site}` : ""}`);
       if (!(value in FILTER2)) return;
       this[KEY].type = value;
       const { own: own2, node } = this[KEY];
-      if (!own2.closed) host2("Set")(own2.id, node, 4, FILTER2[value], 0, 0);
+      if (!own2.closed) host3("Set")(own2.id, node, 4, FILTER2[value], 0, 0);
     }
   };
   var pendingSources = /* @__PURE__ */ new WeakSet();
@@ -19110,7 +19142,7 @@ ${site}` : ""}`);
     /** The gain reduction now, in dB. */
     get reduction() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { own: own2, node } = this[KEY];
-      return own2.closed ? 0 : host2("Value")(own2.id, node, REDUCTION);
+      return own2.closed ? 0 : host3("Value")(own2.id, node, REDUCTION);
     }
   };
   var AudioScheduledSourceNode = class extends AudioNode {
@@ -19126,14 +19158,14 @@ ${site}` : ""}`);
       const span = duration2 === void 0 ? -1 : time(duration2, "start: duration");
       own2.started = true;
       this.beforeStart?.();
-      if (!own2.own.closed) host2("Start")(own2.own.id, own2.node, at, from, span);
+      if (!own2.own.closed) host3("Start")(own2.own.id, own2.node, at, from, span);
       pendingSources.add(this);
       own2.own.playing.add(this);
     }
     stop(when = 0) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const own2 = this[KEY];
       if (!own2.started) throw named7("InvalidStateError", "stop: the source has not started");
-      if (!own2.own.closed) host2("Stop")(own2.own.id, own2.node, time(when, "stop"));
+      if (!own2.own.closed) host3("Stop")(own2.own.id, own2.node, time(when, "stop"));
     }
   };
   handlerProperty(AudioScheduledSourceNode, "ended");
@@ -19158,11 +19190,11 @@ ${site}` : ""}`);
       const own2 = this[KEY];
       if (own2.buffer && value) throw named7("InvalidStateError", "buffer: a source takes one buffer");
       own2.buffer = value;
-      if (!own2.own.closed) host2("Set")(own2.own.id, own2.node, 1, value ? acquire(value) : 0, 0, 0);
+      if (!own2.own.closed) host3("Set")(own2.own.id, own2.node, 1, value ? acquire(value) : 0, 0, 0);
     }
     beforeStart() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { buffer, own: own2, node } = this[KEY];
-      if (buffer?.[KEY].dirty && !own2.closed) host2("Set")(own2.id, node, 1, acquire(buffer), 0, 0);
+      if (buffer?.[KEY].dirty && !own2.closed) host3("Set")(own2.id, node, 1, acquire(buffer), 0, 0);
     }
     get loop() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       return this[KEY].loop;
@@ -19189,7 +19221,7 @@ ${site}` : ""}`);
   _AudioBufferSourceNode_instances = new WeakSet();
   loop_fn = function() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const { own: own2, node, loop, loopStart, loopEnd } = this[KEY];
-    if (!own2.closed) host2("Set")(own2.id, node, 2, loop ? 1 : 0, loopStart, loopEnd);
+    if (!own2.closed) host3("Set")(own2.id, node, 2, loop ? 1 : 0, loopStart, loopEnd);
   };
   var WAVE = { sine: 0, square: 1, sawtooth: 2, triangle: 3 };
   var OscillatorNode = class extends AudioScheduledSourceNode {
@@ -19210,7 +19242,7 @@ ${site}` : ""}`);
       if (!(value in WAVE)) return;
       this[KEY].type = value;
       const { own: own2, node } = this[KEY];
-      if (!own2.closed) host2("Set")(own2.id, node, 3, WAVE[value], 0, 0);
+      if (!own2.closed) host3("Set")(own2.id, node, 3, WAVE[value], 0, 0);
     }
   };
   var AudioListener = class {
@@ -19249,9 +19281,9 @@ ${site}` : ""}`);
       super();
       const hint = options3.latencyHint ?? "interactive";
       const seconds = typeof hint === "number" ? hint : hint === "playback" ? 0.1 : hint === "balanced" ? 0.05 : 0;
-      const opened2 = JSON.parse(host2("Open")(seconds));
+      const opened2 = JSON.parse(host3("Open")(seconds));
       if (options3.sampleRate !== void 0 && Number(options3.sampleRate) !== opened2.sampleRate) {
-        host2("State")(opened2.id, 3);
+        host3("State")(opened2.id, 3);
         throw named7("NotSupportedError", `AudioContext: sampleRate is the device's (${opened2.sampleRate}); View audio does not resample the output`);
       }
       const own2 = { id: opened2.id, state: opened2.state, closed: false, nodes: /* @__PURE__ */ new Map(), playing: /* @__PURE__ */ new Set(), resumes: [], decodes: /* @__PURE__ */ new Map(), context: this };
@@ -19269,7 +19301,7 @@ ${site}` : ""}`);
     }
     get currentTime() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const own2 = this[KEY];
-      return own2.closed ? own2.closedAt ?? 0 : host2("Time")(own2.id);
+      return own2.closed ? own2.closedAt ?? 0 : host3("Time")(own2.id);
     }
     get state() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       return this[KEY].state;
@@ -19277,7 +19309,7 @@ ${site}` : ""}`);
     resume() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const own2 = this[KEY];
       if (own2.closed) return Promise.reject(named7("InvalidStateError", "resume: the AudioContext is closed"));
-      const state2 = host2("State")(own2.id, 1);
+      const state2 = host3("State")(own2.id, 1);
       setState(own2, state2);
       if (state2 === "running") return Promise.resolve();
       return new Promise((resolve, reject) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -19291,14 +19323,14 @@ ${site}` : ""}`);
     suspend() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const own2 = this[KEY];
       if (own2.closed) return Promise.reject(named7("InvalidStateError", "suspend: the AudioContext is closed"));
-      setState(own2, host2("State")(own2.id, 2));
+      setState(own2, host3("State")(own2.id, 2));
       return Promise.resolve();
     }
     close() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const own2 = this[KEY];
       if (own2.closed) return Promise.reject(named7("InvalidStateError", "close: the AudioContext is already closed"));
       own2.closedAt = this.currentTime;
-      host2("State")(own2.id, 3);
+      host3("State")(own2.id, 3);
       closed(own2);
       return Promise.resolve();
     }
@@ -19313,7 +19345,7 @@ ${site}` : ""}`);
       };
       if (!(audioData instanceof ArrayBuffer)) return fail4(TypeError("decodeAudioData: the data is not an ArrayBuffer"));
       if (own2.closed) return fail4(named7("InvalidStateError", "decodeAudioData: the AudioContext is closed"));
-      const job = host2("Decode")(own2.id, new Uint8Array(audioData));
+      const job = host3("Decode")(own2.id, new Uint8Array(audioData));
       if (!job) return fail4(named7("EncodingError", "decodeAudioData: the data could not be read"));
       return new Promise((resolve, reject) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return own2.decodes.set(job, { resolve, reject, successCallback, errorCallback })});
     }
@@ -19377,7 +19409,7 @@ ${site}` : ""}`);
         if (!node) continue;
         own2.playing.delete(node);
         try {
-          host2("Release")(own2.id, id);
+          host3("Release")(own2.id, id);
         } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         }
         fire(node, "ended");
@@ -19394,17 +19426,17 @@ ${site}` : ""}`);
     }
     get type() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       try {
-        return host2("Session")(0, "");
+        return host3("Session")(0, "");
       } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         return "auto";
       }
     }
     set type(value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      if (SESSION_TYPES.includes(value)) host2("Session")(1, value);
+      if (SESSION_TYPES.includes(value)) host3("Session")(1, value);
     }
     get state() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       try {
-        return host2("Session")(2, "");
+        return host3("Session")(2, "");
       } catch {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         return "inactive";
       }
@@ -19549,9 +19581,9 @@ ${site}` : ""}`);
     setEnvReads(envReads());
     return buffer;
   }
-  var userAgent = (host3) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const platform = host3?.uaPlatform ?? host3?.platform ?? "unknown";
-    return `LingXia/${host3?.version ?? "0"} (${/android/i.test(platform) ? "Linux" : platform})`;
+  var userAgent = (host4) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const platform = host4?.uaPlatform ?? host4?.platform ?? "unknown";
+    return `LingXia/${host4?.version ?? "0"} (${/android/i.test(platform) ? "Linux" : platform})`;
   };
   var navigator = Object.freeze({
     get userAgent() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;

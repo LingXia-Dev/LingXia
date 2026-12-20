@@ -274,6 +274,11 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "VIEW_PROP: invalid aria-valuetext",
         ),
         field::PAGE_TITLE => ensure(bounded_str(value, 4096), "VIEW_PROP: invalid page title"),
+        // Dev builds: where an element was written and the components it is in.
+        field::SOURCE_LOCATION => ensure(
+            bounded_str(value, 4096),
+            "VIEW_PROP: invalid sourceLocation",
+        ),
         field::ARIA_HIDDEN => ensure(value.as_u64() == Some(1), "VIEW_PROP: invalid aria-hidden"),
         field::TRANSITION => transition(value),
         field::ASPECT_RATIO => ensure(

@@ -2186,6 +2186,9 @@ impl Renderer {
                 }),
                 tag: crate::protocol::TAGS[record.tag],
                 test_id: record.test_id.to_string(),
+                source: record
+                    .string(field::SOURCE_LOCATION)
+                    .map(std::sync::Arc::from),
                 canvas: crate::scene::canvas::id_of(record),
                 // Semantics read the authored text; transforms and truncation are paint-only.
                 content: matches!(record.tag, tag::BUTTON | tag::CHECKBOX | tag::SWITCH)

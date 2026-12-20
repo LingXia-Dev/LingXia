@@ -265,6 +265,9 @@ pub struct NodeSnapshot {
     pub identity: Identity,
     pub tag: &'static str,
     pub test_id: String,
+    /// Dev builds: where the element was written and the components it is in, for diagnostics.
+    #[serde(skip)]
+    pub source: Option<std::sync::Arc<str>>,
     /// A `<canvas>`'s id, what `loseDevice` names it by.
     #[serde(skip)]
     pub canvas: Option<u64>,

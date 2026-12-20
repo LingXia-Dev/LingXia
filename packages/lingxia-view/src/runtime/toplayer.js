@@ -198,10 +198,10 @@ function backdropOf(classes) {
  * `<dialog>` and popovers expand to a top-layer box holding a backdrop and the panel; `null`
  * when closed, `undefined` for any other node. `finish` decorates the resolved layer.
  */
-export function expand(tag, props, children, identity, parent) {
+export function expand(tag, props, children, identity, parent, location) {
   if (props[panelMark]) return undefined;
-  if (tag === 'dialog') return dialog(props, children, identity, parent);
-  if (tag === 'popover') return popover(props, children, identity, parent);
+  if (tag === 'dialog') return dialog(props, children, identity, parent, location);
+  if (tag === 'popover') return popover(props, children, identity, parent, location);
   return undefined;
 }
 
@@ -216,7 +216,7 @@ function common(props, parent, what) {
   return props.bind;
 }
 
-function dialog(props, children, identity, parent) {
+function dialog(props, children, identity, parent, location) {
   const binding = common(props, parent, '<dialog>');
   // Its panel holds controls and takes focus, so it never joins a control's press, name or state.
   if (parent.inControl) throw Error('VIEW_BUTTON: a <dialog> cannot sit inside a pressable control; put it beside the control');
@@ -251,12 +251,12 @@ function dialog(props, children, identity, parent) {
       h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: closedBy === 'any' ? () => close('backdrop') : () => {},
         ...(rest.drag !== undefined ? { [scrimMark]: true } : {}), [presenceStyle]: backdrop.presence,
         style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...backdrop.style } }),
-      h('dialog', { ...rest, key: 'panel', [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...(closedBy === 'none' ? {} : { [dragClose]: close }), style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)),
+      h('dialog', { ...rest, key: 'panel', __loc: location, [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...(closedBy === 'none' ? {} : { [dragClose]: close }), style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)),
     finish: result => { result.wire.push(['topLayer', 1]); },
   };
 }
 
-function popover(props, children, identity, parent) {
+function popover(props, children, identity, parent, location) {
   const binding = common(props, parent, '<popover>');
   const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closedBy, closeAfterMs, openDelayMs, closeDelayMs, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
@@ -328,7 +328,7 @@ function popover(props, children, identity, parent) {
       ...(spotlight !== undefined ? { [spotlightMark]: spotlight } : {}),
       ...(rest.drag !== undefined ? { [scrimMark]: true } : {}),
       style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...(backdrop ? dim : { backgroundColor: 'transparent' }) } }),
-    h('popover', { ...rest, id, key: 'panel', [panelMark]: true, ...(caught ? { [backdropOwner]: true } : {}), ...(closeRequest && rest.drag !== undefined ? { [dragClose]: closeRequest } : {}), [popoverScope]: [...scope, id], style }, ...children));
+    h('popover', { ...rest, id, key: 'panel', __loc: location, [panelMark]: true, ...(caught ? { [backdropOwner]: true } : {}), ...(closeRequest && rest.drag !== undefined ? { [dragClose]: closeRequest } : {}), [popoverScope]: [...scope, id], style }, ...children));
   return {
     node,
     finish: result => {

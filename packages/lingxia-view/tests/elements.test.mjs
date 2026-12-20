@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useEnv, useView, createView, envReads, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
+import { h, listTag, List, describe, prepare, commit, discard, dispatch, useLocal, useEnv, useView, createView, envReads, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
 import { decode, rendered, byTestId } from './support/wire.mjs';
 
 // Uncompiled locals are keyed by call order, so each probe starts from an empty page.
@@ -254,6 +254,34 @@ test('unsupported tags, callbacks and child shapes fail with their JSX site', ()
   assert.throws(() => describe(() => h('view', {}, h(Card, { __loc: 'pages/home.tsx:9:3' })), {}),
     /VIEW_PROP: onClick is not a property of <text>\n  at <text> \(pages\/home.tsx:5:12\)\n  at <view> \(pages\/home.tsx:4:10\)\n  at Card \(pages\/home.tsx:9:3\)/);
 });
+
+test('a dev build sends where each judged element was written, with its components outward', () => {
+  const Row = () => h('button', { __loc: 'kit/src/row.tsx:3:5', onClick() {} }, h('text', { __loc: 'kit/src/row.tsx:3:30' }, 'Open'));
+  const Card = () => h('view', { __loc: 'pages/home.tsx:4:10' }, h(Row, { __loc: 'pages/home.tsx:5:12' }), h('image', { __loc: 'pages/home.tsx:6:7', src: 'a.png', alt: '' }));
+  const page = rendered(() => h('view', { __loc: 'pages/home.tsx:9:1' }, h(Card, { __loc: 'pages/home.tsx:9:3' })));
+  const [button, image] = page.children[0].children;
+  assert.equal(button.props.sourceLocation, 'kit/src/row.tsx:3:5 in Row (pages/home.tsx:5:12) in Card (pages/home.tsx:9:3)');
+  assert.equal(image.props.sourceLocation, 'pages/home.tsx:6:7 in Card (pages/home.tsx:9:3)');
+  // A plain container or a run of text has nothing the accessibility rules judge.
+  assert.equal(page.props.sourceLocation, undefined);
+  assert.equal(button.children[0].props.sourceLocation, undefined);
+  // A release build carries no locations, so it sends none.
+  assert.equal(rendered(() => h('button', { onClick() {} }, 'Open')).props.sourceLocation, undefined);
+});
+test('a dev build places what the runtime makes from an element where that element was written', () => {
+  const page = rendered(() => h('page', {},
+    h('dialog', { __loc: 'pages/a.tsx:3:5', open: true, 'aria-label': 'Delete', 'data-testid': 'ask' }, h('text', {}, 'Delete it?')),
+    h('popover', { __loc: 'pages/a.tsx:4:5', id: 'more', mode: 'manual', open: true, role: 'menu', 'aria-label': 'More', 'data-testid': 'more' },
+      h('button', { __loc: 'pages/a.tsx:4:30', role: 'menuitem', onClick() {} }, 'Rename')),
+    h('slider', { __loc: 'pages/a.tsx:5:5', 'aria-label': 'Price', thumbLabels: ['From', 'To'], values: [2, 8], onChange() {}, 'data-testid': 'price' })));
+  // A dialog's own role is wired by default, so it is judged as one written with role="dialog".
+  assert.equal(byTestId(page, 'ask').props.sourceLocation, 'pages/a.tsx:3:5');
+  assert.equal(byTestId(page, 'more').props.sourceLocation, 'pages/a.tsx:4:5');
+  assert.equal(byTestId(page, 'price').props.sourceLocation, 'pages/a.tsx:5:5');
+  assert.equal(byTestId(page, 'price-lower').props.sourceLocation, 'pages/a.tsx:5:5');
+  assert.equal(byTestId(page, 'price-upper').props.sourceLocation, 'pages/a.tsx:5:5');
+});
+
 
 test('scroll retains child button callbacks and rejects unsupported scroll props', () => {
   const scroll = rendered(() => h('scroll', { 'data-testid': 'feed', style: { height: 100 } }, h('button', { key: 'item', onClick() {} }, 'Item')));
@@ -799,4 +827,14 @@ test('a <text> over the text limit is refused where it is written, with the limi
   throwsOn(() => h('text', {}, long), /VIEW_TEXT: <text> holds more than 64 KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows/);
   throwsOn(() => h('text', {}, h('span', {}, 'a'.repeat(40000)), h('span', {}, 'b'.repeat(30000))), /VIEW_TEXT: <text> holds more than 64 KiB/);
   assert.equal(rendered(() => h('text', {}, 'a'.repeat(60000))).tag, 'text');
+});
+
+test('a dev build says where a <List> with a role was written, and names the components around a List in its rows', () => {
+  const items = Object.freeze(['a']);
+  const key = item => item;
+  const grid = rendered(() => h('page', {}, h(List, { __loc: 'pages/table.tsx:8:5', role: 'grid', 'aria-label': 'Rows', items: Object.freeze([]), getKey: key, renderItem: () => null })));
+  assert.equal(grid.children[0].props.sourceLocation, 'pages/table.tsx:8:5');
+  const Pane = () => h(List, { __loc: 'pages/chat.tsx:4:3', items, getKey: key, renderItem: () => h('button', { __loc: 'pages/chat.tsx:5:9', onClick() {}, 'aria-label': 'Go' }) });
+  const page = decode(describe(() => h('page', {}, h(Pane, { __loc: 'pages/chat.tsx:9:2' })), createView({}, {}, 0)));
+  assert.equal(page.find(node => node.tag === 'button').props.sourceLocation, 'pages/chat.tsx:5:9 in Pane (pages/chat.tsx:9:2)');
 });

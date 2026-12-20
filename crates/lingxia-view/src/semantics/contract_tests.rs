@@ -179,3 +179,113 @@ fn a_menu_inside_a_toolbar_keeps_its_stops_to_itself() {
     );
     assert!(!has(&found, Rule::TabStops, "bar"), "{found:?}");
 }
+
+/// The lines a dev build logs for the page `source`.
+fn logged(source: &str) -> Vec<String> {
+    let mut page = crate::ViewSession::new(&crate::session::tests::source(source)).unwrap();
+    let display = page.layout(300, 800, 1.0).unwrap();
+    let frame = PresentedFrame::new(
+        crate::session::lifecycle::CommitTicket::new(1),
+        1.0,
+        display.nodes,
+    );
+    let mut ids = SemanticIds::default();
+    ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+    let projection = Projection {
+        frame: &frame,
+        ids: &ids,
+        keyboard_focus: None,
+        inert: false,
+        drags: None,
+        obscured: [0.0; 4],
+        touch_target: 0.0,
+    };
+    contract::review(&projection)
+        .iter()
+        .map(|violation| contract::line(&frame, violation))
+        .collect()
+}
+
+#[test]
+fn a_violation_names_the_element_and_where_it_was_written() {
+    // A dev build: each element carries where it was written.
+    let found = logged(
+        "function Row(){return h('button',{__loc:'kit/src/row.tsx:3:5',onClick(){},style:{width:40,height:40}})}\n\
+         function render(){return h('view',{__loc:'pages/home.tsx:9:1'},h(Row,{__loc:'pages/home.tsx:9:3'}),h('button',{__loc:'pages/home.tsx:10:3','data-testid':'save',onClick(){}},'Save'),h('button',{__loc:'pages/home.tsx:11:3','data-testid':'save-2',onClick(){}},'Save'))}",
+    );
+    assert!(
+        found.contains(
+            &"name: a focusable control needs an accessible name: <button> at kit/src/row.tsx:3:5 in Row (pages/home.tsx:9:3)"
+                .to_owned()
+        ),
+        "{found:#?}"
+    );
+    assert!(
+        found.iter().any(|line| line.starts_with("distinct")
+            && line.contains(": <button> data-testid=\"save-2\" \"Save\" at pages/home.tsx:11:3")),
+        "{found:#?}"
+    );
+    // A release build has no locations: the nearest test id and the identity say where it is.
+    let found = logged(
+        "function render(){return h('view',{'data-testid':'bar'},h('button',{onClick(){},style:{width:40,height:40}}),h('button',{onClick(){},style:{width:40,height:40}},h('view',{'data-testid':'switcher',style:{width:8,height:8}})))}",
+    );
+    let named = |near: &str| {
+        found.iter().any(|line| {
+            line.starts_with(&format!(
+                "name: a focusable control needs an accessible name: <button> {near} at /"
+            ))
+        })
+    };
+    assert!(named("inside data-testid=\"bar\""), "{found:#?}");
+    assert!(named("containing data-testid=\"switcher\""), "{found:#?}");
+}
+
+#[test]
+fn a_dev_build_says_where_every_element_the_rules_judge_was_written() {
+    // Every kind of element the rules can flag: controls, an image, a link, a role and the
+    // handlers that make a view or a canvas a keyboard stop, in a scroll, a List and beside a
+    // video.
+    let source = crate::session::tests::source(
+        "function render(){const at='p.tsx:1:1';return h('scroll',{__loc:at,style:{height:700}},\
+         h('button',{__loc:at,onClick(){}},'Go'),h('text',{},h('link',{__loc:at,onClick(){}},'Terms')),\
+         h('input',{__loc:at,'aria-label':'Name',value:''}),h('textarea',{__loc:at,'aria-label':'Note',value:''}),\
+         h('checkbox',{__loc:at,'aria-label':'Keep',value:false,onChange(){}}),h('switch',{__loc:at,'aria-label':'Sync',value:false,onChange(){}}),\
+         h('slider',{__loc:at,'aria-label':'Level',value:3,onChange(){}}),\
+         h('select',{__loc:at,'aria-label':'Plan',value:'a',options:[{value:'a',label:'A'}],onChange(){}}),\
+         h('image',{__loc:at,src:'a.png',alt:'Logo',style:{width:20,height:20}}),\
+         h('view',{__loc:at,role:'group','aria-label':'Box'}),\
+         h('view',{__loc:at,reorderHandle:true,'aria-label':'Reorder row',style:{width:20,height:20}}),\
+         h('view',{__loc:at,onPinch(){},'aria-label':'Map',style:{width:20,height:20}}),\
+         h('canvas',{__loc:at,'aria-label':'Pad',onPinch(){},style:{width:20,height:20}}),\
+         h('view',{__loc:at,'aria-label':'Dial',onPointer(){},onAdjust(){},'aria-valuenow':2,style:{width:20,height:20}}),\
+         h('button',{__loc:at,'aria-label':'Info',interestFor:'tip',style:{width:20,height:20}}),h('popover',{id:'tip',mode:'hint'},h('text',{},'More')),\
+         h('video',{__loc:at,src:'clip.mp4',style:{width:40,height:30}}),\
+         h(listTag,{__loc:at,count:2,height:()=>20,style:{height:40},row:i=>h('button',{__loc:at,onClick(){}},String(i))}))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    let display = page.layout(300, 800, 1.0).unwrap();
+    let judged: Vec<_> = display
+        .nodes
+        .iter()
+        .filter(|node| crate::interaction::frame::focusable(node) || node.role.is_some())
+        .collect();
+    assert!(judged.len() >= 15, "{}", judged.len());
+    let unplaced: Vec<_> = judged
+        .iter()
+        .filter(|node| node.source.is_none())
+        .map(|node| format!("<{}> {:?}", node.tag, node.role))
+        .collect();
+    assert!(unplaced.is_empty(), "{unplaced:#?}");
+}
+
+#[test]
+fn a_composed_control_line_names_the_text_inside_it() {
+    let found = logged(
+        "function render(){return h('view',{},h('button',{'data-testid':'a',onClick(){}},h('text',{},'Save')),h('button',{'data-testid':'b',onClick(){}},h('text',{},'Save')))}",
+    );
+    assert!(
+        found.iter().any(|line| line.starts_with("distinct")
+            && line.contains("<button> data-testid=\"b\" \"Save\"")),
+        "{found:#?}"
+    );
+}

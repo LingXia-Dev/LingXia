@@ -35,6 +35,15 @@ pub struct Violation {
     pub test_id: String,
     /// The element's stable path, for nodes without a test id.
     pub identity: String,
+    pub tag: &'static str,
+    /// The text it shows, cut short.
+    pub text: String,
+    /// Its node in the frame.
+    #[serde(skip)]
+    pub index: usize,
+    /// Dev builds: where it was written and the components it is in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     pub message: String,
     /// Logged in dev, never a failure: the page may mean it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -63,21 +72,46 @@ pub(crate) fn warn(projection: &Projection, logged: &mut HashSet<(Rule, String, 
         if logged.len() >= 512 {
             return;
         }
-        let at = if violation.test_id.is_empty() {
-            violation.identity.clone()
-        } else {
-            format!("data-testid=\"{}\"", violation.test_id)
-        };
-        if logged.insert((violation.rule, violation.identity, violation.name)) {
-            log::warn!(
-                target: "lingxia_view",
-                "VIEW_A11Y {}{}: {} at {at}",
-                violation.rule.as_str(),
-                if violation.advisory { " (advice)" } else { "" },
-                violation.message
-            );
+        let key = (
+            violation.rule,
+            violation.identity.clone(),
+            violation.name.clone(),
+        );
+        if logged.insert(key) {
+            let line = line(projection.frame, &violation);
+            log::warn!(target: "lingxia_view", "VIEW_A11Y {line}");
         }
     }
+}
+
+/// A violation as a dev build logs it: the rule, what is wrong, then the element by its tag,
+/// test id and text (without a test id of its own, the nearest one inside it, else above it),
+/// and where it was written (its identity when the build records no places).
+#[cfg(any(feature = "dev", test))]
+pub(crate) fn line(frame: &PresentedFrame, violation: &Violation) -> String {
+    let mut element = format!("<{}>", violation.tag);
+    if !violation.test_id.is_empty() {
+        element.push_str(&format!(" data-testid=\"{}\"", violation.test_id));
+    }
+    if !violation.text.is_empty() {
+        element.push_str(&format!(" \"{}\"", violation.text));
+    }
+    if let Some(near) = violation
+        .test_id
+        .is_empty()
+        .then(|| near(frame, violation.index))
+        .flatten()
+    {
+        element.push(' ');
+        element.push_str(&near);
+    }
+    format!(
+        "{}{}: {}: {element} at {}",
+        violation.rule.as_str(),
+        if violation.advisory { " (advice)" } else { "" },
+        violation.message,
+        violation.source.as_deref().unwrap_or(&violation.identity)
+    )
 }
 
 /// Every contract violation on the page.
@@ -144,14 +178,61 @@ fn violation(
     rule: Rule,
     message: String,
 ) -> Violation {
+    let snapshot = &frame.nodes[node.index];
     Violation {
         rule,
         role: node.role,
         name: node.name.clone(),
         test_id: node.test_id.clone(),
-        identity: frame.nodes[node.index].identity.to_string(),
+        identity: snapshot.identity.to_string(),
+        tag: snapshot.tag,
+        // A composed control's own text is empty; its words are in its children, which `text` holds.
+        text: shown(
+            snapshot
+                .content
+                .as_deref()
+                .filter(|content| !content.is_empty())
+                .unwrap_or(&snapshot.text),
+        ),
+        index: node.index,
+        source: snapshot.source.as_deref().map(str::to_owned),
         message,
         advisory: false,
+    }
+}
+
+/// The nearest test id inside node `index` (a descendant's identity is under its ancestor's),
+/// else above it.
+#[cfg(any(feature = "dev", test))]
+fn near(frame: &PresentedFrame, index: usize) -> Option<String> {
+    let nodes = &frame.nodes;
+    let under = format!("{}/", nodes[index].identity);
+    let inside = nodes[index + 1..]
+        .iter()
+        .find(|node| node.identity.starts_with(&under) && !node.test_id.is_empty());
+    if let Some(node) = inside {
+        return Some(format!("containing data-testid=\"{}\"", node.test_id));
+    }
+    let mut identity: &str = &nodes[index].identity;
+    while let Some((parent, _)) = identity.rsplit_once('/') {
+        identity = parent;
+        let found = frame
+            .index_of(identity)
+            .map(|at| &nodes[at])
+            .filter(|node| !node.test_id.is_empty());
+        if let Some(node) = found {
+            return Some(format!("inside data-testid=\"{}\"", node.test_id));
+        }
+    }
+    None
+}
+
+/// `text` on one line, at most 40 characters.
+fn shown(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(40) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line,
     }
 }
 

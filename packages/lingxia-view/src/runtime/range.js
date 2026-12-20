@@ -17,7 +17,7 @@ const keys = rule => Object.keys(rule.style ?? {});
 const pick = (style, test) => Object.fromEntries(Object.entries(style ?? {}).filter(([key]) => test(key)));
 const over = { position: 'absolute', top: 0, left: 0, right: 0 };
 
-export function rangeSlider(props) {
+export function rangeSlider(props, location) {
   let { values, bind, thumbLabels, onChange, onChangeEnd, onPressChange, className, style, min, max, step, disabled, key, id, role,
     'data-testid': testId, 'aria-label': label, ariaLabel = label, ...rest } = props;
   for (const name of ['value', 'defaultValue', 'bufferedValue', 'aria-valuetext']) if (rest[name] !== undefined) throw Error(`VIEW_SLIDER: ${name} belongs to a slider with one value`);
@@ -44,7 +44,7 @@ export function rangeSlider(props) {
   const [own, placed] = partitionClasses(className, rule => rule.when?.part || rule.when?.state || keys(rule).some(drawn));
   const [height] = partitionClasses(placed, rule => keys(rule).some(tall));
   const thumb = (at, label, value, other, extra, ownStyle) => h('slider', {
-    ...rest, key: at, min, max, step, disabled, value, 'aria-label': label, 'data-testid': testId && `${testId}-${at}`,
+    ...rest, key: at, __loc: location, min, max, step, disabled, value, 'aria-label': label, 'data-testid': testId && `${testId}-${at}`,
     className: [own, extra].filter(Boolean).join(' ') || undefined, style: ownStyle,
     [thumbMark]: { other, upper: at === 'upper' },
     onChange: onChange && (next => onChange(at === 'upper' ? [lower, next] : [next, upper])),
@@ -61,7 +61,7 @@ export function rangeSlider(props) {
   const lowerThumb = thumb('lower', thumbLabels[0], lower, upper, height, vertical ? { ...sized, width: '100%' } : sized);
   const upperThumb = thumb('upper', thumbLabels[1], upper, lower, height, { ...sized, ...over });
   return {
-    node: h('view', { key, id, role: 'group', 'aria-label': ariaLabel, 'data-testid': testId, className: placed || undefined, style: groupStyle },
+    node: h('view', { key, __loc: location, id, role: 'group', 'aria-label': ariaLabel, 'data-testid': testId, className: placed || undefined, style: groupStyle },
       lowerThumb, upperThumb),
     finish() {},
   };

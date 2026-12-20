@@ -1,4 +1,4 @@
-import { tags, field, state as stateIds } from '../generated/wire.js';
+import { tags, field, state as stateIds, viewAbi, viewContract } from '../generated/wire.js';
 import { limits } from '../generated/contract.js';
 import { utf8Bytes } from './data.js';
 import { now, spent } from './profile.js';
@@ -6,7 +6,7 @@ import { render } from './state.js';
 import { readNode, isNode } from './nodes.js';
 import { keyPayload, settled } from './keys.js';
 
-import { resolveNode, handlesIssued, liftedFrom } from './elements.js';
+import { resolveNode, handlesIssued, liftedFrom, withOwners } from './elements.js';
 import { finishTopLayerRow } from './toplayer.js';
 
 /** A copy encoding may write into; `spent` drops the list requests a committed tree already sent. */
@@ -29,6 +29,14 @@ export function retainCells(cells) {
     render.candidate.locals.set(key, cell);
     for (const collector of render.collectors) collector.set(key, cell);
   }
+}
+
+// The field ids this runtime writes belong to its own contract. A page's header names the contract
+// its compiler loaded, which a warm compiler started before a regen still holds while it bundles
+// the new runtime: the runtime checks the host itself, so such a page fails as VIEW_COMPAT.
+const host = globalThis.__lingxiaViewHost;
+if (host && (host.viewAbi !== viewAbi || host.contract !== viewContract)) {
+  throw Error(`VIEW_COMPAT: this View runtime writes View contract ${viewAbi}/${viewContract}, but the native host has ${host.viewAbi}/${host.contract}; rebuild the lxapp (restart lingxia dev) and the app with the same LingXia version`);
 }
 
 const initialWindow = count => ({ start: 0, end: Math.min(1, count), leading: 0, trailing: Math.max(0, count - 1) * 64 });
@@ -348,7 +356,7 @@ function writeRows(node, window, index, depth, write) {
 
 export function renderRow(node, i, cells, depth) {
   const since = now();
-  try { return renderRowTimed(node, i, cells, depth); } finally { spent('rows', since); }
+  try { return withOwners(node.list.owners ?? [], () => renderRowTimed(node, i, cells, depth)); } finally { spent('rows', since); }
 }
 
 function renderRowTimed(node, i, cells, depth) {

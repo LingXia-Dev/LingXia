@@ -363,7 +363,8 @@
     {"id": 288, "key": "cursor", "wire": "cursor", "kind": "cursor"},
     {"id": 289, "key": "cursorActive", "wire": "cursorActive", "kind": "cursor"},
     {"id": 290, "key": "link", "wire": "link", "kind": "flag", "tags": ["button"]},
-    {"id": 291, "key": "listScroll", "wire": "scrollRequest", "kind": "list-scroll", "tags": ["list"]}
+    {"id": 291, "key": "listScroll", "wire": "scrollRequest", "kind": "list-scroll", "tags": ["list"]},
+    {"id": 292, "key": "sourceLocation", "wire": "sourceLocation", "kind": "string"}
   ],
   "states": [
     {"id": 0, "key": "focus", "tags": ["input", "textarea", "select"]},

@@ -370,8 +370,12 @@ diagnostics, generated into the runtime (`viewContract`) and the crate
 (`VIEW_CONTRACT`). A bundle runs only on a host of the identical `viewAbi` and
 `contract`: the host refuses any other before evaluating the file, and the check
 inside the wrapper refuses it again before author code runs. Unknown manifest
-keys are refused too. There is no skew between a toolchain and a host: an lxapp
-and the app that renders it are built from the same LingXia version.
+keys are refused too. The runtime checks the host a third time when it loads,
+against the contract its own field ids were generated with: a long-running dev
+compiler keeps the contract it loaded at start while it bundles the runtime
+afresh, so after a regen its headers can name the old contract over new field
+ids. There is no skew between a toolchain and a host: an lxapp and the app that
+renders it are built from the same LingXia version.
 
 - `__lx_abort` is the page's abort flag (`Uint32Array(1)`). Module boot declares
   the realm-global `let`s `__lx_b`, a countdown, and `__lx_cp`, which reads the flag
