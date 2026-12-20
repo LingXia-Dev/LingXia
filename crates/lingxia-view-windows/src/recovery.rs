@@ -77,9 +77,10 @@ pub(crate) fn show(
     clear(page);
     let Some(failure) = failure else { return };
     let message = match failure.message {
-        RecoveryMessage::UpdateRequired => {
-            text("gpu.update_required", "Update the app to open this page.")
-        }
+        RecoveryMessage::UpdateRequired => text(
+            "gpu.update_required",
+            "This page couldn't open: the app and its runtime are different versions. Update the app.",
+        ),
         RecoveryMessage::SessionFailed => text(
             "gpu.session_failed",
             "This page stopped responding. Reload to continue. Unsaved input may be lost.",
