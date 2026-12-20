@@ -7,7 +7,7 @@ import { readNode, isNode } from './nodes.js';
 import { keyPayload, settled } from './keys.js';
 
 import { resolveNode, handlesIssued, liftedFrom, withOwners } from './elements.js';
-import { finishTopLayerRow } from './toplayer.js';
+import { finishTopLayerRow, layerMark, rowLayer, dropRowLayer, keepRowLayer } from './toplayer.js';
 
 /** A copy encoding may write into; `spent` drops the list requests a committed tree already sent. */
 export function copyTree(node, spent = false) {
@@ -260,6 +260,7 @@ export function encodeTree(tree, windows) {
         node.list.cache = new Map([...node.list.anchorCache].filter(([i, row]) =>
           props.itemKeys === undefined || row.props.key === `key:${JSON.stringify(props.itemKeys[i])}`));
         seededAnchor = true;
+        node.list.stale = true;
       }
       node.list.anchorChanged = false;
       node.list.anchorCache = null;
@@ -280,8 +281,9 @@ export function encodeTree(tree, windows) {
     output[start - 1] = (output.length - start) / 2;
     if (!node.list) { patch(node, index, start, own, parent); const children = node.children; for (let i = 0; i < children.length; i++) write(children[i], index, depth + 1); return; }
     writeRows(node, window, index, depth, write);
-    // Even overlapping destination rows must resolve against this render's props.
-    if (seededAnchor) node.list.cache.clear();
+    // Even overlapping destination rows must resolve against this render's props. Their top-layer
+    // entries stay until the window pass that replaces them, so a commit without one keeps what it drew.
+    if (seededAnchor) { node.list.stale = false; node.list.seeded = [...node.list.cache.values()]; node.list.cache.clear(); }
   };
   // `node`, written in full at `index` with its pairs from `start`, goes as a patch of its record in
   // the held buffer when that is no larger; the next buffer patches against what this one holds.
@@ -311,17 +313,44 @@ export function encodeTree(tree, windows) {
     } else nodes.set(identity, { header, key, testId, text, offset: index, pairs: output.slice(start), fields, own });
   };
   write(tree, -1, 0);
+  if (candidate.topLayer?.interests.length > 1) inTreeOrder(candidate.topLayer.interests, tree);
   output.push(WIRE_SERIAL, serial, '', '', '', 0);
   sentNodes.set(serial, nodes);
   return output;
 }
 
+// What each built row added to the layer, by row node: a row leaving the window takes it out,
+// with the rows of every List inside it, which recorded their own.
+const rowLayers = new WeakMap();
+function dropRow(node) {
+  const layer = rowLayers.get(node);
+  if (layer) dropRowLayer(layer);
+  if (node.list) for (const row of node.list.cache.values()) dropRow(row);
+  for (const child of node.children) dropRow(child);
+}
+
+// The core counts a hint's triggers in tree order, but rows register theirs as they render, after the
+// page's own and as a window pass builds them: put them back in the order the tree holds them.
+function inTreeOrder(interests, tree) {
+  const order = new Map();
+  let at = 0;
+  const visit = node => {
+    // A row and the node it renders share an identity: the first is its place.
+    if (!order.has(node.identity)) order.set(node.identity, at++);
+    if (node.list) for (const i of [...node.list.cache.keys()].sort((a, b) => a - b)) visit(node.list.cache.get(i));
+    else for (const child of node.children) visit(child);
+  };
+  visit(tree);
+  interests.sort((a, b) => (order.get(a.identity) ?? at) - (order.get(b.identity) ?? at));
+}
+
 function writeRows(node, window, index, depth, write) {
+  if (node.list.seeded) { for (const row of node.list.seeded) dropRow(row); node.list.seeded = null; }
   const visibleKeys = new Set();
   // A row the engine pins (lifted, or moved by a key) stays built apart from the window, in its place in the row order.
   const { pinned } = window;
   const built = i => (i >= window.start && i < window.end) || i === pinned;
-  for (const i of node.list.cache.keys()) if (!built(i)) { node.list.cache.delete(i); node.list.pure.delete(i); }
+  for (const [i, row] of node.list.cache) if (!built(i)) { dropRow(row); node.list.cache.delete(i); node.list.pure.delete(i); }
   const rows = Array.from({ length: window.end - window.start }, (_, at) => window.start + at);
   if (pinned !== undefined) pinned < window.start ? rows.unshift(pinned) : rows.push(pinned);
   for (const i of rows) {
@@ -332,13 +361,22 @@ function writeRows(node, window, index, depth, write) {
         const { candidate } = render, handles = handlesIssued(), declarations = candidate.hookSites.size, resources = candidate.resources.size;
         const reads = render.cellReads, contextReads = render.contextReads;
         render.readsView = false;
+        const mark = layerMark();
         ({ row, key } = renderRow(node, i, cells, depth));
         finishTopLayerRow(row);
+        const layer = rowLayer(mark);
+        if (layer) rowLayers.set(row, layer);
         // Reusable in a later render only if it holds no state, callback or resource and read no state, context or View.
         const pure = cells.size === 0 && !render.readsView && handlesIssued() === handles && render.cellReads === reads && render.contextReads === contextReads &&
           candidate.hookSites.size === declarations && candidate.resources.size === resources;
         if (pure) node.list.pure.add(i); else node.list.pure.delete(i);
-      } else { row = copyTree(row); retainCells(node.list.states.get(i).locals); }
+      } else {
+        const layer = rowLayers.get(row);
+        if (layer) keepRowLayer(layer, node.list.stale === true);
+        row = copyTree(row);
+        if (layer) rowLayers.set(row, layer);
+        retainCells(node.list.states.get(i).locals);
+      }
       if (visibleKeys.has(key)) throw Error('VIEW_KEY: duplicate list row');
       visibleKeys.add(key);
       sliceable.add(row);

@@ -1466,6 +1466,7 @@ ${trace2}`);
         if (node.list.anchorChanged && !move?.durationMs && props.count > 0 && (target < window.start || target >= window.end)) {
           node.list.cache = new Map([...node.list.anchorCache].filter(([i, row]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return props.itemKeys === void 0 || row.props.key === `key:${JSON.stringify(props.itemKeys[i])}`}));
           seededAnchor = true;
+          node.list.stale = true;
         }
         node.list.anchorChanged = false;
         node.list.anchorCache = null;
@@ -1494,7 +1495,11 @@ ${trace2}`);
         return;
       }
       writeRows(node, window, index, depth, write);
-      if (seededAnchor) node.list.cache.clear();
+      if (seededAnchor) {
+        node.list.stale = false;
+        node.list.seeded = [...node.list.cache.values()];
+        node.list.cache.clear();
+      }
     };
     const differs = (base, fields3, own2, start) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       changedPairs.length = 0;
@@ -1519,15 +1524,39 @@ ${trace2}`);
       } else nodes2.set(identity2, { header, key, testId, text, offset: index, pairs: output.slice(start), fields: fields3, own: own2 });
     };
     write(tree, -1, 0);
+    if (candidate.topLayer?.interests.length > 1) inTreeOrder(candidate.topLayer.interests, tree);
     output.push(WIRE_SERIAL, serial, "", "", "", 0);
     sentNodes.set(serial, nodes2);
     return output;
   }
+  var rowLayers = /* @__PURE__ */ new WeakMap();
+  function dropRow(node) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const layer = rowLayers.get(node);
+    if (layer) dropRowLayer(layer);
+    if (node.list) for (const row of node.list.cache.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;dropRow(row);}
+    for (const child of node.children) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;dropRow(child);}
+  }
+  function inTreeOrder(interests, tree) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const order = /* @__PURE__ */ new Map();
+    let at = 0;
+    const visit = (node) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (!order.has(node.identity)) order.set(node.identity, at++);
+      if (node.list) for (const i of [...node.list.cache.keys()].sort((a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a - b})) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;visit(node.list.cache.get(i));}
+      else for (const child of node.children) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;visit(child);}
+    };
+    visit(tree);
+    interests.sort((a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return (order.get(a.identity) ?? at) - (order.get(b.identity) ?? at)});
+  }
   function writeRows(node, window, index, depth, write) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (node.list.seeded) {
+      for (const row of node.list.seeded) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;dropRow(row);}
+      node.list.seeded = null;
+    }
     const visibleKeys = /* @__PURE__ */ new Set();
     const { pinned } = window;
     const built = (i) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return i >= window.start && i < window.end || i === pinned};
-    for (const i of node.list.cache.keys()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!built(i)) {
+    for (const [i, row] of node.list.cache) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!built(i)) {
+      dropRow(row);
       node.list.cache.delete(i);
       node.list.pure.delete(i);
     }}
@@ -1542,13 +1571,19 @@ ${trace2}`);
           const { candidate } = render, handles = handlesIssued(), declarations = candidate.hookSites.size, resources = candidate.resources.size;
           const reads = render.cellReads, contextReads = render.contextReads;
           render.readsView = false;
+          const mark2 = layerMark();
           ({ row, key } = renderRow(node, i, cells2, depth));
           finishTopLayerRow(row);
+          const layer = rowLayer(mark2);
+          if (layer) rowLayers.set(row, layer);
           const pure = cells2.size === 0 && !render.readsView && handlesIssued() === handles && render.cellReads === reads && render.contextReads === contextReads && candidate.hookSites.size === declarations && candidate.resources.size === resources;
           if (pure) node.list.pure.add(i);
           else node.list.pure.delete(i);
         } else {
+          const layer = rowLayers.get(row);
+          if (layer) keepRowLayer(layer, node.list.stale === true);
           row = copyTree(row);
+          if (layer) rowLayers.set(row, layer);
           retainCells(node.list.states.get(i).locals);
         }
         if (visibleKeys.has(key)) throw Error("VIEW_KEY: duplicate list row");
@@ -4118,6 +4153,43 @@ ${trace2}`);
     if (top.popovers.size === mark2[1] && top.invokers.length === mark2[2] && top.interests.length === mark2[3]) return void 0;
     const popovers = [...top.popovers].slice(mark2[1]).map(([id, entry]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [id, { ...entry, open: false }]});
     return { popovers, invokers: top.invokers.slice(mark2[2]), interests: top.interests.slice(mark2[3]) };
+  }
+  function copyLayer(top) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    return top && { entries: [...top.entries], popovers: new Map(top.popovers), invokers: [...top.invokers], interests: [...top.interests] };
+  }
+  function rowLayer(mark2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const top = render.candidate.topLayer;
+    if (!top || top.entries.length === mark2[0] && top.popovers.size === mark2[1] && top.invokers.length === mark2[2] && top.interests.length === mark2[3]) return void 0;
+    return { entries: top.entries.slice(mark2[0]), popovers: [...top.popovers].slice(mark2[1]), invokers: top.invokers.slice(mark2[2]), interests: top.interests.slice(mark2[3]) };
+  }
+  function dropRowLayer(layer) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const top = render.candidate.topLayer;
+    if (!top) return;
+    const without = (list2, gone) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      for (const entry of gone) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        const at = list2.indexOf(entry);
+        if (at >= 0) list2.splice(at, 1);
+      }
+    };
+    without(top.entries, layer.entries);
+    for (const [id, entry] of layer.popovers) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (top.popovers.get(id) === entry) top.popovers.delete(id);}
+    without(top.invokers, layer.invokers);
+    without(top.interests, layer.interests);
+  }
+  function keepRowLayer(layer, stale = false) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const top = collected();
+    const add2 = (list2, kept2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      for (const entry of kept2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!list2.includes(entry)) list2.push(entry);}
+    };
+    add2(top.entries, layer.entries);
+    for (const [id, entry] of layer.popovers) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const held5 = top.popovers.get(id);
+      if (held5 === entry || held5 && stale) continue;
+      if (held5) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
+      top.popovers.set(id, entry);
+    }
+    add2(top.invokers, layer.invokers);
+    add2(top.interests, layer.interests);
   }
   function layerStill(layer) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     for (const [id, entry] of layer.popovers) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!entry.controlled && uncontrolled.has(id)) return false;}
@@ -18071,7 +18143,7 @@ ${site}` : ""}`);
     if (!base) throw Error("VIEW_LIST: no retained description");
     return runCandidate(base.view, base.locals, (candidate) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       candidate.resources = new Map(base.resources);
-      candidate.topLayer = base.topLayer;
+      candidate.topLayer = copyLayer(base.topLayer);
       candidate.fullscreenHandlers = base.fullscreenHandlers;
       candidate.webFullscreenHandlers = base.webFullscreenHandlers;
       candidate.webSources = base.webSources && new Map(base.webSources);

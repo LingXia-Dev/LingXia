@@ -14,7 +14,7 @@ import { hapticTurn, resetHaptic } from './haptic.js';
 import { pickerNode, pickerAnchor, resetPicker } from './picker.js';
 import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView } from './hooks.js';
 import { keysOf } from './keys.js';
-import { finishTopLayer, resetTopLayer } from './toplayer.js';
+import { finishTopLayer, resetTopLayer, copyLayer } from './toplayer.js';
 import { resetSnaps } from './snap.js';
 import { fullscreenFallback, fullscreenDrawn, resolveBare } from './fullscreen.js';
 import { resetVideos } from './video.js';
@@ -154,7 +154,7 @@ export function prepareWindows(windows) {
   if (!base) throw Error('VIEW_LIST: no retained description');
   return runCandidate(base.view, base.locals, candidate => {
     candidate.resources = new Map(base.resources);
-    candidate.topLayer = base.topLayer;
+    candidate.topLayer = copyLayer(base.topLayer);
     candidate.fullscreenHandlers = base.fullscreenHandlers;
     candidate.webFullscreenHandlers = base.webFullscreenHandlers;
     candidate.webSources = base.webSources && new Map(base.webSources);

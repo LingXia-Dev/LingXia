@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, listTag, prepare, commit, dispatch, useLocal, reset } from '../src/internal.js';
+import { h, listTag, List, prepare, prepareWindows, commit, discard, dispatch, useLocal, useId, reset } from '../src/internal.js';
 import { escapeOverlay } from '../src/runtime/overlay.js';
 import { interest, ownedPopovers, closeOrphans } from '../src/runtime/toplayer.js';
 import { page } from '../src/runtime/state.js';
@@ -854,4 +854,130 @@ test('a popover drags between its snap points; settled off screen, an auto one a
   dispatch(byId(auto, 's').props.onDragEvent, hidden);
   assert.deepEqual(seen, [2, false]);
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'h', mode: 'hint', drag: 'y', 'aria-label': 'H' }))), /drag belongs on a popover/);
+});
+
+test('a streamed List keeps one hint per built row through window passes, a discarded one and a scroll back', () => {
+  reset();
+  // A chat transcript: each row's timestamp carries a hint, the last row grows as an answer streams.
+  let items = Object.freeze(['a', 'b', 'c', 'd', 'e'].map(key => Object.freeze({ key, text: key })));
+  const Row = ({ item }) => {
+    const id = useId();
+    return h('view', {}, h('text', { interestFor: id, 'aria-label': `sent ${item.key}`, 'data-testid': `t-${item.key}` }, item.text),
+      h('popover', { id, mode: 'hint' }, h('text', {}, 'just now')));
+  };
+  const view = () => h(List, { items, getKey: item => item.key, anchor: 'end', renderItem: item => h('view', {}, h(Row, { item })) });
+  const at = (start, end) => ({ 'root/component:@lingxia/view#List': { start, end, leading: start * 64, trailing: (items.length - end) * 64 } });
+  const hints = () => [...page.committed.topLayer.popovers.values()].filter(entry => entry.kind === 'hint').length;
+  const stream = more => { items = Object.freeze([...items.slice(0, -1), Object.freeze({ ...items.at(-1), text: items.at(-1).text + more })]); };
+  prepare(view, {}, at(3, 5)); commit();
+  assert.equal(hints(), 2);
+  // Native widens the window and then thinks better of it: the committed layer is untouched.
+  prepareWindows(at(1, 5)); discard();
+  assert.equal(hints(), 2, 'a discarded window pass leaves the committed layer as it was');
+  prepareWindows(at(1, 5)); commit();
+  assert.equal(hints(), 4);
+  // The answer streams; native moves the window down and back up between renders.
+  for (const more of [' and', ' more', ' text']) {
+    stream(more);
+    prepare(view, {}, at(1, 5)); commit();
+    prepareWindows(at(3, 5)); commit();
+    assert.equal(hints(), 2, 'rows that left the window took their hints with them');
+    prepareWindows(at(0, 5)); commit();
+    assert.equal(hints(), 5, 'rows that came back added theirs once');
+  }
+  // A row added and one removed, each followed by window passes over the committed page.
+  items = Object.freeze([...items, Object.freeze({ key: 'f', text: 'f' })]);
+  prepare(view, {}, at(3, 6)); commit();
+  prepareWindows(at(0, 6)); commit();
+  assert.equal(hints(), 6);
+  items = Object.freeze(items.filter(item => item.key !== 'b'));
+  prepare(view, {}, at(0, 5)); commit();
+  prepareWindows(at(2, 5)); commit();
+  prepareWindows(at(0, 5)); commit();
+  assert.equal(hints(), 5);
+  const target = page.committed.topLayer.interests.find(entry => entry.target !== undefined)?.target;
+  assert.ok(page.committed.topLayer.popovers.has(target), 'each trigger still names a hint the layer holds');
+});
+
+test('a row that leaves the window takes the hints of a List nested in it, and brings them back once', () => {
+  reset();
+  // A transcript whose turns each hold their own short List of attachments, each with a hint.
+  const turns = Object.freeze(['t0', 't1', 't2', 't3'].map(key => Object.freeze({ key })));
+  const Attachment = ({ turn }) => {
+    const id = useId();
+    return h('view', {}, h('text', { interestFor: id, 'aria-label': `file of ${turn}` }, 'file'), h('popover', { id, mode: 'hint' }, h('text', {}, 'size')));
+  };
+  const Turn = ({ turn }) => h(List, { items: Object.freeze([Object.freeze({ key: `${turn.key}-a` })]), getKey: item => item.key,
+    renderItem: () => h('view', {}, h(Attachment, { turn: turn.key })) });
+  const view = () => h(List, { items: turns, getKey: turn => turn.key, renderItem: turn => h('view', {}, h(Turn, { turn })) });
+  const outer = 'root/component:@lingxia/view#List';
+  const at = (start, end) => ({ [outer]: { start, end, leading: start * 64, trailing: (turns.length - end) * 64 } });
+  const hints = () => [...page.committed.topLayer.popovers.values()].filter(entry => entry.kind === 'hint').length;
+  prepare(view, {}, at(0, 4)); commit();
+  assert.equal(hints(), 4);
+  prepareWindows(at(2, 4)); commit();
+  assert.equal(hints(), 2, 'the turns that left took their attachments\' hints');
+  prepareWindows(at(0, 4)); commit();
+  assert.equal(hints(), 4, 'the turns that came back added theirs once');
+});
+
+const rootList = 'root/component:@lingxia/view#List';
+const frozenRows = n => Object.freeze(Array.from({ length: n }, (_, i) => Object.freeze({ key: `r${i}` })));
+
+test('a shared hint\'s triggers stay in tree order through a window pass', () => {
+  reset();
+  const items = frozenRows(6);
+  const view = () => h(List, { items, getKey: t => t.key, renderItem: item => h('view', {},
+    h('text', { interestFor: 'tip', 'aria-label': item.key }, item.key)), }, );
+  const page2 = () => h('page', {}, view(), h('popover', { id: 'tip', mode: 'hint' }, h('text', {}, 'tip')));
+  const at = (start, end) => ({ ['root/page/position:0/component:@lingxia/view#List']: { start, end, leading: start * 40, trailing: (6 - end) * 40 } });
+  prepare(page2, {}, at(2, 5)); commit();
+  prepareWindows(at(0, 4)); commit();
+  const order = page.committed.topLayer.interests.filter(e => e.target === 'tip').map(e => /row\/key:"(r\d)"/.exec(e.identity)?.[1]);
+  assert.deepEqual(order, ['r0', 'r1', 'r2', 'r3']);
+});
+
+test('a jump to the end committed before its window pass keeps the drawn rows\' hints, and the pass replaces them', () => {
+  reset();
+  const items = frozenRows(10);
+  const tipRow = item => h('view', {}, h('text', { interestFor: `t-${item.key}`, 'aria-label': item.key }, item.key),
+    h('popover', { id: `t-${item.key}`, mode: 'hint' }, h('text', {}, 'tip')));
+  const key = t => t.key;
+  const view = ({ data }) => h(List, { items, getKey: key, renderItem: tipRow, anchor: data.anchor });
+  const at = { [rootList]: { start: 0, end: 4, leading: 0, trailing: 6 * 40 } };
+  prepare(view, { data: { anchor: { index: 0, align: 'start' } } }, at); commit();
+  const out = decode(prepare(view, { data: { anchor: 'end' } }, at)); commit();
+  const drawn = out.filter(n => n.tag === 'text' && /^r\d$/.test(n.text)).length;
+  const hints = [...page.committed.topLayer.popovers.values()].filter(e => e.kind === 'hint').length;
+  assert.equal(hints, drawn, `${drawn} rows drawn`);
+  prepareWindows({ [rootList]: { start: 6, end: 10, leading: 6 * 40, trailing: 0 } }); commit();
+  const ids = [...page.committed.topLayer.popovers.keys()].sort();
+  assert.deepEqual(ids, ['t-r6', 't-r7', 't-r8', 't-r9'], 'the window pass replaced them');
+});
+
+test('a hint\'s trigger after a List counts after the List\'s rows', () => {
+  reset();
+  const items = frozenRows(2);
+  const tipRow = item => h('text', { interestFor: 'tip', 'aria-label': item.key }, item.key);
+  const key = t => t.key;
+  const view = () => h('page', {}, h(List, { items, getKey: key, renderItem: tipRow }), h('text', { interestFor: 'tip', 'aria-label': 'after' }, 'after'),
+    h('popover', { id: 'tip', mode: 'hint' }, h('text', {}, 'tip')));
+  prepare(view, {}, { ['root/page/position:0/component:@lingxia/view#List']: { start: 0, end: 2, leading: 0, trailing: 0 } }); commit();
+  const last = page.committed.topLayer.interests.at(-1).identity;
+  assert.match(last, /position:1/);
+});
+
+test('a popover moved out of a row in the render that jumps the list is one popover', () => {
+  reset();
+  const items = frozenRows(10);
+  const key = t => t.key;
+  const view = ({ data }) => {
+    const row = item => h('view', {}, h('text', {}, item.key), !data.moved && item.key === 'r0' ? h('popover', { id: 'shared', mode: 'hint' }, h('text', {}, 's')) : null);
+    return h('page', {}, data.moved ? h('popover', { id: 'shared', mode: 'hint' }, h('text', {}, 's')) : null,
+      h(List, { items, getKey: key, renderItem: row, anchor: data.anchor }));
+  };
+  const at = { ['root/page/position:1/component:@lingxia/view#List']: { start: 0, end: 4, leading: 0, trailing: 6 * 40 } };
+  prepare(view, { data: { anchor: { index: 0, align: 'start' } } }, at); commit();
+  prepare(view, { data: { moved: true, anchor: 'end' } }, at); commit();
+  assert.equal([...page.committed.topLayer.popovers.keys()].filter(id => id === 'shared').length, 1);
 });

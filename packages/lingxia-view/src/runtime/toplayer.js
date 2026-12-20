@@ -68,6 +68,47 @@ export function layerSince(mark) {
   return { popovers, invokers: top.invokers.slice(mark[2]), interests: top.interests.slice(mark[3]) };
 }
 
+/** A layer a window pass adds rows to without touching the one it starts from. */
+export function copyLayer(top) {
+  return top && { entries: [...top.entries], popovers: new Map(top.popovers), invokers: [...top.invokers], interests: [...top.interests] };
+}
+
+/** What one list row added to the layer since `mark`, as the same entries; `undefined` for nothing. */
+export function rowLayer(mark) {
+  const top = render.candidate.topLayer;
+  if (!top || (top.entries.length === mark[0] && top.popovers.size === mark[1] && top.invokers.length === mark[2] && top.interests.length === mark[3])) return undefined;
+  return { entries: top.entries.slice(mark[0]), popovers: [...top.popovers].slice(mark[1]), invokers: top.invokers.slice(mark[2]), interests: top.interests.slice(mark[3]) };
+}
+
+/** Takes a row that is no longer built out of the layer: it renders and adds itself again when it comes back. */
+export function dropRowLayer(layer) {
+  const top = render.candidate.topLayer;
+  if (!top) return;
+  const without = (list, gone) => { for (const entry of gone) { const at = list.indexOf(entry); if (at >= 0) list.splice(at, 1); } };
+  without(top.entries, layer.entries);
+  for (const [id, entry] of layer.popovers) if (top.popovers.get(id) === entry) top.popovers.delete(id);
+  without(top.invokers, layer.invokers);
+  without(top.interests, layer.interests);
+}
+
+/**
+ * Puts a kept row's part in a layer that lacks it: a full render starts its layer empty and reuses the row unrendered.
+ * A `stale` row stands in only until native picks the window a jump goes to: what this render drew under the same id wins.
+ */
+export function keepRowLayer(layer, stale = false) {
+  const top = collected();
+  const add = (list, kept) => { for (const entry of kept) if (!list.includes(entry)) list.push(entry); };
+  add(top.entries, layer.entries);
+  for (const [id, entry] of layer.popovers) {
+    const held = top.popovers.get(id);
+    if (held === entry || (held && stale)) continue;
+    if (held) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
+    top.popovers.set(id, entry);
+  }
+  add(top.invokers, layer.invokers);
+  add(top.interests, layer.interests);
+}
+
 /** Whether a recalled subtree's popovers are all still closed: one a press opened re-runs its component. */
 export function layerStill(layer) {
   for (const [id, entry] of layer.popovers) if (!entry.controlled && uncontrolled.has(id)) return false;
