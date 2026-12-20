@@ -2,7 +2,7 @@
 // frame's garbage is the three objects the spec returns, and the heap does not grow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setFlagsFromString } from 'node:v8';
+import { getHeapSpaceStatistics, setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { PerformanceObserver, constants } from 'node:perf_hooks';
 import { runYields, setPageTasks } from '../src/runtime/task.js';
@@ -55,9 +55,13 @@ test('a 500-draw frame retains nothing and makes no garbage per call', async t =
     list[0] = encoder.finish();
     device.queue.submit(list);
   };
+  // What V8's spaces hold after a full collection; `heapUsed` also moves by up to ~400 KB with
+  // the machine's load whatever the page retains.
+  const retained = async () => {
+    gc(); await settle(); gc();
+    return getHeapSpaceStatistics().reduce((sum, space) => sum + space.space_used_size, 0);
+  };
   for (let i = 0; i < 1000; i++) frame();
-  gc(); await settle(); gc();
-  const before = process.memoryUsage().heapUsed;
   let minor = 0;
   const observer = new PerformanceObserver(entries => {
     for (const entry of entries.getEntries()) if (entry.detail?.kind === constants.NODE_PERFORMANCE_GC_MINOR) minor++;
@@ -68,10 +72,13 @@ test('a 500-draw frame retains nothing and makes no garbage per call', async t =
   const perFrame = (performance.now() - started) / 10000;
   await settle();
   observer.disconnect();
-  gc(); await settle(); gc();
-  const growth = process.memoryUsage().heapUsed - before;
-  t.diagnostic(`Node: ${perFrame.toFixed(3)} ms a frame, ${minor} minor collections over 10,000 frames, heap growth ${growth} B, ${(flushedBytes / 11000 / 1024).toFixed(1)} KiB a frame`);
-  assert.ok(growth < 256 * 1024, `the heap grew ${growth} B over 10,000 frames`);
+  // The timed frames tier the code up, a one-off cost; retention is what the next 10,000 add.
+  const before = await retained();
+  for (let i = 0; i < 10000; i++) frame();
+  const growth = (await retained()) - before;
+  t.diagnostic(`Node: ${perFrame.toFixed(3)} ms a frame, ${minor} minor collections over 10,000 frames, heap growth ${growth} B, ${(flushedBytes / 21000 / 1024).toFixed(1)} KiB a frame`);
+  // One 16-byte object a frame would be 160 KB.
+  assert.ok(growth < 64 * 1024, `the heap grew ${growth} B over 10,000 frames`);
   // About 4,500 calls a frame: one small object each would be 45 M objects, hundreds of collections.
   assert.ok(minor < 60, `${minor} minor collections over 10,000 frames`);
 });
