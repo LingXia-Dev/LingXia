@@ -161,7 +161,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join("lxapp.json"),
-            r#"{"appId":"heights","pages":[{"path":"pages/home/index.js"}]}"#,
+            r#"{"appId":"shop","pages":[{"path":"pages/home/index.js"}]}"#,
         )
         .unwrap();
         std::fs::create_dir_all(dir.path().join("pages/home")).unwrap();
@@ -181,7 +181,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(
-            error.starts_with("heights: this View bundle needs View contract 7/9065d127f73a48dd, but the native host has 7/1d539de62207d5a5"),
+            error.starts_with("shop: this View bundle needs View contract 7/9065d127f73a48dd, but the native host has 7/1d539de62207d5a5"),
             "{error}"
         );
         assert!(
