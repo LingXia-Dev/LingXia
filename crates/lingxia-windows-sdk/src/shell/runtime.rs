@@ -288,6 +288,185 @@ fn browser_tab_summary_from_info(info: BrowserTabInfo) -> BrowserTabSummary {
     }
 }
 
+/// The web UI's start page, shown over the presented tab while that tab is at its start.
+#[cfg(feature = "browser-runtime")]
+#[derive(Clone)]
+struct StartPage {
+    appid: String,
+    page_instance_id: String,
+    webtag: String,
+    icon_path: String,
+}
+
+#[cfg(feature = "browser-runtime")]
+struct StartPageState {
+    page: Option<StartPage>,
+    /// Since when a tab at its start has waited for the page's view.
+    waiting: Option<std::time::Instant>,
+    /// The tab that fell back to its blank page; it keeps it until it is presented anew.
+    gave_up: Option<String>,
+    /// The fallback was logged; a new instance logs again.
+    logged: bool,
+    retry_pending: bool,
+}
+
+#[cfg(feature = "browser-runtime")]
+static START_PAGE: Mutex<StartPageState> = Mutex::new(StartPageState {
+    page: None,
+    waiting: None,
+    gave_up: None,
+    logged: false,
+    retry_pending: false,
+});
+
+/// How long a start page's view may take to appear before the tab falls back.
+#[cfg(feature = "browser-runtime")]
+const START_VIEW_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+#[cfg(feature = "browser-runtime")]
+fn start_page_state() -> std::sync::MutexGuard<'static, StartPageState> {
+    START_PAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `tab_id` shows its blank page for this presentation.
+#[cfg(feature = "browser-runtime")]
+fn give_up_start_page(state: &mut StartPageState, tab_id: &str, why: &str) {
+    state.gave_up = Some(tab_id.to_string());
+    state.waiting = None;
+    if !std::mem::replace(&mut state.logged, true) {
+        log::warn!("a tab at its start shows a blank page: {why}");
+    }
+}
+
+/// The live start page: made on first use, and again once the web UI's session restarted,
+/// which leaves the old instance dead. None when the web UI declares none.
+#[cfg(feature = "browser-runtime")]
+fn live_start_page() -> Result<Option<StartPage>, String> {
+    let held = start_page_state().page.clone();
+    if let Some(page) = held {
+        if lingxia::windows::browser_start_page_alive(&page.appid, &page.page_instance_id) {
+            return Ok(Some(page));
+        }
+        {
+            let mut state = start_page_state();
+            if state
+                .page
+                .as_ref()
+                .is_some_and(|held| held.page_instance_id == page.page_instance_id)
+            {
+                state.page = None;
+                state.waiting = None;
+            }
+        }
+        let _ = lxapp::dispose_page_instance_by_id(
+            &page.page_instance_id,
+            lxapp::CloseReason::Programmatic,
+        );
+    }
+    match lingxia::windows::create_browser_start_page() {
+        Ok(Some(page)) => {
+            let page = StartPage {
+                appid: page.appid,
+                page_instance_id: page.page_instance_id,
+                webtag: page.webtag,
+                icon_path: page.icon_path,
+            };
+            let mut state = start_page_state();
+            state.logged = false;
+            state.page = Some(page.clone());
+            Ok(Some(page))
+        }
+        Ok(None) => Ok(None),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+/// The start page's title and icon for a tab at its start.
+#[cfg(feature = "browser-runtime")]
+fn start_page_label(tab: &BrowserTabSummary) -> Option<(String, String)> {
+    if !lingxia::windows::browser_tab_at_start(&tab.tab_id) {
+        return None;
+    }
+    let page = start_page_state().page.clone()?;
+    let title = lingxia::windows::browser_start_page_title(&page.appid, &page.page_instance_id)
+        .filter(|title| !title.trim().is_empty())?;
+    Some((title, page.icon_path))
+}
+
+/// Level-triggered from every layout pass: the start page stands in for the presented tab
+/// while that tab is at its start, and parks otherwise.
+#[cfg(feature = "browser-runtime")]
+fn start_page_stand_in(main_key: &str) -> Option<(String, bool)> {
+    let tab_id = presented_browser_tab()?;
+    let tab = browser_tab_summary(&tab_id)?;
+    let main = WebTag::new(
+        lingxia_browser::BUILTIN_BROWSER_APPID,
+        &tab.path,
+        Some(tab.session_id),
+    );
+    if main.key() != main_key {
+        return None;
+    }
+    if !lingxia::windows::browser_tab_at_start(&tab_id) {
+        start_page_state().gave_up = None;
+        return None;
+    }
+    {
+        let mut state = start_page_state();
+        match &state.gave_up {
+            Some(gave_up) if *gave_up == tab_id => return None,
+            Some(_) => state.gave_up = None,
+            None => {}
+        }
+    }
+    let page = match live_start_page() {
+        Ok(page) => page?,
+        Err(err) => {
+            give_up_start_page(&mut start_page_state(), &tab_id, &err);
+            return None;
+        }
+    };
+    if find_webview_handler(&WebTag::from(page.webtag.as_str())).is_none() {
+        await_start_view(&tab_id);
+        return None;
+    }
+    start_page_state().waiting = None;
+    Some((
+        page.webtag,
+        lingxia::windows::take_browser_start_focus(&tab_id),
+    ))
+}
+
+/// The view comes with the page's thread; the blank WebView shows until then, and for this
+/// presentation past the wait.
+#[cfg(feature = "browser-runtime")]
+fn await_start_view(tab_id: &str) {
+    let mut state = start_page_state();
+    let waiting = *state.waiting.get_or_insert_with(std::time::Instant::now);
+    if waiting.elapsed() > START_VIEW_WAIT {
+        give_up_start_page(
+            &mut state,
+            tab_id,
+            &format!("the start page has no view after {START_VIEW_WAIT:?}"),
+        );
+        return;
+    }
+    if std::mem::replace(&mut state.retry_pending, true) {
+        return;
+    }
+    drop(state);
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        start_page_state().retry_pending = false;
+        crate::window_host::sync_active_host_layout();
+    });
+}
+
+#[cfg(feature = "browser-runtime")]
+pub(crate) fn install_start_page() {
+    crate::window_host::set_main_stand_in(start_page_stand_in);
+}
+
 #[cfg(feature = "browser-runtime")]
 fn browser_tabs() -> Vec<BrowserTabSummary> {
     lingxia_browser::tabs()
@@ -3271,7 +3450,15 @@ fn build_browser_tab_items(tabs: Vec<BrowserTabSummary>) -> Vec<WindowsShellAuxi
 
 fn browser_tab_row(tab: BrowserTabSummary, active: bool) -> WindowsShellAuxiliaryItemLayout {
     let title = browser_tab_display_title(&tab);
-    let icon_png = tab.favicon_png.clone();
+    #[cfg(feature = "browser-runtime")]
+    let start_icon = start_page_label(&tab).map(|(_, icon)| icon);
+    #[cfg(not(feature = "browser-runtime"))]
+    let start_icon: Option<String> = None;
+    let icon_png = if start_icon.is_some() {
+        None
+    } else {
+        tab.favicon_png.clone()
+    };
     WindowsShellAuxiliaryItemLayout {
         id: tab.tab_id,
         title,
@@ -3279,7 +3466,7 @@ fn browser_tab_row(tab: BrowserTabSummary, active: bool) -> WindowsShellAuxiliar
         pinned: false,
         closable: true,
         icon_png,
-        icon_path: String::new(),
+        icon_path: start_icon.unwrap_or_default(),
         tabs: None,
     }
 }
@@ -3567,6 +3754,10 @@ fn pinned_bookmark_for_url(url: &str) -> Option<lingxia_browser_shell::BookmarkE
 /// Sidebar row title for a browser tab: page title, else the URL host,
 /// else localized "New Tab".
 fn browser_tab_display_title(tab: &BrowserTabSummary) -> String {
+    #[cfg(feature = "browser-runtime")]
+    if let Some((title, _)) = start_page_label(tab) {
+        return title;
+    }
     if let Some(title) = tab
         .title
         .as_deref()
@@ -5608,9 +5799,10 @@ fn present_current_lxapp_main(app: &LxApp) -> bool {
 /// and presents it once its webview is ready.
 #[cfg(feature = "browser-runtime")]
 fn handle_browser_new_tab(appid: &str, session_id: u64) {
-    const NEW_TAB_URL: &str = "about:blank";
+    // Made before the tab shows, so the start page opens drawn.
+    let _ = live_start_page();
     if SELF_BROWSER_HOST.load(Ordering::Acquire) {
-        match lingxia_browser::open(NEW_TAB_URL, None) {
+        match lingxia::windows::open_user_browser_tab(None) {
             Ok(tab_id) => present_browser_tab_when_ready_with_policy(
                 lingxia_browser::BUILTIN_BROWSER_APPID,
                 tab_id,
@@ -5620,7 +5812,7 @@ fn handle_browser_new_tab(appid: &str, session_id: u64) {
         }
         return;
     }
-    match lingxia_browser::open_for_app(appid, session_id, NEW_TAB_URL, None) {
+    match lingxia::windows::open_user_browser_tab(Some((appid, session_id))) {
         Ok(tab_id) => present_browser_tab_when_ready_with_policy(appid, tab_id, true),
         Err(err) => log::error!("failed to open new browser tab for {appid}: {err}"),
     }
@@ -7147,6 +7339,8 @@ fn present_browser_tab_when_ready_inner(
     activate_surface_id: Option<String>,
     completion: Option<ManagedSurfaceCompletion>,
 ) {
+    // Made when the browser first shows, so the start page opens drawn.
+    let _ = live_start_page();
     let mut completion = PresentationCompletion(completion);
     if let Err(err) = reactivate_browser_tab_if_needed(&tab_id) {
         log::warn!("failed to reactivate browser tab {tab_id}: {err}");
@@ -7782,6 +7976,8 @@ fn begin_presented_tab_address_edit(app: &LxApp) {
         return;
     };
 
+    // A start page that has not claimed the focus yet leaves it here.
+    lingxia::windows::browser_address_bar_focused();
     let owner_appid = app.appid.clone();
     // Keep internal blank-page URLs out of the native edit control too. The
     // painted capsule already presents them as an empty, fresh address field.
@@ -8094,7 +8290,11 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
     let response = resolve_input(BrowserAddressInputRequest {
         raw_input: raw_input.to_string(),
         trigger: BrowserAddressInputTrigger::Submit,
-        context: BrowserAddressInputContext::default(),
+        context: BrowserAddressInputContext {
+            tab_id: Some(tab_id.to_string()),
+            allow_search_fallback: true,
+            ..Default::default()
+        },
     });
     let Some(navigation) = response.navigation else {
         log::info!(

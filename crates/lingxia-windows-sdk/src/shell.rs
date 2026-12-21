@@ -10,6 +10,9 @@ pub mod context_menu;
 mod runtime;
 mod style;
 
+#[cfg(feature = "browser-runtime")]
+pub(crate) use runtime::install_start_page;
+
 /// The panel card's colors. The terminal owns them — its scheme decides what
 /// the card around it looks like — so both the real grid module and its stub
 /// hand back the same shape and the painter never reaches past them.

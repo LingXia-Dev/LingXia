@@ -51,6 +51,35 @@ pub use dispatch::Dispatcher;
 pub use lingxia_view;
 pub use overlay::{Gone, Overlay, Region, active_window, root_window};
 
+thread_local! {
+    /// The host thread whose input this page thread shares; 0 for none.
+    static INPUT_SHARED_WITH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Shares input with the thread of the host `window` now shows in. A page made off its host
+/// and moved into it keeps its own thread's input state, where its focus never becomes the
+/// system's.
+fn share_host_input(window: HWND) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    // SAFETY: window and thread queries, and input sharing between this thread and the thread
+    // of the window this page is shown in.
+    unsafe {
+        let host = GetWindowThreadProcessId(GetAncestor(window, GA_ROOT), None);
+        let mine = GetCurrentThreadId();
+        let shared = INPUT_SHARED_WITH.get();
+        let wanted = if host == mine { 0 } else { host };
+        if wanted == shared {
+            return;
+        }
+        if shared != 0 {
+            let _ = AttachThreadInput(mine, shared, false);
+        }
+        let attached = wanted != 0 && AttachThreadInput(mine, wanted, true).as_bool();
+        INPUT_SHARED_WITH.set(if attached { wanted } else { 0 });
+    }
+}
+
 /// The embedding host's half: the lxapp page binding and the chrome around the page.
 pub trait Shell: Send + Sync + 'static {
     /// A frame for `connection` reached the screen; 0 is a standalone page.
@@ -894,8 +923,14 @@ impl Page {
             return;
         }
         self.parked.set(None);
-        // SAFETY: this thread's window into a live host window.
-        let previous = unsafe { SetParent(self.window(), Some(HWND(parent as *mut _))) };
+        // SAFETY: this thread's window, and a live host window to move it into.
+        let current = unsafe { GetParent(self.window()) };
+        // Moving a window into the parent it has drops its focus, and layout passes repeat it.
+        let previous = match current {
+            Ok(current) if current.0 as isize == parent => Ok(current),
+            _ => unsafe { SetParent(self.window(), Some(HWND(parent as *mut _))) },
+        };
+        share_host_input(self.window());
         self.report();
         // A page moved on screen shows what it drew for its old parent until it presents anew.
         let moved = previous.is_ok_and(|previous| previous.0 as isize != parent);
@@ -957,6 +992,7 @@ impl Page {
     }
 
     pub fn focus(&self) {
+        share_host_input(self.window());
         // SAFETY: this thread's window.
         let _ = unsafe { SetFocus(Some(self.window())) };
     }

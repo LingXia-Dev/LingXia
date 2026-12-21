@@ -75,6 +75,62 @@ pub fn launch_home_control_logic() -> crate::Result<()> {
     crate::app::launch_home_control_logic()
 }
 
+/// The browser's start page, made for a browser main to show over its tabs at their start.
+pub struct BrowserStartPage {
+    pub appid: String,
+    pub session_id: u64,
+    pub page_instance_id: String,
+    /// The view key its GPU page registers under.
+    pub webtag: String,
+    /// The declared icon as a file; empty when it could not be read.
+    pub icon_path: String,
+}
+
+/// Starts the browser's web UI if it is not running and makes its declared start page; None
+/// when it declares none. The caller disposes it with its main.
+pub fn create_browser_start_page() -> crate::Result<Option<BrowserStartPage>> {
+    Ok(
+        crate::browser::create_start_page()?.map(|page| BrowserStartPage {
+            appid: page.appid,
+            session_id: page.session_id,
+            page_instance_id: page.page_instance_id,
+            webtag: page.webtag,
+            icon_path: page.icon_path,
+        }),
+    )
+}
+
+/// The start page's title, read per call so a language change retitles start tabs.
+pub fn browser_start_page_title(appid: &str, page_instance_id: &str) -> Option<String> {
+    crate::browser::start_page_title(appid, page_instance_id)
+}
+
+/// Whether the start page instance lives; it is gone after the web UI's session restarted.
+pub fn browser_start_page_alive(appid: &str, page_instance_id: &str) -> bool {
+    crate::browser::start_page_alive(appid, page_instance_id)
+}
+
+/// The user's New Tab, owned by `owner` (an lxapp and its session) or the browser itself; the
+/// start page over it takes focus.
+pub fn open_user_browser_tab(owner: Option<(&str, u64)>) -> crate::Result<String> {
+    crate::browser::open_user_new_tab(owner)
+}
+
+/// Whether `tab_id` is at its start, where the start page shows over it.
+pub fn browser_tab_at_start(tab_id: &str) -> bool {
+    crate::browser::tab_at_start(tab_id)
+}
+
+/// Whether the start page over `tab_id` takes focus now; the request is consumed.
+pub fn take_browser_start_focus(tab_id: &str) -> bool {
+    crate::browser::take_start_focus(tab_id)
+}
+
+/// The address field took focus: a start page that has not claimed it yet leaves it there.
+pub fn browser_address_bar_focused() {
+    crate::browser::address_bar_focused();
+}
+
 /// Initializes the LingXia runtime for a Windows host process.
 ///
 /// Installs logging and the WebView2 user-data directory before running the

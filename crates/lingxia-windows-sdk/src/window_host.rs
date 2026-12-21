@@ -156,6 +156,88 @@ static NAV_SLIDE_CANVAS: OnceLock<fn() -> Option<u32>> = OnceLock::new();
 #[cfg(feature = "components")]
 static PAGE_SHOWN: OnceLock<fn(isize) -> Option<bool>> = OnceLock::new();
 
+/// What stands in for a main while it is shown, such as a browser tab's start page: that
+/// content's webtag key, and whether it takes the focus now.
+static MAIN_STAND_IN: OnceLock<StandIn> = OnceLock::new();
+/// Each host's stand-in shown now, which is content of its main and not a competing main.
+static SHOWN_STAND_INS: Mutex<Vec<(isize, String)>> = Mutex::new(Vec::new());
+
+type StandIn = fn(&str) -> Option<(String, bool)>;
+
+/// Each layout pass asks `stand_in` for the main it lays out; content it names fills the main's
+/// card, raised, while the main's own content is hidden under it.
+#[cfg_attr(not(feature = "browser-runtime"), allow(dead_code))]
+pub(crate) fn set_main_stand_in(stand_in: StandIn) {
+    let _ = MAIN_STAND_IN.set(stand_in);
+}
+
+/// Whether the keyboard focus is in `key`'s content.
+fn focus_in_content(key: &str) -> bool {
+    let Some(handler) = webtag_for_key(key).and_then(|webtag| find_webview_handler(&webtag)) else {
+        return false;
+    };
+    let window = hwnd_from_handle(
+        handler
+            .content_window()
+            .unwrap_or(handler.native_view().window),
+    );
+    // SAFETY: plain window queries on this thread.
+    unsafe {
+        let focus = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus();
+        !focus.is_invalid()
+            && (focus == window || WindowsAndMessaging::IsChild(window, focus).as_bool())
+    }
+}
+
+/// Each host window's focused child when it was deactivated. Activation's default focuses the
+/// host itself, which leaves a field in a page (its own thread's window) without keys.
+static DEACTIVATED_FOCUS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
+
+/// Focuses the host window unless a child of it, such as a page's field, already has the focus.
+fn focus_host_unless_inside(hwnd: HWND) {
+    // SAFETY: focus queries and a focus change on this thread's window.
+    unsafe {
+        let focus = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus();
+        if focus.is_invalid() || !WindowsAndMessaging::IsChild(hwnd, focus).as_bool() {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(hwnd));
+        }
+    }
+}
+
+fn remember_content_focus(hwnd: HWND) {
+    // SAFETY: plain window queries on this thread.
+    let focus = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
+    let inside =
+        !focus.is_invalid() && unsafe { WindowsAndMessaging::IsChild(hwnd, focus) }.as_bool();
+    let mut saved = DEACTIVATED_FOCUS.lock().unwrap_or_else(|e| e.into_inner());
+    saved.retain(|(host, _)| *host != hwnd.0 as isize);
+    if inside {
+        saved.push((hwnd.0 as isize, focus.0 as isize));
+    }
+}
+
+/// Gives the focus back to the child that had it; false when there is none to restore.
+fn restore_content_focus(hwnd: HWND) -> bool {
+    let focus = {
+        let mut saved = DEACTIVATED_FOCUS.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(index) = saved.iter().position(|(host, _)| *host == hwnd.0 as isize) else {
+            return false;
+        };
+        HWND(saved.swap_remove(index).1 as *mut _)
+    };
+    // SAFETY: the child is checked to still be this window's and shown before it gets focus.
+    unsafe {
+        if !WindowsAndMessaging::IsChild(hwnd, focus).as_bool()
+            || !WindowsAndMessaging::IsWindowVisible(focus).as_bool()
+        {
+            return false;
+        }
+        // SetFocus answers the previous focus, none on activation, so ask where it went.
+        let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(focus));
+        windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() == focus
+    }
+}
+
 /// Hold navigation slides while `hold` says the destination has nothing on screen yet; a slide
 /// that goes before it has drawn uncovers the destination's `canvas`.
 #[cfg(feature = "components")]
@@ -3538,7 +3620,49 @@ fn sync_window_layout(hwnd: HWND) {
         visible_webtags.insert(webtag_key.clone());
         covered_webtags.insert(webtag_key.clone());
     }
+    // A stand-in takes the main's place and state; the main stays laid out, covered.
+    let stand_in = visible_webtags
+        .contains(&webtag_key)
+        .then(|| {
+            MAIN_STAND_IN
+                .get()
+                .and_then(|stand_in| stand_in(&webtag_key))
+        })
+        .flatten();
+    let mut stand_in_focus = false;
+    {
+        let mut shown = SHOWN_STAND_INS.lock().unwrap_or_else(|e| e.into_inner());
+        shown.retain(|(host, _)| *host != hwnd.0 as isize);
+        if let Some((key, _)) = &stand_in {
+            shown.push((hwnd.0 as isize, key.clone()));
+        }
+    }
+    if let Some((key, focus)) = &stand_in {
+        stand_in_focus = *focus || focus_in_content(&webtag_key);
+        set_window_handle(key, hwnd);
+        sync_content_bounds_in_card(
+            hwnd,
+            &webtag_key,
+            key,
+            content_rect_for_window(hwnd, &webtag_key),
+        );
+        visible_webtags.insert(key.clone());
+        if covered_webtags.contains(&webtag_key) {
+            covered_webtags.insert(key.clone());
+        }
+        covered_webtags.insert(webtag_key.clone());
+    }
     reconcile_host_webview_visibility(hwnd, &visible_webtags, &covered_webtags);
+    if let Some((key, _)) = &stand_in
+        && let Some(handler) = webtag_for_key(key).and_then(|webtag| find_webview_handler(&webtag))
+    {
+        if let Err(err) = handler.bring_content_to_front() {
+            log::debug!("failed to raise the stand-in for {webtag_key}: {err}");
+        }
+        if stand_in_focus && let Err(err) = handler.move_focus() {
+            log::debug!("failed to focus the stand-in for {webtag_key}: {err}");
+        }
+    }
     for overlay_webtag in overlay_webtags {
         if let Some(webtag) = webtag_for_key(&overlay_webtag)
             && let Some(handler) = find_webview_handler(&webtag)
@@ -5825,12 +5949,17 @@ fn sync_webtag_content_bounds(hwnd: HWND, webtag_key: &str) {
 }
 
 fn sync_webtag_content_bounds_to_rect(hwnd: HWND, webtag_key: &str, rect: RECT) {
+    sync_content_bounds_in_card(hwnd, webtag_key, webtag_key, rect);
+}
+
+/// Places `webtag_key`'s content at `rect`, rounded as the card of `card_key` is.
+fn sync_content_bounds_in_card(hwnd: HWND, card_key: &str, webtag_key: &str, rect: RECT) {
     if host_window_is_retiring(hwnd) {
         return;
     }
     let width = (rect.right - rect.left).max(0);
     let height = (rect.bottom - rect.top).max(0);
-    let (corner_radii, corner_color) = surface_clip_style(hwnd, webtag_key, rect);
+    let (corner_radii, corner_color) = surface_clip_style(hwnd, card_key, rect);
     let css_scale = window_css_scale(hwnd);
     let host_bounds = ContentBounds {
         hwnd: hwnd_handle(hwnd),
@@ -7503,7 +7632,7 @@ unsafe fn bring_to_foreground(hwnd: HWND) {
             && AttachThreadInput(this_thread, fg_thread, true).as_bool();
         let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
         let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-        let _ = SetFocus(Some(hwnd));
+        focus_host_unless_inside(hwnd);
         if attached {
             let _ = AttachThreadInput(this_thread, fg_thread, false);
         }
@@ -7535,7 +7664,7 @@ fn focus_host_window(hwnd: HWND) {
         Box::new(move || unsafe {
             let hwnd = hwnd_from_handle(window);
             let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-            let _ = SetFocus(Some(hwnd));
+            focus_host_unless_inside(hwnd);
         }),
     );
 }
@@ -10448,8 +10577,15 @@ fn show_webview_window_replacing(
 /// unconditionally. Attached asides are deliberately excluded.
 fn retire_other_group_main_controllers(host: HWND, active_key: &str, explicitly_hidden: &[WebTag]) {
     let mut candidates = explicitly_hidden.to_vec();
+    let stand_in = SHOWN_STAND_INS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(shown_in, _)| *shown_in == host.0 as isize)
+        .map(|(_, key)| key.clone());
     for candidate in lingxia_webview::platform::windows::list_content_webtags() {
         if candidate.key() == active_key
+            || stand_in.as_deref() == Some(candidate.key())
             || webtag_is_registered_panel(candidate.key())
             || window_handle_for_key(candidate.key()) != Some(host)
             || candidates
@@ -11742,8 +11878,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 dismiss_surface_on_deactivate(hwnd, wparam, lparam);
                 #[cfg(feature = "components")]
                 dispatch_host_focus(hwnd, active);
-                #[cfg(not(feature = "components"))]
-                let _ = active;
+                let minimized = (wparam.0 >> 16) & 0xffff != 0;
+                if !active {
+                    remember_content_focus(hwnd);
+                } else if !minimized && restore_content_focus(hwnd) {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATEAPP => {

@@ -369,6 +369,8 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
         lingxia::windows::gpu_page_shown,
     );
     lxapp::set_relaunch_observer(window_host::cover_relaunch);
+    #[cfg(all(feature = "browser-runtime", feature = "shell-chrome"))]
+    shell::install_start_page();
     let platform = app.platform()?;
     // Before any window exists: stamp the process's per-app taskbar identity
     // (AppUserModelID) so two apps hosted by the same exe — e.g. two dev
