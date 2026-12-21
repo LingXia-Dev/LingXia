@@ -805,7 +805,11 @@ fn a_failure_before_the_page_shows_reaches_recovery_when_it_shows() {
         let log = host.adapter().log.lock().unwrap();
         log.recovery.iter().flatten().cloned().collect::<Vec<_>>()
     };
-    assert_eq!(shown(), [failure.clone()], "said once while hidden");
+    assert_eq!(
+        shown(),
+        std::slice::from_ref(&failure),
+        "said once while hidden"
+    );
     host.set_visible(true);
     platform.settle(&[&host]);
     assert_eq!(
@@ -7258,12 +7262,12 @@ mod hint_in_control;
 mod hover_pin;
 #[path = "link_button.rs"]
 mod link_button;
+#[path = "list_end_hold.rs"]
+mod list_end_hold;
 #[path = "list_name.rs"]
 mod list_name;
 #[path = "list_overlay.rs"]
 mod list_overlay;
-#[path = "list_end_hold.rs"]
-mod list_end_hold;
 #[path = "orphan_overlays.rs"]
 mod orphan_overlays;
 #[path = "page_left.rs"]
