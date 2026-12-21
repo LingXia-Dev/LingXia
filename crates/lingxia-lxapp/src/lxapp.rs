@@ -844,6 +844,14 @@ impl LxApps {
                 )));
             }
             let release_type = resolve_open_channel(&appid, Some(release_type));
+            // A session retired by restart stays published while its worker is handed back.
+            if self
+                .lxapps
+                .remove_if(&appid, |_, app| app.session.is_retired())
+                .is_some()
+            {
+                self.remove_from_stack(&appid);
+            }
             if let Some(app) = self.lxapps.get(&appid) {
                 if app.app_session_class() == AppSessionClass::ControlSurface
                     && app.release_type() == release_type
@@ -2253,6 +2261,21 @@ impl LxApp {
         // A closed session drops its pages' Logic; the web UI opens here without a page of
         // its own, as an open would, and a later system page joins it as a reopen does.
         if !self.is_opened() {
+            // A closed web UI leaves its session cancelled; re-arm it as an open does.
+            {
+                let _open = self
+                    .presentation_open_lock
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if self.session.is_retired() {
+                    return Err(lingxia_error::Error::invalid_state(
+                        "LxApp instance has been terminated",
+                    ));
+                }
+                if self.session.is_cancelled() {
+                    self.session.revive();
+                }
+            }
             self.ensure_app_service_running()?;
             let previous = self.status();
             self.set_status(LxAppSessionStatus::Opening);
@@ -6681,6 +6704,37 @@ mod delayed_destroy_tests {
         .unwrap();
         assert_eq!(app.create_browser_start_instance(None).unwrap(), None);
         assert!(!app.has_live_browser_start_instance());
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_start_page_after_the_web_ui_closed_runs_in_its_rearmed_session() {
+        let _host = crate::headless_webviews();
+        let appid = format!("app.lingxia.start-closed.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        *app.config.lock().unwrap() = config::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": true,
+            "renderer": "gpu",
+            "pages": [{ "name": "start", "path": "pages/start" }]
+        }))
+        .unwrap();
+        // What closing the web UI's last window does: the session is cancelled, the app stays.
+        app.shutdown_with_options(true).unwrap();
+        app.set_status(LxAppSessionStatus::Closed);
+        assert!(app.session.is_cancelled());
+
+        let made = app.create_browser_start_instance(None);
+        assert!(made.is_ok(), "{:?}", made.err());
+        assert!(
+            !app.session.is_cancelled(),
+            "the start page re-arms the session"
+        );
         manager.retire_lxapp(&appid).unwrap();
     }
 
