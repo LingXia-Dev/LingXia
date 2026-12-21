@@ -2275,6 +2275,8 @@ export struct LxAppContainer {
             .width(picture.width)
             .height(picture.height)
             .position({ x: picture.x, y: picture.y })
+            // `None` on the stack leaves its children hit-tested: a press while it fades must reach the page.
+            .hitTestBehavior(HitTestMode.None)
         }, (_picture: SchemeFadePicture, index: number) => `scheme-fade-${index}`)
       }
       .width('100%')
