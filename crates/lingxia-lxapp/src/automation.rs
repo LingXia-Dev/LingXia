@@ -218,10 +218,12 @@ pub fn gesture_target(
 /// Which view the system gives a press at `at` of `target` (page CSS pixels, or window points),
 /// and what that view reaches there: `{windowPoint, receiver: {kind, appId?, pageInstanceId?,
 /// label}, node?}`. `node` is the press's node in a GPU page's or the feedback layer's presented
-/// frame; a WebView page has none. `E_NOT_SUPPORTED` where the host cannot tell.
+/// frame; a WebView page has none. `app` names the asking app, for a host that cannot name a
+/// feedback layer's owner. `E_NOT_SUPPORTED` where the host cannot tell.
 pub async fn input_receiver(
     target: lingxia_platform::traits::gesture::GestureTarget,
     at: [f64; 2],
+    app: Option<String>,
 ) -> Result<Value, lingxia_error::Error> {
     use lingxia_platform::traits::gesture::Receiver;
     use lingxia_platform::traits::prelude::*;
@@ -231,7 +233,7 @@ pub async fn input_receiver(
         lingxia_platform::traits::gesture::GestureTarget::Page { app_id, .. } => {
             Some(app_id.clone())
         }
-        _ => None,
+        _ => app,
     };
     let found = platform.input_receiver(target, at).await?;
     let hit = |frame: Arc<dyn gpu::GpuPageAutomation>| async move {
@@ -274,10 +276,11 @@ pub async fn input_receiver(
                 Some(frame) => hit(frame).await,
                 None => None,
             };
-            (
-                serde_json::json!({"kind": "feedback", "appId": app_id, "label": label}),
-                node,
-            )
+            let mut receiver = serde_json::json!({"kind": "feedback", "label": label});
+            if let Some(app_id) = app_id {
+                receiver["appId"] = app_id.into();
+            }
+            (receiver, node)
         }
         Receiver::Chrome { label } => (serde_json::json!({"kind": "chrome", "label": label}), None),
         Receiver::System { label } => (serde_json::json!({"kind": "system", "label": label}), None),

@@ -300,7 +300,8 @@ impl JSPageGesture {
                 page_target(&app, options.page.as_deref())?
             }
         };
-        let answer = auto::input_receiver(target, [options.x, options.y])
+        let app = self.lxapp.upgrade().map(|app| app.appid.clone());
+        let answer = auto::input_receiver(target, [options.x, options.y], app)
             .await
             .map_err(platform_err)?;
         json_to_js(&ctx, &answer)

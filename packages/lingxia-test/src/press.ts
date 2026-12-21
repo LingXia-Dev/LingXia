@@ -94,7 +94,8 @@ export async function realPress(
     // A host that cannot name the layer's app (iOS) answers for the one window it shows.
     const sameApp = app === undefined || appId === app || (scope.feedback && appId === undefined);
     if (kind !== wanted || !sameApp || !samePage || !sameNode) {
-      const over = kind === wanted && receiver.node ? nodeName(receiver.node) : `${kind} "${label}"`;
+      const owner = appId && appId !== app ? ` of ${appId}` : "";
+      const over = kind === wanted && sameApp && receiver.node ? nodeName(receiver.node) : `${kind} "${label}"${owner}`;
       throw refusal(`covered: ${css} is under ${over}`);
     }
   }
