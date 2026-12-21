@@ -1608,7 +1608,9 @@ impl PageInstance {
     }
 
     fn reset_webview_lifecycle_state(state: &mut PageState) {
-        let is_currently_visible = state.event == Some(PageLifecycleEvent::OnShow);
+        // A page the container shows before its first `onShow` was delivered is visible too.
+        let is_currently_visible = state.event == Some(PageLifecycleEvent::OnShow)
+            || state.visibility == Visibility::ShowOwed;
         state.event = None;
         state.parked = false;
         state.render_status = PageRenderStatus::Unstarted;
@@ -4690,6 +4692,33 @@ mod tests {
             ]
         );
         assert!(state.ready_dispatched);
+    }
+
+    /// Cold restart while a page is on screen but its first entry is still in flight: shown
+    /// to the container, `onLoad` and `onShow` not yet delivered. The new Logic still owes it
+    /// both, and `onReady` once it renders.
+    #[test]
+    fn cold_restart_during_a_first_entry_still_shows_and_readies_the_page() {
+        let mut state = test_page_state();
+        state.entry = EntryPhase::LoadOwed;
+        state.visibility = Visibility::ShowOwed;
+
+        PageInstance::reset_for_cold_restart(&mut state);
+        assert_eq!(state.entry, EntryPhase::LoadOwed);
+        assert_eq!(state.visibility, Visibility::ShowOwed);
+
+        let mut events = Vec::new();
+        state.bridge_ready = true;
+        state.render_status = PageRenderStatus::Finished;
+        PageInstance::collect_ready_lifecycle_events(&mut state, &mut events);
+        assert_eq!(
+            events,
+            vec![
+                (PageLifecycleEvent::OnLoad, Some("{}".to_string())),
+                (PageLifecycleEvent::OnShow, None),
+                (PageLifecycleEvent::OnReady, None)
+            ]
+        );
     }
 
     #[test]
