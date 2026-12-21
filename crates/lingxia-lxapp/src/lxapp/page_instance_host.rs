@@ -970,7 +970,13 @@ impl LxApp {
     pub(crate) fn clear_page_stack(&self) -> Result<(), lingxia_error::Error> {
         {
             let state = self.state.lock().unwrap();
-            state.page_stack.lock().unwrap().clear();
+            let cleared: Vec<String> = state.page_stack.lock().unwrap().drain(..).collect();
+            let pages_by_id = state.pages_by_id.lock().unwrap();
+            for id in cleared {
+                if let Some(page) = pages_by_id.get(&id) {
+                    page.set_reset_root(false);
+                }
+            }
         }
         self.check_plugin_flow_after_stack_shrink(0);
         Ok(())
@@ -1028,9 +1034,15 @@ impl LxApp {
     pub(crate) fn drop_from_page_stack(&self, instance_id: &str) {
         let new_len = {
             let state = self.state.lock().unwrap();
-            let mut stack = state.page_stack.lock().unwrap();
-            stack.retain(|id| id != instance_id);
-            stack.len()
+            let new_len = {
+                let mut stack = state.page_stack.lock().unwrap();
+                stack.retain(|id| id != instance_id);
+                stack.len()
+            };
+            if let Some(page) = state.pages_by_id.lock().unwrap().get(instance_id) {
+                page.set_reset_root(false);
+            }
+            new_len
         };
         self.check_plugin_flow_after_stack_shrink(new_len);
     }
@@ -1039,6 +1051,21 @@ impl LxApp {
     pub(crate) fn push_to_page_stack(
         &self,
         page: &PageInstance,
+    ) -> Result<(), lingxia_error::Error> {
+        self.push_page_stack_entry(page, false)
+    }
+
+    pub(crate) fn push_reset_root_to_page_stack(
+        &self,
+        page: &PageInstance,
+    ) -> Result<(), lingxia_error::Error> {
+        self.push_page_stack_entry(page, true)
+    }
+
+    fn push_page_stack_entry(
+        &self,
+        page: &PageInstance,
+        from_reset: bool,
     ) -> Result<(), lingxia_error::Error> {
         let state = self.state.lock().unwrap();
         let mut stack = state.page_stack.lock().unwrap();
@@ -1052,6 +1079,8 @@ impl LxApp {
             ));
         }
 
+        // Only a reset installing an empty stack's root marks the page; other entries clear it.
+        page.set_reset_root(from_reset && stack.is_empty());
         // Add to the back of the stack (most recent)
         stack.push_back(page.instance_id_string());
 
@@ -1067,6 +1096,9 @@ impl LxApp {
             let id = stack.pop_back()?;
             let new_len = stack.len();
             let page = state.pages_by_id.lock().unwrap().get(&id).cloned();
+            if let Some(ref page) = page {
+                page.set_reset_root(false);
+            }
             (page, new_len)
         };
         self.check_plugin_flow_after_stack_shrink(new_len);
@@ -1259,7 +1291,7 @@ impl LxApp {
             .current_page()
             // An app whose initial page has not reached the stack yet.
             .unwrap_or_else(|_| self.get_or_create_page(target_url));
-        current.navigate_to_url(target_url, crate::page::NavigationType::Launch)
+        current.relaunch_to_url(target_url)
     }
 
     /// Route paths on the navigation stack, oldest → newest.

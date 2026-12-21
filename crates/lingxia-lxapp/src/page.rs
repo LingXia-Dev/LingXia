@@ -347,6 +347,8 @@ pub(crate) struct PageInstanceInner {
     gpu_module_fresh: AtomicBool,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
+    /// Installed as the stack root by `lx.nav.reset`; Back leaves the app instead of going home.
+    reset_root: AtomicBool,
 }
 
 /// A page runs on three independent clocks, and conflating them is what let
@@ -731,6 +733,7 @@ impl PageInstance {
             gpu_module_fresh: AtomicBool::new(false),
             webview_create_in_flight: AtomicBool::new(true),
             initial_setup_succeeded: AtomicBool::new(false),
+            reset_root: AtomicBool::new(false),
         });
 
         let page = Self { inner };
@@ -794,6 +797,7 @@ impl PageInstance {
             gpu_module_fresh: AtomicBool::new(false),
             webview_create_in_flight: AtomicBool::new(false),
             initial_setup_succeeded: AtomicBool::new(false),
+            reset_root: AtomicBool::new(false),
         });
         Self { inner }
     }
@@ -818,6 +822,14 @@ impl PageInstance {
 
     pub(crate) fn is_discarded(&self) -> bool {
         self.inner.discarded.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn is_reset_root(&self) -> bool {
+        self.inner.reset_root.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_reset_root(&self, value: bool) {
+        self.inner.reset_root.store(value, Ordering::SeqCst);
     }
 
     pub(crate) fn has_live_webview(&self) -> bool {
@@ -3072,6 +3084,22 @@ impl PageInstance {
         target_url: &str,
         nav_type: NavigationType,
     ) -> Result<PageInstance, lingxia_error::Error> {
+        self.navigate_to_url_with_reset_origin(target_url, nav_type, false)
+    }
+
+    pub(crate) fn relaunch_to_url(
+        &self,
+        target_url: &str,
+    ) -> Result<PageInstance, lingxia_error::Error> {
+        self.navigate_to_url_with_reset_origin(target_url, NavigationType::Launch, true)
+    }
+
+    fn navigate_to_url_with_reset_origin(
+        &self,
+        target_url: &str,
+        nav_type: NavigationType,
+        mark_reset_root: bool,
+    ) -> Result<PageInstance, lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
         lxapp.validate_navigation_entry(target_url, nav_type)?;
         let target_page = if nav_type == NavigationType::Launch {
@@ -3081,7 +3109,7 @@ impl PageInstance {
         } else {
             Some(lxapp.create_page_for_entry(target_url))
         };
-        self.navigate_to_internal(target_page, target_url, nav_type, &lxapp)
+        self.navigate_to_internal(target_page, target_url, nav_type, mark_reset_root, &lxapp)
     }
 
     /// Internal navigation logic shared by regular and plugin navigation
@@ -3090,6 +3118,7 @@ impl PageInstance {
         target_page: Option<PageInstance>,
         requested_url: &str,
         nav_type: NavigationType,
+        mark_reset_root: bool,
         lxapp: &Arc<LxApp>,
     ) -> Result<PageInstance, lingxia_error::Error> {
         let (path, query) = match &target_page {
@@ -3227,7 +3256,11 @@ impl PageInstance {
                 t.clear_selected_index();
             });
         }
-        let pushed = lxapp.push_to_page_stack(&target_page);
+        let pushed = if mark_reset_root {
+            lxapp.push_reset_root_to_page_stack(&target_page)
+        } else {
+            lxapp.push_to_page_stack(&target_page)
+        };
         #[cfg(feature = "webview")]
         for (webtag, webview) in retired_webviews {
             destroy_webview_if_matches(&webtag, &webview);

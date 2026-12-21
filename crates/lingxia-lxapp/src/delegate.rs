@@ -724,12 +724,12 @@ impl LxApp {
             return LxAppUiEventResult::Handled;
         }
 
-        // Startup/teardown may have no page yet. Only a resolved home root
-        // authorizes leaving the host; an empty stack or failed navigation does not.
-        let Some(path) = self.peek_current_page_path() else {
+        // Startup/teardown may have no page yet. Only a resolved initial or reset root
+        // authorizes leaving the host; a runtime-opened non-initial root goes home first.
+        let Ok(page) = self.current_page() else {
             return LxAppUiEventResult::Unhandled;
         };
-        if path != self.config().get_initial_route() {
+        if page.path() != self.config().get_initial_route() && !page.is_reset_root() {
             return self.go_home().is_ok().into();
         }
         LxAppUiEventResult::BackgroundHost
@@ -975,5 +975,187 @@ mod back_press_tests {
 
         // Only the page on top leaves (leaving navigates, which needs a host).
         assert!(!app.leave_failed_page(&under));
+    }
+
+    const HOME: &str = "pages/home/index";
+    const OTHER: &str = "pages/me/index";
+    const ONBOARDING: &str = "pages/onboarding/index";
+    const DETAIL: &str = "pages/detail/index";
+
+    struct BackFixture {
+        app: TestApp,
+        _root: tempfile::TempDir,
+    }
+
+    impl BackFixture {
+        fn new(home: bool) -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let platform = Arc::new(
+                lingxia_platform::Platform::new(
+                    root.path().join("data").display().to_string(),
+                    root.path().join("cache").display().to_string(),
+                    "en-US".to_string(),
+                )
+                .unwrap(),
+            );
+            let appid = format!("app.lingxia.back-reset.{}", uuid::Uuid::new_v4());
+            register_synthetic_lxapp(&appid);
+            let mut app = LxApp::new_with_session_class_for_test(
+                appid,
+                platform,
+                LxAppWorkers::init(1).unwrap(),
+                AppSessionClass::StandardApp,
+            )
+            .unwrap();
+            app.is_home_lxapp = home;
+            let config = crate::lxapp::config::LxAppConfig::from_value(serde_json::json!({
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [
+                    { "name": "home", "path": HOME },
+                    { "name": "me", "path": OTHER },
+                    { "name": "onboarding", "path": ONBOARDING },
+                    { "name": "detail", "path": DETAIL }
+                ],
+                "tabBar": { "items": [{ "page": "home" }, { "page": "me" }] }
+            }))
+            .unwrap();
+            app.state.lock().unwrap().tabbar = config.tabBar.clone();
+            *app.config.lock().unwrap() = config;
+            let app = TestApp(Arc::new(app));
+            app.bind_arc();
+            Self { app, _root: root }
+        }
+
+        fn push(&self, path: &str) -> crate::page::PageInstance {
+            let page = self.app.get_or_create_page(path);
+            self.app.push_to_page_stack(&page).unwrap();
+            page
+        }
+    }
+
+    #[test]
+    fn back_on_reset_root_to_non_initial_page_backgrounds_host() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(ONBOARDING).unwrap();
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(f.app.get_page_stack_size(), 1);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_on_initial_route_root_backgrounds_host() {
+        let f = BackFixture::new(true);
+        let root = f.push(HOME);
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(f.app.get_page_stack_size(), 1);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_on_runtime_opened_non_initial_root_goes_home() {
+        let f = BackFixture::new(true);
+        f.push(ONBOARDING);
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(f.app.peek_current_page_path().as_deref(), Some(HOME));
+        assert_eq!(f.app.get_page_stack_size(), 1);
+    }
+
+    #[test]
+    fn back_on_reset_root_with_back_handler_is_taken_by_handler() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(ONBOARDING).unwrap();
+
+        root.set_leave_guard(LeaveGuard {
+            held: true,
+            back: false,
+        });
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+
+        root.set_leave_guard(LeaveGuard {
+            held: true,
+            back: true,
+        });
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_pops_pushed_page_above_reset_root_then_backgrounds_host() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(ONBOARDING).unwrap();
+        let pushed = root
+            .navigate_to_url(DETAIL, crate::page::NavigationType::Forward)
+            .unwrap();
+        assert_eq!(f.app.get_page_stack_size(), 2);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            pushed.instance_id()
+        );
+
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(f.app.get_page_stack_size(), 1);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_on_guest_reset_root_closes_without_backgrounding() {
+        let f = BackFixture::new(false);
+        f.push(HOME);
+        f.app.relaunch(ONBOARDING).unwrap();
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+    }
+
+    #[test]
+    fn back_goes_home_after_non_reset_navigation_replaces_reset_root() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(OTHER).unwrap();
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+
+        // Switching away and back reuses the tab instance, but as a tab switch rather than a reset.
+        let home = root
+            .navigate_to_url(HOME, crate::page::NavigationType::SwitchTab)
+            .unwrap();
+        home.navigate_to_url(OTHER, crate::page::NavigationType::SwitchTab)
+            .unwrap();
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(f.app.peek_current_page_path().as_deref(), Some(HOME));
     }
 }

@@ -67,7 +67,8 @@ export function render({ data }: View) {
   `<SizeClassScope value="page">` ends any outer scope: a component that chooses a `<dialog>`'s form from the size
   class wraps itself in it, since its own body still runs under the opener's scope.
 - `useBackHandler(onBack, { enabled })` takes Back (never Home) while `enabled` (default true), the latest first. On
-  the Control app's first page only it holds Back; a leave guard alone there lets Back background the app.
+  the Control app's first page or a root set with `lx.nav.reset`, only it holds Back; a leave guard alone there lets
+  Back background the app.
 
 ```tsx
 <ListDetail value={data.selectedId} onChange={actions.selectOrder} listLabel={t('orders')}>

@@ -329,7 +329,7 @@ const r = await order.result;                // { status: 'ok', value } | { stat
 await lx.nav.go({ page: 'login' }, { replace: true }); // inherits this page's opener and result
 await lx.nav.go({ page: 'cart' }, { reuse: true }); // back to the open cart, or open one
 await lx.nav.go({ tab: 'profile' });
-await lx.nav.reset({ page: 'home' });        // new stack; discarded pages' results settle canceled
+await lx.nav.reset({ page: 'home' });        // new stack; discarded pages' results settle canceled; Back on its root leaves the app
 await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' });
 const sheet = lx.nav.open({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
 const tab = lx.nav.open({ url }, { placement: 'aside' }); // browser tab handle
