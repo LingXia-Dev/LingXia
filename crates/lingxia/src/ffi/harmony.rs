@@ -825,6 +825,16 @@ pub fn on_lxapp_closed(appid: String, session_id: i64) -> bool {
     false
 }
 
+/// The app sheet of `session_id` is laid out and done rising: its `opened` settles.
+#[napi]
+pub fn on_lxapp_sheet_presented(appid: String, session_id: i64) {
+    if session_id > 0
+        && let Some(lxapp) = lxapp::try_get(&appid)
+    {
+        lxapp.on_sheet_presented(session_id as u64);
+    }
+}
+
 /// Notify device orientation changes from host platform.
 #[napi]
 pub fn on_device_orientation_changed(appid: String, session_id: i64, value: String) -> bool {

@@ -5,11 +5,11 @@ import { image } from '@kit.ImageKit';
 import { LxLog } from '../app/LxLog';
 import { Lingxia } from '../app/Lingxia';
 import { LxApp } from './LxApp';
-import { LxAppContainer } from './LxAppContainer';
+import { LxAppContainer, RunOnFrame } from './LxAppContainer';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
-import { onLxappOpened, onLxappClosed, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
+import { onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
 import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
 import { AsidePart, AsideRegion, AsideRegionModel, AsideState, NO_TOUCH } from './AsideRegion';
@@ -179,6 +179,8 @@ export struct LxAppNavigation {
   @State private sheetHeightRatio: number = 0.7
   @State private sheetExpandable: boolean = true
   @State private sheetDismissible: boolean = true
+  /** Per guest slot: reports its sheet presented once its rise ends or is cut short. */
+  private sheetPresentedReports: Map<number, () => void> = new Map()
   // Each slot's sheet offset, so one sliding out never moves the next.
   @State private drags: number[] = []
   // Each slot's sheet height while a drag, settle or exit overrides its detent, else -1.
@@ -674,7 +676,7 @@ export struct LxAppNavigation {
     return this.guests.length - 1;
   }
 
-  private showGuest(appId: string, webtag: string, sheet: boolean): void {
+  private showGuest(appId: string, webtag: string, sheet: boolean, sessionId: number = 0): void {
     const index: number = this.ensureGuestSlot(appId);
     for (let other = 0; other < this.guests.length; other++) {
       if (other === index) {
@@ -697,7 +699,14 @@ export struct LxAppNavigation {
       current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
     this.closeTokens[index]++;
     this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
+    // `opened` settles on this: the sheet laid out and done rising, not the open taken.
+    const presented = (): void => this.afterLayout(() => {
+      if (sheet && sessionId > 0) {
+        onLxappSheetPresented(appId, sessionId);
+      }
+    });
     if (sheet && alreadyShown) {
+      presented();
       return;
     }
     this.stopSheetAnimation(index);
@@ -710,7 +719,7 @@ export struct LxAppNavigation {
     this.watchKeyboard();
     if (this.slotHeight <= 0) {
       this.setDrag(index, SHEET_OFFSCREEN_VP);
-      animateTo({ duration: SHEET_ENTER_MS, curve: Curve.EaseOut }, () => {
+      animateTo({ duration: SHEET_ENTER_MS, curve: Curve.EaseOut, onFinish: presented }, () => {
         this.setDrag(index, 0);
       });
       return;
@@ -723,7 +732,9 @@ export struct LxAppNavigation {
     }, () => {
       this.setSheetHeightOverride(index, -1);
       this.setDrag(index, 0);
+      this.reportSheetPresented(index);
     });
+    this.sheetPresentedReports.set(index, presented);
   }
 
   private hideGuest(index: number): void {
@@ -800,7 +811,7 @@ export struct LxAppNavigation {
         const shown: number = this.sheetAppId() === appId ? this.guestIndexOf(appId) : -1;
         const fromTop: number = shown >= 0 && this.slotHeight > 0 ? this.sheetTop(shown) : Number.NaN;
         this.applySheetOptions(modePayload, shown >= 0);
-        this.showGuest(appId, webtag, true);
+        this.showGuest(appId, webtag, true, sessionId);
         if (shown >= 0 && !Number.isNaN(fromTop)) {
           this.sheetDragStartTop = Number.NaN;
           this.placeSheetTop(shown, fromTop);
@@ -1124,6 +1135,26 @@ export struct LxAppNavigation {
     const running: AnimatorResult | null = this.sheetAnimators[index];
     this.sheetAnimators[index] = null;
     running?.cancel();
+    // A rise cut short by a drag, a settle or a close still put the sheet up.
+    this.reportSheetPresented(index);
+  }
+
+  /** Runs `run` once the state set this frame has laid out. */
+  private afterLayout(run: () => void): void {
+    try {
+      const ui = this.getUIContext();
+      ui.postFrameCallback(new RunOnFrame(() => ui.postFrameCallback(new RunOnFrame(run))));
+    } catch (_) {
+      run();
+    }
+  }
+
+  private reportSheetPresented(index: number): void {
+    const report: (() => void) | undefined = this.sheetPresentedReports.get(index);
+    if (report !== undefined) {
+      this.sheetPresentedReports.delete(index);
+      report();
+    }
   }
 
   /**

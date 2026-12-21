@@ -259,8 +259,15 @@ pub(crate) async fn open_app_sheet(
         options.sheet = Some(sheet);
     }
     let app_id = options.appid.clone();
+    let as_sheet = options.sheet.is_some();
     navigate_to_app(ctx.clone(), options).await?;
-    crate::surface::opened_app_handle(&ctx, app_id)
+    // Made before the wait, so a sheet closed while it rises still reports its close.
+    let handle = crate::surface::opened_app_handle(&ctx, app_id.clone())?;
+    // `opened` settles once the sheet is on screen, not when the host took the open.
+    if as_sheet && let Some(app) = lxapp::try_get(&app_id) {
+        app.wait_sheet_presented().await;
+    }
+    Ok(handle)
 }
 
 /// Open another lxapp, optionally at one of its pages.

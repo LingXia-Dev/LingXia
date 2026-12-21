@@ -400,6 +400,12 @@ pub trait NativeHost: Send + Sync + 'static {
     /// Show the UI container for an lxapp, presenting the page `request` names.
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error>;
 
+    /// Whether this host tells the runtime when an app sheet has finished presenting
+    /// (`lxapp::LxApp::on_sheet_presented`). One that does not presents it within `show_lxapp`.
+    fn reports_sheet_presented(&self) -> bool {
+        false
+    }
+
     /// Notify the desktop skin that the next layout publication is an explicit
     /// request to put this lxapp in front. Most skins reconcile directly from
     /// the layout plan; Windows uses the intent to replace a browser cover

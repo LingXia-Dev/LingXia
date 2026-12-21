@@ -780,6 +780,26 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppClosed(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The app sheet of `session_id` is laid out and done rising: its `opened` settles.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppSheetPresented(
+    mut env: EnvUnowned,
+    _class: JClass,
+    appid: JString,
+    session_id: jlong,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        if session_id > 0
+            && let Some(lxapp) = lxapp::try_get(&appid)
+        {
+            lxapp.on_sheet_presented(session_id as u64);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Get navigation bar configuration for a specific page
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_getNavigationBarState<'a>(

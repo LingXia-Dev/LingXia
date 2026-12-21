@@ -373,6 +373,9 @@ declare module 'liblingxia.so' {
    */
   export function onLxappClosed(appid: string, session_id: number): boolean;
 
+  /** The app sheet of `session_id` is laid out and done rising. */
+  export function onLxappSheetPresented(appid: string, session_id: number): void;
+
   /**
    * Notify that a page is being shown (WebView becomes visible)
    * @param appid - LxApp ID

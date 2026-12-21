@@ -3323,6 +3323,8 @@ fn emit_close(surface: &JSObject, event: &JSSurfaceClosed) -> JSResult<()> {
     }
     let _ = surface.set("alive", false);
     let _ = surface.set("visible", false);
+    // A wrapper that binds after the close (its open still settling) ends with this reason.
+    let _ = surface.set("closedReason", event.reason.as_str());
     let ctx = surface.context();
     let value = JSValue::from_rust(&ctx, event.clone());
     <JSSurface as EmitterExt>::do_emit(
@@ -4241,6 +4243,49 @@ mod tests {
             None,
             Some("right")
         ));
+    }
+
+    /// A surface that closes while its open settles, as a sheet whose opener leaves during its
+    /// rise, ends the handle with the reason it closed for.
+    #[test]
+    fn a_handle_bound_after_its_surface_closed_keeps_the_close_reason() {
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        crate::message_port::init(&ctx).unwrap();
+        ctx.register_hidden_class::<JSSurface>().unwrap();
+        let subscribe: JSFunc = ctx.eval(rong::Source::from_bytes(SUBSCRIBE)).unwrap();
+        ctx.global().set("__subscribe", subscribe).unwrap();
+        let drops = std::rc::Rc::new(std::cell::Cell::new(0));
+        let backing = surface_with_a_message(&ctx, &drops);
+        emit_close(
+            &backing,
+            &JSSurfaceClosed {
+                reason: "opener".to_string(),
+            },
+        )
+        .unwrap();
+        ctx.global().set("__backing", backing).unwrap();
+        let opened: Promise = ctx
+            .eval(rong::Source::from_bytes("Promise.resolve(__backing)"))
+            .unwrap();
+        let handle = surface_handle::opening(
+            &ctx,
+            surface_handle::Spec::new("app", "sheet", SHEET_API),
+            opened,
+        )
+        .unwrap();
+        ctx.global().set("__handle", handle).unwrap();
+        ctx.eval::<()>(rong::Source::from_bytes(
+            "__handle.closed.then((event) => { globalThis.__reason = event.reason; })",
+        ))
+        .unwrap();
+        for _ in 0..8 {
+            runtime.run_pending_jobs();
+        }
+        let reason: String = ctx
+            .eval(rong::Source::from_bytes("String(globalThis.__reason)"))
+            .unwrap();
+        assert_eq!(reason, "opener");
     }
 
     #[test]

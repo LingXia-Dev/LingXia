@@ -1641,6 +1641,8 @@ pub struct LxApp {
     pub(crate) logic_leases: Mutex<logic_lease::LeaseBook>,
     /// The host has shown this session at least once.
     pub(crate) presented: AtomicBool,
+    /// An app-sheet open is under way and the host has not reported it presented yet.
+    sheet_rising: tokio::sync::watch::Sender<bool>,
     /// Its window closed while a browser start page lived: the session stays open for it, and
     /// the last one disposed closes it.
     pub(crate) held_by_start_page: AtomicBool,
@@ -3006,6 +3008,7 @@ impl LxApp {
             logic_context: AtomicU64::new(0),
             logic_leases: Mutex::new(Default::default()),
             presented: AtomicBool::new(false),
+            sheet_rising: tokio::sync::watch::channel(false).0,
             held_by_start_page: AtomicBool::new(false),
             windowless_start: AtomicU64::new(0),
             destroy_deferred: AtomicBool::new(false),
@@ -5828,6 +5831,11 @@ impl LxApp {
             }
             options.caller = self.self_weak.get().cloned();
             let app = manager.ensure_lxapp(appid.clone(), options.release_type)?;
+            if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+                && app.platform.reports_sheet_presented()
+            {
+                app.sheet_rising.send_replace(true);
+            }
             app.open(options)?;
         }
         Ok(())
@@ -5840,6 +5848,26 @@ impl LxApp {
         self.platform
             .hide_lxapp(self.appid.clone(), self.session.id)?;
         Ok(())
+    }
+
+    /// The host reports this session's app sheet laid out and done rising.
+    pub fn on_sheet_presented(&self, session_id: LxAppSessionId) {
+        if session_id == self.session_id() {
+            self.sheet_rising.send_replace(false);
+        }
+    }
+
+    /// Resolves once the host reports the sheet being opened presented, or the session
+    /// ends first. Immediate when no sheet open is under way.
+    pub async fn wait_sheet_presented(&self) {
+        // Generous for a cold start before the rise; past it the host dropped the open.
+        const BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+        let mut rising = self.sheet_rising.subscribe();
+        let wait = self.session.while_alive(rising.wait_for(|rising| !*rising));
+        if tokio::time::timeout(BOUND, wait).await.is_err() {
+            warn!("[{}] the host never reported its sheet presented", self.appid);
+            self.sheet_rising.send_replace(false);
+        }
     }
 
     /// Resolves once `App.onLaunch` has settled for the current launch.

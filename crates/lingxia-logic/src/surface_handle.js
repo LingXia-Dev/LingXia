@@ -171,7 +171,7 @@
     on("onShow", () => setShown(state, true));
     on("onHide", () => setShown(state, false));
     on("onClose", (event) => end(state, (event && event.reason) || "unknown"));
-    if (backing.alive === false) end(state, "unknown");
+    if (backing.alive === false) end(state, backing.closedReason || "unknown");
   }
 
   function create(spec) {

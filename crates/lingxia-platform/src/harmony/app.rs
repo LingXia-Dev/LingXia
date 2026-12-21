@@ -594,6 +594,11 @@ impl NativeHost for Platform {
         crate::traits::app_runtime::LxAppRegionMoves::FromPlan
     }
 
+    // A sheet rises after `show_lxapp` returns; the host reports when it is up.
+    fn reports_sheet_presented(&self) -> bool {
+        true
+    }
+
     // The plan alone drives presentation here; there is no cover to replace.
     fn request_lxapp_main_activation(&self, _appid: &str) {}
 

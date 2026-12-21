@@ -77,6 +77,8 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         private set
     private var activeAppId: String? = null
     private var activeSessionId: Long = 0L
+    /** Reports the rising sheet presented, once: when its rise ends or something cuts it short. */
+    private var presentedReport: (() -> Unit)? = null
     private var options: Options = Options()
     private var expanded: Boolean = false
 
@@ -167,6 +169,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
             activePane?.openLxApp(appId, sessionId)
             layoutSheet(resize = false)
             settleTo(expanded, velocityY = 0f, notify = true)
+            NativeApi.onLxAppSheetPresented(appId, sessionId)
             return
         }
         // A sheet sliding out, or one this replaces, leaves at once: a new one rises alone.
@@ -208,6 +211,8 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         val compact = compactHeightPx().toFloat()
         sheetCard.translationY = compact
         backdrop.alpha = if (replacing) 1f else 0f
+        // `opened` settles on this: the sheet laid out and done rising, not the open taken.
+        presentedReport = { NativeApi.onLxAppSheetPresented(appId, sessionId) }
         sheetCard.animate()
             .translationY(0f)
             .setInterpolator(ENTER)
@@ -215,6 +220,12 @@ internal class SheetRegion(private val activity: LxAppActivity) {
             .setUpdateListener(
                 if (replacing) null else ValueAnimator.AnimatorUpdateListener { trackBackdrop() },
             )
+            // Also runs when a drag or a close cancels the rise; later animations find it spent.
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    presentedReport?.also { presentedReport = null }?.invoke()
+                }
+            })
             .start()
     }
 

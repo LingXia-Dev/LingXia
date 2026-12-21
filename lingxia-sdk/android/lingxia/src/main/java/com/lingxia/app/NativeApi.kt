@@ -179,6 +179,10 @@ internal object NativeApi {
     @JvmStatic
     external fun onLxAppClosed(appId: String, sessionId: Long): Boolean
 
+    /** The app sheet of [sessionId] is laid out and done rising. */
+    @JvmStatic
+    external fun onLxAppSheetPresented(appId: String, sessionId: Long)
+
     /**
      * Handle UI events from the UI layer
      * @param appId The ID of the app

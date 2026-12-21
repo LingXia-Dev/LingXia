@@ -176,6 +176,9 @@ impl<P: NativeHost + NativeDevice + NativeHardware + NativeUpdate> HostEnv for P
 pub trait Presenter: Send + Sync + 'static {
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error>;
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error>;
+    fn reports_sheet_presented(&self) -> bool {
+        false
+    }
     /// Present another page instance, `webtag`, of the lxapp.
     fn navigate(
         &self,
@@ -209,6 +212,9 @@ impl<P: NativeHost + NativeSurfaces + NativeLaunchFace> Presenter for P {
     }
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         NativeHost::hide_lxapp(self, appid, session_id)
+    }
+    fn reports_sheet_presented(&self) -> bool {
+        NativeHost::reports_sheet_presented(self)
     }
     fn navigate(
         &self,

@@ -2940,7 +2940,7 @@ export struct LxAppContainer {
 }
 
 /** Adapter: run a closure on the next ArkUI frame (see updateTabBarUIAsync). */
-class RunOnFrame extends FrameCallback {
+export class RunOnFrame extends FrameCallback {
   private readonly run: () => void;
 
   constructor(run: () => void) {
