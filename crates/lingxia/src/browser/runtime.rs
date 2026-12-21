@@ -142,7 +142,14 @@ pub(crate) fn open_aside_for_app(
 }
 
 /// The user's New Tab action; the start page over it takes focus.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn open_user_new_tab(
     owner: Option<(&str, u64)>,
 ) -> Result<String, lingxia_error::Error> {
@@ -155,7 +162,14 @@ pub(crate) fn open_user_new_tab(
     }
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn tab_at_start(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::tab_at_start(tab_id);
@@ -166,7 +180,14 @@ pub(crate) fn tab_at_start(tab_id: &str) -> bool {
     }
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn take_start_focus(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::take_start_focus(tab_id);
@@ -178,17 +199,34 @@ pub(crate) fn take_start_focus(tab_id: &str) -> bool {
 }
 
 /// A start page made for a browser main to present over its tabs at their start.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) struct StartPage {
     pub appid: String,
     pub session_id: u64,
     pub page_instance_id: String,
     pub icon_path: String,
+    /// Read where a host finds the GPU page by its view key.
+    #[cfg_attr(not(target_env = "ohos"), allow(dead_code))]
+    pub webtag: String,
 }
 
 /// Starts the browser's web UI if it is not running and makes a new instance of its declared
 /// start page; None when it declares none. The caller disposes it with its main.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Error> {
     #[cfg(feature = "browser-runtime")]
     {
@@ -203,6 +241,7 @@ pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Er
                 appid: app.appid.clone(),
                 session_id: app.session_id(),
                 page_instance_id: created.page_instance_id,
+                webtag: created.webtag,
                 icon_path: created
                     .icon_path
                     .map(|path| path.to_string_lossy().into_owned())
@@ -214,13 +253,27 @@ pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Er
 }
 
 /// The start page's title, read per call so a language change retitles start tabs.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn start_page_title(appid: &str, page_instance_id: &str) -> Option<String> {
     lxapp::try_get(appid)?.page_instance_title(page_instance_id)
 }
 
 /// The address field took focus: a start page that has not claimed it yet leaves it there.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn address_bar_focused() {
     #[cfg(feature = "browser-runtime")]
     lingxia_browser::address_bar_focused();

@@ -50,6 +50,8 @@ pub struct BrowserStartInstance {
     pub page_instance_id: String,
     /// The declared icon as a file, when it could be read.
     pub icon_path: Option<PathBuf>,
+    /// The instance's view key, by which a host finds its GPU page.
+    pub webtag: String,
 }
 
 fn honoured_start_page(
@@ -2322,6 +2324,7 @@ impl LxApp {
         }));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnLoad);
         Ok(Some(BrowserStartInstance {
+            webtag: page.webtag().key().to_string(),
             page_instance_id,
             icon_path: self.start_page_icon_file(&declared.icon),
         }))
