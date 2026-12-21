@@ -34,8 +34,10 @@ extension GpuPageView {
             field.alignment = .center
             field.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
             field.isSelectable = true
+            // Truncating as the line break mode would hold it to one line; wrap, and cut only the sixth.
             field.maximumNumberOfLines = 6
-            field.lineBreakMode = .byTruncatingTail
+            field.lineBreakMode = .byWordWrapping
+            field.cell?.truncatesLastVisibleLine = true
             field.setAccessibilityIdentifier(Self.detailId)
             rows.append(field)
             error = field
