@@ -970,8 +970,9 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         title: &str,
         activate: bool,
         animation: WindowsNavAnimation,
+        wanted: &dyn Fn() -> bool,
     ) -> StdResult<()> {
-        navigate_webview_window(webtag, title, activate, animation)
+        navigate_webview_window(webtag, title, activate, animation, wanted)
     }
 
     fn hide_webview_window(&self, webtag: &WebTag) -> StdResult<()> {
@@ -10650,6 +10651,7 @@ pub fn navigate_webview_window(
     title: &str,
     activate: bool,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
 ) -> StdResult<()> {
     // A device-framed host presents its pages inside one fixed simulator
     // silhouette (`present_webview_in_active_group`) rather than as separate
@@ -10661,17 +10663,20 @@ pub fn navigate_webview_window(
     if let Some(host) = preferred_workspace_host() {
         if window_is_device_framed(host) {
             set_primary_host_window(host);
-            return navigate_with_snapshot_slide(host, animation, || {
+            return navigate_with_snapshot_slide(host, animation, wanted, || {
                 present_webview_in_active_group(webtag)
             });
         }
         // Desktop (non-framed) shell: same slide over the replace-path swap —
         // the content area animates while the sidebar/top-bar chrome stays put.
-        return navigate_with_snapshot_slide(host, animation, || {
+        return navigate_with_snapshot_slide(host, animation, wanted, || {
             show_webview_window_replacing(webtag, title, activate, normal_group_webtags(webtag))
         });
     }
     let _ = animation;
+    if !wanted() {
+        return Ok(());
+    }
     show_webview_window_replacing(webtag, title, activate, normal_group_webtags(webtag))
 }
 
@@ -10694,6 +10699,7 @@ pub fn navigate_webview_window(
 fn navigate_with_snapshot_slide(
     host: HWND,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
     present: impl FnOnce() -> StdResult<()>,
 ) -> StdResult<()> {
     #[cfg(feature = "components")]
@@ -10718,6 +10724,13 @@ fn navigate_with_snapshot_slide(
                 matches!(animation, WindowsNavAnimation::Forward),
             )
         {
+            // A back taken while this push captured the outgoing page has shown that page
+            // already; swapping now would hide it under a page that is gone.
+            if !wanted() {
+                finish_nav_snapshot_slide(host);
+                swap_presented();
+                return Ok(());
+            }
             // The snapshot overlay now covers the content region, so the swap
             // underneath is invisible; the slide reveals its result.
             let result = present();
@@ -10729,6 +10742,10 @@ fn navigate_with_snapshot_slide(
             }
             return result;
         }
+        if !wanted() {
+            swap_presented();
+            return Ok(());
+        }
         let result = present();
         swap_presented();
         result
@@ -10736,6 +10753,9 @@ fn navigate_with_snapshot_slide(
     #[cfg(not(feature = "components"))]
     {
         let _ = (host, animation);
+        if !wanted() {
+            return Ok(());
+        }
         present()
     }
 }

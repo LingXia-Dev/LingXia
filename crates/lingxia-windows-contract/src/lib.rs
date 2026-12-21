@@ -507,12 +507,15 @@ pub trait WindowsHostBackend: Send + Sync {
         unsupported_operation("show_webview_window_with_chrome")
     }
 
+    /// `wanted` is asked again just before the swap: a navigation a newer one in the same
+    /// session superseded while it waited (on the outgoing page's snapshot) presents nothing.
     fn navigate_webview_window(
         &self,
         _webtag: &WebTag,
         _title: &str,
         _activate: bool,
         _animation: WindowsNavAnimation,
+        _wanted: &dyn Fn() -> bool,
     ) -> StdResult<()> {
         unsupported_operation("navigate_webview_window")
     }
@@ -1345,8 +1348,9 @@ pub fn navigate_webview_window(
     title: &str,
     activate: bool,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
 ) -> StdResult<()> {
-    backend()?.navigate_webview_window(webtag, title, activate, animation)
+    backend()?.navigate_webview_window(webtag, title, activate, animation, wanted)
 }
 
 pub fn hide_webview_window(webtag: &WebTag) -> StdResult<()> {

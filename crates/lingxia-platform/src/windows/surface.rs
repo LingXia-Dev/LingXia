@@ -132,7 +132,8 @@ pub(super) fn navigate_webtag_window(webtag: WebTag, title: String, animation: A
                 log::error!("No Windows WebView for navigation to {}", tag.key());
                 return;
             };
-            show_webview_handler_navigate(handler, &title, animation);
+            let wanted = || show_request_is_current(&request_key, request_id);
+            show_webview_handler_navigate(handler, &title, animation, &wanted);
         }),
     );
 }
@@ -355,9 +356,10 @@ fn show_webview_handler_navigate(
     handler: WindowsWebViewHandler,
     title: &str,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
 ) {
     let webtag = handler.webtag();
-    if let Err(err) = navigate_webview_window(&webtag, title, false, animation) {
+    if let Err(err) = navigate_webview_window(&webtag, title, false, animation, wanted) {
         log::warn!(
             "Failed to navigate Windows WebView window {}: {}",
             webtag.key(),

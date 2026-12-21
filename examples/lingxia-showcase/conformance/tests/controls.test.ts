@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { openDemo } from './open-demo';
+import { openDemo, rootOf } from './open-demo';
 import { apart, lineRows, reveal, sameHue, sample, trackFill } from './pixels';
 
 // The control, select and composition demos, driven as a user drives them.
@@ -143,4 +143,22 @@ test('a card that is a link opens its page, and the button in it keeps its own p
   await view.testId('lab-block-link-card').click();
   await expect.poll(async () => (await app.nav.current()).name).toBe('motion-target');
   await app.nav.back();
+});
+
+// A back taken while the push is still presenting: the push must not land over the page it returns to.
+test('a back right after a push shows the page it returns to, at its size, taking presses', { covers: ['lx.nav.go', 'lx.nav.back'], start: openDemo('blockLink') }, async (t) => {
+  const view = t.app.view;
+  const app = t.app;
+  const root = view.testId(rootOf('blockLink'));
+  const size = await root.boundingBox();
+  await app.nav.go({ page: 'motion-target' });
+  await app.nav.back();
+  expect((await app.nav.current()).name).toBe('view-controls');
+  await expect.poll(async () => {
+    const now = await root.boundingBox();
+    return [now.width, now.height];
+  }).toEqual([size.width, size.height]);
+  await view.testId('lab-block-link-like').click();
+  await expect(view.testId('lab-block-link-state')).toHaveAttribute('data-state', 'liked=true');
+  expect((await app.nav.current()).name).toBe('view-controls');
 });
