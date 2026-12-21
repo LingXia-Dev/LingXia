@@ -8,12 +8,12 @@
 
 LingXia's embedded browser splits cleanly into three layers: `lingxia-browser` owns navigation
 policy, tab state, and download ownership; `lingxia-browser-shell` owns user-facing persistence
-(bookmarks, history, privacy, address bar) and bundled GPU View system pages; and `lingxia-proxy`
+(history, privacy, address bar and its action slot) and bundled GPU View system pages; and `lingxia-proxy`
 provides an optional local CONNECT/MITM proxy coordinated fail-closed with WebViews and downloads.
 
 ```mermaid
 flowchart LR
-  Shell["lingxia-browser-shell\n(bookmarks / history / GPU system pages)"] --> Core["lingxia-browser\n(navigation policy / tabs / downloads)"]
+  Shell["lingxia-browser-shell\n(history / address bar / GPU system pages)"] --> Core["lingxia-browser\n(navigation policy / tabs / downloads)"]
   Core --> WV["Managed WebViews\n(BrowserTab profile, no bridge)"]
   Proxy["lingxia-proxy\n(127.0.0.1 CONNECT / rule-list / MITM)"] -.->|"Fail-closed proxy\n+ sequence-ordered download sync"| WV
   Proxy -.-> Core
@@ -57,17 +57,18 @@ flowchart LR
 
 ## 3. `lingxia-browser-shell`: Product Shell and System Pages
 
-- **State persistence**: bookmarks (JSON + live watch broadcast + Netscape HTML import/export),
-  history (SQLite WAL, `http`/`https` only), privacy controls (`control-surface-only`, backed by
-  WebView data stores), proxy settings (macOS/Windows), and cached site icons all live under the
-  host's app-state directory. Sidebar pin identity and ordering belong to `lingxia-shell`.
+- **State persistence**: history (SQLite WAL, `http`/`https` only), privacy controls
+  (`control-surface-only`, backed by WebView data stores), proxy settings (macOS/Windows), and
+  cached site icons all live under the host's app-state directory. Sidebar pin identity, site pin
+  metadata (`{ id, url, title }`), and mixed ordering belong to `lingxia-shell`.
 - **Address-bar classification**: `file://` passes through; recognizable hosts/IPs infer `https`;
   bare non-host strings or inputs with whitespace classify as search queries; malformed schemes are
   rejected as invalid.
 - **System pages**: bookmarks, history, downloads, and settings are bundled as a GPU View lxapp
   (`app.lingxia.browser`) whose Logic calls `lingxia-browser-shell`'s native routes, and opened as `ControlSurface` pages through the facade.
-- **The web UI owns search and the start page**: engines, the default, the start-page background
-  and their storage live in the lxapp. The shell has no engine list and no template.
+- **The web UI owns search, bookmarks, and the start page**: engines, the default, bookmarks
+  (groups, ordering, Netscape HTML import/export), the start-page background, and their storage
+  live in the lxapp. The shell has no engine list, no template, and no bookmark store.
 - **Start page**: a blank main tab shows an isolated instance of the web UI's entry page (GPU only;
   a WebView entry logs once and leaves the tab blank). Its title is the page's navigation-bar title,
   its icon the app's icon.
@@ -76,9 +77,22 @@ flowchart LR
   No web UI refuses with `search_fallback_unavailable`. No open within 3 s ends the handover with a
   log: the instance is disposed and the words stay in the field.
 - **Web UI routes** (control-surface-only, app `app.lingxia.browser`): `tabs.watchActive`
-  (`{ tabId, atStart, dataMode, focusToken? }`), `tabs.claimFocus`, `tabs.open({ url, tabId? })`
-  (http/https; a `tabId` must be the active main tab, else `staleTarget`) and `addressBar.resolve`
-  (`{ kind: 'address', url } | { kind: 'words' }`); plus `history.list`.
+  (`{ tabId, atStart, dataMode, url?, title?, focusToken? }`), `tabs.claimFocus`,
+  `tabs.open({ url, tabId? })` (http/https; a `tabId` must be the active main tab, else
+  `staleTarget`) and `addressBar.resolve` (`{ kind: 'address', url } | { kind: 'words' }`); plus
+  `history.list` and `shell.{pins,watchPins,pinSite,updateSitePin,unpin,reorderPins}`.
+- **Address-bar actions**: `addressBar.setActions({ tabId, url, actions })` puts up to 3
+  `{ id, icon, selectedIcon?, label, selected?, key? }` on the active main tab (else `staleTarget`);
+  `addressBar.watchActionPresses()` streams `{ tabId, id, url, title }`. The icon SVG is copied
+  into the host cache and drawn as a tinted 16 pt template. Desktop chrome shows each action as a
+  capsule button, a page-menu item and Cmd/Ctrl+`key`; a press is only reported, and the web UI
+  answers with `setActions`. A set for an address the tab has left is dropped; a later address
+  draws the buttons unselected. Nothing shows on a start or non-web page, or once the web UI
+  session that set them ends. The bookmark button is this slot, run by the entry page's kept
+  instance, which desktop chrome makes whenever it presents a browser main.
+- **Bookmarks keep their pin by id**: a pinned bookmark stores the `pinSite` item id and follows
+  `watchPins` by that id; a site pin store of another version is not read (the sidebar starts
+  empty and logs once).
 
 ---
 

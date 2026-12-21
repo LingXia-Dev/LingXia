@@ -1209,20 +1209,22 @@ declared surface.
 
 ### 11.7 Shell routes for trusted pages
 
-The browser's system pages and the Control app use these routes. `shell.pins`
-and `shell.reorderPins` are `ControlAppOrSurface`; `bookmarks.*` and the other
-browser routes are `ControlSurfaceOnly`:
+The browser's system pages and the Control app use these routes.
+`shell.{pins,watchPins,pinSite,updateSitePin,unpin,reorderPins}` are
+`ControlAppOrSurface`; the other browser routes are `ControlSurfaceOnly`:
 
-- `shell.pins` returns `{ items, max }`: the ordered `{ kind: 'lxapp' |
-  'bookmark', key }` list and the combined limit. Read `max` rather than
-  counting rows, since lxapp pins share it.
-- `shell.reorderPins({ items })` takes every current item exactly once. Pinning
-  past the limit fails with `SHELL_PIN_LIMIT` and `data.max`, so the caller
+- `shell.pins` / `shell.watchPins` return `{ items, max }`: the ordered
+  `{ kind: 'lxapp', key } | { kind: 'site', id, url, title }` list and the
+  combined limit. Read `max` rather than counting rows, since lxapp pins share
+  it.
+- `shell.pinSite({ url, title? })`, `shell.updateSitePin({ id, title })`,
+  `shell.unpin({ kind: 'lxapp', key } | { kind: 'site', id })`, and
+  `shell.reorderPins({ items })` mutate the persisted mixed list. Pinning past
+  the limit fails with `SHELL_PIN_LIMIT` and `data.max`, so the caller
   localises the message. Automation reorders with the full list from
   `shell.pins`.
-- `bookmarks.reorder` orders the bookmark manager only.
-  `browser.bookmarks: false` hides bookmark chrome; the bookmarks system page
-  and `bookmarks.list` / `watch` stay available.
+- Bookmarks (groups, ordering, Netscape HTML import/export) live in the browser
+  web UI lxapp (`app.lingxia.browser`), not in the host shell.
 - The host keeps the process's last 25 closed website tabs; the desktop
   reopen-closed-tab shortcut (Cmd/Ctrl+Shift+T) restores the latest. Private tabs, aside tabs and
   window surfaces are not recorded.
