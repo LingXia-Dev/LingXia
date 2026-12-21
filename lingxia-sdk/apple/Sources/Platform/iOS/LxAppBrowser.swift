@@ -432,7 +432,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         addressField.autocorrectionType = .no
         addressField.returnKeyType = .go
         addressField.clearButtonMode = .whileEditing
-        addressField.placeholder = "Enter address"
+        addressField.placeholder = L10n.Browser.addressPlaceholder
         addressPill.addSubview(addressField)
 
         configureIconButton(
