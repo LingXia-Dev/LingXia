@@ -859,9 +859,12 @@ export class PageLocator implements Locator {
           } catch (error) {
             // The page is being replaced (navigation in flight): no read or
             // dispatch reached it, so wait for the new page within the budget.
-            if (error instanceof DispatchFailure) throw error.error;
+            const failure = error instanceof DispatchFailure ? error.error : error;
+            // The budget ran out inside an attempt: name what refused the ones before.
+            if (failure instanceof TimeoutError && refusal) failure.message += `\n${refusal.reason}`;
+            if (error instanceof DispatchFailure) throw failure;
             // Reads only: a dispatch error is a DispatchFailure, never retried.
-            if (!isTransientPageError(error) && !isTransientTransportError(error)) throw error;
+            if (!isTransientPageError(error) && !isTransientTransportError(error)) throw failure;
             // Keep an earlier native element refusal over a late query timeout.
             reason = refusal?.reason ?? transientReason(error);
             cause = refusal?.cause ?? error;
