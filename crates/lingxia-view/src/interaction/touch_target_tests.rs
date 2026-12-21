@@ -231,6 +231,22 @@ fn a_link_grows_only_vertically_line_by_line() {
         None,
         "beside a line: no sideways growth"
     );
+    // Automation presses its longest line, not the middle of the box around both.
+    let mut ids = SemanticIds::default();
+    ids.update(shot.nodes.iter().map(|n| n.identity.as_ref()));
+    let semantics = Projection {
+        frame: &shot,
+        ids: &ids,
+        keyboard_focus: None,
+        inert: false,
+        drags: None,
+        obscured: [0.0; 4],
+        touch_target: 44.0,
+    };
+    assert_eq!(
+        crate::semantics::query::describe(&semantics, 2, 0, 1, None)["targetRect"],
+        serde_json::json!({"left": 200.0, "top": 86.0, "width": 110.0, "height": 44.0})
+    );
 }
 
 #[test]

@@ -727,9 +727,16 @@ pub fn describe(
 }
 
 /// The box a finger reaches when nothing else lies under it: a pressable smaller than the
-/// platform's touch target is grown to it around its centre. The drawn box otherwise.
+/// platform's touch target is grown to it around its centre. The drawn box otherwise; for a
+/// run over several lines, its longest line piece, since the box around them all holds text
+/// that is not the run.
 fn target_rect(node: &NodeSnapshot, minimum: f32) -> Value {
-    let [x, y, width, height] = node.bounds;
+    let piece = node
+        .hit_rects
+        .iter()
+        .filter(|rect| rect[2] > 0.0 && rect[3] > 0.0)
+        .max_by(|a, b| a[2].total_cmp(&b[2]));
+    let [x, y, width, height] = piece.copied().unwrap_or(node.bounds);
     let grows =
         minimum > 0.0 && !node.touch_target_none && crate::interaction::frame::hit_target(node);
     let grow = |start: f32, size: f32| {
