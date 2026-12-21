@@ -1288,7 +1288,7 @@ export struct LxAppBrowser {
               .visibility((this.addressEditing || !this.addressIconVisible) ? Visibility.Hidden : Visibility.Visible)
               .margin({ left: 12, right: 6 })
 
-            TextInput({ text: this.addressText, placeholder: 'Enter address' })
+            TextInput({ text: this.addressText, placeholder: localizedString(getContext(this).resourceManager, 'lx_browser_address_placeholder') })
               .layoutWeight(1)
               .fontSize(13)
               .fontColor(this.colors().text)
@@ -1587,7 +1587,7 @@ export struct LxAppBrowser {
 
       Column() {
         Row() {
-          Text('Tabs')
+          Text(localizedString(getContext(this).resourceManager, 'lx_browser_tabs'))
             .fontSize(17)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.colors().title)
@@ -1853,7 +1853,7 @@ export struct LxAppBrowser {
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `resolveTabLabel failed for tabId=${tabId}: ${error}`);
     }
-    return 'New Tab';
+    return localizedString(getContext(this).resourceManager, 'lx_browser_new_tab');
   }
 
   /**

@@ -128,8 +128,11 @@ update:
   store_message: "A new version is available. Update it from the store?"
   store_title: "Update available"
 
-# Browser menu shared by desktop and mobile native chrome
+# Browser chrome shared by desktop and mobile native shells
 browser:
+  address_placeholder: "Enter address"
+  new_tab: "New Tab"
+  tabs: "Tabs"
   downloads: "Downloads"
   settings: "Settings"
 
