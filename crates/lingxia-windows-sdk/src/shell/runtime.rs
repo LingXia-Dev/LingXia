@@ -1800,6 +1800,19 @@ fn on_browser_tabs_changed() {
     let recent_tab = lingxia_browser::current_tab().map(|tab| tab.tab_id);
     enforce_browser_tab_memory_limit(recent_tab.as_deref());
     reconcile_declared_browser_surfaces();
+    drop_closed_browser_presentation();
+    refresh_aside_panel_nav_state();
+    if consume_suppressed_browser_tab_sync() {
+        return;
+    }
+    if let Some(appid) = shell_owner_appid() {
+        sync_shell_layout(&appid);
+    }
+}
+
+/// Replaces a presented tab that is gone with what should show in its place.
+#[cfg(feature = "browser-runtime")]
+fn drop_closed_browser_presentation() {
     if !SELF_BROWSER_HOST.load(Ordering::Acquire) && !has_browser_main_tabs() {
         if clear_browser_presentation() {
             present_graph_lxapp_main();
@@ -1829,13 +1842,29 @@ fn on_browser_tabs_changed() {
             present_graph_lxapp_main();
         }
     }
-    refresh_aside_panel_nav_state();
-    if consume_suppressed_browser_tab_sync() {
+}
+
+/// `tab_id` closed while its presentation was landing. Its close already restored the main, which
+/// this commit then covered, so restore again; a newer presentation shows itself instead.
+#[cfg(feature = "browser-runtime")]
+fn undo_closed_tab_presentation(owner_appid: &str, tab_id: &str, epoch: u64) {
+    let newer_running = BROWSER_PRESENTATION
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|running| running.epoch != epoch);
+    if newer_running {
         return;
     }
-    if let Some(appid) = shell_owner_appid() {
-        sync_shell_layout(&appid);
+    if let Some(live) = presented_browser_tab()
+        .filter(|presented| presented != tab_id && browser_tab_summary(presented).is_some())
+    {
+        present_browser_tab_when_ready(owner_appid, live);
+        return;
     }
+    set_presented_browser_tab(Some(tab_id.to_string()));
+    drop_closed_browser_presentation();
+    sync_shell_layout(owner_appid);
 }
 
 /// Whether the window's graph lists a main other than the active one.
@@ -7499,6 +7528,17 @@ fn present_browser_tab_when_ready_inner(
             };
             match result {
                 Ok(()) => {
+                    if browser_tab_summary(&tab_id).is_none() {
+                        undo_closed_tab_presentation(&owner_appid, &tab_id, epoch);
+                        finish_browser_presentation(
+                            epoch,
+                            &mut completion,
+                            Err(Error::not_found(format!(
+                                "browser tab closed during presentation: {tab_id}"
+                            ))),
+                        );
+                        return;
+                    }
                     if let Some(surface_id) = activate_surface_id.as_deref() {
                         let Some(owner) = lxapp::try_get(&owner_appid) else {
                             finish_browser_presentation(
