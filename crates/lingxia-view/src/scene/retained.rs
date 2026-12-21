@@ -2154,19 +2154,29 @@ impl RetainedLayout {
                 .take_while(|p| matches!(p, Paint::Shadow { .. } | Paint::RasterShadow { .. }))
                 .count();
             commands.extend(painted.drain(..shadows));
-            let inner_clip = node.content_clip.filter(|_| {
-                matches!(
-                    node.tag,
-                    "image"
-                        | "vector"
-                        | "canvas"
-                        | "input"
-                        | "textarea"
-                        | "checkbox"
-                        | "switch"
-                        | "slider"
-                )
-            });
+            // A text that clips hides its own glyphs past its padding box, as CSS's `overflow` does.
+            let inner_clip = if node.tag == "text" && node.clips_children {
+                Some(node.content_clip.unwrap_or(ClipSnapshot {
+                    bounds: sized.unwrap_or(node.bounds),
+                    radius: node.radius,
+                    radii: node.radii,
+                    transform: None,
+                }))
+            } else {
+                node.content_clip.filter(|_| {
+                    matches!(
+                        node.tag,
+                        "image"
+                            | "vector"
+                            | "canvas"
+                            | "input"
+                            | "textarea"
+                            | "checkbox"
+                            | "switch"
+                            | "slider"
+                    )
+                })
+            };
             // An outer ring lies outside the box: drawn once the clips below close.
             let (from_end, count) = outer_ring;
             let outer_ring: Vec<Paint> = if (node.input.is_some() || inner_clip.is_some())

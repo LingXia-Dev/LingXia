@@ -682,6 +682,136 @@ mod text_overflow {
         );
         assert!(display.commands.iter().any(|paint| matches!(paint, Paint::Rect { bounds, .. } if bounds[3] <= 3.0 && bounds[2] > 10.0)), "the underline is a thin rule");
     }
+
+    const ID: &str = "PC-ID-e2b2d792-5e3e-419a-91b0-7c2e4d1a9f33";
+
+    /// Each glyph run's ink with the clip it paints under, the clips intersected.
+    fn inked(display: &crate::DisplayList) -> Vec<([f32; 4], Option<[f32; 4]>)> {
+        let mut clips: Vec<[f32; 4]> = Vec::new();
+        let mut found = Vec::new();
+        for paint in &display.commands {
+            match paint {
+                Paint::Clip(clip) => {
+                    let [x, y, w, h] = clip.bounds;
+                    clips.push(match clips.last() {
+                        Some(&[px, py, pw, ph]) => {
+                            let (l, t) = (x.max(px), y.max(py));
+                            [
+                                l,
+                                t,
+                                ((x + w).min(px + pw) - l).max(0.0),
+                                ((y + h).min(py + ph) - t).max(0.0),
+                            ]
+                        }
+                        None => clip.bounds,
+                    });
+                }
+                Paint::PopClip => {
+                    clips.pop();
+                }
+                Paint::Text { ink: Some(ink), .. } => found.push((*ink, clips.last().copied())),
+                _ => {}
+            }
+        }
+        found
+    }
+
+    fn last_glyph(display: &crate::DisplayList) -> Option<u32> {
+        display.commands.iter().rev().find_map(|paint| match paint {
+            Paint::Text { glyphs, .. } => glyphs.last().map(|glyph| glyph.id),
+            _ => None,
+        })
+    }
+
+    /// A clamped box whose second line is one run wider than it paints nothing outside it, as
+    /// CSS clips a clamped box; unclamped, the run overflows and shows, as in CSS.
+    #[test]
+    fn a_clamped_text_paints_nothing_outside_its_box() {
+        for align in ["start", "center"] {
+            let clamped = Renderer::default()
+                .layout(
+                    &text(
+                        ID,
+                        &[
+                            (field::TEXT_LINES, json!(2)),
+                            (field::TEXT_ALIGN, json!(align)),
+                        ],
+                    ),
+                    200,
+                    200,
+                    1.0,
+                )
+                .unwrap();
+            let [x, y, w, h] = clamped.nodes[1].bounds;
+            let runs = inked(&clamped);
+            assert!(
+                runs.iter()
+                    .any(|(ink, _)| ink[0] + ink[2] > x + w + 1.0 || ink[0] < x - 1.0),
+                "{align}: the run is wider than the box: {runs:?}"
+            );
+            for (ink, clip) in &runs {
+                let [cx, cy, cw, ch] =
+                    clip.unwrap_or_else(|| panic!("{align}: {ink:?} paints unclipped"));
+                assert!(
+                    cx >= x - 0.5
+                        && cy >= y - 0.5
+                        && cx + cw <= x + w + 0.5
+                        && cy + ch <= y + h + 0.5,
+                    "{align}: clip {:?} outside the box {:?}",
+                    [cx, cy, cw, ch],
+                    [x, y, w, h]
+                );
+            }
+        }
+        let open = Renderer::default()
+            .layout(&text(ID, &[]), 200, 200, 1.0)
+            .unwrap();
+        let [x, _, w, _] = open.nodes[1].bounds;
+        assert!(
+            inked(&open)
+                .iter()
+                .any(|(ink, clip)| ink[0] + ink[2] > x + w + 1.0
+                    && clip.is_none_or(|[cx, _, cw, _]| cx + cw >= ink[0] + ink[2])),
+            "unclamped, the run overflows visibly"
+        );
+    }
+
+    /// A clamp that cuts text ends its last line in an ellipsis, a cut between broken words too
+    /// and centred.
+    #[test]
+    fn a_clamp_that_cuts_ends_in_an_ellipsis() {
+        let ellipsis = last_glyph(
+            &Renderer::default()
+                .layout(&text("\u{2026}", &[]), 200, 200, 1.0)
+                .unwrap(),
+        );
+        assert!(ellipsis.is_some());
+        for align in ["start", "center"] {
+            for wrap in [None, Some("break-word"), Some("anywhere")] {
+                let mut fields = vec![
+                    (field::TEXT_LINES, json!(2)),
+                    (field::TEXT_ALIGN, json!(align)),
+                ];
+                if let Some(wrap) = wrap {
+                    fields.push((field::OVERFLOW_WRAP, json!(wrap)));
+                }
+                let content = if wrap.is_some() {
+                    ID
+                } else {
+                    "A sentence much longer than the box it sits in"
+                };
+                let display = Renderer::default()
+                    .layout(&text(content, &fields), 200, 200, 1.0)
+                    .unwrap();
+                assert!(display.nodes[1].truncated, "{align} {wrap:?}: cut");
+                assert_eq!(
+                    last_glyph(&display),
+                    ellipsis,
+                    "{align} {wrap:?}: ends in an ellipsis"
+                );
+            }
+        }
+    }
 }
 
 #[test]

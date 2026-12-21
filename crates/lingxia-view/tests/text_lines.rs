@@ -51,7 +51,11 @@ fn wire(text: &str, lines: Option<u32>) -> Vec<Value> {
 fn line_cap_limits_geometry_and_glyphs_but_keeps_the_complete_semantic_text() {
     let text = "First\nSecond\nThird";
     let mut renderer = Renderer::default();
-    for (limit, prefix, height) in [(1, "First", 32.0), (2, "First\nSecond", 56.0)] {
+    // The last line kept ends in an ellipsis, as CSS's line clamp ends it.
+    for (limit, prefix, height) in [
+        (1, "First\u{2026}", 32.0),
+        (2, "First\nSecond\u{2026}", 56.0),
+    ] {
         let frame = renderer
             .layout(
                 &decode_strict(&wire(text, Some(limit))).unwrap(),

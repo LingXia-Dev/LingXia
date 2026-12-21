@@ -710,7 +710,14 @@ impl Renderer {
                     layout: &mut crate::text::cache::ShapedText| {
             cache.break_lines(layout, if style.nowrap { None } else { Some(width) }, None);
             // One word wider than the box still breaks into one line: a single line must fit too.
-            lines.is_none_or(|limit| layout.len() <= limit)
+            // A line past the limit with nothing on it, as after a final newline, loses nothing.
+            lines.is_none_or(|limit| {
+                layout.len() <= limit
+                    || layout
+                        .lines()
+                        .skip(limit)
+                        .all(|line| line.text_range().is_empty())
+            })
                 && (!(style.nowrap || lines == Some(1)) || layout.width() <= width + 0.5)
         };
         let mut whole = self.shape(record, style, text, runs)?;

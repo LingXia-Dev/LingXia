@@ -845,6 +845,7 @@ impl Renderer {
             let text_start = commands.len();
             // Whether the text shows less than all of itself: cut with an ellipsis or at its line limit.
             let mut truncated = false;
+            let mut ellipsized = false;
             if let Some(text) = &mut layouts[index] {
                 let started = std::time::Instant::now();
                 // Lines break at the unrounded width layout measured them at: the rounded box
@@ -878,7 +879,10 @@ impl Renderer {
                 let editing = record.tag == tag::INPUT
                     && !record.string(field::INPUT_VALUE).unwrap_or("").is_empty()
                     && editing_identity.as_deref() == identities.get(index).map(|id| &**id);
-                if (select || record.string(field::TEXT_OVERFLOW) == Some("ellipsis"))
+                // A clamp that cuts ends in an ellipsis, as CSS's does.
+                if (select
+                    || record.string(field::TEXT_OVERFLOW) == Some("ellipsis")
+                    || record.get(field::TEXT_LINES).is_some())
                     && !editing
                     && let Some(short) = self.ellipsize(
                         record,
@@ -898,6 +902,7 @@ impl Renderer {
                     )
                 {
                     truncated = true;
+                    ellipsized = true;
                     // Taps and caret placement still map against the whole value.
                     if record.tag == tag::INPUT {
                         let mut full = std::mem::replace(text, short);
@@ -1207,6 +1212,7 @@ impl Renderer {
                             && (styles[index].select != 0
                                 || record.get(field::ELEMENT_ID).is_some())
                             && record.string(field::TEXT_OVERFLOW) != Some("ellipsis")
+                            && !ellipsized
                             && !collapsed[index]
                     })
                     .map(|text| {
@@ -1994,7 +2000,9 @@ impl Renderer {
                     .get(field::DATA_ATTRIBUTES)
                     .and_then(|source| serde_json::from_value(source.clone()).ok())
                     .map(std::sync::Arc::new),
-                clips_children: record.string(field::OVERFLOW) == Some("hidden"),
+                // A clamped text clips what overflows it, as CSS's line clamp does.
+                clips_children: record.string(field::OVERFLOW) == Some("hidden")
+                    || (record.tag == tag::TEXT && record.get(field::TEXT_LINES).is_some()),
                 // Indicator controls paint their own press state instead of a box overlay.
                 pressed_style: group_pressed[index]
                     || indicator_control
