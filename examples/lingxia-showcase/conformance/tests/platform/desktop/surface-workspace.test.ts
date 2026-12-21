@@ -503,11 +503,15 @@ async function visibleCompactApiTabAxNode(
   ));
 }
 
+// A blank tab shows the start page over its WebView. A page that fails at once (nothing
+// listens on the discard port) keeps the tab off its start with its own WebView in front.
+const OFF_START_URL = 'http://127.0.0.1:9/';
+
 async function visibleBrowserViewportWidth(
   browser: BrowserDriver,
 ): Promise<number | undefined> {
   try {
-    // A blank tab has a zero-height body, so read the window, not an element.
+    // An error document's body may not fill the window, so read the window, not an element.
     const width = await browser.eval<number>({
       js: `document.visibilityState === 'visible' ? window.innerWidth : 0`,
     });
@@ -1687,12 +1691,12 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
     // only graph state, so a sidebar that failed to reach its icon rail cannot pass.
     await closeChatSurface(t, app);
     chatOpened = false;
-    browserTabId = (await browser.open({ url: 'about:blank' })).tab;
+    browserTabId = (await browser.open({ url: OFF_START_URL })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
       return current?.tabId === browserTabId ? current : undefined;
     }, `${platform} first browser main`);
-    secondaryBrowserTabId = (await browser.open({ url: 'about:blank' })).tab;
+    secondaryBrowserTabId = (await browser.open({ url: OFF_START_URL })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
       return current?.tabId === secondaryBrowserTabId ? current : undefined;
