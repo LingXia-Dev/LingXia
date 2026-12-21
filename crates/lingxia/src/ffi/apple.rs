@@ -599,6 +599,10 @@ mod bridge {
         #[swift_bridge(swift_name = "browserStartPageTitle")]
         fn browser_start_page_title(appid: &str, page_instance_id: &str) -> String;
 
+        // Whether the start page instance still lives; untitled is still alive.
+        #[swift_bridge(swift_name = "browserStartPageAlive")]
+        fn browser_start_page_alive(appid: &str, page_instance_id: &str) -> bool;
+
         #[swift_bridge(swift_name = "configureAppleUserAgentOverride")]
         fn configure_apple_user_agent_override(
             use_default: bool,
@@ -1576,6 +1580,12 @@ pub fn create_browser_start_page() -> self::bridge::BrowserStartPageResult {
 pub fn browser_start_page_title(appid: &str, page_instance_id: &str) -> String {
     ffi_catch_unwind!("browser_start_page_title", String::new(), || {
         crate::browser::start_page_title(appid, page_instance_id).unwrap_or_default()
+    })
+}
+
+pub fn browser_start_page_alive(appid: &str, page_instance_id: &str) -> bool {
+    ffi_catch_unwind!("browser_start_page_alive", false, || {
+        crate::browser::start_page_alive(appid, page_instance_id)
     })
 }
 

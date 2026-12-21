@@ -7,6 +7,7 @@ use crate::{LxApp, debug, error, info, lxapp, warn};
 use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::Appearance;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 /// lxapp-scoped UI event types (page/app runtime events).
@@ -69,13 +70,8 @@ pub trait LxAppDelegate {
     fn on_lxapp_event(self: &Arc<Self>, event_type: LxAppUiEventType, data: String) -> bool;
 }
 
-/// `reason` reaches the opener's handle when the app was a sheet.
-fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool {
-    if session_id != app.session_id() || app.status() == LxAppSessionStatus::Closed {
-        return false;
-    }
-
-    app.set_status(LxAppSessionStatus::Closed);
+/// The window's share of a close: its pages, its region and a sheet above it.
+fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
     // Recall reuses the cached instance but pushes its landing page anew.
     // Native/back closes must discard history just like capsule close does.
     if let Err(error) = app.clear_page_stack() {
@@ -93,6 +89,16 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
             let _ = lxapp::close_lxapp(&sheet);
         }));
     }
+}
+
+/// `reason` reaches the opener's handle when the app was a sheet.
+fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool {
+    if session_id != app.session_id() || app.status() == LxAppSessionStatus::Closed {
+        return false;
+    }
+
+    app.set_status(LxAppSessionStatus::Closed);
+    release_lxapp_window(app, reason);
     app.clear_transient_files();
     app.platform.clear_lxapp_appearance(&app.appid);
     app.state
@@ -138,6 +144,17 @@ impl LxApp {
         }
         notify_lxapp_close(self);
         true
+    }
+
+    /// A window close the start page held off ends once no start page is left.
+    pub(crate) fn release_start_page_hold(self: &Arc<Self>) {
+        if !self.held_by_start_page.load(Ordering::SeqCst)
+            || self.has_live_browser_start_instance()
+            || !self.held_by_start_page.swap(false, Ordering::SeqCst)
+        {
+            return;
+        }
+        self.on_lxapp_closed(self.session_id());
     }
 
     /// Finish close bookkeeping after AppService shutdown has already begun.
@@ -287,6 +304,7 @@ impl LxAppDelegate for LxApp {
         // Ensure status reflects opened (both first open and reopen)
         self.set_status(LxAppSessionStatus::Opened);
 
+        self.held_by_start_page.store(false, Ordering::SeqCst);
         // Cancel any pending delayed-destroy now that the app is reopened.
         if let Some(manager) = lxapp::get_lxapps_manager() {
             manager.cancel_delayed_destroy(&self.appid);
@@ -345,6 +363,19 @@ impl LxAppDelegate for LxApp {
         // still releases. `Closing` is our own close, which finalizes itself.
         let stale_echo = self.status() == LxAppSessionStatus::Opening && self.logic_launched();
         if stale_echo || self.status() == LxAppSessionStatus::Closing {
+            return;
+        }
+        // A shown start page runs on this session's Logic and grants: only its window goes.
+        if session_id == self.session_id()
+            && self.is_opened()
+            && self.has_live_browser_start_instance()
+        {
+            release_lxapp_window(self, "user");
+            if let Some(manager) = lxapp::get_lxapps_manager() {
+                manager.leave_stack(&self.appid);
+            }
+            self.held_by_start_page.store(true, Ordering::SeqCst);
+            self.sync_host_ui();
             return;
         }
         if !finalize_lxapp_close(self, session_id, "user") {

@@ -1762,6 +1762,149 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabIsAside(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
+/// owed focus.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openUserNewBrowserTab<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    session_id: jlong,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let appid: String = match appid.try_to_string(env) {
+            Ok(s) => s.to_string(),
+            Err(_) => return Ok(JString::null()),
+        };
+        let owner =
+            (!appid.is_empty() && session_id > 0).then_some((appid.as_str(), session_id as u64));
+        match crate::browser::open_user_new_tab(owner) {
+            Ok(tab_id) => env.new_string(tab_id).or_else(|_| Ok(JString::null())),
+            Err(e) => {
+                error!("[Android] openUserNewBrowserTab failed: {}", e);
+                Ok(JString::null())
+            }
+        }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Whether the tab is at its start, where the start page shows over it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabAtStart(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let tab_id: String = match tab_id.try_to_string(env) {
+            Ok(s) => s.to_string(),
+            Err(_) => return Ok(false),
+        };
+        Ok(crate::browser::tab_at_start(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// One-shot: true once after the user's New Tab, when the start page should take focus.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTakeStartFocus(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let tab_id: String = match tab_id.try_to_string(env) {
+            Ok(s) => s.to_string(),
+            Err(_) => return Ok(false),
+        };
+        Ok(crate::browser::take_start_focus(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The address field took focus: a later start-page focus claim is refused.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserAddressBarFocused(
+    _env: EnvUnowned,
+    _class: JClass,
+) {
+    crate::browser::address_bar_focused();
+}
+
+/// A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath}`; null when none is
+/// declared or it could not be made.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_createBrowserStartPage<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let page = match crate::browser::create_start_page() {
+            Ok(Some(page)) => page,
+            Ok(None) => return Ok(JString::null()),
+            Err(e) => {
+                error!("[Android] createBrowserStartPage failed: {}", e);
+                return Ok(JString::null());
+            }
+        };
+        let json = serde_json::json!({
+            "appId": page.appid,
+            "sessionId": page.session_id,
+            "pageInstanceId": page.page_instance_id,
+            "iconPath": page.icon_path,
+        });
+        env.new_string(json.to_string())
+            .or_else(|_| Ok(JString::null()))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Whether the start page instance still lives; untitled is still alive.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserStartPageAlive(
+    mut env: EnvUnowned,
+    _class: JClass,
+    appid: JString,
+    page_instance_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let (Ok(appid), Ok(id)) = (
+            appid.try_to_string(env),
+            page_instance_id.try_to_string(env),
+        ) else {
+            return Ok(false);
+        };
+        Ok(crate::browser::start_page_alive(
+            &appid.to_string(),
+            &id.to_string(),
+        ))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The start page's title in the current language; empty once the instance is gone.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserStartPageTitle<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    page_instance_id: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let (Ok(appid), Ok(id)) = (
+            appid.try_to_string(env),
+            page_instance_id.try_to_string(env),
+        ) else {
+            return env.new_string("");
+        };
+        let title = crate::browser::start_page_title(&appid.to_string(), &id.to_string())
+            .unwrap_or_default();
+        env.new_string(title)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabClose(
     mut env: EnvUnowned,

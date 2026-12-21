@@ -1673,6 +1673,9 @@ pub struct LxApp {
     pub(crate) logic_leases: Mutex<logic_lease::LeaseBook>,
     /// The host has shown this session at least once.
     pub(crate) presented: AtomicBool,
+    /// Its window closed while a browser start page lived: the session stays open for it, and
+    /// the last one disposed closes it.
+    pub(crate) held_by_start_page: AtomicBool,
     /// Nonzero while a `LogicLauncher` started this session and the host has not shown it;
     /// orders such sessions by start.
     pub(crate) windowless_start: AtomicU64,
@@ -2285,10 +2288,13 @@ impl LxApp {
         // its own, as an open would, and a later system page joins it as a reopen does.
         if !self.is_opened() {
             self.ensure_app_service_running()?;
+            let previous = self.status();
             self.set_status(LxAppSessionStatus::Opening);
-            let launched = self.ensure_app_launch_dispatched();
+            if let Err(error) = self.ensure_app_launch_dispatched() {
+                self.set_status(previous);
+                return Err(error);
+            }
             self.set_status(LxAppSessionStatus::Opened);
-            launched?;
         }
         let created = self.create_page_instance_with_isolation(
             PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
@@ -2311,16 +2317,16 @@ impl LxApp {
             ack_tx,
         )?;
         let ready = page.clone();
+        let instance = created.page_instance_id.clone();
         std::mem::drop(crate::executor::spawn(async move {
-            match ack_rx.await {
-                Ok(Ok(())) => ready.mark_page_svc_ready(),
-                Ok(Err(error)) => {
-                    warn!("start page service failed: {error}");
-                }
-                Err(_) => {
-                    warn!("start page service was dropped before it was made");
-                }
-            }
+            let failure = match ack_rx.await {
+                Ok(Ok(())) => return ready.mark_page_svc_ready(),
+                Ok(Err(error)) => error,
+                Err(_) => "dropped before it was made".to_string(),
+            };
+            // Gone at once, so the host falls back now rather than after its wait.
+            warn!("start page service failed, so the start page is disposed: {failure}");
+            let _ = runtime_ops::dispose_page_instance(&instance, crate::CloseReason::Programmatic);
         }));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnLoad);
         Ok(Some(BrowserStartInstance {
@@ -2350,6 +2356,13 @@ impl LxApp {
             })
             .ok()?;
         Some(file)
+    }
+
+    /// Whether the page instance still lives, titled or not.
+    pub fn page_instance_is_live(&self, page_instance_id: &str) -> bool {
+        self.live_page_instances()
+            .iter()
+            .any(|page| page.instance_id_string() == page_instance_id)
     }
 
     /// The title a live page instance shows, in the current display language.
@@ -3024,6 +3037,7 @@ impl LxApp {
             logic_context: AtomicU64::new(0),
             logic_leases: Mutex::new(Default::default()),
             presented: AtomicBool::new(false),
+            held_by_start_page: AtomicBool::new(false),
             windowless_start: AtomicU64::new(0),
             destroy_deferred: AtomicBool::new(false),
             windowless_launch: AtomicBool::new(false),
@@ -6700,6 +6714,69 @@ mod delayed_destroy_tests {
         app.set_status(LxAppSessionStatus::Opened);
         crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
         assert_eq!(app.status(), LxAppSessionStatus::Closed);
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_live_start_page_holds_its_session_open_past_the_window_close() {
+        use crate::delegate::LxAppDelegate;
+        let _host = crate::headless_webviews();
+        let appid = format!("app.lingxia.start-hold.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        *app.config.lock().unwrap() = config::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": false,
+            "pages": [
+                { "name": "settings", "path": "pages/settings" },
+                { "name": "start", "path": "pages/start" }
+            ]
+        }))
+        .unwrap();
+        app.clone()
+            .on_lxapp_opened("pages/settings".into(), app.session_id());
+        let start = app
+            .create_page_instance_with_isolation(
+                PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
+                PageTarget::Name("start".to_string()),
+                None,
+                PresentationKind::Overlay,
+                true,
+            )
+            .unwrap();
+
+        app.on_lxapp_closed(app.session_id());
+        assert_eq!(
+            app.status(),
+            LxAppSessionStatus::Opened,
+            "its routes stay granted"
+        );
+        assert_eq!(app.get_page_stack_size(), 0, "the window's pages go");
+
+        // A reopen while held, then a second close: still held, and ending it needs no reopen.
+        app.clone()
+            .on_lxapp_opened("pages/settings".into(), app.session_id());
+        app.on_lxapp_closed(app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Opened);
+
+        app.release_start_page_hold();
+        assert_eq!(
+            app.status(),
+            LxAppSessionStatus::Opened,
+            "the start page lives"
+        );
+        app.dispose_page_instance(&start.page_instance_id, CloseReason::Programmatic)
+            .unwrap();
+        app.release_start_page_hold();
+        assert_eq!(
+            app.status(),
+            LxAppSessionStatus::Closed,
+            "the last start page going ends the close it held off"
+        );
         manager.retire_lxapp(&appid).unwrap();
     }
 

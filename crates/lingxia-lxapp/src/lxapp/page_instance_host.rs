@@ -1136,6 +1136,28 @@ impl LxApp {
             .collect()
     }
 
+    /// Whether a browser start page instance lives; one holds its session open.
+    pub(crate) fn has_live_browser_start_instance(&self) -> bool {
+        let Ok(state) = self.state.lock() else {
+            return false;
+        };
+        let starts: Vec<String> = state
+            .page_instance_runtime
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .filter(|(_, record)| {
+                matches!(&record.owner, PageOwner::Scene(scene) if scene.0 == BROWSER_START_SCENE)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        let pages = state
+            .pages_by_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        starts.iter().any(|id| pages.contains_key(id))
+    }
+
     /// Every live page instance, including surface-owned pages that are not on
     /// the navigation stack. App-wide state has to reach all of them.
     pub fn live_page_instances(&self) -> Vec<PageInstance> {

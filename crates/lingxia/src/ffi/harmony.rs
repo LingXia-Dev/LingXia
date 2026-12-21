@@ -477,6 +477,66 @@ pub fn browser_tab_navigate(tab_id: String, url: String) -> bool {
     crate::browser::navigate(&tab_id, &url).is_ok()
 }
 
+/// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
+/// owed focus.
+#[napi]
+pub fn open_user_new_browser_tab(appid: String, session_id: i64) -> Option<String> {
+    let owner =
+        (!appid.is_empty() && session_id > 0).then_some((appid.as_str(), session_id as u64));
+    crate::browser::open_user_new_tab(owner)
+        .inspect_err(|e| log::error!("[Harmony] openUserNewBrowserTab failed: {e}"))
+        .ok()
+}
+
+/// Whether the tab is at its start, where the start page shows over it.
+#[napi]
+pub fn browser_tab_at_start(tab_id: String) -> bool {
+    crate::browser::tab_at_start(&tab_id)
+}
+
+/// One-shot: true once after the user's New Tab, when the start page should take focus.
+#[napi]
+pub fn browser_take_start_focus(tab_id: String) -> bool {
+    crate::browser::take_start_focus(&tab_id)
+}
+
+/// The address field took focus: a later start-page focus claim is refused.
+#[napi]
+pub fn browser_address_bar_focused() {
+    crate::browser::address_bar_focused();
+}
+
+/// A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath, webTag}`; None when none is
+/// declared or it could not be made.
+#[napi]
+pub fn create_browser_start_page() -> Option<String> {
+    let page = crate::browser::create_start_page()
+        .inspect_err(|e| log::error!("[Harmony] createBrowserStartPage failed: {e}"))
+        .ok()??;
+    Some(
+        serde_json::json!({
+            "appId": page.appid,
+            "sessionId": page.session_id,
+            "pageInstanceId": page.page_instance_id,
+            "iconPath": page.icon_path,
+            "webTag": page.webtag,
+        })
+        .to_string(),
+    )
+}
+
+/// Whether the start page instance still lives; untitled is still alive.
+#[napi]
+pub fn browser_start_page_alive(appid: String, page_instance_id: String) -> bool {
+    crate::browser::start_page_alive(&appid, &page_instance_id)
+}
+
+/// The start page's title in the current language; empty once the instance is gone.
+#[napi]
+pub fn browser_start_page_title(appid: String, page_instance_id: String) -> String {
+    crate::browser::start_page_title(&appid, &page_instance_id).unwrap_or_default()
+}
+
 /// Sync the Rust-side active tab when switching to an already-live tab.
 #[napi]
 pub fn browser_tab_activate(tab_id: String) {

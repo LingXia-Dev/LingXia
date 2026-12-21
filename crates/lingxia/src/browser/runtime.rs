@@ -16,6 +16,34 @@ fn unavailable<T>() -> Result<T, lingxia_error::Error> {
 pub(crate) fn register_bundled_app() {
     #[cfg(feature = "browser-runtime")]
     lingxia_browser::register_bundled_app();
+    #[cfg(all(
+        feature = "browser-runtime",
+        any(target_os = "ios", target_os = "android", target_env = "ohos")
+    ))]
+    install_present_handler();
+}
+
+/// A tab the runtime asks to present (automation's `browser.open`, `present`) shows in the
+/// phone's browser as the host's own activation does. macOS and Windows install their own.
+#[cfg(all(
+    feature = "browser-runtime",
+    any(target_os = "ios", target_os = "android", target_env = "ohos")
+))]
+fn install_present_handler() {
+    lingxia_browser::set_tab_present_handler(std::sync::Arc::new(|tab_id| {
+        let tab_id = tab_id.to_string();
+        crate::spawn(async move {
+            use lingxia_platform::traits::links::Links;
+            let presented: crate::Result<()> = async {
+                crate::runtime::platform()?.activate_tab(&tab_id).await?;
+                Ok(())
+            }
+            .await;
+            if let Err(error) = presented {
+                log::warn!("failed to present browser tab {tab_id}: {error}");
+            }
+        });
+    }));
 }
 
 #[cfg(all(feature = "browser-runtime", not(feature = "browser-shell")))]
@@ -263,6 +291,19 @@ pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Er
 #[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn start_page_title(appid: &str, page_instance_id: &str) -> Option<String> {
     lxapp::try_get(appid)?.page_instance_title(page_instance_id)
+}
+
+/// Whether the start page instance still lives; a page with no title is still alive.
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
+pub(crate) fn start_page_alive(appid: &str, page_instance_id: &str) -> bool {
+    lxapp::try_get(appid).is_some_and(|app| app.page_instance_is_live(page_instance_id))
 }
 
 /// The address field took focus: a start page that has not claimed it yet leaves it there.

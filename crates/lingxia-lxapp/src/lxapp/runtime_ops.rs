@@ -376,7 +376,9 @@ pub fn dispose_page_instance(
         .ok_or_else(|| lingxia_error::Error::not_found(format!("page instance id: {}", id)))?;
     let app = super::runtime_registry::try_get(&page.appid())
         .ok_or_else(|| lingxia_error::Error::not_found(page.appid()))?;
-    app.dispose_page_instance(id, reason)
+    app.dispose_page_instance(id, reason)?;
+    app.release_start_page_hold();
+    Ok(())
 }
 
 pub fn dispose_page_instance_by_id(
