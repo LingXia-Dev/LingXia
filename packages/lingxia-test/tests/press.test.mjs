@@ -47,6 +47,18 @@ test("a click on a host that injects is a real tap at the receiver's window poin
   const [record] = report(attachments).cases;
   assert.equal(record.act_pressed, 1);
   assert.equal(record.act_dispatched, undefined);
+  assert.equal(world.gestureHost.settles, 1, "it returned once the page took the press");
+});
+
+test("a press the host loses on its way to the page fails, never counted pressed", async () => {
+  const { world } = touchWorld(onPage);
+  world.gestureHost.lost = true;
+  const { attachments } = installFakeHost(world);
+  lxTest("lost", (t) => t.app.view.testId("save").click({ timeout: 1_000 }));
+  await globalThis.__LINGXIA_TEST__.run();
+  const [record] = report(attachments).cases;
+  assert.equal(record.status, "failed");
+  assert.match(record.error.message, /the press never reached the page/);
 });
 
 test("a match the frame covers is refused as covered, and a press never lands", async () => {

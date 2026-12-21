@@ -12,6 +12,10 @@ export interface PressScope {
   /** The page (or feedback layer) the locator reads. */
   query(options: { css: string; index: number; page?: string }): Promise<QueryMatch>;
   hit(options: { css: string; index: number; page?: string; x: number; y: number }): Promise<PageHit>;
+  /** The GPU page's (or layer's) count of accepted pointer inputs. */
+  inputSeq(options: { page?: string }): Promise<number>;
+  /** Resolves once the page took an input past `after` and committed what it did. */
+  settle(options: { page?: string; after: number }): Promise<void>;
   /** The app page's gestures: they reach the window the page or layer is in. */
   gesture(): PageGesture;
   /** The app the locator belongs to; unknown skips the app check. */
@@ -88,7 +92,9 @@ export async function realPress(
   } catch (error) {
     if (errorCode(error) !== "E_NOT_SUPPORTED") throw error;
   }
-  if (receiver && !options.force) {
+  // The press reaches the page (or layer) the locator reads: it waits for the page to take it.
+  let reaches = false;
+  if (receiver) {
     const { kind, appId, pageInstanceId, label } = receiver.receiver;
     const wanted = scope.feedback ? "feedback" : "page";
     const sameNode = !hitNode || !receiver.node || receiver.node.identity === hitNode.identity;
@@ -97,7 +103,8 @@ export async function realPress(
     const app = scope.appId();
     // A host that cannot name the layer's app (iOS) answers for the one window it shows.
     const sameApp = app === undefined || appId === app || (scope.feedback && appId === undefined);
-    if (kind !== wanted || !sameApp || !samePage || !sameNode) {
+    reaches = kind === wanted && sameApp && samePage;
+    if (!options.force && (!reaches || !sameNode)) {
       const owner = appId && appId !== app ? ` of ${appId}` : !samePage && pageInstanceId ? ` #${pageInstanceId}` : "";
       const over = kind === wanted && sameApp && samePage && receiver.node ? nodeName(receiver.node) : `${kind} "${label}"${owner}`;
       throw refusal(`covered: ${css} is under ${over}`);
@@ -108,9 +115,13 @@ export async function realPress(
   // own target, which a host routes as it can.
   const at: [number, number] = receiver ? [receiver.windowPoint[0], receiver.windowPoint[1]] : [x, y];
   const on = receiver ? { window: true as const } : scope.feedback ? { feedback: true as const } : target;
+  // A semantic act returns once the page applied it; a real press waits for the same.
+  const settles = reaches && match.renderer === "gpu";
+  const after = settles ? await scope.inputSeq(target) : 0;
   for (let tap = 0; tap < options.taps; tap++) {
     await gesture.perform({ shape: { kind: "hold", at, durationMs: 0 }, input, ...on });
   }
+  if (settles) await scope.settle({ ...target, after });
   // A host whose dispatch answered the receiver pressed where a finger would, even where it
   // then hands the touch to the view it found (iOS).
   return receiver ? { kind: "pressed" } : { kind: "pressed", reason: "receiver_unsupported" };

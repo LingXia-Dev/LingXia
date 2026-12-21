@@ -1841,6 +1841,8 @@ export class LiveFixture implements Fixture {
     const scope: PressScope = {
       query: async (q) => this.noteRenderer(await page().query(q) as QueryMatch),
       hit: (q) => page().hit(q),
+      inputSeq: (q) => page().inputSeq(q),
+      settle: (q) => page().settle(q),
       gesture: press.gesture ?? (() => page().gesture),
       appId: press.appId ?? (() => undefined),
       ...(bound === undefined ? (press.current ? { current: press.current } : {}) : { bound }),

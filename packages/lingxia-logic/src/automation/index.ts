@@ -707,6 +707,14 @@ export interface PageHit {
   inside: boolean;
 }
 
+/** Options of `settle`: the input count read before the press. */
+export interface PageSettleOptions {
+  /** The page instance; the current page when absent. */
+  page?: string;
+  /** `inputSeq()` as read before the press. */
+  after: number;
+}
+
 /** Options of `fill`. */
 export interface PageFillOptions extends PageTypeOptions {
   /** Write without the in-viewport check; see `PageClickOptions.force`. */
@@ -1320,7 +1328,7 @@ export interface FeedbackState {
  * The window feedback layer: toasts and dialogs drawn over every page. With
  * no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`.
  */
-export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "hit" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
+export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "hit" | "inputSeq" | "settle" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
   /** Read the feedback layer's model state (`toast`, `dialog`, `blocksInput`, `focused`). */
   state(): Promise<FeedbackState>;
 };
@@ -1599,6 +1607,19 @@ export interface PageDriver {
    * @throws {E_NOT_SUPPORTED} A WebView page: its check is a DOM hit test.
    */
   hit(options: PageHitOptions): Promise<PageHit>;
+  /**
+   * How many pointer inputs a GPU page has accepted. A real press reads it before it taps,
+   * then waits on `settle`.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
+  inputSeq(options?: { page?: string }): Promise<number>;
+  /**
+   * Resolves once the GPU page took a pointer input past `after` and committed what it did,
+   * as a semantic act returns.
+   * @throws {E_TIMEOUT} No input reached the page (the press was lost), or it did not settle.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
+  settle(options: PageSettleOptions): Promise<void>;
   /**
    * Take keyboard focus from the element when it holds it; an editor hears its blur.
    * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.

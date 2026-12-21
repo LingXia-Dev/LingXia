@@ -253,6 +253,8 @@ export function createWorld(options = {}) {
       if (gestureHost.inputs.length === 0) throw Object.assign(new Error("E_NOT_SUPPORTED: no gestures"), { code: "E_NOT_SUPPORTED" });
       gestureCalls.push(structuredClone(options));
       gestureHost.onPerform?.(options);
+      // `gestureHost.lost` drops the touch before it reaches the page.
+      if (!gestureHost.lost) gestureHost.pointerSeq = (gestureHost.pointerSeq ?? 0) + 1;
       // A tap lands on the element under its point, as a finger's would.
       if (options.shape?.kind === "hold" && options.shape.durationMs === 0) {
         const [x, y] = options.shape.at;
@@ -336,6 +338,15 @@ export function createWorld(options = {}) {
       if (!target) throw Object.assign(new Error(`Element not found: ${css}`), { code: "E_NOT_FOUND", reason: "elementNotFound" });
       if (target.coveredBy) return { node: { identity: "cover", testId: target.coveredBy, tag: "view" }, inside: false };
       return { node: { identity: `node-${target.testId ?? "x"}`, ...(target.testId ? { testId: target.testId } : {}), tag: "button" }, inside: true };
+    },
+    async inputSeq() {
+      return gestureHost.pointerSeq ?? 0;
+    },
+    async settle({ after }) {
+      if ((gestureHost.pointerSeq ?? 0) <= after) {
+        throw Object.assign(new Error("E_TIMEOUT: the press never reached the page"), { code: "E_TIMEOUT" });
+      }
+      gestureHost.settles = (gestureHost.settles ?? 0) + 1;
     },
     async semanticAction({ css, index = 0, name, page: pageName }) {
       const target = queryAll(css, pageEntry("semanticAction", pageName))[index];

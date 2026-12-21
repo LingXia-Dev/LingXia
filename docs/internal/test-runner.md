@@ -174,7 +174,11 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   `covered:`. A host without `input_receiver` still presses, through the page target
   (`reason: receiver_unsupported`); `force` skips both checks but still presses. Only a host
   that injects nothing dispatches to the element (`act_dispatched`), as do `fill`,
-  `selectOption` and `performAction`. The run emits one `input_dispatch` diagnostic.
+  `selectOption` and `performAction`. The run emits one `input_dispatch` diagnostic. A press
+  the receiver gives to a GPU page (or the layer) returns as a semantic act does: it reads the
+  page's pointer-input count (`{op: "inputSeq"}`) before the tap, then `{op: "settle", after}`
+  waits until the count passed it and the frame its effects made is committed. No input within
+  300 ms is `E_TIMEOUT` "the press never reached the page": a host lost it.
 - **Display & locked screens**: runs keep the display awake on macOS and HarmonyOS. Before each
   test on macOS, a locked screen emits `screen_locked`, skips remaining cases, and marks the report
   partial. Hidden-page visibility and animation-frame checks run only during failure forensics under
