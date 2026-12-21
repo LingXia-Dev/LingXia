@@ -6,7 +6,8 @@
   "scripts": {
     "prepare": "lingxia-prepare",
     "build": "lingxia build",
-    "typecheck": "lingxia check"
+    "typecheck": "lingxia check",
+    "test": "node --experimental-strip-types --import ./tests/resolve.mjs --test tests/*.test.ts"
   },
   "dependencies": {
     "@lingxia/view": "file:../../../packages/lingxia-view",
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "@lingxia/logic": "file:../../../packages/lingxia-logic",
+    "@types/node": "^22.20.7",
     "typescript": "^5.7.2"
   },
   "license": "MIT"

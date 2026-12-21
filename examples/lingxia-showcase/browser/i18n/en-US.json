@@ -802,5 +802,177 @@
   "settings.about.commit": {
     "defaultMessage": "Commit",
     "description": "About card."
+  },
+  "start.title": {
+    "defaultMessage": "New Tab",
+    "description": "Browser start page and settings: start.title"
+  },
+  "start.search.label": {
+    "defaultMessage": "Search or enter address",
+    "description": "Browser start page and settings: start.search.label"
+  },
+  "start.search.placeholder": {
+    "defaultMessage": "Search or type a URL",
+    "description": "Browser start page and settings: start.search.placeholder"
+  },
+  "start.search.addressOnly": {
+    "defaultMessage": "Enter a web address",
+    "description": "Browser start page and settings: start.search.addressOnly"
+  },
+  "start.engine.label": {
+    "defaultMessage": "Search engine",
+    "description": "Browser start page and settings: start.engine.label"
+  },
+  "start.engine.manage": {
+    "defaultMessage": "Manage search engines…",
+    "description": "Browser start page and settings: start.engine.manage"
+  },
+  "start.pins": {
+    "defaultMessage": "Pinned",
+    "description": "Browser start page and settings: start.pins"
+  },
+  "start.pin.add": {
+    "defaultMessage": "Add site",
+    "description": "Browser start page and settings: start.pin.add"
+  },
+  "start.pin.full": {
+    "defaultMessage": "{max} pinned",
+    "description": "Browser start page and settings: start.pin.full"
+  },
+  "start.pin.name": {
+    "defaultMessage": "Name",
+    "description": "Browser start page and settings: start.pin.name"
+  },
+  "start.pin.url": {
+    "defaultMessage": "Address",
+    "description": "Browser start page and settings: start.pin.url"
+  },
+  "start.pin.unpin": {
+    "defaultMessage": "Unpin",
+    "description": "Browser start page and settings: start.pin.unpin"
+  },
+  "start.pin.rename": {
+    "defaultMessage": "Rename",
+    "description": "Browser start page and settings: start.pin.rename"
+  },
+  "start.pin.remove": {
+    "defaultMessage": "Remove bookmark",
+    "description": "Browser start page and settings: start.pin.remove"
+  },
+  "start.recent": {
+    "defaultMessage": "Recently visited",
+    "description": "Browser start page and settings: start.recent"
+  },
+  "start.recent.forget": {
+    "defaultMessage": "Remove from history",
+    "description": "Browser start page and settings: start.recent.forget"
+  },
+  "start.customize": {
+    "defaultMessage": "Customize",
+    "description": "Browser start page and settings: start.customize"
+  },
+  "start.background": {
+    "defaultMessage": "Background",
+    "description": "Browser start page and settings: start.background"
+  },
+  "start.background.choose": {
+    "defaultMessage": "Choose photo…",
+    "description": "Browser start page and settings: start.background.choose"
+  },
+  "start.background.remove": {
+    "defaultMessage": "Remove photo",
+    "description": "Browser start page and settings: start.background.remove"
+  },
+  "start.background.veil": {
+    "defaultMessage": "Dim photo",
+    "description": "Browser start page and settings: start.background.veil"
+  },
+  "start.problem.notAddress": {
+    "defaultMessage": "Enter a web address or words to search",
+    "description": "Browser start page and settings: start.problem.notAddress"
+  },
+  "start.problem.addressOnly": {
+    "defaultMessage": "Enter a web address",
+    "description": "Browser start page and settings: start.problem.addressOnly"
+  },
+  "start.problem.url": {
+    "defaultMessage": "Enter an address that starts with http:// or https://",
+    "description": "Browser start page and settings: start.problem.url"
+  },
+  "start.problem.pinsFull": {
+    "defaultMessage": "Up to {max} sites can be pinned. Unpin one first.",
+    "description": "Browser start page and settings: start.problem.pinsFull"
+  },
+  "start.problem.failed": {
+    "defaultMessage": "The site could not be added. Try again.",
+    "description": "Browser start page and settings: start.problem.failed"
+  },
+  "start.problem.photoTooLarge": {
+    "defaultMessage": "This photo is too large. Choose a smaller one.",
+    "description": "Browser start page and settings: start.problem.photoTooLarge"
+  },
+  "start.problem.photoUnreadable": {
+    "defaultMessage": "This photo could not be read. Choose another.",
+    "description": "Browser start page and settings: start.problem.photoUnreadable"
+  },
+  "settings.search": {
+    "defaultMessage": "Search engines",
+    "description": "Browser start page and settings: settings.search"
+  },
+  "settings.search.hint": {
+    "defaultMessage": "Words typed in the address bar or on a new tab search with the default engine.",
+    "description": "Browser start page and settings: settings.search.hint"
+  },
+  "settings.search.default": {
+    "defaultMessage": "Default",
+    "description": "Browser start page and settings: settings.search.default"
+  },
+  "settings.search.makeDefault": {
+    "defaultMessage": "Make default",
+    "description": "Browser start page and settings: settings.search.makeDefault"
+  },
+  "settings.search.remove": {
+    "defaultMessage": "Remove {name}",
+    "description": "Browser start page and settings: settings.search.remove"
+  },
+  "settings.search.add": {
+    "defaultMessage": "Add search engine",
+    "description": "Browser start page and settings: settings.search.add"
+  },
+  "settings.search.addHint": {
+    "defaultMessage": "Use %s where the search words go: https://example.com/search?q=%s",
+    "description": "Browser start page and settings: settings.search.addHint"
+  },
+  "settings.search.name": {
+    "defaultMessage": "Name",
+    "description": "Browser start page and settings: settings.search.name"
+  },
+  "settings.search.template": {
+    "defaultMessage": "Search address",
+    "description": "Browser start page and settings: settings.search.template"
+  },
+  "settings.search.none": {
+    "defaultMessage": "This app declares no search engines, so only web addresses open.",
+    "description": "Browser start page and settings: settings.search.none"
+  },
+  "settings.search.problem.template": {
+    "defaultMessage": "Use one %s in an https address, in its path or query.",
+    "description": "Browser start page and settings: settings.search.problem.template"
+  },
+  "settings.search.problem.name": {
+    "defaultMessage": "Enter a name of up to 64 characters.",
+    "description": "Browser start page and settings: settings.search.problem.name"
+  },
+  "settings.search.problem.full": {
+    "defaultMessage": "Up to 16 search engines can be added.",
+    "description": "Browser start page and settings: settings.search.problem.full"
+  },
+  "settings.startPage": {
+    "defaultMessage": "New tab background",
+    "description": "Browser start page and settings: settings.startPage"
+  },
+  "settings.startPage.hint": {
+    "defaultMessage": "A photo behind the new tab page, dimmed so its text stays readable.",
+    "description": "Browser start page and settings: settings.startPage.hint"
   }
 }

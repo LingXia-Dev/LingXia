@@ -10,6 +10,7 @@ import { MetadataList } from '@liulidesign/core/MetadataList';
 import { NavList } from '@liulidesign/core/NavList';
 import { RadioGroup } from '@liulidesign/core/RadioGroup';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
+import { Slider } from '@liulidesign/core/Slider';
 import { TextInput } from '@liulidesign/core/TextInput';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
@@ -101,8 +102,8 @@ function Settings({ data, actions }: View) {
     if (notice) toast.show({ message: notice.message, tone: notice.tone ?? 'success', id: 'settings' });
   };
 
-  const sections = (['appearance', 'downloads', 'privacy', 'proxy', 'about'] as const)
-    .filter((id) => (id !== 'proxy' || data.proxy) && (id !== 'privacy' || data.hasPrivacy));
+  const sections = (['appearance', 'search', 'downloads', 'privacy', 'proxy', 'about'] as const)
+    .filter((id) => (id !== 'proxy' || data.proxy) && (id !== 'privacy' || data.hasPrivacy) && (id !== 'search' || data.engines));
 
   return (
     <view className="grow min-h-0 flex-row">
@@ -146,7 +147,12 @@ function Settings({ data, actions }: View) {
                 />
                 {setLanguage.error ? <text role="alert" className="text-footnote text-danger">{t('settings.saveFailed')}</text> : null}
               </SettingsCard>
+              {data.startPage ? <StartBackgroundCard background={data.startPage} actions={actions} /> : null}
             </>
+          ) : null}
+
+          {data.section === 'search' && data.engines ? (
+            <SearchEnginesSection engines={data.engines} defaultId={data.defaultEngineId} actions={actions} />
           ) : null}
 
           {data.section === 'downloads' ? (
@@ -471,6 +477,108 @@ function ProxySection({ proxy, listFailure, now, actions }: {
             data-testid="settings-proxy-save-server"
           />
           {saveServer.error ? <text role="alert" className="text-footnote text-danger">{t('settings.proxy.failedHint')}</text> : null}
+        </view>
+      </SettingsCard>
+    </>
+  );
+}
+
+/** The new tab's photo and its dimming, as the start page's Customize panel sets them. */
+function StartBackgroundCard({ background, actions }: { background: NonNullable<Data['startPage']>; actions: View['actions'] }) {
+  const held = useLocal<number | null>(null);
+  const choose = useAction(actions.choosePhoto);
+  const remove = useAction(actions.removePhoto);
+  const setVeil = useAction(actions.setVeil);
+  const percent = Math.round((held.value ?? background.veil) * 100);
+  return (
+    <SettingsCard title={t('settings.startPage')} description={t('settings.startPage.hint')} testId="settings-start-background">
+      <view className="flex-row items-center gap-4">
+        {background.photo
+          ? <image src={background.photo} alt="" className="w-28 h-16 rounded-control object-cover" />
+          : <view className="w-28 h-16 rounded-control bg-text/4 items-center justify-center"><text className="text-footnote text-muted">—</text></view>}
+        <view className="flex-row flex-wrap gap-2">
+          <Button label={t('start.background.choose')} variant="secondary" startIcon="image" clickAction={() => choose.run()} data-testid="settings-start-background-choose" />
+          {background.photo ? <Button label={t('start.background.remove')} variant="ghost" clickAction={() => remove.run()} /> : null}
+        </view>
+      </view>
+      <Slider
+        label={t('start.background.veil')}
+        value={percent}
+        min={0}
+        max={80}
+        step={5}
+        valueLabel={`${percent}%`}
+        disabled={!background.photo}
+        onChange={(value) => held.set(value / 100)}
+        onChangeEnd={(value) => { void setVeil.run({ veil: value / 100 }).then(() => held.set(null)); }}
+        className="max-w-[420px]"
+        data-testid="settings-start-veil"
+      />
+    </SettingsCard>
+  );
+}
+
+type Engine = NonNullable<Data['engines']>[number];
+
+/** The engines: the default to choose, custom ones to remove, and a form to add one. */
+function SearchEnginesSection({ engines, defaultId, actions }: { engines: readonly Engine[]; defaultId: string | null; actions: View['actions'] }) {
+  const name = useLocal('');
+  const template = useLocal('');
+  const problem = useLocal<{ field: 'name' | 'template'; message: string } | null>(null);
+  const setDefault = useAction(actions.setDefaultEngine);
+  const remove = useAction(actions.removeEngine);
+  const add = useAction(actions.addEngine);
+  const save = async () => {
+    problem.set(null);
+    const result = await add.run({ name: name.value, template: template.value });
+    if (!result.ok) return;
+    if (result.value) { problem.set(result.value); return; }
+    name.set('');
+    template.set('');
+  };
+  const status = (field: 'name' | 'template') => (problem.value?.field === field ? { type: 'error' as const, message: problem.value.message } : undefined);
+  if (!engines.length) {
+    return <SettingsCard title={t('settings.search')} description={t('settings.search.none')} testId="settings-search"><view /></SettingsCard>;
+  }
+  return (
+    <>
+      <SettingsCard title={t('settings.search')} description={t('settings.search.hint')} testId="settings-search">
+        <RadioGroup
+          label={t('settings.search.default')}
+          labelHidden
+          value={defaultId ?? ''}
+          onChange={(id) => { void setDefault.run({ id }); }}
+          items={engines.map((engine) => ({ value: engine.id, label: engine.name, description: engine.template }))}
+          data-testid="settings-search-default"
+        />
+        {engines.some((engine) => !engine.declared) ? (
+          <view className="gap-1">
+            {engines.filter((engine) => !engine.declared).map((engine) => (
+              <view key={engine.id} className="flex-row items-center gap-2">
+                <text className="grow basis-0 min-w-0 text-body truncate">{engine.name}</text>
+                <IconButton label={t('settings.search.remove', { name: engine.name })} icon="delete" size="sm" onClick={() => { void remove.run({ id: engine.id }); }} data-testid={`settings-search-remove-${engine.id}`} />
+              </view>
+            ))}
+          </view>
+        ) : null}
+      </SettingsCard>
+      <SettingsCard title={t('settings.search.add')} description={t('settings.search.addHint')} testId="settings-search-add">
+        <view className="flex-row flex-wrap gap-3">
+          <TextInput label={t('settings.search.name')} bind={name} status={status('name')} className="w-48" data-testid="settings-search-name" />
+          <TextInput
+            label={t('settings.search.template')}
+            translate="no"
+            placeholder="https://example.com/search?q=%s"
+            autoCapitalize="none"
+            spellCheck={false}
+            bind={template}
+            status={status('template')}
+            className="grow basis-0 min-w-[240px]"
+            data-testid="settings-search-template"
+          />
+        </view>
+        <view className="flex-row">
+          <Button label={t('settings.search.add')} variant="secondary" startIcon="add" clickAction={save} data-testid="settings-search-add-save" />
         </view>
       </SettingsCard>
     </>

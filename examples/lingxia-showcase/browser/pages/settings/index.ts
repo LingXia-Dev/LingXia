@@ -5,6 +5,7 @@ import type {
   AutoSwitchRule,
   ClearBrowsingDataInput,
   DownloadSettingsResult,
+  EngineItem,
   PrivacyUsage,
   ProxyMode,
   ProxySettingsInput,
@@ -12,7 +13,7 @@ import type {
   SiteDataContext,
 } from '@lingxia/native';
 
-type Section = 'appearance' | 'downloads' | 'privacy' | 'proxy' | 'about';
+type Section = 'appearance' | 'search' | 'downloads' | 'privacy' | 'proxy' | 'about';
 /** A toast's text and tone, translated here: the View's `t` works only while rendering. */
 type Notice = { message: string; tone?: 'success' | 'warning' };
 type AppearancePreference = Parameters<typeof lx.control.preferences.appearance.set>[0];
@@ -43,9 +44,14 @@ interface SettingsData {
   /** The present, for "last updated". */
   now: string;
   appInfo: AppInfo | null;
+  /** The search engines; null where the routes do not exist, which hides the section. */
+  engines: EngineItem[] | null;
+  defaultEngineId: string | null;
+  /** The new tab's photo and its dimming; null where the start page routes do not exist. */
+  startPage: { photo: string | null; veil: number } | null;
 }
 
-const SECTIONS: readonly Section[] = ['appearance', 'downloads', 'privacy', 'proxy', 'about'];
+const SECTIONS: readonly Section[] = ['appearance', 'search', 'downloads', 'privacy', 'proxy', 'about'];
 const RULES_SETTLE_MS = 600;
 
 const initialData: SettingsData = {
@@ -61,7 +67,17 @@ const initialData: SettingsData = {
   listFailure: null,
   now: localDateTime(Date.now()),
   appInfo: null,
+  engines: null,
+  defaultEngineId: null,
+  startPage: null,
 };
+
+/** Why an engine was refused, in the user's words; the name is checked before it is sent. */
+function engineProblem(error: unknown): { field: 'name' | 'template'; message: string } {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === 'E_QUOTA') return { field: 'template', message: lx.app.t('settings.search.problem.full') };
+  return { field: 'template', message: lx.app.t('settings.search.problem.template') };
+}
 
 function proxyView(settings: ProxySettingsResult): ProxyView {
   const { gfwlistUpdatedAtMs, autoSwitchRules, ...rest } = settings;
@@ -179,6 +195,15 @@ export default definePage({
         // Proxy routes exist only where the local proxy runs; without them the section stays hidden.
         // The watch opens with the saved settings, then follows each change.
         page.native.proxy.watch(showProxy, { signal: page.signal });
+        page.native.searchEngines.watch((view) => {
+          page.update((d) => {
+            d.engines = view.items;
+            d.defaultEngineId = view.defaultId;
+          });
+        }, { signal: page.signal });
+        page.native.startPage.watchBackground((background) => {
+          page.update((d) => { d.startPage = { photo: background.url ?? null, veil: background.veil }; });
+        }, { signal: page.signal });
 
         const [info, download, site]: [AppInfo | null, DownloadSettingsResult | null, SiteDataContext | null] = await Promise.all([
           page.native.app.getInfo().catch(() => null),
@@ -268,6 +293,33 @@ export default definePage({
             if (url.trim() && url.trim() !== page.data.proxy?.gfwlistSourceUrl) await saveProxy({ gfwlistSourceUrl: url.trim() });
             await downloadRules();
           });
+        },
+        async setDefaultEngine({ id }: { id: string }) {
+          const { defaultId } = await page.native.searchEngines.setDefault({ id });
+          page.update((d) => { d.defaultEngineId = defaultId; });
+        },
+        async removeEngine({ id }: { id: string }) {
+          await page.native.searchEngines.remove({ id });
+        },
+        /** Adds a custom engine; a refused one answers which field and why, and the form keeps its input. */
+        async addEngine({ name, template }: { name: string; template: string }): Promise<{ field: 'name' | 'template'; message: string } | null> {
+          const length = [...name.trim()].length;
+          if (length < 1 || length > 64) return { field: 'name', message: lx.app.t('settings.search.problem.name') };
+          try {
+            await page.native.searchEngines.add({ name: name.trim(), template: template.trim() });
+            return null;
+          } catch (error) {
+            return engineProblem(error);
+          }
+        },
+        async choosePhoto() {
+          await page.native.startPage.chooseBackground();
+        },
+        async removePhoto() {
+          await page.native.startPage.clearBackground();
+        },
+        async setVeil({ veil }: { veil: number }) {
+          await page.native.startPage.setVeil({ veil });
         },
         async openHistory() {
           await lx.nav.go({ page: 'history' });

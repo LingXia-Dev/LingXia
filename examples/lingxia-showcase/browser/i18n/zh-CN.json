@@ -802,5 +802,177 @@
   "settings.about.commit": {
     "defaultMessage": "提交",
     "description": "About card."
+  },
+  "start.title": {
+    "defaultMessage": "新标签页",
+    "description": "Browser start page and settings: start.title"
+  },
+  "start.search.label": {
+    "defaultMessage": "搜索或输入网址",
+    "description": "Browser start page and settings: start.search.label"
+  },
+  "start.search.placeholder": {
+    "defaultMessage": "搜索或输入网址",
+    "description": "Browser start page and settings: start.search.placeholder"
+  },
+  "start.search.addressOnly": {
+    "defaultMessage": "输入网址",
+    "description": "Browser start page and settings: start.search.addressOnly"
+  },
+  "start.engine.label": {
+    "defaultMessage": "搜索引擎",
+    "description": "Browser start page and settings: start.engine.label"
+  },
+  "start.engine.manage": {
+    "defaultMessage": "管理搜索引擎…",
+    "description": "Browser start page and settings: start.engine.manage"
+  },
+  "start.pins": {
+    "defaultMessage": "已固定",
+    "description": "Browser start page and settings: start.pins"
+  },
+  "start.pin.add": {
+    "defaultMessage": "添加网站",
+    "description": "Browser start page and settings: start.pin.add"
+  },
+  "start.pin.full": {
+    "defaultMessage": "已固定 {max} 个",
+    "description": "Browser start page and settings: start.pin.full"
+  },
+  "start.pin.name": {
+    "defaultMessage": "名称",
+    "description": "Browser start page and settings: start.pin.name"
+  },
+  "start.pin.url": {
+    "defaultMessage": "网址",
+    "description": "Browser start page and settings: start.pin.url"
+  },
+  "start.pin.unpin": {
+    "defaultMessage": "取消固定",
+    "description": "Browser start page and settings: start.pin.unpin"
+  },
+  "start.pin.rename": {
+    "defaultMessage": "重命名",
+    "description": "Browser start page and settings: start.pin.rename"
+  },
+  "start.pin.remove": {
+    "defaultMessage": "删除书签",
+    "description": "Browser start page and settings: start.pin.remove"
+  },
+  "start.recent": {
+    "defaultMessage": "最近访问",
+    "description": "Browser start page and settings: start.recent"
+  },
+  "start.recent.forget": {
+    "defaultMessage": "从历史记录中删除",
+    "description": "Browser start page and settings: start.recent.forget"
+  },
+  "start.customize": {
+    "defaultMessage": "自定义",
+    "description": "Browser start page and settings: start.customize"
+  },
+  "start.background": {
+    "defaultMessage": "背景",
+    "description": "Browser start page and settings: start.background"
+  },
+  "start.background.choose": {
+    "defaultMessage": "选择照片…",
+    "description": "Browser start page and settings: start.background.choose"
+  },
+  "start.background.remove": {
+    "defaultMessage": "移除照片",
+    "description": "Browser start page and settings: start.background.remove"
+  },
+  "start.background.veil": {
+    "defaultMessage": "照片调暗",
+    "description": "Browser start page and settings: start.background.veil"
+  },
+  "start.problem.notAddress": {
+    "defaultMessage": "请输入网址或要搜索的内容",
+    "description": "Browser start page and settings: start.problem.notAddress"
+  },
+  "start.problem.addressOnly": {
+    "defaultMessage": "请输入网址",
+    "description": "Browser start page and settings: start.problem.addressOnly"
+  },
+  "start.problem.url": {
+    "defaultMessage": "请输入以 http:// 或 https:// 开头的网址",
+    "description": "Browser start page and settings: start.problem.url"
+  },
+  "start.problem.pinsFull": {
+    "defaultMessage": "最多可固定 {max} 个网站，请先取消固定一个。",
+    "description": "Browser start page and settings: start.problem.pinsFull"
+  },
+  "start.problem.failed": {
+    "defaultMessage": "无法添加该网站，请重试。",
+    "description": "Browser start page and settings: start.problem.failed"
+  },
+  "start.problem.photoTooLarge": {
+    "defaultMessage": "照片太大，请选择较小的照片。",
+    "description": "Browser start page and settings: start.problem.photoTooLarge"
+  },
+  "start.problem.photoUnreadable": {
+    "defaultMessage": "无法读取该照片，请选择其他照片。",
+    "description": "Browser start page and settings: start.problem.photoUnreadable"
+  },
+  "settings.search": {
+    "defaultMessage": "搜索引擎",
+    "description": "Browser start page and settings: settings.search"
+  },
+  "settings.search.hint": {
+    "defaultMessage": "在地址栏或新标签页中输入的文字会使用默认引擎搜索。",
+    "description": "Browser start page and settings: settings.search.hint"
+  },
+  "settings.search.default": {
+    "defaultMessage": "默认",
+    "description": "Browser start page and settings: settings.search.default"
+  },
+  "settings.search.makeDefault": {
+    "defaultMessage": "设为默认",
+    "description": "Browser start page and settings: settings.search.makeDefault"
+  },
+  "settings.search.remove": {
+    "defaultMessage": "删除 {name}",
+    "description": "Browser start page and settings: settings.search.remove"
+  },
+  "settings.search.add": {
+    "defaultMessage": "添加搜索引擎",
+    "description": "Browser start page and settings: settings.search.add"
+  },
+  "settings.search.addHint": {
+    "defaultMessage": "在搜索词的位置写 %s：https://example.com/search?q=%s",
+    "description": "Browser start page and settings: settings.search.addHint"
+  },
+  "settings.search.name": {
+    "defaultMessage": "名称",
+    "description": "Browser start page and settings: settings.search.name"
+  },
+  "settings.search.template": {
+    "defaultMessage": "搜索地址",
+    "description": "Browser start page and settings: settings.search.template"
+  },
+  "settings.search.none": {
+    "defaultMessage": "此应用未声明搜索引擎，只能打开网址。",
+    "description": "Browser start page and settings: settings.search.none"
+  },
+  "settings.search.problem.template": {
+    "defaultMessage": "请在 https 地址的路径或查询中使用一个 %s。",
+    "description": "Browser start page and settings: settings.search.problem.template"
+  },
+  "settings.search.problem.name": {
+    "defaultMessage": "请输入不超过 64 个字符的名称。",
+    "description": "Browser start page and settings: settings.search.problem.name"
+  },
+  "settings.search.problem.full": {
+    "defaultMessage": "最多可添加 16 个搜索引擎。",
+    "description": "Browser start page and settings: settings.search.problem.full"
+  },
+  "settings.startPage": {
+    "defaultMessage": "新标签页背景",
+    "description": "Browser start page and settings: settings.startPage"
+  },
+  "settings.startPage.hint": {
+    "defaultMessage": "显示在新标签页后面的照片，会调暗以便文字清晰可读。",
+    "description": "Browser start page and settings: settings.startPage.hint"
   }
 }

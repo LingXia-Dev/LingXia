@@ -100,6 +100,10 @@ fn settings_required_routes() -> Vec<&'static str> {
         "searchEngines.remove",
         "searchEngines.setDefault",
         "searchEngines.watch",
+        "startPage.chooseBackground",
+        "startPage.clearBackground",
+        "startPage.setVeil",
+        "startPage.watchBackground",
     ];
     #[cfg(feature = "proxy")]
     let routes = {

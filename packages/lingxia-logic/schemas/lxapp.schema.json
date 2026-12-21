@@ -22,6 +22,18 @@
       "$ref": "#/$defs/AppearancePreference",
       "default": "auto"
     },
+    "browser": {
+      "description": "The in-app browser's web UI only: its start page. Any other lxapp's is ignored.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LxAppBrowserConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "entry": {
       "description": "The page the lxapp opens first, by name; else the first tab, else `home`.",
       "type": "string"
@@ -125,6 +137,24 @@
         "dark"
       ]
     },
+    "BrowserStartPage": {
+      "type": "object",
+      "properties": {
+        "icon": {
+          "description": "A file of this lxapp: an SVG drawn as a tinted template, or a PNG drawn as is.",
+          "type": "string"
+        },
+        "page": {
+          "description": "A page name of this lxapp.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "icon"
+      ]
+    },
     "ExtensionNeed": {
       "description": "One `nativeExtensions` entry: `\"1.2\"` for every host, or\n`{ \"version\": \"1.2\", \"on\": [\"desktop\"] }` for an extension only those hosts must link.",
       "anyOf": [
@@ -162,6 +192,25 @@
           ]
         }
       ]
+    },
+    "LxAppBrowserConfig": {
+      "description": "lxapp.json `browser`, honoured only for the browser's control-surface session.",
+      "type": "object",
+      "properties": {
+        "startPage": {
+          "description": "What a new tab shows: a GPU page of this lxapp, and the tab's icon.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BrowserStartPage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
     },
     "LxAppLogicEntry": {
       "description": "App config from lxapp.json",

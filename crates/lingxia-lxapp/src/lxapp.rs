@@ -39,6 +39,46 @@ pub mod config;
 pub mod data_profile;
 pub mod host_class;
 use config::{LxAppConfig, LxAppLogicEntry, LxAppPageEntry};
+
+fn honoured_start_page(
+    class: AppSessionClass,
+    declared: Option<config::BrowserStartPage>,
+    appid: &str,
+) -> Option<config::BrowserStartPage> {
+    let declared = declared?;
+    if class == AppSessionClass::ControlSurface {
+        return Some(declared);
+    }
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    if !LOGGED.swap(true, Ordering::Relaxed) {
+        crate::warn!(
+            "{appid}: lxapp.json `browser` is read only for the browser's own web UI; ignored"
+        );
+    }
+    None
+}
+
+#[cfg(test)]
+mod start_page_tests {
+    use super::*;
+
+    #[test]
+    fn a_start_page_is_honoured_only_for_a_control_surface() {
+        let declared = || {
+            Some(config::BrowserStartPage {
+                page: "start".into(),
+                icon: "public/start-page.svg".into(),
+            })
+        };
+        assert_eq!(
+            honoured_start_page(AppSessionClass::ControlSurface, declared(), "a"),
+            declared()
+        );
+        for class in [AppSessionClass::ControlApp, AppSessionClass::StandardApp] {
+            assert_eq!(honoured_start_page(class, declared(), "a"), None);
+        }
+    }
+}
 mod content;
 pub mod device_region;
 mod display_language;
@@ -2210,6 +2250,13 @@ impl LxApp {
     /// update when the lxapp subscribes no `lx.app.update.pending.watch`.
     pub fn update_prompt_enabled(&self) -> bool {
         self.config().update_prompt()
+    }
+
+    /// lxapp.json `browser.startPage`, honoured only for a control-surface session; elsewhere
+    /// it is ignored and logged once.
+    pub fn browser_start_page(&self) -> Option<config::BrowserStartPage> {
+        let declared = self.config().browser_start_page();
+        honoured_start_page(self.app_session_class, declared, &self.appid)
     }
 
     pub fn page_entries(&self) -> Vec<LxAppRuntimePageInfo> {

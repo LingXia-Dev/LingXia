@@ -1,7 +1,7 @@
 {
   "appId": "app.lingxia.browser",
   "appName": "LingXia Browser",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "minRuntime": "0.32.0",
   "entry": "bookmarks",
   "languages": [
@@ -11,5 +11,8 @@
   "logic": true,
   "update": {
     "prompt": false
+  },
+  "browser": {
+    "startPage": { "page": "start", "icon": "public/start-page.svg" }
   }
 }

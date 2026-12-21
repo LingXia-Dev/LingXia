@@ -44,10 +44,11 @@ impl Project {
             }
             let manifest = source_manifest(project_root, "lxapp.json")?;
             validate_lxapp_manifest(&manifest)?;
-            crate::lxapp::renderer::lxapp_renderer(project_root)?;
+            let renderer = crate::lxapp::renderer::lxapp_renderer(project_root)?;
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let page_names = resolve_page_names(&manifest);
+            validate_browser_declaration(project_root, &manifest, renderer)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let version = non_empty_str(manifest.get("version"), "version in lxapp.json")?;
             let package_name = read_package_name(project_root)?;
@@ -117,6 +118,7 @@ const LXAPP_KEYS: &[&str] = &[
     "languages",
     "maxTextScale",
     "update",
+    "browser",
 ];
 
 fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
@@ -144,6 +146,89 @@ fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The id of the in-app browser's web UI, the one lxapp that may declare `browser`.
+const BROWSER_APP_ID: &str = "app.lingxia.browser";
+
+/// lxapp.json `browser.startPage`: only the browser's web UI declares it, naming one of its GPU
+/// pages and an SVG or PNG file of its own.
+fn validate_browser_declaration(
+    root: &Path,
+    manifest: &Value,
+    renderer: crate::lxapp::renderer::Renderer,
+) -> Result<()> {
+    let Some(browser) = manifest.get("browser") else {
+        return Ok(());
+    };
+    let app_id = manifest.get("appId").and_then(Value::as_str).unwrap_or("");
+    if app_id != BROWSER_APP_ID {
+        return Err(anyhow!(
+            "lxapp.json browser: only {BROWSER_APP_ID}, the in-app browser's web UI, declares it"
+        ));
+    }
+    let browser = browser
+        .as_object()
+        .ok_or_else(|| anyhow!("lxapp.json browser: expected an object"))?;
+    reject_unknown_fields(browser, &["startPage"], "lxapp.json browser")?;
+    let Some(start_page) = browser.get("startPage") else {
+        return Ok(());
+    };
+    let start_page = start_page
+        .as_object()
+        .ok_or_else(|| anyhow!("lxapp.json browser.startPage: expected an object"))?;
+    reject_unknown_fields(
+        start_page,
+        &["page", "icon"],
+        "lxapp.json browser.startPage",
+    )?;
+    let field = |name: &str| {
+        start_page
+            .get(name)
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| anyhow!("lxapp.json browser.startPage.{name}: expected a string"))
+    };
+    let page = field("page")?;
+    if !resolve_page_names(manifest).iter().any(|name| name == page) {
+        return Err(anyhow!(
+            "lxapp.json browser.startPage.page: '{page}' is not a page of this lxapp"
+        ));
+    }
+    if renderer != crate::lxapp::renderer::Renderer::Gpu {
+        return Err(anyhow!(
+            "lxapp.json browser.startPage.page: the start page is a GPU page; this lxapp renders with WebView"
+        ));
+    }
+    let icon = field("icon")?;
+    let relative = Path::new(icon);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err(anyhow!(
+            "lxapp.json browser.startPage.icon: '{icon}' must be a path inside the lxapp"
+        ));
+    }
+    let bytes = fs::read(root.join(relative))
+        .map_err(|_| anyhow!("lxapp.json browser.startPage.icon: no file at '{icon}'"))?;
+    let extension = relative
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    let is_svg = || {
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_ascii_lowercase();
+        head.contains("<svg")
+    };
+    let is_png = || bytes.starts_with(b"\x89PNG\r\n\x1a\n");
+    match extension.as_deref() {
+        Some("svg") if is_svg() => Ok(()),
+        Some("png") if is_png() => Ok(()),
+        _ => Err(anyhow!(
+            "lxapp.json browser.startPage.icon: '{icon}' must be an SVG or PNG file"
+        )),
+    }
 }
 
 fn validate_plugin_id(id: &str, field: &str) -> Result<()> {
@@ -536,6 +621,106 @@ fn non_empty_str(value: Option<&Value>, field: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_browser_web_ui_declares_a_gpu_start_page_with_an_svg_or_png_icon() {
+        use super::validate_browser_declaration;
+        use crate::lxapp::renderer::Renderer;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("public")).unwrap();
+        std::fs::write(
+            root.path().join("public/start.svg"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join("public/start.png"),
+            b"\x89PNG\r\n\x1a\n....",
+        )
+        .unwrap();
+        std::fs::write(root.path().join("public/fake.png"), "<svg/>").unwrap();
+        std::fs::write(root.path().join("public/start.jpg"), b"\xff\xd8\xff").unwrap();
+        let manifest = |app_id: &str, start_page: serde_json::Value| {
+            serde_json::json!({
+                "appId": app_id,
+                "version": "1.0.0",
+                "pages": [{ "name": "start", "path": "pages/start/index.tsx" }],
+                "browser": { "startPage": start_page },
+            })
+        };
+        let check = |app_id: &str, start_page: serde_json::Value, renderer| {
+            validate_browser_declaration(root.path(), &manifest(app_id, start_page), renderer)
+                .map_err(|error| error.to_string())
+        };
+        let declared = |icon: &str| serde_json::json!({ "page": "start", "icon": icon });
+        for icon in ["public/start.svg", "public/start.png"] {
+            assert_eq!(
+                check("app.lingxia.browser", declared(icon), Renderer::Gpu),
+                Ok(())
+            );
+        }
+        let none = serde_json::json!({ "appId": "demo", "version": "1.0.0" });
+        assert!(validate_browser_declaration(root.path(), &none, Renderer::Webview).is_ok());
+        for (app_id, start_page, renderer, expected) in [
+            (
+                "demo",
+                declared("public/start.svg"),
+                Renderer::Gpu,
+                "only app.lingxia.browser",
+            ),
+            (
+                "app.lingxia.browser",
+                serde_json::json!({ "page": "missing", "icon": "public/start.svg" }),
+                Renderer::Gpu,
+                "'missing' is not a page",
+            ),
+            (
+                "app.lingxia.browser",
+                declared("public/start.svg"),
+                Renderer::Webview,
+                "GPU page",
+            ),
+            (
+                "app.lingxia.browser",
+                declared("public/none.svg"),
+                Renderer::Gpu,
+                "no file",
+            ),
+            (
+                "app.lingxia.browser",
+                declared("public/start.jpg"),
+                Renderer::Gpu,
+                "SVG or PNG",
+            ),
+            (
+                "app.lingxia.browser",
+                declared("public/fake.png"),
+                Renderer::Gpu,
+                "SVG or PNG",
+            ),
+            (
+                "app.lingxia.browser",
+                declared("../outside.svg"),
+                Renderer::Gpu,
+                "inside the lxapp",
+            ),
+            (
+                "app.lingxia.browser",
+                serde_json::json!({ "page": "start" }),
+                Renderer::Gpu,
+                "browser.startPage.icon",
+            ),
+            (
+                "app.lingxia.browser",
+                serde_json::json!({ "page": "start", "icon": "public/start.svg", "placement": "x" }),
+                Renderer::Gpu,
+                "placement",
+            ),
+        ] {
+            let error = check(app_id, start_page.clone(), renderer).unwrap_err();
+            assert!(error.contains(expected), "{start_page}: {error}");
+        }
+    }
+
     #[test]
     fn localized_text_names_a_catalogue_key() {
         use super::validate_localized_text;

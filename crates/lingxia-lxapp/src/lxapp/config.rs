@@ -167,6 +167,32 @@ pub(crate) struct LxAppConfig {
     /// How a downloaded update of this lxapp reaches the user.
     #[serde(default)]
     pub(crate) update: LxAppUpdateConfig,
+
+    /// The in-app browser's web UI only: its start page. Any other lxapp's is ignored.
+    // Unparsed here, so a bad declaration is ignored rather than failing the load.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<LxAppBrowserConfig>"))]
+    pub(crate) browser: Option<serde_json::Value>,
+}
+
+/// lxapp.json `browser`, honoured only for the browser's control-surface session.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LxAppBrowserConfig {
+    /// What a new tab shows: a GPU page of this lxapp, and the tab's icon.
+    #[serde(default)]
+    pub start_page: Option<BrowserStartPage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct BrowserStartPage {
+    /// A page name of this lxapp.
+    pub page: String,
+    /// A file of this lxapp: an SVG drawn as a tinted template, or a PNG drawn as is.
+    pub icon: String,
 }
 
 /// lxapp.json `update`.
@@ -324,6 +350,16 @@ impl LxAppConfig {
 
     pub(crate) fn update_prompt(&self) -> bool {
         self.update.prompt
+    }
+
+    /// The declared start page, when `browser` parses and names a page of this lxapp.
+    pub(crate) fn browser_start_page(&self) -> Option<BrowserStartPage> {
+        let declared: LxAppBrowserConfig = serde_json::from_value(self.browser.clone()?).ok()?;
+        let start_page = declared.start_page?;
+        self.pages
+            .iter()
+            .any(|entry| entry.name == start_page.page)
+            .then_some(start_page)
     }
 
     pub fn logic_entry(&self) -> Option<String> {
@@ -643,6 +679,42 @@ mod tests {
     fn initial_route_is_empty_when_pages_are_empty() {
         let config = LxAppConfig::default();
         assert_eq!(config.get_initial_route(), "");
+    }
+
+    #[test]
+    fn a_browser_declaration_never_fails_the_load_and_names_a_page_of_the_lxapp() {
+        use super::BrowserStartPage;
+        let config = |browser: serde_json::Value| {
+            LxAppConfig::from_value(serde_json::json!({
+                "appId": "demo",
+                "version": "1.0.0",
+                "pages": [{"name":"start","path":"pages/start/index.tsx"}],
+                "browser": browser,
+            }))
+            .expect("a browser declaration never fails the load")
+        };
+        let declared = config(serde_json::json!({
+            "startPage": { "page": "start", "icon": "public/start-page.svg" }
+        }));
+        assert_eq!(
+            declared.browser_start_page(),
+            Some(BrowserStartPage {
+                page: "start".into(),
+                icon: "public/start-page.svg".into()
+            })
+        );
+        for ignored in [
+            serde_json::json!({ "startPage": { "page": "missing", "icon": "a.svg" } }),
+            serde_json::json!({ "startPage": { "page": "start" } }),
+            serde_json::json!({ "startPage": "start" }),
+            serde_json::json!({ "other": true }),
+        ] {
+            assert_eq!(
+                config(ignored.clone()).browser_start_page(),
+                None,
+                "{ignored}"
+            );
+        }
     }
 
     #[test]
