@@ -52,6 +52,93 @@ internal object LxAppGesture {
         JSONObject().put("error", e.message ?: e.toString()).toString()
     }
 
+    /** Where [webtag]'s page sits in the window, `{x, y}` in window points; the window itself is at 0, 0. */
+    @JvmStatic
+    fun windowFrame(appId: String, webtag: String): String = try {
+        onMain {
+            val activity = presenting(appId)
+            val (x, y, density) = origin(appId, webtag)
+            val window = IntArray(2).also { activity.window.decorView.getLocationOnScreen(it) }
+            JSONObject().put("x", ((x - window[0]) / density).toDouble()).put("y", ((y - window[1]) / density).toDouble())
+        }.toString()
+    } catch (e: Throwable) {
+        JSONObject().put("error", e.message ?: e.toString()).toString()
+    }
+
+    /**
+     * Who takes a touch at `{x, y}` (page CSS pixels of [webtag]'s page, or window points), chosen
+     * as [dispatch] sends it: the blocking overlay's window if one is up, else the activity's, down
+     * the topmost shown child under the point that handles touches. `{windowPoint, receiver,
+     * localPoint?}`, receiver tagged by `kind`.
+     */
+    @JvmStatic
+    fun receiver(appId: String, webtag: String, request: String): String = try {
+        val at = JSONObject(request)
+        onMain {
+            val activity = presenting(appId)
+            val (originX, originY, density) = origin(appId, webtag)
+            val sx = originX + at.getDouble("x").toFloat() * density
+            val sy = originY + at.getDouble("y").toFloat() * density
+            val decor = activity.window.decorView
+            val window = IntArray(2).also { decor.getLocationOnScreen(it) }
+            val out = JSONObject().put("windowPoint", JSONArray()
+                .put(((sx - window[0]) / density).toDouble()).put(((sy - window[1]) / density).toDouble()))
+            fun local(view: View): JSONArray {
+                val o = IntArray(2).also { view.getLocationOnScreen(it) }
+                return JSONArray().put(((sx - o[0]) / density).toDouble()).put(((sy - o[1]) / density).toDouble())
+            }
+            val overlay = com.lingxia.lxapp.GpuOverlays.touchTarget(activity)
+            if (overlay != null) {
+                if (!within(overlay, sx, sy)) throw IllegalStateException("the point is outside the app's window")
+                return@onMain out.put("receiver", JSONObject().put("kind", "feedback").put("label", "feedback layer"))
+                    .put("localPoint", local(overlay))
+            }
+            // A system window (a permission sheet, an alert) holds focus over ours and takes the touch.
+            if (!activity.hasWindowFocus()) {
+                return@onMain out.put("receiver", JSONObject().put("kind", "system").put("label", "a window over the app"))
+            }
+            val hit = hit(decor, sx, sy)
+                ?: return@onMain out.put("receiver", JSONObject().put("kind", "other").put("label", "nothing takes the touch"))
+            var view: View? = hit
+            while (view != null) {
+                when {
+                    view is com.lingxia.lxapp.GpuPage -> return@onMain out.put("receiver", JSONObject()
+                        .put("kind", "page").put("app_id", view.getAppId())
+                        .put("page_instance_id", view.getPageInstanceId()).put("label", "GPU page"))
+                        .put("localPoint", local(view))
+                    view is com.lingxia.lxapp.WebPage ->
+                        return@onMain out.put("receiver", JSONObject().put("kind", "other").put("label", "WebView page"))
+                    view.javaClass.simpleName in CHROME ->
+                        return@onMain out.put("receiver", JSONObject().put("kind", "chrome").put("label", view.javaClass.simpleName))
+                }
+                view = view.parent as? View
+            }
+            out.put("receiver", JSONObject().put("kind", "other").put("label", "${hit.javaClass.simpleName} in the window"))
+        }.toString()
+    } catch (e: Throwable) {
+        JSONObject().put("error", e.message ?: e.toString()).toString()
+    }
+
+    private val CHROME = setOf("TabBar", "NavigationBar", "CapsuleButton")
+
+    private fun within(view: View, sx: Float, sy: Float): Boolean {
+        val o = IntArray(2).also { view.getLocationOnScreen(it) }
+        return sx >= o[0] && sy >= o[1] && sx < o[0] + view.width && sy < o[1] + view.height
+    }
+
+    /** The view a down at screen point (sx, sy) ends in: the topmost shown child that handles it, else the group. */
+    private fun hit(view: View, sx: Float, sy: Float): View? {
+        if (!view.isShown || !within(view, sx, sy)) return null
+        if (view is com.lingxia.lxapp.GpuPage || view is com.lingxia.lxapp.WebPage) return view
+        if (view is ViewGroup) {
+            val children = (0 until view.childCount).map { view.getChildAt(it) }
+            for (child in children.withIndex().sortedWith(compareBy({ -it.value.z }, { -it.index })).map { it.value }) {
+                hit(child, sx, sy)?.let { return it }
+            }
+        }
+        return if (view.isClickable || view.isLongClickable) view else null
+    }
+
     /** The on-screen part of the page (or window) as `{left, top, width, height}` in its own points. */
     @JvmStatic
     fun viewport(appId: String, webtag: String): String = try {

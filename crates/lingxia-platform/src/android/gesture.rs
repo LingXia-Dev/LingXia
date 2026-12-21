@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use super::{Platform, with_env};
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
-    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, NativeGesture,
-    PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
+    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, InputReceiver,
+    NativeGesture, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
 };
 use lingxia_error::Error;
 
@@ -184,6 +184,14 @@ fn wheel(
     Ok(result(GestureInput::Mouse, &reply))
 }
 
+/// The presented lxapp and page a target names; empty for the window.
+fn target_ids(target: GestureTarget) -> (String, String) {
+    match target {
+        GestureTarget::Page { app_id, webtag, .. } => (app_id, webtag),
+        GestureTarget::Window { .. } => (String::new(), String::new()),
+    }
+}
+
 fn result(input: GestureInput, reply: &Value) -> AppGestureResult {
     AppGestureResult {
         input,
@@ -220,10 +228,7 @@ impl NativeGesture for Platform {
     }
 
     async fn gesture_viewport(&self, target: GestureTarget) -> Result<[f64; 4], Error> {
-        let (app_id, webtag) = match target {
-            GestureTarget::Page { app_id, webtag, .. } => (app_id, webtag),
-            GestureTarget::Window { .. } => (String::new(), String::new()),
-        };
+        let (app_id, webtag) = target_ids(target);
         let reply = blocking(move || call("viewport", [&app_id, &webtag, ""], false)).await?;
         let field = |name: &str| reply[name].as_f64().unwrap_or(0.0);
         Ok([field("left"), field("top"), field("width"), field("height")])
@@ -265,10 +270,56 @@ impl NativeGesture for Platform {
         true
     }
 
-    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
-        Err(Error::not_supported(
-            "Android does not map page points into a window".to_string(),
-        ))
+    // Page CSS pixels are dp, as window points are: only the origin differs.
+    async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
+        let (app_id, webtag) = target_ids(target);
+        let reply = blocking(move || call("windowFrame", [&app_id, &webtag, ""], false)).await?;
+        Ok(WindowFrame {
+            window_id: "main".to_string(),
+            origin: [
+                reply["x"].as_f64().unwrap_or(0.0),
+                reply["y"].as_f64().unwrap_or(0.0),
+            ],
+            scale: [1.0, 1.0],
+        })
+    }
+
+    async fn input_receiver(
+        &self,
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> Result<InputReceiver, Error> {
+        let (app_id, webtag) = target_ids(target);
+        let request = json!({ "x": at[0], "y": at[1] }).to_string();
+        // Focus leaves the activity briefly around an accessibility action or a closing
+        // sheet; only a window still holding it after a moment takes the touch.
+        let mut reply = Value::Null;
+        for attempt in 0..4 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            }
+            let (app_id, webtag, request) = (app_id.clone(), webtag.clone(), request.clone());
+            reply = blocking(move || call("receiver", [&app_id, &webtag, &request], true)).await?;
+            if reply["receiver"]["kind"] != "system" {
+                break;
+            }
+        }
+        let point = |name: &str| -> Option<[f64; 2]> {
+            let p = reply[name].as_array()?;
+            Some([p.first()?.as_f64()?, p.get(1)?.as_f64()?])
+        };
+        let mut receiver = reply["receiver"].clone();
+        // An empty instance id is a GPU view of no page, which no locator addresses.
+        if receiver["kind"] == "page" && receiver["page_instance_id"].as_str() == Some("") {
+            receiver = json!({ "kind": "other", "label": "a GPU view of no page" });
+        }
+        Ok(InputReceiver {
+            window_point: point("windowPoint")
+                .ok_or_else(|| Error::internal("receiver: no window point"))?,
+            receiver: serde_json::from_value(receiver)
+                .map_err(|e| Error::internal(format!("receiver: {e}")))?,
+            local_point: point("localPoint"),
+        })
     }
 
     // A phone turns with the device: rotate it through the device fixture.

@@ -21,16 +21,16 @@ public final class GpuPage extends FrameLayout {
     private static native void automationReply(long replyId, String reply);
     private static native android.view.View embeddedWebView(long token, String webId);
     private static final String INACTIVE = "{\"error\":\"page is not active: the GPU page was disposed\"}";
-    private final String appId, path, webTag;
+    private final String appId, path, webTag, pageInstanceId;
     private final GpuView content;
     private boolean reported;
     private boolean frameReported, frameWaitLogged;
     /** Bumped by each module load: a park deferred behind the outgoing transition is stale after one. */
     private int loads;
 
-    private GpuPage(Context context, long token, String appId, String worker, String path, String webTag, String source, boolean logic) {
+    private GpuPage(Context context, long token, String appId, String worker, String path, String webTag, String pageInstanceId, String source, boolean logic) {
         super(context);
-        this.appId = appId; this.path = path; this.webTag = webTag;
+        this.appId = appId; this.path = path; this.webTag = webTag; this.pageInstanceId = pageInstanceId;
         GpuView candidate = null;
         try {
             candidate = new GpuView(context, source, worker, token, new GpuView.Listener() {
@@ -108,6 +108,7 @@ public final class GpuPage extends FrameLayout {
     public String getAppId() { return appId; }
     public String getCurrentPath() { return path; }
     public String getWebTag() { return webTag; }
+    public String getPageInstanceId() { return pageInstanceId; }
     public void setChromeInsets(int left, int top, int right, int bottom) {
         content.setChromeInsets(left, top, right, bottom);
     }
@@ -127,12 +128,12 @@ public final class GpuPage extends FrameLayout {
     public boolean hasLiveFrame() { return content.hasLiveFrame(); }
 
     /** {@code worker} keys the View worker; pages of one app session share it. */
-    public static void create(long token, String appId, String worker, String path, String webTag, String source, boolean logic) {
+    public static void create(long token, String appId, String worker, String path, String webTag, String pageInstanceId, String source, boolean logic) {
         MAIN.post(() -> {
             try {
                 Context context = Lingxia.applicationContext();
                 if (context == null) throw new IllegalStateException("SDK context unavailable");
-                PAGES.put(token, new GpuPage(context, token, appId, worker, path, webTag, source, logic));
+                PAGES.put(token, new GpuPage(context, token, appId, worker, path, webTag, pageInstanceId, source, logic));
             } catch (Throwable error) { created(token, null, error.toString()); }
         });
     }

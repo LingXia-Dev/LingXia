@@ -401,12 +401,13 @@ impl NativeFactory for Factory {
             let worker = env.new_string(&request.worker)?;
             let path = env.new_string(page.path())?;
             let tag = env.new_string(page.webtag().to_string())?;
+            let instance = env.new_string(page.instance_id_string())?;
             let source = env.new_string(request.source)?;
             env.call_static_method(
                 class(),
                 jni_str!("create"),
                 jni_sig!(
-                    "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V"
+                    "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V"
                 ),
                 &[
                     token.into(),
@@ -414,6 +415,7 @@ impl NativeFactory for Factory {
                     (&worker).into(),
                     (&path).into(),
                     (&tag).into(),
+                    (&instance).into(),
                     (&source).into(),
                     request.logic.into(),
                 ],
