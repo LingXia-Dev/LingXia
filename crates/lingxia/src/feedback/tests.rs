@@ -684,6 +684,43 @@ fn the_built_page_draws_a_dialog_and_answers_its_buttons() {
     assert_eq!(answer, Some(json!({"key": 7, "choice": "confirm"})));
 }
 
+/// On a phone the built sheet answers the item tapped, and its Cancel row answers a cancel.
+#[test]
+fn the_built_page_draws_a_sheet_and_answers_its_rows() {
+    use lingxia_view::ViewSession;
+    let answer = |test_id: &str| {
+        let mut page = ViewSession::new_with_logic(PAGE, true).unwrap();
+        page.begin_bridge().unwrap();
+        page.write_state(snapshot(json!({
+            "toast": null,
+            "dialog": {"key": 3, "kind": "sheet", "items": ["Copy", "Share"], "cancel": "Cancel", "label": "Actions", "destructive": false},
+        })))
+        .unwrap();
+        let frame = page.layout(390, 844, 3.0).unwrap();
+        let row = frame
+            .nodes
+            .iter()
+            .find(|node| node.test_id == test_id)
+            .and_then(|node| node.on_click)
+            .unwrap_or_else(|| panic!("{test_id} is clickable"));
+        assert!(page.click(page.generation(), row).unwrap());
+        page.layout(390, 844, 3.0).unwrap();
+        let calls = page.take_action_requests().unwrap();
+        calls.iter().find_map(|call| match call {
+            ToLogic::Call { method, params, .. } if method == "answer" => params.clone(),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        answer("lx-action-sheet-item-1"),
+        Some(json!({"key": 3, "choice": 1}))
+    );
+    assert_eq!(
+        answer("lx-action-sheet-cancel"),
+        Some(json!({"key": 3, "choice": "cancel"}))
+    );
+}
+
 #[test]
 fn an_emptied_layer_hides_and_the_next_item_shows_it_again_without_a_new_surface() {
     let f = Fixture::keeping();

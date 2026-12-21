@@ -158,3 +158,20 @@ fn a_popover_inside_a_dialog_closes_first_and_the_dialog_panel_stays() {
     tap(&platform, &host, [2.0, 196.0]);
     assert_eq!(text(&host, "state"), "shut");
 }
+
+#[test]
+fn a_tap_on_a_button_in_a_dragged_sheet_presses_it() {
+    let worker = ViewWorker::spawn("test-panel-press-sheet").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){const log=useLocal('');const at=useLocal(0);const add=s=>log.set(log.value+s);return h('page',{},h('text',{'data-testid':'log'},log.value||'-'),h('dialog',{open:true,closedBy:'any',onOpenChange:()=>add('c'),'aria-label':'S','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'100%'],snapBind:at,style:{marginTop:'auto',marginBottom:0,width:100,padding:4}},h('button',{'data-testid':'item',onClick:()=>add('i'),style:{height:30}},h('view',{},h('text',{},'Copy'))),h('button',{'data-testid':'cancel',onClick:()=>add('x'),style:{height:30}},'Cancel')))}",
+    );
+    let [x, y, w, hgt] = rect(&host, "item");
+    tap(&platform, &host, [x + w / 2.0, y + hgt / 2.0]);
+    assert_eq!(text(&host, "log"), "i", "the item");
+    let [x, y, w, hgt] = rect(&host, "cancel");
+    tap(&platform, &host, [x + w / 2.0, y + hgt / 2.0]);
+    assert_eq!(text(&host, "log"), "ix", "cancel");
+}
