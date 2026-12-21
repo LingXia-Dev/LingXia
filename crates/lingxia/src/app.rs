@@ -81,10 +81,10 @@ pub use lxapp::{
 };
 
 pub mod autostart;
-pub(crate) mod service_env_routes;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 pub(crate) mod declared_panel;
 mod observe;
+pub(crate) mod service_env_routes;
 pub use observe::{Changes, Subscription};
 use observe::{Delivery, Observable};
 

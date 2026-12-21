@@ -5865,7 +5865,10 @@ impl LxApp {
         let mut rising = self.sheet_rising.subscribe();
         let wait = self.session.while_alive(rising.wait_for(|rising| !*rising));
         if tokio::time::timeout(BOUND, wait).await.is_err() {
-            warn!("[{}] the host never reported its sheet presented", self.appid);
+            warn!(
+                "[{}] the host never reported its sheet presented",
+                self.appid
+            );
             self.sheet_rising.send_replace(false);
         }
     }

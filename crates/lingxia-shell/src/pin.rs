@@ -249,7 +249,11 @@ impl PinCollection {
         Ok((pin, PinMutation::Changed))
     }
 
-    pub fn update_site_title(&mut self, id: &str, title: &str) -> ShellResult<(ShellPin, PinMutation)> {
+    pub fn update_site_title(
+        &mut self,
+        id: &str,
+        title: &str,
+    ) -> ShellResult<(ShellPin, PinMutation)> {
         let id = id.trim();
         let next_title = title.trim();
         let Some(pin) = self.items.iter_mut().find(|pin| match &pin.0 {
@@ -281,8 +285,7 @@ impl PinCollection {
 
     pub fn unpin(&mut self, target: &ShellPinTarget) -> PinMutation {
         let before = self.items.len();
-        self.items
-            .retain(|pin| !pin.0.conflicts_with(target));
+        self.items.retain(|pin| !pin.0.conflicts_with(target));
         if self.items.len() == before {
             PinMutation::Unchanged
         } else {
@@ -356,9 +359,7 @@ impl PinCollection {
     }
 
     pub fn is_pinned(&self, target: &ShellPinTarget) -> bool {
-        self.items
-            .iter()
-            .any(|pin| pin.0.conflicts_with(target))
+        self.items.iter().any(|pin| pin.0.conflicts_with(target))
     }
 
     pub fn is_site_url_pinned(&self, url: &str) -> bool {

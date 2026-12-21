@@ -717,8 +717,7 @@ impl Renderer {
                         .lines()
                         .skip(limit)
                         .all(|line| line.text_range().is_empty())
-            })
-                && (!(style.nowrap || lines == Some(1)) || layout.width() <= width + 0.5)
+            }) && (!(style.nowrap || lines == Some(1)) || layout.width() <= width + 0.5)
         };
         let mut whole = self.shape(record, style, text, runs)?;
         // Entries are evicted, never reused, so an entry id names one shaped text.
