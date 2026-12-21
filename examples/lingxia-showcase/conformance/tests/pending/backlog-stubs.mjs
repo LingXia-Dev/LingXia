@@ -29,17 +29,27 @@ export default [
   },
   {
     id: "PEND-LOCATION-001",
-    title: "getLocation through the Android / iOS permission sheet",
+    title: "getLocation through the Android / iOS / HarmonyOS permission sheet",
     mode: "external-ui",
     covers: ["lx.device.location"],
     reason: "macOS is proven by MACOS-LOCATION-001 over AX; the mobile permission sheet still needs a device-lab UI driver",
   },
   {
     id: "PEND-PHOTOS-001",
-    title: "save into the photos album on iOS, where the permission sheet gates it",
+    title: "save into the photos album on iOS and HarmonyOS, where the permission sheet gates it",
     mode: "external-ui",
-    covers: ["lx.media.saveToLibrary", "lx.media.saveToLibrary"],
-    reason: "Android is proven by ANDROID-PHOTOS-001 (MediaStore needs no prompt); iOS still shows the photos permission sheet",
+    covers: ["lx.media.saveToLibrary"],
+    reason: "Android is proven by ANDROID-PHOTOS-001 (MediaStore needs no prompt); iOS and HarmonyOS still show the photos permission sheet",
+  },
+  {
+    id: "PEND-PAGE-SURFACE-PHONE-001",
+    title: "a page opened as a phone sheet reports and changes its surface",
+    mode: "planned",
+    covers: [
+      "PageSurface.kind", "PageSurface.placement", "PageSurface.visible", "PageSurface.closed", "PageSurface.show",
+      "PageSurface.hide", "PageSurface.onMessage", "PageSurface.opened", "PageSurface.alive", "PageHandle.close",
+    ],
+    reason: "the desktop window and workspace specs (DESKTOP-SURFACE-*) prove these on macOS and Windows; a phone sheet's PageSurface has no spec yet",
   },
   {
     id: "PEND-ORIENT-001",

@@ -42,6 +42,12 @@ if (!pendingSource.includes("test.skip")) {
 }
 
 for (const entry of manifest.apis) {
+  for (const [platform, owner] of Object.entries(entry.owners ?? {})) {
+    if (!owner.startsWith("PEND-")) continue;
+    const stub = stubs.find((item) => item.id === owner);
+    if (!stub) errors.push(`${entry.api} ${platform} owner ${owner} is not a PEND stub id`);
+    else if (!stub.covers.includes(entry.api)) errors.push(`${entry.api} ${platform} owner ${owner} does not list that api in covers`);
+  }
   if (entry.mode !== "external-fixture" && entry.mode !== "external-ui") continue;
   if (!ids.has(entry.owner)) {
     errors.push(`${entry.api} ${entry.mode} owner ${entry.owner} is not a PEND stub id`);

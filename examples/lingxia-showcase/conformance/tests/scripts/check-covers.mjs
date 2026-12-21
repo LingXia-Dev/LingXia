@@ -31,12 +31,17 @@ if (!(report.total > 0) || (report.cases ?? []).some(item => ['failed', 'timeout
 
 const passing = (report.cases ?? []).filter((item) => item.status === 'passed');
 const covered = new Set(passing.flatMap((item) => item.covers ?? []));
-// A requirement with `targets` is owed only by those platforms; a run on any
-// other platform neither proves nor fails it.
+const passed = new Set(passing.map((item) => item.id));
+// A requirement with `targets` is owed only by those platforms, and by each platform it names an
+// `owners` entry for; a run on any other platform neither proves nor fails it. A platform's own
+// owner must itself pass on that platform; a PEND stub there leaves the API pending.
 const platform = String(report.meta?.platform ?? '').toLowerCase();
 
 const missingLogic = manifest.apis.flatMap((requirement) => {
   if (requirement.mode !== 'automated') return [];
+  const own = platform ? requirement.owners?.[platform] : undefined;
+  if (own?.startsWith('PEND-')) return [];
+  if (own) return passed.has(own) && covered.has(requirement.api) ? [] : [`${requirement.api} (${own})`];
   if (requirement.targets && platform && !requirement.targets.includes(platform)) return [];
   return covered.has(requirement.api) ? [] : [requirement.api];
 });

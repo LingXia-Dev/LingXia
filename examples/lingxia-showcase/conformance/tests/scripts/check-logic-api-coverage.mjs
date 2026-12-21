@@ -414,21 +414,28 @@ const declared = new Map(manifest.apis.map((entry) => [entry.api, entry]));
 const specs = specCoverage();
 const missing = [...scanned.keys()].filter((api) => !declared.has(api));
 const stale = [...declared.keys()].filter((api) => !scanned.has(api));
+const PLATFORMS = ['android', 'ios', 'harmony', 'macos', 'windows'];
 const invalid = manifest.apis.filter((entry) => (
   !entry.api
   || !['automated', 'external-fixture', 'external-ui', 'destructive'].includes(entry.mode)
   || !entry.owner
+  || (entry.owners !== undefined && (entry.mode !== 'automated'
+    || Object.entries(entry.owners).some(([platform, owner]) => !PLATFORMS.includes(platform) || typeof owner !== 'string' || !owner)))
 ));
 const duplicates = manifest.apis
   .map(({ api }) => api)
   .filter((api, index, all) => all.indexOf(api) !== index);
+// A platform's own owner replaces `owner` there; a PEND stub owner (check-backlog-stubs checks it)
+// leaves the API pending on that platform.
 const ownerErrors = manifest.apis
   .filter(({ mode }) => mode === 'automated')
-  .flatMap(({ api, owner }) => {
-    const covers = specs.get(owner);
-    if (!covers) return [{ api, owner, reason: 'spec id not found' }];
-    return covers.has(api) ? [] : [{ api, owner, reason: 'spec does not cover API' }];
-  });
+  .flatMap(({ api, owner, owners = {} }) => [owner, ...Object.values(owners)]
+    .filter((id, index, all) => all.indexOf(id) === index && !id.startsWith('PEND-'))
+    .flatMap((id) => {
+      const covers = specs.get(id);
+      if (!covers) return [{ api, owner: id, reason: 'spec id not found' }];
+      return covers.has(api) ? [] : [{ api, owner: id, reason: 'spec does not cover API' }];
+    }));
 const unsupportedSyntax = unsupportedLxSyntax();
 
 if (missing.length || stale.length || invalid.length || duplicates.length || ownerErrors.length || unsupportedSyntax.length) {
