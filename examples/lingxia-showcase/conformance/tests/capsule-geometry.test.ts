@@ -6,7 +6,7 @@ test('the capsule rect a page gets holds the capsule buttons automation presses'
 }, async (t) => {
   const rect = t.app.view.testId('spec-capsule-rect');
   const state = await t.waitFor(async () => (await rect.getAttribute('data-state')) ?? '', {
-    until: (value) => value !== '', describe: 'the capsule readout',
+    until: (value) => value !== '',
   });
   if (state === 'none') t.skip('this host shows no capsule over a page without a navigation bar');
   const buttons = await t.app.chrome.elements({ scope: 'capsule' }).catch(() => []);

@@ -883,7 +883,8 @@ async function surfaceFailureDiagnostics(
 }
 
 function samePin(left: AutomationShellPin, right: AutomationShellPin): boolean {
-  return left.kind === right.kind && left.key === right.key;
+  if (left.kind === 'lxapp') return right.kind === 'lxapp' && left.key === right.key;
+  return right.kind === 'site' && left.id === right.id;
 }
 
 function pinnedShortcutPoint(
