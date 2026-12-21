@@ -81,10 +81,14 @@ test('a modal toast keeps a press from the page beneath, a plain toast lets it t
   const modalBefore = await checked();
   await app.logic.eval(({ lx }) => { (globalThis as any).pressToast = lx.ui.toast('Blocking', { modal: true, durationMs: 20_000 }); return 'shown'; });
   await shown();
-  const refused = await box.click({ timeout: 2_000 }).then(() => null, (error: Error) => error);
-  if (refused) expect(refused.message).toMatch(/covered: .* is under feedback/);
-  expect(await checked(), 'a modal toast keeps the press from the page').toBe(modalBefore);
-  await app.logic.eval(() => { (globalThis as any).pressToast.dismiss(); return 'dismissed'; });
+  // A modal toast left up would hold every later test's presses.
+  try {
+    const refused = await box.click({ timeout: 2_000 }).then(() => null, (error: Error) => error);
+    if (refused) expect(refused.message).toMatch(/covered: .* is under feedback/);
+    expect(await checked(), 'a modal toast keeps the press from the page').toBe(modalBefore);
+  } finally {
+    await app.logic.eval(() => { (globalThis as any).pressToast.dismiss(); return 'dismissed'; });
+  }
   await expect(app.feedback.view.testId('lx-toast')).toHaveCount(0, { timeout: 10_000 });
 
   const plainBefore = await checked();
