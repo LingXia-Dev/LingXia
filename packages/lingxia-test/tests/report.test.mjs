@@ -934,6 +934,21 @@ test("a spec that never calls t.step still records what it did", async () => {
   assert.match(html, /logic\.eval/);
 });
 
+test("a fill on a host that injects is a value set, never reported as a missing receiver", async () => {
+  const world = createWorld();
+  world.gestureHost.inputs = ["mouse"];
+  world.add({ testId: "home-name", visible: true, value: "" });
+  const { attachments, events } = installFakeHost(world);
+  lxTest("fills", async (t) => {
+    await t.app.view.testId("home-name").fill("Ada");
+  });
+  await globalThis.__LINGXIA_TEST__.run();
+  const report = JSON.parse(decodeAttachment(attachments, "report.json"));
+  assert.equal(report.cases[0].act_dispatched, 1);
+  const [diagnostic] = events.filter((event) => event.type === "diagnostic" && event.phase === "input_dispatch");
+  assert.match(diagnostic.message, /reasons: dispatched:value$/);
+});
+
 test("a retry loop records one action, not one per poll", async () => {
   const world = createWorld();
   const { attachments } = installFakeHost(world);

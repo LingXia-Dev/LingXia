@@ -173,8 +173,8 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   `feedback_frame` first: a desktop layer covers the page card only. Either refusal is
   `covered:`. A host without `input_receiver` still presses, through the page target
   (`reason: receiver_unsupported`); `force` skips both checks but still presses. Only a host
-  that injects nothing dispatches to the element (`act_dispatched`), as do `fill`,
-  `selectOption` and `performAction`. The run emits one `input_dispatch` diagnostic. A press
+  that injects nothing dispatches to the element (`act_dispatched`), as do `fill` and
+  `selectOption` (reason `value`) and `performAction` (`explicit`). The run emits one `input_dispatch` diagnostic. A press
   the receiver gives to a GPU page (or the layer) returns as a semantic act does: it reads the
   page's pointer-input count (`{op: "inputSeq"}`) before the tap, then `{op: "settle", after}`
   waits until the count passed it and the frame its effects made is committed. No input within

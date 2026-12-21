@@ -1632,12 +1632,12 @@ export class LiveFixture implements Fixture {
     const lazyPage: PageLike = {
       query: async (options) => this.noteRenderer(await page().query(options) as QueryMatch),
       click: (options) => counted(() => this.pressed(page, bound, press, options, 1, () => page().click(options))),
-      fill: (options) => counted(() => this.dispatched(() => page().fill(options))),
+      fill: (options) => counted(() => this.dispatched(() => page().fill(options), "value")),
       press: (options) => counted(() => page().press(options)),
       type: (options) => counted(() => page().type(options)),
       eval: (options) => page().eval(options),
       scrollTo: (options) => counted(() => page().scrollTo(options)),
-      selectOption: (options) => counted(() => this.dispatched(() => page().selectOption(options))),
+      selectOption: (options) => counted(() => this.dispatched(() => page().selectOption(options), "value")),
       dblclick: (options) => counted(() => this.pressed(page, bound, press, options, 2, () => page().dblclick(options))),
       blur: (options) => counted(() => page().blur(options)),
       semanticAction: (options) => counted(() => this.dispatched(() => page().semanticAction(options), "explicit")),
@@ -1855,8 +1855,14 @@ export class LiveFixture implements Fixture {
     if (outcome.reason) this.dispatchReasons.add(`pressed:${outcome.reason}`);
   }
 
-  /** An act sent to the element without input: `explicit` when the spec asked for it so. */
-  private async dispatched(act: () => Promise<void>, reason: "receiver_unsupported" | "explicit" = "receiver_unsupported"): Promise<void> {
+  /**
+   * An act sent to the element without input: `explicit` when the spec asked for it so, `value`
+   * for an act that sets a value no press makes (`fill`, `selectOption`).
+   */
+  private async dispatched(
+    act: () => Promise<void>,
+    reason: "receiver_unsupported" | "explicit" | "value" = "receiver_unsupported",
+  ): Promise<void> {
     await act();
     this.actDispatched += 1;
     this.dispatchReasons.add(`dispatched:${reason}`);
