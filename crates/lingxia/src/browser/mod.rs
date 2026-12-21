@@ -84,8 +84,8 @@ pub(crate) use shell::should_hide_url;
 pub(crate) use shell::submit_address;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use shell::{
-    open_panel_lxapp, panel_item_for_id, panels_config_json, resolve_input_json,
-    site_favicon_path, store_favicon,
+    address_bar_actions_json, open_panel_lxapp, panel_item_for_id, panels_config_json,
+    press_address_bar_action, resolve_input_json, site_favicon_path, store_favicon,
 };
 
 pub(crate) fn register_bundled_app() {

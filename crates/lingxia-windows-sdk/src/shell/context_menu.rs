@@ -41,6 +41,7 @@ pub fn show_context_menu_checked(
             enabled: true,
             checked: checked.get(index).copied().unwrap_or(false),
             icon: None,
+            icon_svg: None,
         })
         .collect();
     show_context_menu_entries(window, screen, entries, on_select);
@@ -53,6 +54,8 @@ pub struct ContextMenuEntry {
     pub checked: bool,
     pub separator: bool,
     pub icon: Option<WindowsDesignIcon>,
+    /// An SVG file drawn as a template in the menu's text colour, when `icon` is `None`.
+    pub icon_svg: Option<String>,
 }
 
 impl ContextMenuEntry {
@@ -63,6 +66,18 @@ impl ContextMenuEntry {
             checked: false,
             separator: false,
             icon: Some(icon),
+            icon_svg: None,
+        }
+    }
+
+    pub fn svg_item(label: String, enabled: bool, icon_svg: String) -> Self {
+        Self {
+            label,
+            enabled,
+            checked: false,
+            separator: false,
+            icon: None,
+            icon_svg: Some(icon_svg),
         }
     }
 
@@ -73,6 +88,7 @@ impl ContextMenuEntry {
             checked: false,
             separator: true,
             icon: None,
+            icon_svg: None,
         }
     }
 }
@@ -117,9 +133,8 @@ pub fn show_context_menu_entries(
                     // Command ids are 1-based: TrackPopupMenu returns 0 for
                     // "dismissed without a choice".
                     let _ = AppendMenuW(menu, flags, index + 1, PCWSTR(text.as_ptr()));
-                    if let Some(bitmap) = entry
-                        .icon
-                        .and_then(|icon| create_menu_icon_bitmap(icon, icon_tint))
+                    if let Some(bitmap) = menu_icon_pixels(entry, icon_tint)
+                        .and_then(|pixels| create_menu_icon_bitmap(&pixels))
                     {
                         let info = MENUITEMINFOW {
                             cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
@@ -200,10 +215,27 @@ fn apply_menu_appearance() {
     }
 }
 
-fn create_menu_icon_bitmap(icon: WindowsDesignIcon, tint: u32) -> Option<HBITMAP> {
-    // Physical pixels at the chrome scale, matching the menu's text.
-    let size = crate::dpi::px(16);
-    let pixels = design_icon_argb_premultiplied(icon, size as u32, Some(tint))?;
+/// Physical pixels at the chrome scale, matching the menu's text.
+fn menu_icon_size() -> i32 {
+    crate::dpi::px(16)
+}
+
+fn menu_icon_pixels(entry: &ContextMenuEntry, tint: u32) -> Option<Vec<u32>> {
+    let size = menu_icon_size() as u32;
+    match (&entry.icon, &entry.icon_svg) {
+        (Some(icon), _) => {
+            design_icon_argb_premultiplied(*icon, size, Some(tint)).map(|pixels| (*pixels).clone())
+        }
+        (None, Some(path)) => super::chrome::svg_argb_premultiplied(path, size, tint),
+        (None, None) => None,
+    }
+}
+
+fn create_menu_icon_bitmap(pixels: &[u32]) -> Option<HBITMAP> {
+    let size = menu_icon_size();
+    if pixels.len() != (size * size) as usize {
+        return None;
+    }
     unsafe {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {

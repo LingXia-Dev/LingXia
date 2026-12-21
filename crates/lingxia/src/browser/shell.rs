@@ -114,6 +114,29 @@ pub(crate) fn site_favicon_path(url: &str) -> String {
     }
 }
 
+/// The address-bar actions the browser lxapp set for `tab_id` showing `url`, as JSON.
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
+pub(crate) fn address_bar_actions_json(tab_id: &str, url: &str) -> String {
+    #[cfg(feature = "browser-shell")]
+    return lingxia_browser_shell::address_bar_actions_json(tab_id, url);
+    #[cfg(not(feature = "browser-shell"))]
+    {
+        let _ = (tab_id, url);
+        "[]".to_string()
+    }
+}
+
+#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
+pub(crate) fn press_address_bar_action(tab_id: &str, id: &str, url: &str) -> bool {
+    #[cfg(feature = "browser-shell")]
+    return lingxia_browser_shell::press_address_bar_action(tab_id, id, url);
+    #[cfg(not(feature = "browser-shell"))]
+    {
+        let _ = (tab_id, id, url);
+        false
+    }
+}
+
 #[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn store_favicon(url: &str, bytes: &[u8]) -> bool {
     #[cfg(feature = "browser-shell")]

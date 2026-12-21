@@ -330,8 +330,13 @@ extension macOSLxApp {
     }
 
     @MainActor
-    internal static func browserBookmarksChanged() {
-        activeShell()?.refreshSidebarBookmarks()
+    internal static func browserSitePinsChanged() {
+        activeShell()?.refreshSidebarPins()
+    }
+
+    @MainActor
+    internal static func browserAddressBarActionsChanged() {
+        activeShell()?.refreshAddressBarActions()
     }
 
     @MainActor

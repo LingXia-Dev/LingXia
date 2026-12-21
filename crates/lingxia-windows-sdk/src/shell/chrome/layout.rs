@@ -249,21 +249,29 @@ pub struct WindowsShellAddressBarLayout {
     /// buttons dim while their direction is unavailable.
     pub can_go_back: bool,
     pub can_go_forward: bool,
-    /// Whether the current page is stored as a bookmark.
-    pub bookmarked: bool,
     /// Whether the current page is pinned as a sidebar shortcut.
     pub pinned: bool,
-    /// Whether desktop browser chrome exposes the current-page bookmark action.
-    pub show_bookmark: bool,
+    /// The browser web UI's buttons for the current page, drawn before the pin.
+    pub actions: Vec<WindowsShellAddressAction>,
     /// Whether desktop browser chrome exposes the current-page pin action.
     pub show_pin: bool,
     /// Whether desktop browser chrome exposes the generic page overflow menu.
     pub show_page_menu: bool,
-    /// Current page is an http(s) website; the capsule's star/pin buttons
-    /// only exist then (internal pages cannot be bookmarked, as on macOS).
+    /// Current page is an http(s) website; the capsule's action and pin buttons
+    /// only exist then, as on macOS.
     pub web: bool,
     /// Open browser-tab count, shown on the phone bar's tabs button.
     pub tab_count: usize,
+}
+
+/// One address-bar action: an SVG template tinted accent while selected, muted otherwise.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WindowsShellAddressAction {
+    pub id: String,
+    pub icon_path: String,
+    /// Tooltip and page-menu title, already localized.
+    pub label: String,
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

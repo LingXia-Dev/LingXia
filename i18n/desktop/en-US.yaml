@@ -10,8 +10,6 @@ browser:
   history: "History"
   clear_browsing_data: "Clear Browsing Data…"
   clear_site_data: "Clear Data for This Site…"
-  add_bookmark: "Add Bookmark"
-  remove_bookmark: "Remove Bookmark"
   copy_link: "Copy Link"
   link_copied: "Link copied"
   open_in_system_browser: "Open in System Browser"
@@ -19,9 +17,6 @@ browser:
   pin_to_sidebar: "Pin to Sidebar"
   unpin: "Unpin"
   manage_pinned_sites: "Manage Pinned Sites…"
-  manage_bookmarks: "Manage Bookmarks…"
-  import_bookmarks: "Import Bookmarks"
-  bookmark_html_filter: "Bookmark HTML"
 
 # Aside slot tab strip and its per-tab "···" / right-click menu
 aside:

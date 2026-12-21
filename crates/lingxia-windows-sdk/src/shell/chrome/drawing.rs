@@ -780,6 +780,15 @@ pub(in crate::shell) fn draw_action_icon(
     draw_icon_handle(hdc, handle, rect)
 }
 
+/// An SVG template (an address-bar action) drawn in `tint`, sized to `rect`.
+pub(in crate::shell) fn draw_tinted_icon(hdc: HDC, path: &str, rect: RECT, tint: u32) -> bool {
+    let size = rect_width(&rect).max(1) as u32;
+    let Some(handle) = cached_icon_handle(path, size, Some(tint)) else {
+        return false;
+    };
+    draw_icon_handle(hdc, handle, rect)
+}
+
 /// Tint of a sidebar action glyph: muted text, or that colour faded toward
 /// the sidebar while disabled.
 pub(in crate::shell) fn action_icon_tint(disabled: bool) -> u32 {

@@ -286,3 +286,35 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     });
     expect(after).toBeGreaterThan(0);
   });
+
+/** The browser lxapp's address-bar bookmark button, in either catalogue. */
+const BOOKMARK_LABELS = new Set(['Bookmark this page', 'Remove bookmark', '为此页添加书签', '移除书签']);
+const httpBase = (globalThis.__LINGXIA_AUTOMATION_HOST__?.args ?? {} as Record<string, string>).httpBase;
+
+test("a browser main opened straight at a URL carries the web UI's address-bar actions", { id: "DESKTOP-BROWSER-002", covers: ['BrowserDriver.open', 'BrowserDriver.close', 'browser:addressBar.actions'], app: SHOWCASE_APP_ID, requires: { chrome: true }, skip: httpBase ? undefined : 'needs --arg httpBase' }, async (t) => {
+  const { app, defer } = bindFixture(t, "DESKTOP-BROWSER-002");
+  const browser = t.automation.browser;
+  const tabsBefore = new Set((await browser.tabs()).map((tab) => tab.tabId));
+  defer(async () => {
+    const freshTabs = (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tabId));
+    for (const tab of freshTabs) await browser.close({ tab: tab.tabId });
+  });
+
+  // Closing the web UI ends its kept instance; opening the main must bring one back.
+  const webUiOpen = async () => (await t.automation.lxapps.list())
+    .some((info) => info.appId === BROWSER_APP_ID && info.status !== 'closed');
+  if (await webUiOpen()) await t.automation.lxapps.close({ app: BROWSER_APP_ID });
+  await eventually(webUiOpen, (open) => !open, { describe: 'the web UI to close', timeoutMs: 15_000 });
+
+  const { tab } = await browser.open({ url: `${httpBase}/browser/form.html` });
+  await eventually(async () => (await browser.current())?.tabId, (current) => current === tab, {
+    describe: 'the URL tab to become the browser main',
+    timeoutMs: 15_000,
+  });
+  const action = await eventually(
+    async () => (await app.chrome.elements()).find((element) => BOOKMARK_LABELS.has(element.label.trim())),
+    (element) => element !== undefined,
+    { describe: 'the address bar to show the bookmark action', timeoutMs: 15_000 },
+  );
+  expect(action!.role).toBe('button');
+});

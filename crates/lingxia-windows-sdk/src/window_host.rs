@@ -659,7 +659,7 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         #[cfg(not(feature = "components"))]
         let _ = webtag;
         #[cfg(feature = "browser-runtime")]
-        return crate::browser_reopen_key(virtual_key);
+        return crate::browser_shortcut_key(virtual_key);
         #[cfg(not(feature = "browser-runtime"))]
         {
             let _ = virtual_key;

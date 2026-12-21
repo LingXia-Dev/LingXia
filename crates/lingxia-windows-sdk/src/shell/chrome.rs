@@ -48,6 +48,7 @@ use aside_panel::*;
 pub(super) use drawing::*;
 use floating_tab_bar::*;
 pub(crate) use floating_tab_bar::{floating_tabbar_overlay_rect, paint_floating_tabbar_overlay};
+pub(super) use icons::svg_argb_premultiplied;
 pub use layout::*;
 use native_panel::*;
 pub(crate) use notice::paint_shell_notice;
@@ -411,7 +412,8 @@ pub(super) mod command_id {
     pub(super) const BROWSER_NAV_FORWARD: &str = "browser.nav.forward";
     pub(super) const BROWSER_NAV_RELOAD: &str = "browser.nav.reload";
     pub(super) const BROWSER_ADDRESS_BAR: &str = "browser.address-bar";
-    pub(super) const BROWSER_BOOKMARK_TOGGLE: &str = "browser.bookmark.toggle";
+    /// Payload `{id}`: the address-bar action pressed.
+    pub(super) const BROWSER_ADDRESS_ACTION: &str = "browser.address-action";
     pub(super) const BROWSER_PIN_TOGGLE: &str = "browser.pin.toggle";
     pub(super) const BROWSER_PAGE_MENU: &str = "browser.page-menu";
     pub(super) const BROWSER_CLOSE: &str = "browser.close";
@@ -683,11 +685,14 @@ fn chrome_hover_rect(
         controls.nav_forward,
         controls.nav_reload,
         controls.browser_close,
-        controls.bookmark,
         controls.pin,
         controls.page_menu,
     ];
-    for rect in top_bar_buttons.into_iter().flatten() {
+    for rect in top_bar_buttons
+        .into_iter()
+        .flatten()
+        .chain(controls.actions.iter().copied())
+    {
         if rect_contains(&rect, point) {
             return Some(rect);
         }
@@ -2974,14 +2979,18 @@ pub(super) fn chrome_hit_test(
     {
         return Some(chrome_command(command_id::BROWSER_NAV_RELOAD, json!({})));
     }
-    // The star/pin buttons sit inside the address capsule, so they must win
-    // the hit-test over the address edit.
-    if let Some(bookmark) = controls.bookmark
-        && rect_contains(&bookmark, point)
+    // The action and pin buttons sit inside the address capsule, so they must
+    // win the hit-test over the address edit.
+    if let Some(address_bar) = &layout.address_bar
+        && let Some(action) = controls
+            .actions
+            .iter()
+            .zip(&address_bar.actions)
+            .find_map(|(rect, action)| rect_contains(rect, point).then_some(action))
     {
         return Some(chrome_command(
-            command_id::BROWSER_BOOKMARK_TOGGLE,
-            json!({}),
+            command_id::BROWSER_ADDRESS_ACTION,
+            json!({ "id": action.id }),
         ));
     }
     if let Some(pin) = controls.pin
@@ -3401,6 +3410,12 @@ pub(crate) fn chrome_items(state: &WindowsChromeState) -> Vec<ChromeItem> {
                 WindowsFrameButton::Close => "Close",
             };
             push(label, "window", false, rect);
+        }
+    }
+    if let Some(address_bar) = layout.address_bar.as_ref().filter(|bar| bar.visible) {
+        let controls = top_bar_controls(state.client, rects.top_bar, layout);
+        for (rect, action) in controls.actions.iter().zip(&address_bar.actions) {
+            push(&action.label, "navigationBar", action.selected, *rect);
         }
     }
     if !address_bar_visible(layout)
@@ -4538,7 +4553,7 @@ mod scroll_tests {
         rail.position = WindowsShellTabBarPosition::Left;
         rail.icon_rail = true;
         rail.auxiliary_items.push(WindowsShellAuxiliaryItemLayout {
-            id: "pin:bookmark:docs".to_string(),
+            id: "pin:site:docs".to_string(),
             title: "Pinned docs".to_string(),
             active: false,
             pinned: true,
@@ -4760,7 +4775,51 @@ mod scroll_tests {
         let controls = top_bar_controls(client, top_bar, &layout);
         assert!(controls.address.is_some());
         assert!(controls.page_menu.is_none());
-        assert!(controls.bookmark.is_none());
+        assert!(controls.actions.is_empty());
+        assert!(controls.pin.is_none());
+    }
+
+    #[test]
+    fn address_actions_sit_in_order_before_the_pin_on_web_pages_only() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 1024,
+            bottom: 768,
+        };
+        let top_bar = RECT {
+            bottom: shell_top_bar_height(),
+            ..client
+        };
+        let action = |id: &str| crate::shell::WindowsShellAddressAction {
+            id: id.to_string(),
+            icon_path: String::new(),
+            label: id.to_string(),
+            selected: false,
+        };
+        let layout = |web: bool| WindowsShellWindowLayout {
+            address_bar: Some(WindowsShellAddressBarLayout {
+                visible: true,
+                web,
+                show_pin: true,
+                show_page_menu: true,
+                actions: vec![action("bookmark"), action("share")],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let controls = top_bar_controls(client, top_bar, &layout(true));
+        let address = controls.address.unwrap();
+        let pin = controls.pin.unwrap();
+        assert_eq!(controls.actions.len(), 2);
+        assert!(address.left < controls.actions[0].left);
+        assert!(controls.actions[0].right < controls.actions[1].left);
+        assert!(controls.actions[1].right < pin.left);
+        assert!(pin.right <= address.right);
+
+        let controls = top_bar_controls(client, top_bar, &layout(false));
+        assert!(controls.actions.is_empty());
         assert!(controls.pin.is_none());
     }
 
@@ -4780,7 +4839,6 @@ mod scroll_tests {
             address_bar: Some(WindowsShellAddressBarLayout {
                 visible: true,
                 web: true,
-                show_bookmark: false,
                 show_pin: false,
                 show_page_menu: false,
                 ..Default::default()
@@ -4790,7 +4848,7 @@ mod scroll_tests {
 
         let controls = top_bar_controls(client, top_bar, &layout);
         assert!(controls.address.is_some());
-        assert!(controls.bookmark.is_none());
+        assert!(controls.actions.is_empty());
         assert!(controls.pin.is_none());
         assert!(controls.page_menu.is_none());
     }

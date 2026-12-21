@@ -591,7 +591,16 @@ private struct SidebarActionIdentity {
 
 private struct ShellPinItem: Codable, Equatable {
     let kind: String
-    let key: String
+    let key: String?
+    let id: String?
+    let url: String?
+    let title: String?
+}
+
+private struct SidebarSitePin: Equatable {
+    let id: String
+    let url: String
+    let title: String
 }
 
 // MARK: - SidebarModel
@@ -928,13 +937,12 @@ class SidebarView: NSView {
     /// Move a main-area browser tab into the side panel, keeping its page.
     var onBrowserTabMoveToSidePanelRequested: ((String) -> Void)?
     /// Called when a pin tile with no open tab is clicked (open its URL)
-    var onBookmarkOpen: ((String) -> Void)?
+    var onSiteOpen: ((String) -> Void)?
     /// Called from tile menus to open the bookmarks manager page
-    var onManageBookmarks: (() -> Void)?
+    var onOpenBookmarks: (() -> Void)?
 
     // MARK: Pin grid state. Pins are persistent website shortcuts above the
     // normal tab list; they never replace or hide an open tab.
-    private var bookmarksSnapshot = SidebarBookmarksSnapshot.empty
     private var pinTileViews: [String: SidebarPinTileView] = [:]
     private var shellPinItems: [ShellPinItem] = []
     private var lxappPinTiles: [String: LxappPinTileView] = [:]
@@ -950,17 +958,17 @@ class SidebarView: NSView {
         shellPinItems.compactMap { $0.kind == "lxapp" ? $0.key : nil }
     }
 
-    private var pinnedBookmarkEntries: [SidebarBookmarksSnapshot.Entry] {
+    private var pinnedSiteEntries: [SidebarSitePin] {
         shellPinItems.compactMap { pin in
-            guard pin.kind == "bookmark" else { return nil }
-            return bookmarksSnapshot.entries.first { $0.id == pin.key }
+            guard pin.kind == "site", let id = pin.id, let url = pin.url else { return nil }
+            return SidebarSitePin(id: id, url: url, title: pin.title ?? url)
         }
     }
 
-    private func openTabId(for entry: SidebarBookmarksSnapshot.Entry) -> String? {
-        let key = SidebarBookmarksSnapshot.normalize(entry.url)
+    private func openTabId(for entry: SidebarSitePin) -> String? {
+        let key = SidebarSiteUrl.normalize(entry.url)
         let matching = model.browserTabs.filter {
-            SidebarBookmarksSnapshot.normalize($0.url) == key
+            SidebarSiteUrl.normalize($0.url) == key
         }
         if case .browser(let activeId) = model.selection,
            matching.contains(where: { $0.id == activeId }) {
@@ -1428,13 +1436,14 @@ class SidebarView: NSView {
         for pin in shellPinItems {
             switch pin.kind {
             case "lxapp":
-                let info = getLxAppInfo(pin.key)
-                let image = LxIcon.lxappImage(appId: pin.key)
+                guard let appId = pin.key else { continue }
+                let info = getLxAppInfo(appId)
+                let image = LxIcon.lxappImage(appId: appId)
                 let name = info.app_name.toString()
-                let key = "pin-lxapp:\(pin.key)"
+                let key = "pin-lxapp:\(appId)"
                 let button = makeRailButton(
                     key: key,
-                    tooltip: name.isEmpty ? pin.key : name,
+                    tooltip: name.isEmpty ? appId : name,
                     image: image,
                     isTemplate: false,
                     roundRaster: true
@@ -1443,25 +1452,24 @@ class SidebarView: NSView {
                 railStack.addArrangedSubview(button)
                 railButtons[key] = button
                 lastPinButton = button
-            case "bookmark":
-                guard let entry = bookmarksSnapshot.entries.first(where: { $0.id == pin.key }) else {
-                    continue
-                }
-                let key = "pin-bookmark:\(pin.key)"
+            case "site":
+                guard let id = pin.id, let url = pin.url else { continue }
+                let title = pin.title ?? ""
+                let key = "pin-site:\(id)"
                 let button = makeRailButton(
                     key: key,
-                    tooltip: entry.title.isEmpty ? entry.url : entry.title,
+                    tooltip: title.isEmpty ? url : title,
                     image: LxIcon.image(
                         named: "icon_globe",
                         size: CGSize(width: Layout.railIconSize, height: Layout.railIconSize)
                     ),
                     isTemplate: true
                 )
-                button.action = #selector(railPinnedBookmarkClicked(_:))
+                button.action = #selector(railPinnedSiteClicked(_:))
                 railStack.addArrangedSubview(button)
                 railButtons[key] = button
                 lastPinButton = button
-                SidebarFaviconLoader.load(urlString: entry.url) { [weak self, weak button] image in
+                SidebarFaviconLoader.load(urlString: url) { [weak self, weak button] image in
                     guard let self, let button,
                           self.railButtons[key] === button else { return }
                     let copy = image.copy() as? NSImage ?? image
@@ -1706,15 +1714,15 @@ class SidebarView: NSView {
                 }
             let activePinnedLxapp = key.hasPrefix("pin-lxapp:")
                 && activeRailKey == "app:\(key.dropFirst("pin-lxapp:".count))"
-            let activePinnedBookmark = key.hasPrefix("pin-bookmark:")
-                && pinnedBookmarkEntries.contains { entry in
-                    key == "pin-bookmark:\(entry.id)"
+            let activePinnedSite = key.hasPrefix("pin-site:")
+                && pinnedSiteEntries.contains { entry in
+                    key == "pin-site:\(entry.id)"
                         && openTabId(for: entry).map { "web:\($0)" == activeRailKey } == true
                 }
             let selected = key == activeRailKey
                 || activeSidebarAction
                 || activePinnedLxapp
-                || activePinnedBookmark
+                || activePinnedSite
             btn.layer?.backgroundColor = selected
                 ? btn.themeCGColor(LxAppHostTheme.selectionBackground)
                 : NSColor.clear.cgColor
@@ -1735,15 +1743,15 @@ class SidebarView: NSView {
         _ = shellOpenLxappMain(String(key.dropFirst("pin-lxapp:".count)))
     }
 
-    @objc private func railPinnedBookmarkClicked(_ sender: NSButton) {
+    @objc private func railPinnedSiteClicked(_ sender: NSButton) {
         guard let key = sender.identifier?.rawValue,
-              key.hasPrefix("pin-bookmark:") else { return }
-        let id = String(key.dropFirst("pin-bookmark:".count))
-        guard let entry = pinnedBookmarkEntries.first(where: { $0.id == id }) else { return }
+              key.hasPrefix("pin-site:") else { return }
+        let id = String(key.dropFirst("pin-site:".count))
+        guard let entry = pinnedSiteEntries.first(where: { $0.id == id }) else { return }
         if let tabId = openTabId(for: entry) {
             onBrowserTabSelected?(tabId)
         } else {
-            onBookmarkOpen?(entry.url)
+            onSiteOpen?(entry.url)
         }
     }
 
@@ -1847,15 +1855,10 @@ class SidebarView: NSView {
 
     private func toggleBrowserTabPin(_ id: String) {
         guard let tab = model.browserTabs.first(where: { $0.id == id }) else { return }
-        if let pinnedEntry = pinnedBookmarkEntries.first(where: {
-            SidebarBookmarksSnapshot.normalize($0.url)
-                == SidebarBookmarksSnapshot.normalize(tab.url)
-        }) {
-            _ = browserBookmarksCommand(
-                #"{"op":"setPinned","id":"\#(jsonEscape(pinnedEntry.id))","pinned":false}"#
-            )
+        if browserSiteIsPinned(tab.url) {
+            _ = browserSiteUnpinUrl(tab.url)
         } else {
-            if !browserBookmarkPin(tab.url, tab.title) {
+            if browserSitePin(tab.url, tab.title) == -1 {
                 showShellPinLimitAlert()
             }
         }
@@ -2504,7 +2507,7 @@ class SidebarView: NSView {
                     self?.relayoutAfterGroupToggle()
                 }
                 groupView.onPinChanged = { [weak self] in
-                    self?.reloadBookmarks()
+                    self?.reloadPins()
                 }
                 groupViews[appId] = groupView
             }
@@ -2783,19 +2786,13 @@ class SidebarView: NSView {
         docView.frame = NSRect(x: 0, y: 0, width: docView.frame.width, height: yOffset)
     }
 
-    // MARK: - Bookmarks section
+    // MARK: - Site Pins section
 
-    /// Re-read the bookmarks store (host FFI) and re-render. Called at setup
-    /// and whenever the store changes (star toggle, tile action, manager
-    /// page edit — routed through `LxApp.browserBookmarksChanged`).
-    func reloadBookmarks() {
+    /// Re-read shell Pins (host FFI) and re-render. Called at setup and
+    /// whenever Pins or cached favicons change (`LxApp.browserSitePinsChanged`).
+    func reloadPins() {
         let json = shellPins().toString()
         shellPinItems = (try? JSONDecoder().decode([ShellPinItem].self, from: Data(json.utf8))) ?? []
-        guard (LxAppCore.capabilities & LxAppCore.capBrowser) != 0 else {
-            render()
-            return
-        }
-        bookmarksSnapshot = SidebarBookmarksSnapshot.loadFromHost()
         render()
     }
 
@@ -2824,7 +2821,7 @@ class SidebarView: NSView {
             }
         }
 
-        let pinned = pinnedBookmarkEntries
+        let pinned = pinnedSiteEntries
         let pinnedIds = Set(pinned.map { $0.id })
         for (id, view) in pinTileViews where !pinnedIds.contains(id) {
             pinTileTopConstraints.removeValue(forKey: id)?.isActive = false
@@ -2835,16 +2832,16 @@ class SidebarView: NSView {
 
         for entry in pinned {
             let tile = pinTileViews[entry.id] ?? {
-                let view = SidebarPinTileView(bookmarkId: entry.id)
+                let view = SidebarPinTileView(pinId: entry.id)
                 view.translatesAutoresizingMaskIntoConstraints = false
                 view.onOpen = { [weak self] url in
-                    self?.onBookmarkOpen?(url)
+                    self?.onSiteOpen?(url)
                 }
                 view.onSelectTab = { [weak self] tabId in
                     self?.onBrowserTabSelected?(tabId)
                 }
-                view.onManageBookmarks = { [weak self] in
-                    self?.onManageBookmarks?()
+                view.onOpenBookmarks = { [weak self] in
+                    self?.onOpenBookmarks?()
                 }
                 pinTileViews[entry.id] = view
                 return view
@@ -2879,11 +2876,11 @@ class SidebarView: NSView {
     /// Lay out the pin grid at the very top of the list.
     private func layoutPinGrid(in docView: NSView, yOffset startY: CGFloat) -> CGFloat {
         let cells: [(String, NSView)] = shellPinItems.compactMap { pin in
-            if pin.kind == "lxapp", let tile = lxappPinTiles[pin.key] {
-                return ("lxapp:" + pin.key, tile)
+            if pin.kind == "lxapp", let key = pin.key, let tile = lxappPinTiles[key] {
+                return ("lxapp:" + key, tile)
             }
-            if pin.kind == "bookmark", let tile = pinTileViews[pin.key] {
-                return (pin.key, tile)
+            if pin.kind == "site", let id = pin.id, let tile = pinTileViews[id] {
+                return (id, tile)
             }
             return nil
         }

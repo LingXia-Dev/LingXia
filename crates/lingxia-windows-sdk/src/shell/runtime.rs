@@ -201,7 +201,7 @@ struct BrowserTabMemoryState {
 
 const AUX_LXAPP_PREFIX: &str = "lxapp:";
 const AUX_PINNED_LXAPP_PREFIX: &str = "pin:lxapp:";
-const AUX_BOOKMARK_PREFIX: &str = "bookmark:";
+const AUX_SITE_PIN_PREFIX: &str = "site:";
 const AUX_SURFACE_PREFIX: &str = "surface:";
 const SHELL_TERMINAL_SURFACE_ID: &str = "shell:terminal";
 
@@ -728,7 +728,7 @@ mod chrome_command {
     pub(super) const BROWSER_NAV_FORWARD: &str = "browser.nav.forward";
     pub(super) const BROWSER_NAV_RELOAD: &str = "browser.nav.reload";
     pub(super) const BROWSER_ADDRESS_BAR: &str = "browser.address-bar";
-    pub(super) const BROWSER_BOOKMARK_TOGGLE: &str = "browser.bookmark.toggle";
+    pub(super) const BROWSER_ADDRESS_ACTION: &str = "browser.address-action";
     pub(super) const BROWSER_PIN_TOGGLE: &str = "browser.pin.toggle";
     pub(super) const BROWSER_PAGE_MENU: &str = "browser.page-menu";
     pub(super) const BROWSER_CLOSE: &str = "browser.close";
@@ -1443,11 +1443,23 @@ pub(super) fn install() {
         schedule_browser_tabs_changed_sync();
     }));
     #[cfg(feature = "browser-shell")]
-    lingxia_browser_shell::set_bookmarks_change_listener(Box::new(|| {
-        if let Some(appid) = shell_owner_appid() {
-            sync_shell_layout(&appid);
-        }
-    }));
+    {
+        lingxia_shell::add_pins_change_listener(Arc::new(|| {
+            if let Some(appid) = shell_owner_appid() {
+                sync_shell_layout(&appid);
+            }
+        }));
+        lingxia_browser_shell::set_site_favicon_change_listener(Box::new(|| {
+            if let Some(appid) = shell_owner_appid() {
+                sync_shell_layout(&appid);
+            }
+        }));
+        lingxia_browser_shell::set_address_actions_change_listener(Box::new(|| {
+            if let Some(appid) = shell_owner_appid() {
+                sync_shell_layout(&appid);
+            }
+        }));
+    }
     // Re-render chrome labels when the user changes the display language:
     // `lingxia_logic::i18n::t` resolves through `lxapp::display_language`,
     // so a layout re-sync is all a language switch needs.
@@ -2257,7 +2269,7 @@ fn build_self_browser_window_layout(webtag: &WebTag) -> WindowsShellWindowLayout
     let mut address_bar = build_address_bar_layout();
     if let Some(address_bar) = address_bar.as_mut() {
         address_bar.dismissible = false;
-        address_bar.show_bookmark = false;
+        address_bar.actions.clear();
         address_bar.show_pin = false;
         address_bar.show_page_menu = false;
     }
@@ -2446,24 +2458,31 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     #[cfg(not(feature = "browser-runtime"))]
     let aside = false;
     #[cfg(feature = "browser-shell")]
-    let bookmarked = tab
-        .current_url
-        .as_deref()
-        .is_some_and(lingxia_browser_shell::is_bookmarked);
-    #[cfg(not(feature = "browser-shell"))]
-    let bookmarked = false;
-    #[cfg(feature = "browser-shell")]
     let pinned = tab
         .current_url
         .as_deref()
-        .and_then(pinned_bookmark_for_url)
-        .is_some();
+        .is_some_and(|url| lingxia_shell::is_site_url_pinned(url).unwrap_or(false));
     #[cfg(not(feature = "browser-shell"))]
     let pinned = false;
     let web = tab
         .current_url
         .as_deref()
         .is_some_and(|url| url.starts_with("http://") || url.starts_with("https://"));
+    #[cfg(feature = "browser-shell")]
+    let actions = match tab.current_url.as_deref() {
+        Some(url) if web && !aside => lingxia_browser_shell::address_bar_actions(&presented, url)
+            .into_iter()
+            .map(|action| super::WindowsShellAddressAction {
+                id: action.id,
+                icon_path: action.icon,
+                label: action.label,
+                selected: action.selected,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    #[cfg(not(feature = "browser-shell"))]
+    let actions = Vec::new();
     #[cfg(feature = "browser-runtime")]
     let tab_count = browser_tabs()
         .into_iter()
@@ -2479,10 +2498,8 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
         aside,
         can_go_back: tab.can_go_back,
         can_go_forward: tab.can_go_forward,
-        bookmarked,
         pinned,
-        show_bookmark: cfg!(feature = "browser-shell")
-            && lingxia_host_config::browser_bookmarks_enabled(),
+        actions,
         show_pin: cfg!(feature = "browser-shell"),
         show_page_menu: cfg!(feature = "browser-shell"),
         web,
@@ -3159,7 +3176,9 @@ fn build_pinned_items(tabs: &[BrowserTabSummary]) -> Vec<WindowsShellAuxiliaryIt
                     tabs: None,
                 })
             }
-            ShellPinTarget::Bookmark { key } => build_pinned_bookmark_item(&key, tabs),
+            ShellPinTarget::Site { id, url, title } => {
+                build_pinned_site_item(&id, &url, &title, tabs)
+            }
         })
         .collect()
 }
@@ -3472,34 +3491,32 @@ fn browser_tab_row(tab: BrowserTabSummary, active: bool) -> WindowsShellAuxiliar
 }
 
 #[cfg(feature = "browser-shell")]
-fn build_pinned_bookmark_item(
-    bookmark_id: &str,
+fn build_pinned_site_item(
+    site_id: &str,
+    site_url: &str,
+    site_title: &str,
     tabs: &[BrowserTabSummary],
 ) -> Option<WindowsShellAuxiliaryItemLayout> {
     let active_url = presented_browser_tab()
         .and_then(|tab_id| browser_tab_summary(&tab_id))
         .and_then(|tab| tab.current_url)
-        .map(|url| lingxia_browser_shell::normalize_bookmark_url(&url));
-    let entry = lingxia_browser_shell::bookmarks_snapshot()?
-        .entries
-        .into_iter()
-        .find(|entry| entry.id == bookmark_id)?;
-    let normalized = lingxia_browser_shell::normalize_bookmark_url(&entry.url);
+        .map(|url| lingxia_shell::normalize_site_url(&url));
+    let normalized = lingxia_shell::normalize_site_url(site_url);
     let icon_png = tabs.iter().find_map(|tab| {
         tab.current_url
             .as_deref()
-            .is_some_and(|url| lingxia_browser_shell::normalize_bookmark_url(url) == normalized)
+            .is_some_and(|url| lingxia_shell::normalize_site_url(url) == normalized)
             .then(|| tab.favicon_png.clone())
             .flatten()
     });
-    let title = if entry.title.trim().is_empty() {
-        entry.url.clone()
+    let title = if site_title.trim().is_empty() {
+        site_url.to_string()
     } else {
-        entry.title
+        site_title.to_string()
     };
     Some(WindowsShellAuxiliaryItemLayout {
-        icon_path: lingxia_browser_shell::bookmark_favicon_path(&entry.url).unwrap_or_default(),
-        id: format!("{AUX_BOOKMARK_PREFIX}{}", entry.id),
+        icon_path: lingxia_browser_shell::site_favicon_path(site_url).unwrap_or_default(),
+        id: format!("{AUX_SITE_PIN_PREFIX}{site_id}"),
         title,
         active: active_url.as_deref() == Some(normalized.as_str()),
         pinned: true,
@@ -3510,8 +3527,10 @@ fn build_pinned_bookmark_item(
 }
 
 #[cfg(not(feature = "browser-shell"))]
-fn build_pinned_bookmark_item(
-    _bookmark_id: &str,
+fn build_pinned_site_item(
+    _site_id: &str,
+    _site_url: &str,
+    _site_title: &str,
     _tabs: &[BrowserTabSummary],
 ) -> Option<WindowsShellAuxiliaryItemLayout> {
     None
@@ -3721,34 +3740,16 @@ fn show_lxapp_unavailable_notice(status: lxapp::LxAppStatus) {
 }
 
 #[cfg(feature = "browser-shell")]
-fn auxiliary_bookmark(raw: &str) -> Option<lingxia_browser_shell::BookmarkEntry> {
+fn auxiliary_site_pin(raw: &str) -> Option<(String, String, String)> {
     let id = raw
-        .strip_prefix(AUX_BOOKMARK_PREFIX)
+        .strip_prefix(AUX_SITE_PIN_PREFIX)
         .map(str::trim)
         .filter(|id| !id.is_empty())?;
-    lingxia_browser_shell::bookmarks_snapshot()?
-        .entries
-        .into_iter()
-        .find(|entry| entry.id == id)
-}
-
-#[cfg(feature = "browser-shell")]
-fn pinned_bookmark_for_url(url: &str) -> Option<lingxia_browser_shell::BookmarkEntry> {
-    let normalized = lingxia_browser_shell::normalize_bookmark_url(url);
-    let pinned_ids = runtime_shell_pins()
-        .into_iter()
-        .filter_map(|pin| match pin.0 {
-            ShellPinTarget::Bookmark { key } => Some(key),
-            ShellPinTarget::Lxapp { .. } => None,
-        })
-        .collect::<HashSet<_>>();
-    lingxia_browser_shell::bookmarks_snapshot()?
-        .entries
-        .into_iter()
-        .find(|entry| {
-            pinned_ids.contains(&entry.id)
-                && lingxia_browser_shell::normalize_bookmark_url(&entry.url) == normalized
-        })
+    let pin = lingxia_shell::site_pin_for_id(id).ok()??;
+    match pin.0 {
+        ShellPinTarget::Site { id, url, title } => Some((id, url, title)),
+        ShellPinTarget::Lxapp { .. } => None,
+    }
 }
 
 /// Sidebar row title for a browser tab: page title, else the URL host,
@@ -4579,6 +4580,7 @@ fn show_aside_tab_context_menu(panel_id: &str, surface_id: &str, screen_x: i32, 
                 checked: false,
                 separator: false,
                 icon: None,
+                icon_svg: None,
             },
             None,
         )
@@ -4591,6 +4593,7 @@ fn show_aside_tab_context_menu(panel_id: &str, surface_id: &str, screen_x: i32, 
                 checked: false,
                 separator: false,
                 icon: None,
+                icon_svg: None,
             },
             Some(action),
         )
@@ -4667,7 +4670,7 @@ fn show_aside_tab_context_menu(panel_id: &str, surface_id: &str, screen_x: i32, 
                 entries.push(separator());
                 #[cfg(feature = "browser-shell")]
                 {
-                    let pinned = pinned_bookmark_for_url(&url).is_some();
+                    let pinned = lingxia_shell::is_site_url_pinned(&url).unwrap_or(false);
                     entries.push((
                         ContextMenuEntry::item(
                             t(if pinned {
@@ -5111,8 +5114,8 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                 return;
             }
             #[cfg(feature = "browser-shell")]
-            if let Some(bookmark) = auxiliary_bookmark(&tab_id) {
-                open_or_present_browser_page(appid, app.session_id(), &bookmark.url);
+            if let Some((_, url, _)) = auxiliary_site_pin(&tab_id) {
+                open_or_present_browser_page(appid, app.session_id(), &url);
                 return;
             }
             if payload_bool(&event, "compact_group") {
@@ -5135,7 +5138,7 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                 return;
             }
             #[cfg(feature = "browser-shell")]
-            if auxiliary_bookmark(&tab_id).is_some() {
+            if auxiliary_site_pin(&tab_id).is_some() {
                 return;
             }
             if payload_bool(&event, "compact_group") {
@@ -5179,8 +5182,8 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                         screen_y,
                     );
                 }
-            } else if tab_id.starts_with(AUX_BOOKMARK_PREFIX) {
-                show_pinned_bookmark_context_menu(appid, &tab_id, screen_x, screen_y);
+            } else if tab_id.starts_with(AUX_SITE_PIN_PREFIX) {
+                show_pinned_site_context_menu(appid, &tab_id, screen_x, screen_y);
             } else {
                 show_browser_tab_context_menu(appid, &tab_id, screen_x, screen_y);
             }
@@ -5472,8 +5475,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             begin_presented_tab_address_edit(&app);
             return;
         }
-        chrome_command::BROWSER_BOOKMARK_TOGGLE => {
-            toggle_presented_tab_bookmark(appid);
+        chrome_command::BROWSER_ADDRESS_ACTION => {
+            if let Some(id) = payload_string(&event, "id") {
+                press_presented_address_action(&id);
+            }
             return;
         }
         chrome_command::BROWSER_PIN_TOGGLE => {
@@ -6142,22 +6147,17 @@ fn move_browser_tab_to_side_panel(appid: &str, tab_id: &str) {
 }
 
 #[cfg(feature = "browser-shell")]
-fn show_pinned_bookmark_context_menu(appid: &str, row_id: &str, screen_x: i32, screen_y: i32) {
-    let Some(bookmark) = auxiliary_bookmark(row_id) else {
+fn show_pinned_site_context_menu(appid: &str, row_id: &str, screen_x: i32, screen_y: i32) {
+    let Some((site_id, _, _)) = auxiliary_site_pin(row_id) else {
         return;
     };
     let Some(window) = owner_window_handle(appid) else {
         return;
     };
     let mut items = vec![lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserUnpin)];
-    // The manager is the Bookmarks system page, which only a host with `browser.webui` has.
     if lingxia_host_config::browser_system_pages_enabled() {
         items.push(lingxia_logic::i18n::t(
-            if lingxia_host_config::browser_bookmarks_enabled() {
-                lingxia_logic::I18nKey::BrowserManageBookmarks
-            } else {
-                lingxia_logic::I18nKey::BrowserManagePinnedSites
-            },
+            lingxia_logic::I18nKey::BrowserBookmarks,
         ));
     }
     super::context_menu::show_context_menu_checked(
@@ -6167,12 +6167,7 @@ fn show_pinned_bookmark_context_menu(appid: &str, row_id: &str, screen_x: i32, s
         Vec::new(),
         Arc::new(move |index| match index {
             0 => {
-                let command = serde_json::json!({
-                    "op": "setPinned",
-                    "id": bookmark.id,
-                    "pinned": false,
-                });
-                let _ = lingxia_browser_shell::bookmarks_command_json(&command.to_string());
+                let _ = lingxia_shell::unpin_site_id(&site_id);
             }
             1 => {
                 open_browser_system_page("bookmarks", None);
@@ -6183,7 +6178,7 @@ fn show_pinned_bookmark_context_menu(appid: &str, row_id: &str, screen_x: i32, s
 }
 
 #[cfg(not(feature = "browser-shell"))]
-fn show_pinned_bookmark_context_menu(_appid: &str, _row_id: &str, _screen_x: i32, _screen_y: i32) {}
+fn show_pinned_site_context_menu(_appid: &str, _row_id: &str, _screen_x: i32, _screen_y: i32) {}
 
 /// The main surface showing `target_appid`, if it has one.
 fn lxapp_main_surface_id(owner_appid: &str, target_appid: &str) -> Option<String> {
@@ -6452,6 +6447,7 @@ fn surface_menu_entry(
         checked: false,
         separator: false,
         icon,
+        icon_svg: None,
     }
 }
 
@@ -7112,6 +7108,7 @@ fn show_lxapp_auxiliary_context_menu(
                     checked: false,
                     separator: false,
                     icon: None,
+                    icon_svg: None,
                 }
             }
         })
@@ -7666,8 +7663,7 @@ async fn browser_tab_first_content_ready(tab_id: &str, allow_intentional_blank: 
 #[cfg(feature = "browser-shell")]
 fn browser_page_urls_match(current: &str, target: &str) -> bool {
     if target.starts_with("http://") || target.starts_with("https://") {
-        lingxia_browser_shell::normalize_bookmark_url(current)
-            == lingxia_browser_shell::normalize_bookmark_url(target)
+        lingxia_shell::normalize_site_url(current) == lingxia_shell::normalize_site_url(target)
     } else {
         current == target
     }
@@ -7996,25 +7992,34 @@ fn begin_presented_tab_address_edit(app: &LxApp) {
     );
 }
 
+/// Reports a press of the presented tab's action `id`; the web UI answers by sending the
+/// actions again.
 #[cfg(feature = "browser-shell")]
-fn toggle_presented_tab_bookmark(appid: &str) {
+fn press_presented_address_action(id: &str) -> bool {
     let Some(tab_id) = presented_browser_tab() else {
-        return;
+        return false;
     };
-    let Some(tab) = browser_tab_summary(&tab_id) else {
-        return;
+    let Some(url) = browser_tab_summary(&tab_id).and_then(|tab| tab.current_url) else {
+        return false;
     };
-    let Some(url) = tab
-        .current_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-    else {
-        return;
+    lingxia_browser_shell::press_address_bar_action(&tab_id, id, &url)
+}
+
+/// Ctrl plus an address-bar action's key presses it on the presented main tab.
+#[cfg(feature = "browser-shell")]
+pub(crate) fn press_presented_address_action_key(key: char) -> bool {
+    let Some(tab_id) = presented_browser_tab() else {
+        return false;
     };
-    let title = browser_tab_display_title(&tab);
-    let _ = lingxia_browser_shell::toggle_bookmark(url, &title);
-    sync_shell_layout(appid);
+    let Some(url) = browser_tab_summary(&tab_id).and_then(|tab| tab.current_url) else {
+        return false;
+    };
+    lingxia_browser_shell::address_bar_actions(&tab_id, &url)
+        .into_iter()
+        .find(|action| action.key == Some(key))
+        .is_some_and(|action| {
+            lingxia_browser_shell::press_address_bar_action(&tab_id, &action.id, &url)
+        })
 }
 
 #[cfg(feature = "browser-shell")]
@@ -8038,23 +8043,17 @@ fn toggle_browser_tab_pin(appid: &str, tab: &BrowserTabSummary) {
     else {
         return;
     };
-    if let Some(entry) = pinned_bookmark_for_url(url) {
-        let command = serde_json::json!({
-            "op": "setPinned",
-            "id": entry.id,
-            "pinned": false,
-        });
-        let _ = lingxia_browser_shell::bookmarks_command_json(&command.to_string());
+    if lingxia_shell::is_site_url_pinned(url).unwrap_or(false) {
+        let _ = lingxia_shell::unpin_site_url(url);
     } else {
         let title = browser_tab_display_title(tab);
-        let pinned = lingxia_browser_shell::pin_bookmark_url_with_favicon(
-            url,
-            &title,
-            tab.favicon_png.as_deref().map(Vec::as_slice),
-        );
-        if !pinned
-            && lingxia_shell::pins().is_ok_and(|pins| pins.len() >= lingxia_shell::MAX_SHELL_PINS)
-        {
+        if let Some(bytes) = tab.favicon_png.as_deref() {
+            let _ = lingxia_browser_shell::store_site_favicon(url, bytes);
+        }
+        if matches!(
+            lingxia_shell::pin_site(url, Some(&title)),
+            Err(lingxia_shell::ShellError::LimitReached { .. })
+        ) {
             show_pin_limit_message(appid);
         }
     }
@@ -8065,17 +8064,20 @@ fn toggle_browser_tab_pin(appid: &str, tab: &BrowserTabSummary) {
 fn toggle_presented_tab_pin(_appid: &str) {}
 
 #[cfg(not(feature = "browser-shell"))]
-fn toggle_presented_tab_bookmark(_appid: &str) {}
+fn press_presented_address_action(_id: &str) -> bool {
+    false
+}
 
 #[cfg(feature = "browser-shell")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum BrowserPageMenuAction {
-    ToggleBookmark,
+    /// The browser web UI's address-bar action of this id.
+    AddressAction(String),
     TogglePin,
     CopyLink,
     OpenExternal,
     Separator,
-    ManageBookmarks,
+    Bookmarks,
     History,
     Settings,
     ClearSiteData,
@@ -8085,17 +8087,16 @@ enum BrowserPageMenuAction {
 impl BrowserPageMenuAction {
     /// Bookmarks, History, Settings and site data open the browser's system pages, which only a
     /// host with `browser.webui` has; their separators go with them.
-    fn is_visible(self, bookmarks_enabled: bool, system_pages: bool) -> bool {
-        (bookmarks_enabled || !matches!(self, Self::ToggleBookmark | Self::ManageBookmarks))
-            && (system_pages
-                || !matches!(
-                    self,
-                    Self::Separator
-                        | Self::ManageBookmarks
-                        | Self::History
-                        | Self::Settings
-                        | Self::ClearSiteData
-                ))
+    fn is_visible(&self, system_pages: bool) -> bool {
+        system_pages
+            || !matches!(
+                self,
+                Self::Separator
+                    | Self::Bookmarks
+                    | Self::History
+                    | Self::Settings
+                    | Self::ClearSiteData
+            )
     }
 }
 
@@ -8112,38 +8113,39 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
     };
     let url = tab.current_url.clone().unwrap_or_default();
     let is_web_url = url.starts_with("http://") || url.starts_with("https://");
-    let bookmarked = is_web_url && lingxia_browser_shell::is_bookmarked(&url);
-    let pinned_id = pinned_bookmark_for_url(&url).map(|entry| entry.id);
+    let pinned = is_web_url && lingxia_shell::is_site_url_pinned(&url).unwrap_or(false);
     use super::context_menu::ContextMenuEntry;
     use crate::WindowsDesignIcon;
     let page_actionable = !url.trim().is_empty() && !lingxia_browser_shell::should_hide_url(&url);
-    let items = vec![
-        (
-            BrowserPageMenuAction::ToggleBookmark,
-            ContextMenuEntry::item(
-                lingxia_logic::i18n::t(if bookmarked {
-                    lingxia_logic::I18nKey::BrowserRemoveBookmark
-                } else {
-                    lingxia_logic::I18nKey::BrowserAddBookmark
-                }),
-                is_web_url,
-                if bookmarked {
-                    WindowsDesignIcon::BookmarkFilled
-                } else {
-                    WindowsDesignIcon::Bookmark
-                },
-            ),
-        ),
+    let address_actions = if is_web_url && !lingxia_browser::tab_is_aside(&tab_id) {
+        lingxia_browser_shell::address_bar_actions(&tab_id, &url)
+    } else {
+        Vec::new()
+    };
+    let mut items: Vec<_> = address_actions
+        .into_iter()
+        .map(|action| {
+            let label = match action.key {
+                Some(key) => format!("{}\tCtrl+{}", action.label, key.to_ascii_uppercase()),
+                None => action.label,
+            };
+            (
+                BrowserPageMenuAction::AddressAction(action.id),
+                ContextMenuEntry::svg_item(label, true, action.icon),
+            )
+        })
+        .collect();
+    items.extend([
         (
             BrowserPageMenuAction::TogglePin,
             ContextMenuEntry::item(
-                lingxia_logic::i18n::t(if pinned_id.is_some() {
+                lingxia_logic::i18n::t(if pinned {
                     lingxia_logic::I18nKey::BrowserUnpin
                 } else {
                     lingxia_logic::I18nKey::BrowserPinToSidebar
                 }),
                 is_web_url,
-                if pinned_id.is_some() {
+                if pinned {
                     WindowsDesignIcon::Unpin
                 } else {
                     WindowsDesignIcon::Pin
@@ -8171,9 +8173,9 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
             ContextMenuEntry::separator(),
         ),
         (
-            BrowserPageMenuAction::ManageBookmarks,
+            BrowserPageMenuAction::Bookmarks,
             ContextMenuEntry::item(
-                lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserManageBookmarks),
+                lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserBookmarks),
                 true,
                 WindowsDesignIcon::Bookmarks,
             ),
@@ -8206,22 +8208,20 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
                 WindowsDesignIcon::ClearData,
             ),
         ),
-    ];
-    let bookmarks_enabled = lingxia_host_config::browser_bookmarks_enabled();
+    ]);
     let system_pages = lingxia_host_config::browser_system_pages_enabled();
     let (actions, items): (Vec<_>, Vec<_>) = items
         .into_iter()
-        .filter(|(action, _)| action.is_visible(bookmarks_enabled, system_pages))
+        .filter(|(action, _)| action.is_visible(system_pages))
         .unzip();
     let appid = appid.to_string();
-    let title = browser_tab_display_title(&tab);
     super::context_menu::show_context_menu_entries(
         window,
         (screen_x, screen_y),
         items,
-        Arc::new(move |index| match actions[index] {
-            BrowserPageMenuAction::ToggleBookmark if is_web_url => {
-                let _ = lingxia_browser_shell::toggle_bookmark(&url, &title);
+        Arc::new(move |index| match &actions[index] {
+            BrowserPageMenuAction::AddressAction(id) => {
+                lingxia_browser_shell::press_address_bar_action(&tab_id, id, &url);
             }
             BrowserPageMenuAction::TogglePin if is_web_url => {
                 toggle_browser_tab_pin(&appid, &tab);
@@ -8242,7 +8242,7 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
                     );
                 }
             }
-            BrowserPageMenuAction::ManageBookmarks => {
+            BrowserPageMenuAction::Bookmarks => {
                 open_browser_system_page("bookmarks", None);
             }
             BrowserPageMenuAction::History => {
@@ -8259,8 +8259,7 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
                     };
                 open_browser_system_page(navigation.page(), navigation.query().as_ref());
             }
-            BrowserPageMenuAction::ToggleBookmark
-            | BrowserPageMenuAction::TogglePin
+            BrowserPageMenuAction::TogglePin
             | BrowserPageMenuAction::CopyLink
             | BrowserPageMenuAction::OpenExternal
             | BrowserPageMenuAction::ClearSiteData
@@ -9102,25 +9101,25 @@ mod tests {
         use super::BrowserPageMenuAction as Action;
         let visible = |system_pages| {
             [
-                Action::ToggleBookmark,
+                Action::AddressAction("bookmark".to_string()),
                 Action::TogglePin,
                 Action::CopyLink,
                 Action::OpenExternal,
                 Action::Separator,
-                Action::ManageBookmarks,
+                Action::Bookmarks,
                 Action::History,
                 Action::Settings,
                 Action::ClearSiteData,
             ]
             .into_iter()
-            .filter(|action| action.is_visible(true, system_pages))
+            .filter(|action| action.is_visible(system_pages))
             .collect::<Vec<_>>()
         };
         assert_eq!(visible(true).len(), 9);
         assert_eq!(
             visible(false),
             [
-                Action::ToggleBookmark,
+                Action::AddressAction("bookmark".to_string()),
                 Action::TogglePin,
                 Action::CopyLink,
                 Action::OpenExternal

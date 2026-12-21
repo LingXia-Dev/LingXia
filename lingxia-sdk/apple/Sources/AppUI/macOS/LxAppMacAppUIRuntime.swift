@@ -1700,7 +1700,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                shellSetPinned("lxapp", appId, action.action == "pin") == -1 {
                 showShellPinLimitAlert()
             }
-            shell.refreshSidebarBookmarks()
+            shell.refreshSidebarPins()
             return
         }
         guard let ownerAppId = graphOwnerAppId,

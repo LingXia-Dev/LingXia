@@ -12,38 +12,12 @@ func showShellPinLimitAlert() {
     alert.runModal()
 }
 
-/// Sidebar bookmarks model — decoded from `browserBookmarksSnapshotJson()`.
-///
-/// Bookmarks are the archive managed in the web UI. Sidebar Pin identity and
-/// order live separately in the shared shell store.
-struct SidebarBookmarksSnapshot: Decodable {
-    struct Group: Decodable {
-        let id: String
-        let name: String
-    }
-
-    struct Entry: Decodable {
-        let id: String
-        let url: String
-        let title: String
-        let groupId: String?
-    }
-
-    let groups: [Group]
-    let entries: [Entry]
-
-    static let empty = SidebarBookmarksSnapshot(groups: [], entries: [])
-
-    static func loadFromHost() -> SidebarBookmarksSnapshot {
-        let json = browserBookmarksSnapshotJson().toString()
-        guard !json.isEmpty, let data = json.data(using: .utf8) else { return .empty }
-        return (try? JSONDecoder().decode(SidebarBookmarksSnapshot.self, from: data)) ?? .empty
-    }
-
-    /// Comparison key used to associate a pin with an existing browser tab.
+/// URL normalization helper shared by sidebar site Pins and tabs.
+enum SidebarSiteUrl {
+    /// Comparison key used to associate a site Pin with an existing browser tab.
     /// Thin wrapper over Rust's normalizer so the rules live in one place.
     static func normalize(_ raw: String) -> String {
-        browserBookmarkNormalizeUrl(raw).toString()
+        browserSiteNormalizeUrl(raw).toString()
     }
 }
 
@@ -68,7 +42,7 @@ enum SidebarFaviconLoader {
         urlString: String,
         into apply: @escaping @MainActor @Sendable (NSImage) -> Void
     ) {
-        let path = browserBookmarkFaviconPath(urlString).toString()
+        let path = browserSiteFaviconPath(urlString).toString()
         guard !path.isEmpty else { return }
         let modified = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]
             as? Date)?.timeIntervalSince1970 ?? 0
@@ -97,7 +71,7 @@ final class SidebarPinTileView: NSView {
         static let columns = 4
     }
 
-    let bookmarkId: String
+    let pinId: String
     private(set) var url: String
     private(set) var title: String
 
@@ -105,7 +79,7 @@ final class SidebarPinTileView: NSView {
     /// An existing tab for this URL, when open (drives dot/ring + click).
     var openTabId: String?
     var onSelectTab: ((String) -> Void)?
-    var onManageBookmarks: (() -> Void)?
+    var onOpenBookmarks: (() -> Void)?
     var onCloseTab: (() -> Void)?
     var onCloseOtherTabs: (() -> Void)?
     var onCloseTabsBelow: (() -> Void)?
@@ -121,8 +95,8 @@ final class SidebarPinTileView: NSView {
         didSet { refreshChrome() }
     }
 
-    init(bookmarkId: String) {
-        self.bookmarkId = bookmarkId
+    init(pinId: String) {
+        self.pinId = pinId
         self.url = ""
         self.title = ""
         super.init(frame: .zero)
@@ -259,11 +233,6 @@ final class SidebarPinTileView: NSView {
         menu.addItem(tileItem("lx_browser_copy_link", iconName: "icon_link", action: #selector(copyLinkClicked)))
         menu.addItem(tileItem(
             "lx_browser_open_in_system_browser", iconName: "icon_external", action: #selector(openExternalClicked)))
-        if browserBookmarksEnabled() {
-            menu.addItem(.separator())
-            menu.addItem(tileItem(
-                "lx_browser_remove_bookmark", iconName: "icon_bookmark_filled", action: #selector(removeClicked)))
-        }
         if onCloseTab != nil {
             menu.addItem(.separator())
             menu.addItem(tileItem("lx_common_close", iconName: "icon_close_x", action: #selector(closeTabClicked)))
@@ -282,7 +251,7 @@ final class SidebarPinTileView: NSView {
         if browserSystemPagesEnabled() {
             menu.addItem(.separator())
             menu.addItem(tileItem(
-                browserBookmarksEnabled() ? "lx_browser_manage_bookmarks" : "lx_browser_manage_pinned_sites",
+                "lx_browser_bookmarks",
                 iconName: "icon_bookmarks", action: #selector(manageClicked)))
         }
 
@@ -297,8 +266,7 @@ final class SidebarPinTileView: NSView {
     }
 
     @objc private func unpinClicked() {
-        _ = browserBookmarksCommand(
-            #"{"op":"setPinned","id":"\#(jsonEscape(bookmarkId))","pinned":false}"#)
+        _ = shellSetPinned("site", pinId, false)
     }
 
     @objc private func copyLinkClicked() {
@@ -310,10 +278,6 @@ final class SidebarPinTileView: NSView {
     @objc private func openExternalClicked() {
         guard let parsed = URL(string: url) else { return }
         NSWorkspace.shared.open(parsed)
-    }
-
-    @objc private func removeClicked() {
-        _ = browserBookmarkRemoveByUrl(url)
     }
 
     @objc private func closeTabClicked() {
@@ -329,7 +293,7 @@ final class SidebarPinTileView: NSView {
     }
 
     @objc private func manageClicked() {
-        onManageBookmarks?()
+        onOpenBookmarks?()
     }
 }
 

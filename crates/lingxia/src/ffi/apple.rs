@@ -721,6 +721,15 @@ mod bridge {
         #[swift_bridge(swift_name = "browserSiteUnpinUrl")]
         fn browser_site_unpin_url(url: &str) -> bool;
 
+        // The address-bar actions of a tab showing `url`, as a JSON array of
+        // `{id, icon, label, selected, key}`; `icon` is an absolute SVG path.
+        #[swift_bridge(swift_name = "browserAddressBarActions")]
+        fn browser_address_bar_actions(tab_id: &str, url: &str) -> String;
+
+        // The user pressed an address-bar action; false when the tab no longer shows it.
+        #[swift_bridge(swift_name = "browserPressAddressBarAction")]
+        fn browser_press_address_bar_action(tab_id: &str, id: &str, url: &str) -> bool;
+
         // Absolute path to Rust's cross-platform favicon cache. Empty while a
         // missing entry is being fetched.
         #[swift_bridge(swift_name = "browserSiteFaviconPath")]
@@ -1023,6 +1032,10 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.browserSitePinsChanged")]
         fn browser_site_pins_changed();
 
+        // The browser lxapp changed a tab's address-bar actions.
+        #[swift_bridge(swift_name = "LxApp.browserAddressBarActionsChanged")]
+        fn browser_address_bar_actions_changed();
+
         // Browser core changed outside the shell (for example lxdev closed a
         // tab). Reconcile native chrome with the authoritative tab registry.
         #[swift_bridge(swift_name = "LxApp.browserTabsChanged")]
@@ -1080,6 +1093,9 @@ fn install_browser_native_input_host() {
     }));
     lingxia_browser::set_tabs_changed_handler(Arc::new(|| {
         self::bridge::browser_tabs_changed();
+    }));
+    lingxia_browser_shell::set_address_actions_change_listener(Box::new(|| {
+        self::bridge::browser_address_bar_actions_changed();
     }));
 }
 
@@ -1827,6 +1843,18 @@ pub fn browser_site_pin(url: &str, title: &str) -> i32 {
 pub fn browser_site_unpin_url(url: &str) -> bool {
     ffi_catch_unwind!("browser_site_unpin_url", false, || {
         lingxia_shell::unpin_site_url(url).is_ok()
+    })
+}
+
+pub fn browser_address_bar_actions(tab_id: &str, url: &str) -> String {
+    ffi_catch_unwind!("browser_address_bar_actions", "[]".to_string(), || {
+        crate::browser::address_bar_actions_json(tab_id, url)
+    })
+}
+
+pub fn browser_press_address_bar_action(tab_id: &str, id: &str, url: &str) -> bool {
+    ffi_catch_unwind!("browser_press_address_bar_action", false, || {
+        crate::browser::press_address_bar_action(tab_id, id, url)
     })
 }
 

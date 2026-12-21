@@ -815,7 +815,6 @@ final class DockedBrowser: NSObject {
             url: tab.webView?.url?.absoluteString ?? tab.url,
             title: tab.title,
             toastHost: webContainer,
-            onBookmarkChanged: nil,
             onOpenBookmarks: nil,
             onOpenHistory: nil,
             onOpenSettings: nil,

@@ -48,8 +48,9 @@ pub(super) struct TopBarControls {
     pub(super) nav_reload: Option<RECT>,
     /// The URL capsule (also the inline address-edit anchor).
     pub(super) address: Option<RECT>,
-    /// Current-page bookmark/pin toggles and overflow page menu.
-    pub(super) bookmark: Option<RECT>,
+    /// The web UI's address-bar actions, one per layout action in order; the
+    /// current-page pin toggle; the overflow page menu.
+    pub(super) actions: Vec<RECT>,
     pub(super) pin: Option<RECT>,
     pub(super) page_menu: Option<RECT>,
     /// Dismisses the presented browser tab back to the lxapp. Only on
@@ -141,7 +142,7 @@ pub(super) fn top_bar_controls(
         nav_forward: None,
         nav_reload: None,
         address: None,
-        bookmark: None,
+        actions: Vec::new(),
         pin: None,
         page_menu: None,
         browser_close: None,
@@ -222,8 +223,8 @@ pub(super) fn top_bar_controls(
     if !aside && show_page_menu {
         controls.page_menu = Some(square_button(capsule.right + address_capsule_nav_gap()));
     }
-    // Star/pin live inside the capsule's trailing edge, like the macOS
-    // address bar; internal pages have neither (they cannot be bookmarked).
+    // The web UI's actions and the pin live inside the capsule's trailing edge,
+    // like the macOS address bar; internal pages have neither.
     let web = layout
         .address_bar
         .as_ref()
@@ -232,14 +233,14 @@ pub(super) fn top_bar_controls(
         .address_bar
         .as_ref()
         .is_some_and(|address_bar| address_bar.show_pin);
-    let show_bookmark = layout
+    let action_count = layout
         .address_bar
         .as_ref()
-        .is_some_and(|address_bar| address_bar.show_bookmark);
+        .map_or(0, |address_bar| address_bar.actions.len());
     if !aside
         && web
-        && (show_bookmark || show_pin)
-        && rect_width(&capsule) >= 3 * address_capsule_button_size()
+        && (action_count > 0 || show_pin)
+        && rect_width(&capsule) >= (action_count as i32 + 2) * address_capsule_button_size()
     {
         let button_top =
             capsule.top + (rect_height(&capsule) - address_capsule_button_size()).max(0) / 2;
@@ -249,17 +250,19 @@ pub(super) fn top_bar_controls(
             right,
             bottom: button_top + address_capsule_button_size(),
         };
-        let trailing = capsule_button(capsule.right - px(5));
+        let mut right = capsule.right - px(5);
         if show_pin {
-            controls.pin = Some(trailing);
+            let pin = capsule_button(right);
+            controls.pin = Some(pin);
+            right = pin.left - px(2);
         }
-        if show_bookmark {
-            controls.bookmark = Some(if show_pin {
-                capsule_button(trailing.left - px(2))
-            } else {
-                trailing
-            });
+        for _ in 0..action_count {
+            let button = capsule_button(right);
+            controls.actions.push(button);
+            right = button.left - px(2);
         }
+        // Placed from the trailing edge in; the first action is the leftmost.
+        controls.actions.reverse();
     }
     controls
 }
@@ -434,10 +437,9 @@ pub(super) fn draw_top_bar_controls(
             .unwrap_or_default();
         // Left-aligned like a browser address bar, so the URL reads next to
         // the nav cluster instead of floating in the capsule's middle. The
-        // text yields to the trailing star/pin buttons when present.
-        let text_right = controls
-            .bookmark
-            .map(|bookmark| bookmark.left - px(4))
+        // text yields to the trailing action/pin buttons when present.
+        let text_right = capsule_buttons_left(&controls)
+            .map(|left| left - px(4))
             .unwrap_or(address.right - px(12));
         draw_text(
             hdc,
@@ -452,29 +454,18 @@ pub(super) fn draw_top_bar_controls(
             DT_LEFT,
         );
     }
-    // Star/pin inside the capsule: accent-tinted while active, muted
+    // Actions and pin inside the capsule: accent-tinted while active, muted
     // otherwise (macOS address-bar styling).
-    if let Some(bookmark) = controls.bookmark {
-        draw_hover_wash(hdc, bookmark, 5, cursor);
-        let filled = layout
-            .address_bar
-            .as_ref()
-            .is_some_and(|address_bar| address_bar.bookmarked);
-        draw_design_icon_button(
-            hdc,
-            bookmark,
-            if filled {
-                WindowsDesignIcon::BookmarkFilled
-            } else {
-                WindowsDesignIcon::Bookmark
-            },
-            if filled {
+    if let Some(address_bar) = layout.address_bar.as_ref() {
+        for (rect, action) in controls.actions.iter().zip(&address_bar.actions) {
+            draw_hover_wash(hdc, *rect, 5, cursor);
+            let tint = if action.selected {
                 shell_palette().accent
             } else {
                 shell_palette().text_muted
-            },
-            14,
-        );
+            };
+            draw_tinted_icon(hdc, &action.icon_path, centered_square(*rect, px(14)), tint);
+        }
     }
     if let Some(pin) = controls.pin {
         draw_hover_wash(hdc, pin, 5, cursor);
@@ -509,19 +500,30 @@ pub(super) fn draw_top_bar_controls(
         );
     }
     // The inline URL editor overlays the capsule but must not cover the
-    // trailing star/pin buttons.
-    let edit_rect = controls.address.map(|address| match controls.bookmark {
-        Some(bookmark) => RECT {
-            right: bookmark.left - px(4),
-            ..address
-        },
-        None => address,
-    });
+    // trailing action/pin buttons.
+    let edit_rect = controls
+        .address
+        .map(|address| match capsule_buttons_left(&controls) {
+            Some(left) => RECT {
+                right: left - px(4),
+                ..address
+            },
+            None => address,
+        });
     let editable = layout
         .address_bar
         .as_ref()
         .is_some_and(|address_bar| !address_bar.aside);
     remember_address_capsule_rect(state.hwnd, editable.then_some(edit_rect).flatten());
+}
+
+/// Left edge of the leftmost button inside the address capsule.
+fn capsule_buttons_left(controls: &TopBarControls) -> Option<i32> {
+    controls
+        .actions
+        .first()
+        .or(controls.pin.as_ref())
+        .map(|rect| rect.left)
 }
 
 /// Rendered size of the back/home navigation glyphs.

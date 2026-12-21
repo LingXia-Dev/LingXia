@@ -73,8 +73,8 @@ pub mod text_input;
 mod theme;
 
 pub use chrome::{
-    WindowsShellAddressBarLayout, WindowsShellAuxiliaryItemLayout, WindowsShellAuxiliaryTabs,
-    WindowsShellFooterActionLayout, WindowsShellHeaderActionLayout,
+    WindowsShellAddressAction, WindowsShellAddressBarLayout, WindowsShellAuxiliaryItemLayout,
+    WindowsShellAuxiliaryTabs, WindowsShellFooterActionLayout, WindowsShellHeaderActionLayout,
     WindowsShellNavigationBarLayout, WindowsShellSidebarActionSource, WindowsShellTabBarItemLayout,
     WindowsShellTabBarLayout, WindowsShellTabBarPosition, WindowsShellWindowLayout,
 };
@@ -170,6 +170,8 @@ pub(crate) use runtime::handle_menu_bar_surface_action;
 pub(crate) use runtime::open_declared_browser;
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use runtime::open_declared_terminal;
+#[cfg(feature = "browser-shell")]
+pub(crate) use runtime::press_presented_address_action_key;
 pub(crate) use runtime::{
     configure_static_settings_source, open_home_app_with_target, open_self_browser,
     prime_lxapp_shell_layout, set_shell_owner_app_id, update_surface_portrait,

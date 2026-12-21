@@ -1306,10 +1306,18 @@ extension LxApp {
         #endif
     }
 
-    nonisolated static func browserBookmarksChanged() {
+    nonisolated static func browserSitePinsChanged() {
         #if os(macOS)
         DispatchQueue.main.async {
-            macOSLxApp.browserBookmarksChanged()
+            macOSLxApp.browserSitePinsChanged()
+        }
+        #endif
+    }
+
+    nonisolated static func browserAddressBarActionsChanged() {
+        #if os(macOS)
+        DispatchQueue.main.async {
+            macOSLxApp.browserAddressBarActionsChanged()
         }
         #endif
     }

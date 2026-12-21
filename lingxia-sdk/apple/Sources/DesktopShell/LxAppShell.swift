@@ -783,15 +783,15 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             }
             self.endSidebarPeek(animated: true)
         }
-        sidebar.onBookmarkOpen = { [weak self] url in
-            self?.browserCoordinator.openBookmark(url: url)
+        sidebar.onSiteOpen = { [weak self] url in
+            self?.browserCoordinator.openSite(url: url)
             self?.endSidebarPeek(animated: true)
         }
-        sidebar.onManageBookmarks = { [weak self] in
+        sidebar.onOpenBookmarks = { [weak self] in
             self?.browserCoordinator.openBookmarks()
             self?.endSidebarPeek(animated: true)
         }
-        sidebar.reloadBookmarks()
+        sidebar.reloadPins()
         sidebar.onActiveGroupHeaderClicked = { [weak self] in
             self?.restoreMaximizedAsideForMainIntent() ?? false
         }
@@ -2832,13 +2832,16 @@ extension LxAppShell {
         browserCoordinator.toggleActiveDevTools()
     }
 
-    /// The bookmarks store changed (star toggle, sidebar action, manager page)
-    /// — re-render the sidebar bookmarks section and resync the address-bar
-    /// star/pin buttons, or a stale filled star would re-add on click.
-    func refreshSidebarBookmarks() {
-        sidebarView?.reloadBookmarks()
+    /// Site pins changed (address-bar pin, sidebar menu, a web UI page): re-render the
+    /// sidebar and resync the address bar, or a stale pin button would pin again on click.
+    func refreshSidebarPins() {
+        sidebarView?.reloadPins()
         reconcileSidebarAutoHide()
         browserCoordinator.refreshPageSaveButtons()
+    }
+
+    func refreshAddressBarActions() {
+        browserCoordinator.refreshAddressBarActions()
     }
 
     func synchronizeBrowserTabsFromCore() {

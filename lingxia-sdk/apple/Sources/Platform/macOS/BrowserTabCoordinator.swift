@@ -114,13 +114,14 @@ final class BrowserTabCoordinator: NSObject {
         alpha: 0.06
     )
     private let addressField = BrowserAddressField()
-    /// Save the current website to the bookmarks archive.
-    private let starButton = NSButton()
+    /// The browser web UI's actions for the active tab's address (its bookmark button).
+    private let actionStack = NSStackView()
+    private var addressActions: [BrowserBarAction] = []
     /// Promote the current website to a persistent sidebar shortcut.
     private let pinButton = NSButton()
     /// Open the bookmarks manager without adding sidebar chrome.
     private let bookmarksButton = NSButton()
-    /// Per-tab page menu (bookmark, copy link, bookmarks page).
+    /// Per-tab page menu (address-bar actions, pin, copy link, system pages).
     private let menuButton = NSButton()
     private var pageActionsVisible = true
     private let webContainer = NSView()
@@ -315,12 +316,12 @@ final class BrowserTabCoordinator: NSObject {
         openBrowserLocalNavigation(navigation)
     }
 
-    /// Open a bookmark: focus an existing tab with the same URL (Arc pinned
+    /// Open a pinned site: focus an existing tab with the same URL (Arc pinned
     /// semantics — one entity, click activates) or open a fresh tab.
-    func openBookmark(url: String) {
-        let target = normalizedBookmarkURL(url)
+    func openSite(url: String) {
+        let target = normalizedSiteURL(url)
         if let existing = tabIds.first(where: {
-            normalizedBookmarkURL(lastObservedURLs[$0] ?? "") == target
+            normalizedSiteURL(lastObservedURLs[$0] ?? "") == target
         }) {
             selectTab(id: existing)
             return
@@ -328,8 +329,8 @@ final class BrowserTabCoordinator: NSObject {
         addTabWithURL(url)
     }
 
-    private func normalizedBookmarkURL(_ raw: String) -> String {
-        SidebarBookmarksSnapshot.normalize(raw)
+    private func normalizedSiteURL(_ raw: String) -> String {
+        SidebarSiteUrl.normalize(raw)
     }
 
     func selectTab(id: String) {
@@ -1060,35 +1061,20 @@ final class BrowserTabCoordinator: NSObject {
         return title
     }
 
-    /// Sync the distinct archive (star) and sidebar shortcut (pin) actions.
+    /// Sync the address-bar actions and the sidebar pin button with the page shown.
     private func updatePageSaveButtons(for url: String?) {
+        updateAddressActions(for: url)
         guard pageActionsVisible else {
-            starButton.isHidden = true
             pinButton.isHidden = true
             return
         }
         let raw = url ?? ""
-        guard BrowserPageMenu.isBookmarkActionable(raw) else {
-            starButton.isHidden = true
+        guard BrowserPageMenu.isWebPage(raw) else {
             pinButton.isHidden = true
             return
         }
-        starButton.isHidden = !browserBookmarksEnabled()
         pinButton.isHidden = false
-        // One O(1)-ish FFI call (bit 0 = bookmarked, bit 1 = pinned) instead of
-        // decoding a full snapshot on every URL change.
-        let state = browserBookmarkState(raw)
-        let bookmarked = state & 0b1 != 0
-        let pinned = state & 0b10 != 0
-        starButton.image = LxIcon.image(
-            named: bookmarked ? "icon_bookmark_filled" : "icon_bookmark",
-            size: CGSize(width: 16, height: 16)
-        )
-        starButton.contentTintColor = bookmarked
-            ? LxAppHostTheme.accent
-            : LxAppHostTheme.mutedForeground
-        starButton.toolTip = L10n.string(bookmarked ? "lx_browser_remove_bookmark" : "lx_browser_add_bookmark")
-        starButton.setAccessibilityLabel(starButton.toolTip ?? "")
+        let pinned = browserSiteIsPinned(raw)
         pinButton.image = LxIcon.image(
             named: pinned ? "icon_pin_filled" : "icon_pin",
             size: CGSize(width: 16, height: 16)
@@ -1100,8 +1086,68 @@ final class BrowserTabCoordinator: NSObject {
         pinButton.setAccessibilityLabel(pinButton.toolTip ?? "")
     }
 
-    /// Re-derive star/pin state after an external bookmarks mutation (webui
-    /// manager page, sidebar tile menu) so a stale filled star can't re-add.
+    /// Draws the actions the web UI set for the active tab while it shows `url`.
+    private func updateAddressActions(for url: String?) {
+        let raw = url ?? ""
+        var actions: [BrowserBarAction] = []
+        if pageActionsVisible, let activeId = activeTabId, BrowserPageMenu.isWebPage(raw) {
+            actions = BrowserBarAction.decode(
+                browserAddressBarActions(tabIdString(activeId), raw).toString()
+            )
+        }
+        guard actions != addressActions || actionStack.arrangedSubviews.count != actions.count else {
+            return
+        }
+        addressActions = actions
+        for view in actionStack.arrangedSubviews {
+            view.removeFromSuperview()
+        }
+        for (index, action) in actions.enumerated() {
+            let button = NSButton()
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.title = ""
+            button.isBordered = false
+            button.bezelStyle = .regularSquare
+            button.imagePosition = .imageOnly
+            button.imageScaling = .scaleProportionallyDown
+            button.image = LxIcon.menuImage(fromPath: action.icon)
+            button.contentTintColor = action.selected
+                ? LxAppHostTheme.accent
+                : LxAppHostTheme.mutedForeground
+            button.toolTip = action.label
+            button.setAccessibilityLabel(action.label)
+            button.tag = index
+            button.target = self
+            button.action = #selector(addressActionClicked(_:))
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: 20),
+                button.heightAnchor.constraint(equalToConstant: 20),
+            ])
+            actionStack.addArrangedSubview(button)
+        }
+    }
+
+    /// The web UI changed the active tab's actions.
+    func refreshAddressBarActions() {
+        guard let activeId = activeTabId else { return }
+        updateAddressActions(for: logicalURL(
+            for: activeId,
+            webViewURL: activeWebView?.url?.absoluteString
+        ))
+    }
+
+    /// Reports the press; the web UI answers by sending the actions again.
+    private func pressAddressAction(_ id: String) {
+        guard let activeId = activeTabId else { return }
+        _ = browserPressAddressBarAction(tabIdString(activeId), id, activePageURL())
+    }
+
+    @objc private func addressActionClicked(_ sender: NSButton) {
+        guard addressActions.indices.contains(sender.tag) else { return }
+        pressAddressAction(addressActions[sender.tag].id)
+    }
+
+    /// Re-derive pin state after an external mutation (webui page, sidebar tile menu).
     func refreshPageSaveButtons() {
         guard let activeId = activeTabId else { return }
         updatePageSaveButtons(for: logicalURL(
@@ -1112,40 +1158,23 @@ final class BrowserTabCoordinator: NSObject {
 
     func setPageActionsVisible(_ visible: Bool) {
         pageActionsVisible = visible
-        starButton.isHidden = !visible || !browserBookmarksEnabled()
+        actionStack.isHidden = !visible
         pinButton.isHidden = !visible
         bookmarksButton.isHidden = !visible || !showsBookmarksManager
         menuButton.isHidden = !visible
     }
 
-    private func toggleActiveBookmark() {
-        let url = activePageURL()
-        guard BrowserPageMenu.isBookmarkActionable(url) else { return }
-        _ = browserBookmarkToggle(url, activePageTitle())
-        updatePageSaveButtons(for: url)
-    }
-
     private func toggleActivePin() {
         let url = activePageURL()
-        guard BrowserPageMenu.isBookmarkActionable(url) else { return }
-        let normalized = SidebarBookmarksSnapshot.normalize(url)
-        if let pinned = SidebarBookmarksSnapshot.loadFromHost().entries.first(where: {
-            SidebarBookmarksSnapshot.normalize($0.url) == normalized
-                && shellIsPinned("bookmark", $0.id)
-        }) {
-            _ = browserBookmarksCommand(
-                #"{"op":"setPinned","id":"\#(jsonEscape(pinned.id))","pinned":false}"#
-            )
+        guard BrowserPageMenu.isWebPage(url) else { return }
+        if browserSiteIsPinned(url) {
+            _ = browserSiteUnpinUrl(url)
         } else {
-            if !browserBookmarkPin(url, activePageTitle()) {
+            if browserSitePin(url, activePageTitle()) == -1 {
                 showShellPinLimitAlert()
             }
         }
         updatePageSaveButtons(for: url)
-    }
-
-    @objc private func starClicked() {
-        toggleActiveBookmark()
     }
 
     @objc private func pinClicked() {
@@ -1154,7 +1183,7 @@ final class BrowserTabCoordinator: NSObject {
 
     /// The toolbar's manager button opens the Bookmarks system page.
     private var showsBookmarksManager: Bool {
-        browserBookmarksEnabled() && browserSystemPagesEnabled()
+        browserSystemPagesEnabled()
     }
 
     @objc private func bookmarksClicked() {
@@ -1167,7 +1196,11 @@ final class BrowserTabCoordinator: NSObject {
             url: url,
             title: activePageTitle(),
             toastHost: webContainer,
-            onBookmarkChanged: { [weak self] _ in
+            addressActions: addressActions,
+            onAddressAction: { [weak self] id in
+                self?.pressAddressAction(id)
+            },
+            onPinChanged: { [weak self] in
                 self?.updatePageSaveButtons(for: url)
             }
         )
@@ -1196,7 +1229,8 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     /// Browser-scope keyboard shortcuts (active only while a browser tab is
-    /// frontmost): ⌘D toggles bookmark, ⌘Y opens history, ⇧⌘C copies the link.
+    /// frontmost): ⌘ plus an address-bar action's key presses it, ⌘Y opens
+    /// history, ⇧⌘C copies the link.
     private func handleShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased()
@@ -1204,8 +1238,10 @@ final class BrowserTabCoordinator: NSObject {
             return !browserReopenClosedTab().toString().isEmpty
         }
         guard activeTabId != nil else { return false }
-        if flags == [.command], key == "d", browserBookmarksEnabled() {
-            toggleActiveBookmark()
+        if flags == [.command], let key,
+           let action = addressActions.first(where: { $0.key == key })
+        {
+            pressAddressAction(action.id)
             return true
         }
         if flags == [.command], key == "y", browserSystemPagesEnabled() {
@@ -1345,17 +1381,11 @@ final class BrowserTabCoordinator: NSObject {
         addressField.action = #selector(addressSubmitted(_:))
         addressBarContainer.addSubview(addressField)
 
-        starButton.translatesAutoresizingMaskIntoConstraints = false
-        starButton.title = ""
-        starButton.isBordered = false
-        starButton.bezelStyle = .regularSquare
-        starButton.imagePosition = .imageOnly
-        starButton.imageScaling = .scaleProportionallyDown
-        starButton.target = self
-        starButton.action = #selector(starClicked)
-        starButton.toolTip = L10n.string("lx_browser_add_bookmark")
-        starButton.isHidden = true
-        addressBarContainer.addSubview(starButton)
+        actionStack.translatesAutoresizingMaskIntoConstraints = false
+        actionStack.orientation = .horizontal
+        actionStack.spacing = 2
+        actionStack.setHuggingPriority(.required, for: .horizontal)
+        addressBarContainer.addSubview(actionStack)
 
         pinButton.translatesAutoresizingMaskIntoConstraints = false
         pinButton.title = ""
@@ -1370,7 +1400,7 @@ final class BrowserTabCoordinator: NSObject {
         addressBarContainer.addSubview(pinButton)
 
         configureButton(bookmarksButton, iconName: "icon_bookmarks", action: #selector(bookmarksClicked))
-        bookmarksButton.toolTip = L10n.string("lx_browser_manage_bookmarks")
+        bookmarksButton.toolTip = L10n.string("lx_browser_bookmarks")
         bookmarksButton.setAccessibilityLabel(bookmarksButton.toolTip ?? "")
         toolbar.addSubview(bookmarksButton)
         bookmarksButton.isHidden = !pageActionsVisible || !showsBookmarksManager
@@ -1465,16 +1495,12 @@ final class BrowserTabCoordinator: NSObject {
             menuButton.heightAnchor.constraint(equalToConstant: Layout.buttonSize),
 
             addressField.leadingAnchor.constraint(equalTo: addressBarContainer.leadingAnchor, constant: 8),
-            addressField.trailingAnchor.constraint(equalTo: starButton.leadingAnchor, constant: -4),
+            addressField.trailingAnchor.constraint(equalTo: actionStack.leadingAnchor, constant: -4),
             addressField.centerYAnchor.constraint(equalTo: addressBarContainer.centerYAnchor),
 
-            starButton.trailingAnchor.constraint(
-                equalTo: pinButton.leadingAnchor,
-                constant: pageActionsVisible && browserBookmarksEnabled() ? -2 : 0
-            ),
-            starButton.centerYAnchor.constraint(equalTo: addressBarContainer.centerYAnchor),
-            starButton.widthAnchor.constraint(equalToConstant: pageActionsVisible && browserBookmarksEnabled() ? 20 : 0),
-            starButton.heightAnchor.constraint(equalToConstant: 20),
+            actionStack.trailingAnchor.constraint(equalTo: pinButton.leadingAnchor, constant: -2),
+            actionStack.centerYAnchor.constraint(equalTo: addressBarContainer.centerYAnchor),
+            actionStack.heightAnchor.constraint(equalToConstant: 20),
 
             pinButton.trailingAnchor.constraint(equalTo: addressBarContainer.trailingAnchor, constant: -5),
             pinButton.centerYAnchor.constraint(equalTo: addressBarContainer.centerYAnchor),

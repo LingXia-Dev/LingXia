@@ -755,7 +755,7 @@ pub fn run_message_loop() -> i32 {
             }
             _ => unsafe {
                 #[cfg(feature = "browser-runtime")]
-                if browser_reopen_shortcut(&msg) {
+                if browser_shortcut(&msg) {
                     continue;
                 }
                 let _ = TranslateMessage(&msg);
@@ -1121,23 +1121,33 @@ fn register_generated_native_asides(asset_dir: &Path, owner_app_id: &str) -> Res
 }
 
 #[cfg(all(target_os = "windows", feature = "browser-runtime"))]
-fn browser_reopen_shortcut(msg: &windows::Win32::UI::WindowsAndMessaging::MSG) -> bool {
+fn browser_shortcut(msg: &windows::Win32::UI::WindowsAndMessaging::MSG) -> bool {
     msg.message == windows::Win32::UI::WindowsAndMessaging::WM_KEYDOWN
-        && browser_reopen_key(msg.wParam.0 as u32)
+        && browser_shortcut_key(msg.wParam.0 as u32)
 }
 
+/// Ctrl+Shift+T reopens a closed tab; Ctrl plus a letter presses the address-bar action
+/// that letter is the key of.
 #[cfg(all(target_os = "windows", feature = "browser-runtime"))]
-fn browser_reopen_key(key: u32) -> bool {
+fn browser_shortcut_key(key: u32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-    if key != 0x54 {
-        return false;
-    }
-    let modifiers = unsafe {
-        GetKeyState(VK_CONTROL.0 as i32) < 0
-            && GetKeyState(VK_SHIFT.0 as i32) < 0
-            && GetKeyState(VK_MENU.0 as i32) >= 0
+    let (control, shift, alt) = unsafe {
+        (
+            GetKeyState(VK_CONTROL.0 as i32) < 0,
+            GetKeyState(VK_SHIFT.0 as i32) < 0,
+            GetKeyState(VK_MENU.0 as i32) < 0,
+        )
     };
-    if !modifiers || lingxia_browser::recently_closed().is_empty() {
+    #[cfg(feature = "browser-shell")]
+    if control
+        && !shift
+        && !alt
+        && (0x41..=0x5a).contains(&key)
+        && shell::press_presented_address_action_key(char::from(key as u8).to_ascii_lowercase())
+    {
+        return true;
+    }
+    if key != 0x54 || !(control && shift && !alt) || lingxia_browser::recently_closed().is_empty() {
         return false;
     }
     // WebView2 accelerator callbacks are synchronous; do not create a controller in one.
