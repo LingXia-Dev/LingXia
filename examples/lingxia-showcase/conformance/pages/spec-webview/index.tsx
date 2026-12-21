@@ -117,7 +117,7 @@ export function render() {
             <text data-testid="wv-state-epoch">{`epoch=${bootEpoch.value}|hash=${lastHash.value}|sheet=${sheetOpen.value}`}</text>
             <text data-testid="wv-state-taps">{`html=${htmlTaps.value}|fab=${fabTaps.value}`}</text>
             <text data-testid="wv-state-msg">{`coalesced=${coalesced.value}|queued=${queued.value}|oversize=${oversizeErr.value}|flood=${floodLast.value}`}</text>
-            <text data-testid="wv-state-inset">{`top=${env.insets.top}`}</text>
+            <text data-testid="wv-state-inset">{`safe=${env.safeArea.top},${env.safeArea.bottom}`}</text>
             <text data-testid="wv-state-err">{`blocked=${blockedUrl.value}|err=${lastErr.value}`}</text>
 
             <dialog
