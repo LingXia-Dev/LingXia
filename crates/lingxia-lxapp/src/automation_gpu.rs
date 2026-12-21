@@ -78,6 +78,12 @@ pub trait GpuPageAutomation: Send + Sync {
     }
     /// Resolve `css`/`index` and run the action through the page's input paths.
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()>;
+    /// What a press at logical `point` of the presented frame reaches: `{node: {identity,
+    /// testId?, tag} | null}`, plus `inside` (the node is the `css`/`index` match or in it) when
+    /// `css` is given.
+    fn hit(&self, _css: Option<&str>, _index: Option<usize>, _point: [f64; 2]) -> GpuFuture<Value> {
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no hit test".to_owned()) })
+    }
     /// A PNG of the presented frame. A `<webview>` whose content has not drawn yet fails it
     /// with `E_INVALID_STATE` (`webviewNotReady`), unless `allow_not_ready` takes its placeholder.
     fn screenshot(&self, allow_not_ready: bool) -> GpuFuture<Vec<u8>>;

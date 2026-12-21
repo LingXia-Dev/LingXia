@@ -175,3 +175,31 @@ fn a_tap_on_a_button_in_a_dragged_sheet_presses_it() {
     tap(&platform, &host, [x + w / 2.0, y + hgt / 2.0]);
     assert_eq!(text(&host, "log"), "ix", "cancel");
 }
+
+/// The `hit` query answers what a finger's down at a point picks: a match's own text counts as
+/// inside it, an open dialog's panel over the match does not, and with no selector only the node.
+#[test]
+fn a_hit_answers_the_node_a_press_reaches() {
+    let worker = ViewWorker::spawn("test-panel-press-hit").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){const open=useLocal(false);return h('page',{},h('button',{'data-testid':'b',onClick:()=>open.set(true),style:{height:40}},h('text',{'data-testid':'label'},'Open')),h('dialog',{open:open.value,'aria-label':'D','data-testid':'d',style:{width:'100%',height:'100%'}},h('text',{},'Body')))}",
+    );
+    let hit = |at: [f32; 2], css: Option<&str>| {
+        host.automation_request(
+            &serde_json::json!({"op": "hit", "x": at[0], "y": at[1], "css": css}),
+        )
+        .unwrap()
+    };
+    let [x, y, w, h] = rect(&host, "label");
+    let on_label = [x + w / 2.0, y + h / 2.0];
+    let answer = hit(on_label, Some("[data-testid=\"b\"]"));
+    assert_eq!(answer["inside"], true, "{answer}");
+    assert_eq!(answer["node"]["testId"], "b", "the press takes the button");
+    assert_eq!(hit(on_label, None).get("inside"), None);
+    click(&platform, &host, "b");
+    let answer = hit(on_label, Some("[data-testid=\"b\"]"));
+    assert_eq!(answer["inside"], false, "the dialog covers it: {answer}");
+}

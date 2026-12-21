@@ -118,6 +118,10 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         }))
     }
 
+    fn hit(&self, css: Option<&str>, index: Option<usize>, point: [f64; 2]) -> GpuFuture<Value> {
+        self.request(json!({"op": "hit", "css": css, "index": index, "x": point[0], "y": point[1]}))
+    }
+
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()> {
         let action = match action {
             GpuAction::Click { force } => json!({"kind": "click", "force": force}),

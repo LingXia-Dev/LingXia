@@ -242,6 +242,61 @@ impl ViewInteraction {
     }
 
     /// Run `act` on a match; `force` skips the visibility check, never the enabled one.
+    /// What a press at logical `point` reaches, against the `selector`/`index` match: the node
+    /// a finger's down picks there (`node`), and whether it is the match or inside it (`inside`).
+    /// With no selector, only `node`.
+    pub fn hit_check(
+        &self,
+        selector: &str,
+        index: Option<usize>,
+        point: [f32; 2],
+    ) -> Result<serde_json::Value, String> {
+        if self.parked {
+            return Err("E_PAGE_NOT_READY: the page is parked (it left the stack); queries read its last frame".into());
+        }
+        let frame = self
+            .frame
+            .clone()
+            .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+        let hit = frame.press_hit(point, self.touch_target);
+        let node = hit.map(|index| {
+            let node = &frame.nodes[index];
+            serde_json::json!({
+                "identity": node.identity.to_string(),
+                "testId": (!node.test_id.is_empty()).then(|| node.test_id.clone()),
+                "tag": node.tag,
+            })
+        });
+        if selector.is_empty() {
+            return Ok(serde_json::json!({ "node": node }));
+        }
+        let target = {
+            let projection = self
+                .semantics()
+                .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+            let matches = query::select(&projection, selector)?;
+            let position = index.unwrap_or(0);
+            *matches
+                .get(position)
+                .ok_or_else(|| format!("Element not found: {selector} (index {position})"))?
+        };
+        // A press on content inside a control lands on the control, so either counts.
+        let control = control_ancestor(&frame, target);
+        let inside = hit.is_some_and(|hit| {
+            [Some(target), control]
+                .into_iter()
+                .flatten()
+                .any(|reached| {
+                    hit == reached
+                        || crate::interaction::frame::descends(
+                            &frame.nodes[hit],
+                            &frame.nodes[reached],
+                        )
+                })
+        });
+        Ok(serde_json::json!({ "node": node, "inside": inside }))
+    }
+
     pub fn automate(
         &mut self,
         selector: &str,

@@ -31,7 +31,7 @@ use crate::traits::file_handle::{
 };
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
-    GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
+    GestureTarget, HostCapability, InputReceiver, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
 use crate::traits::keyboard::{AppKeyboardRequest, AppKeyboardResult, NativeKeyboard};
 use crate::traits::location::{Location, LocationRequest, Position};
@@ -236,6 +236,8 @@ struct State {
     file_handle_reads: usize,
     retained_file_handles: Vec<String>,
     dark: bool,
+    /// What `input_receiver` answers; not-supported while unset.
+    input_receiver: Option<crate::traits::gesture::InputReceiver>,
 }
 
 /// The test platform. Construct it like the OS platform; inspect it with
@@ -445,6 +447,11 @@ impl FakePlatform {
 
     pub fn succeed(&self, method: &'static str) {
         self.state().failures.remove(method);
+    }
+
+    /// What every later `input_receiver` answers, wherever it is asked.
+    pub fn answer_input_receiver(&self, receiver: InputReceiver) {
+        self.state().input_receiver = Some(receiver);
     }
 
     /// Run `hook` once, inside the next call to `method` and before it is recorded: what
@@ -795,6 +802,18 @@ impl NativeGesture for FakePlatform {
             origin: [0.0, 0.0],
             scale: [1.0, 1.0],
         })
+    }
+
+    async fn input_receiver(
+        &self,
+        _target: GestureTarget,
+        _at: [f64; 2],
+    ) -> Result<InputReceiver, Error> {
+        self.other("input_receiver")?;
+        self.state()
+            .input_receiver
+            .clone()
+            .ok_or_else(|| Error::not_supported("FakePlatform has no answer for input_receiver"))
     }
 
     async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error> {
@@ -1729,5 +1748,42 @@ mod tests {
             .collect();
         assert_eq!(listed, ["a/lxapp.json"]);
         assert!(fake.read_asset("missing").is_err());
+    }
+
+    /// Unscripted, the fake cannot tell who takes a press; scripted, it answers that everywhere,
+    /// in the shape a host's answer reaches the test driver.
+    #[test]
+    fn input_receiver_answers_what_it_is_given() {
+        use crate::traits::gesture::Receiver;
+        let fake = FakePlatform::phone();
+        let ask = || {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+                .block_on(NativeGesture::input_receiver(
+                    &fake,
+                    GestureTarget::Window { window_id: None },
+                    [10.0, 20.0],
+                ))
+        };
+        assert!(ask().is_err_and(|e| e.is(lingxia_error::code::NOT_SUPPORTED)));
+        let answer = InputReceiver {
+            window_point: [10.0, 20.0],
+            receiver: Receiver::Feedback {
+                app_id: Some("app".into()),
+                label: "toast".into(),
+            },
+            local_point: Some([10.0, 20.0]),
+        };
+        fake.answer_input_receiver(answer.clone());
+        assert_eq!(ask().unwrap(), answer);
+        assert_eq!(
+            serde_json::to_value(&answer).unwrap(),
+            serde_json::json!({
+                "window_point": [10.0, 20.0],
+                "receiver": {"kind": "feedback", "app_id": "app", "label": "toast"},
+                "local_point": [10.0, 20.0],
+            })
+        );
     }
 }

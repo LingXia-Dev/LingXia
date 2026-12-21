@@ -7,7 +7,8 @@ use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use crate::{auto_err, require_host_context};
 use lingxia_error::Error;
 use lingxia_platform::traits::gesture::{
-    AppGestureRequest, FlingDirection, GestureEnd, GestureInput, GestureShape, GestureTarget,
+    AppGestureRequest, FlingDirection, GestureDelivery, GestureEnd, GestureInput, GestureShape,
+    GestureTarget,
 };
 use lingxia_platform::traits::prelude::*;
 use lxapp::{LxApp, automation as auto};
@@ -169,6 +170,16 @@ struct ViewportOptions {
     window: Option<serde_json::Value>,
 }
 
+#[derive(Deserialize)]
+struct ReceiverOptions {
+    #[serde(default)]
+    page: Option<String>,
+    #[serde(default)]
+    window: Option<serde_json::Value>,
+    x: f64,
+    y: f64,
+}
+
 #[derive(Deserialize, Default)]
 struct EdgeBackOptions {
     #[serde(default)]
@@ -252,18 +263,47 @@ impl JSPageGesture {
             shape: options.shape.into(),
             end: options.end,
         };
-        let result = platform()?
+        let platform = platform()?;
+        let result = platform
             .perform_app_gesture(request)
             .await
             .map_err(platform_err)?;
+        // A host that injects into its window but put this one straight into the view.
+        let reason = (result.delivered == GestureDelivery::View
+            && !platform.gesture_inputs().is_empty())
+        .then_some("receiver_unsupported");
         let json = serde_json::json!({
             "input": result.input,
             "delivered": result.delivered,
             "events": result.events,
             "durationMs": result.duration_ms,
             "finger": result.finger,
+            "reason": reason,
         });
         json_to_js(&ctx, &json)
+    }
+
+    /// Which view a press at `x`, `y` of the page (or `window`) reaches, asked of the host's
+    /// own input dispatch: `{windowPoint, receiver: {kind, appId?, pageInstanceId?, label},
+    /// node?}`.
+    #[js_method]
+    async fn receiver(&self, ctx: JSContext, options: JSObject) -> JSResult<JSValue> {
+        require_host_context(&ctx)?;
+        let options: ReceiverOptions = parse(Some(options), "gesture.receiver")?;
+        let target = match options.window {
+            Some(serde_json::Value::String(id)) => GestureTarget::Window {
+                window_id: Some(id),
+            },
+            Some(serde_json::Value::Bool(true)) => GestureTarget::Window { window_id: None },
+            _ => {
+                let app = upgrade_authorized(&ctx, &self.lxapp)?;
+                page_target(&app, options.page.as_deref())?
+            }
+        };
+        let answer = auto::input_receiver(target, [options.x, options.y])
+            .await
+            .map_err(platform_err)?;
+        json_to_js(&ctx, &answer)
     }
 
     /// The on-screen part of the page (or `window`) as `{left, top, width, height}`.

@@ -215,6 +215,73 @@ pub fn gesture_target(
     })
 }
 
+/// Which view the system gives a press at `at` of `target` (page CSS pixels, or window points),
+/// and what that view reaches there: `{windowPoint, receiver: {kind, appId?, pageInstanceId?,
+/// label}, node?}`. `node` is the press's node in a GPU page's or the feedback layer's presented
+/// frame; a WebView page has none. `E_NOT_SUPPORTED` where the host cannot tell.
+pub async fn input_receiver(
+    target: lingxia_platform::traits::gesture::GestureTarget,
+    at: [f64; 2],
+) -> Result<Value, lingxia_error::Error> {
+    use lingxia_platform::traits::gesture::Receiver;
+    use lingxia_platform::traits::prelude::*;
+    let platform = crate::get_platform()
+        .ok_or_else(|| lingxia_error::Error::invalid_state("platform is not initialized"))?;
+    let found = platform.input_receiver(target, at).await?;
+    let hit = |frame: Arc<dyn gpu::GpuPageAutomation>| async move {
+        match found.local_point {
+            Some(point) => frame.hit(None, None, point).await.ok().and_then(|hit| {
+                let node = hit.get("node").cloned().unwrap_or(Value::Null);
+                (!node.is_null()).then_some(node)
+            }),
+            None => None,
+        }
+    };
+    let (receiver, node) = match found.receiver {
+        Receiver::Page {
+            app_id,
+            page_instance_id,
+            label,
+        } => {
+            let node = match crate::try_get(&app_id)
+                .map(|app| gpu::backend(&app, Some(&page_instance_id)))
+            {
+                Some(Ok(Some(frame))) => hit(frame).await,
+                _ => None,
+            };
+            (
+                serde_json::json!({
+                    "kind": "page",
+                    "appId": app_id,
+                    "pageInstanceId": page_instance_id,
+                    "label": label,
+                }),
+                node,
+            )
+        }
+        Receiver::Feedback { app_id, label } => {
+            let frame = crate::feedback::feedback_layer()
+                .and_then(|layer| app_id.as_deref().and_then(|app| layer.automation(app)));
+            let node = match frame {
+                Some(frame) => hit(frame).await,
+                None => None,
+            };
+            (
+                serde_json::json!({"kind": "feedback", "appId": app_id, "label": label}),
+                node,
+            )
+        }
+        Receiver::Chrome { label } => (serde_json::json!({"kind": "chrome", "label": label}), None),
+        Receiver::System { label } => (serde_json::json!({"kind": "system", "label": label}), None),
+        Receiver::Other { label } => (serde_json::json!({"kind": "other", "label": label}), None),
+    };
+    let mut answer = serde_json::json!({ "windowPoint": found.window_point, "receiver": receiver });
+    if let Some(node) = node {
+        answer["node"] = node;
+    }
+    Ok(answer)
+}
+
 fn resolve_current_page(app: &Arc<LxApp>) -> Result<PageInstance, String> {
     if let Some(page) = app
         .page_instance_runtime_info()

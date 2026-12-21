@@ -1910,6 +1910,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// One automation request from the page driver:
     /// `{op: "query", css, index, all, maxText}` or
     /// `{op: "act", css, index, action: {kind: click|dblclick|fill|type|scroll|press|select|blur, text, key, value, force}}`,
+    /// `{op: "hit", x, y, css?, index?}` (what a press at logical `x`, `y` reaches: `{node, inside}`),
     /// `{op: "tree"}`, `{op: "frame", windowMs?}` (presentation counters and frame pacing over
     /// the last `windowMs`) or `{op: "hud", on}` (draw frame statistics over the page).
     /// Screenshots belong to the adapter's presenter; `{op: "webCaptureReady", allowNotReady}`
@@ -1928,7 +1929,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         // waiting for one hears why at once.
         if matches!(
             request["op"].as_str(),
-            Some("query" | "act" | "tree" | "action" | "data" | "result")
+            Some("query" | "act" | "hit" | "tree" | "action" | "data" | "result")
         ) && let Some(error) = self.page_failure()
         {
             return Err(error);
@@ -1950,6 +1951,14 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     request["all"].as_bool().unwrap_or(false),
                     request["maxText"].as_u64().map(|n| n as usize),
                 )
+            }
+            // What a press at logical (x, y) reaches, checked against `css`/`index` when given.
+            Some("hit") => {
+                let point = [
+                    request["x"].as_f64().ok_or("hit needs x")? as f32,
+                    request["y"].as_f64().ok_or("hit needs y")? as f32,
+                ];
+                self.inner.main().interaction.hit_check(css, index, point)
             }
             Some("act") => {
                 let action = &request["action"];

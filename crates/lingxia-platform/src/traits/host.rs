@@ -21,7 +21,7 @@ use super::app_runtime::{
 use super::device::{NativeDevice, NativeHardware};
 use super::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
-    GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
+    GestureTarget, HostCapability, InputReceiver, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
 use super::keyboard::{AppKeyboardRequest, AppKeyboardResult, NativeKeyboard};
 use super::mouse::{AppMouseRequest, AppMouseResult, NativeMouse};
@@ -447,6 +447,11 @@ pub trait Automation: Send + Sync + 'static {
         &self,
         target: GestureTarget,
     ) -> impl Future<Output = Result<WindowFrame, Error>> + Send;
+    fn input_receiver(
+        &self,
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> impl Future<Output = Result<InputReceiver, Error>> + Send;
     fn orient_window(
         &self,
         landscape: bool,
@@ -510,6 +515,13 @@ impl<P: NativeScreenshot + NativeGesture + Send + Sync + 'static> Automation for
         target: GestureTarget,
     ) -> impl Future<Output = Result<WindowFrame, Error>> + Send {
         NativeGesture::gesture_window_frame(self, target)
+    }
+    fn input_receiver(
+        &self,
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> impl Future<Output = Result<InputReceiver, Error>> + Send {
+        NativeGesture::input_receiver(self, target, at)
     }
     fn orient_window(
         &self,

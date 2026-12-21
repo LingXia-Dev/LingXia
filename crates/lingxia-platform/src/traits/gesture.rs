@@ -144,6 +144,40 @@ pub struct AppGestureResult {
     pub finger: Option<u64>,
 }
 
+/// The view the system gives a touch at a point, as its own input dispatch would choose it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InputReceiver {
+    /// The point in window points: a [`GestureTarget::Window`] tap there lands where the touch does.
+    pub window_point: [f64; 2],
+    pub receiver: Receiver,
+    /// The point in the receiver's own logical points, when it is a GPU page or the feedback layer:
+    /// where its frame is hit-tested.
+    pub local_point: Option<[f64; 2]>,
+}
+
+/// Who takes a touch. `label` names it for a refusal: a class, a title, a role.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Receiver {
+    /// A page instance's view: one instance, never a path two instances share.
+    Page {
+        app_id: String,
+        page_instance_id: String,
+        label: String,
+    },
+    /// The window feedback layer (toast and dialogs) over `app_id`'s window.
+    Feedback {
+        app_id: Option<String>,
+        label: String,
+    },
+    /// The host's own chrome: a navigation bar, tab bar, capsule, sidebar.
+    Chrome { label: String },
+    /// The system's: the keyboard, an alert, a permission sheet, another app.
+    System { label: String },
+    /// A host view no other kind names (a dimmed backdrop, a native sheet's frame).
+    Other { label: String },
+}
+
 /// A page's pull-to-refresh indicator; `offset` is page CSS pixels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PullRefreshIndicator {
@@ -411,6 +445,18 @@ pub trait NativeGesture: Send + Sync {
     /// Where the target sits in its window, so a point of the target can be sent as window
     /// input.
     async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error>;
+
+    /// Which view the system gives a touch at `at` (the target's own points: page CSS pixels,
+    /// or window points), asked of the dispatch a real touch goes through; `E_NOT_SUPPORTED`
+    /// where the host cannot tell.
+    async fn input_receiver(
+        &self,
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> Result<InputReceiver, Error> {
+        let _ = (target, at);
+        Err(Error::not_supported("input_receiver on this host"))
+    }
 
     /// Turn the host window to `landscape` (wider than tall) or portrait, as
     /// a desktop user resizes it; returns the new content size in points.
