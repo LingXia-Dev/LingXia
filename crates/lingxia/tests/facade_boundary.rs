@@ -382,6 +382,13 @@ fn authority_escape_fixture_covers_all_feature_unification_paths() {
         "/tests/fixtures/authority-escape/src/main.rs"
     ))
     .expect("read authority escape fixture");
+    // E0451 surfaces only in a target without resolution errors, so the sealed probe has its own.
+    let sealed = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/authority-escape/src/bin/sealed.rs"
+    ))
+    .expect("read authority escape sealed probe");
+    assert!(sealed.contains("lingxia::LogicLauncher { _sealed: () }"));
 
     assert!(manifest.contains("lxapp/test-utils"));
     assert!(manifest.contains("lingxia/standard"));
@@ -398,7 +405,6 @@ fn authority_escape_fixture_covers_all_feature_unification_paths() {
         "resolve_settings_destination",
         "apple::resolve_settings_destination_for_host",
         "lxapp::launch_lxapp_logic",
-        "lingxia::LogicLauncher { _sealed: () }",
     ] {
         assert!(
             source.contains(forbidden),
