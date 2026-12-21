@@ -100,11 +100,10 @@ pub(super) fn build_app_json_from_config_with_pairing(
             serde_json::json!(home_bundle.version.as_str()),
         );
     }
-    if let Some(browser) = config.browser.as_ref() {
+    if config.browser.is_some() {
         obj.insert(
             "browser".to_string(),
             serde_json::json!({
-                "bookmarks": browser.bookmarks,
                 "systemPages": config.browser_system_pages_enabled(),
             }),
         );

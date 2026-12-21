@@ -128,29 +128,6 @@ fn update_table_allows_at_most_two_keys() {
 }
 
 #[test]
-fn browser_bookmarks_survives_yaml_to_runtime_config() {
-    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
-    for bookmarks in [true, false] {
-        config.browser = Some(crate::config::BrowserConfig {
-            platforms: Vec::new(),
-            bookmarks,
-            webui: None,
-        });
-        let json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
-        let runtime = lingxia_host_config::AppConfig::parse_and_validate(&json).unwrap();
-        assert_eq!(runtime.browser.bookmarks, bookmarks);
-    }
-    config.browser = None;
-    let json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
-    assert!(
-        lingxia_host_config::AppConfig::parse_and_validate(&json)
-            .unwrap()
-            .browser
-            .bookmarks
-    );
-}
-
-#[test]
 fn browser_system_pages_follow_the_declared_webui() {
     let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
     config.capabilities.as_mut().unwrap().webview = true;
@@ -164,7 +141,6 @@ fn browser_system_pages_follow_the_declared_webui() {
     };
     let mut browser = crate::config::BrowserConfig {
         platforms: Vec::new(),
-        bookmarks: true,
         webui: None,
     };
     config.browser = Some(browser.clone());

@@ -699,57 +699,37 @@ mod bridge {
         #[swift_bridge(swift_name = "updateBrowserTabInfo")]
         fn update_browser_tab_info(tab_id: &str, current_url: &str, title: &str) -> bool;
 
-        // Whether `url` is in the browser bookmarks store (chrome star state).
-        #[swift_bridge(swift_name = "browserBookmarkStatus")]
-        fn browser_bookmark_status(url: &str) -> bool;
-
-        #[swift_bridge(swift_name = "browserBookmarksEnabled")]
-        fn browser_bookmarks_enabled() -> bool;
         #[swift_bridge(swift_name = "browserSystemPagesEnabled")]
         fn browser_system_pages_enabled() -> bool;
 
         #[swift_bridge(swift_name = "browserReopenClosedTab")]
         fn browser_reopen_closed_tab() -> String;
 
-        // Bookmark state bitmask for `url`: bit 0 = bookmarked, bit 1 = pinned.
-        #[swift_bridge(swift_name = "browserBookmarkState")]
-        fn browser_bookmark_state(url: &str) -> u32;
+        // Canonical site-match key (Rust owns the normalization rules).
+        #[swift_bridge(swift_name = "browserSiteNormalizeUrl")]
+        fn browser_site_normalize_url(raw: &str) -> String;
 
-        // Canonical bookmark-match key (Rust owns the normalization rules).
-        #[swift_bridge(swift_name = "browserBookmarkNormalizeUrl")]
-        fn browser_bookmark_normalize_url(raw: &str) -> String;
+        // Whether `url` is pinned as a site in the sidebar.
+        #[swift_bridge(swift_name = "browserSiteIsPinned")]
+        fn browser_site_is_pinned(url: &str) -> bool;
 
-        // Toggle `url` in the bookmarks store; returns the new bookmarked state.
-        #[swift_bridge(swift_name = "browserBookmarkToggle")]
-        fn browser_bookmark_toggle(url: &str, title: &str) -> bool;
+        // Pin `url` to the sidebar grid; returns 1 on success, -1 when full, 0 on error.
+        #[swift_bridge(swift_name = "browserSitePin")]
+        fn browser_site_pin(url: &str, title: &str) -> i32;
 
-        // Remove `url` from bookmarks (sidebar row action).
-        #[swift_bridge(swift_name = "browserBookmarkRemoveByUrl")]
-        fn browser_bookmark_remove_by_url(url: &str) -> bool;
-
-        // Full bookmarks snapshot ({groups, entries}) as JSON for the sidebar.
-        #[swift_bridge(swift_name = "browserBookmarksSnapshotJson")]
-        fn browser_bookmarks_snapshot_json() -> String;
+        // Unpin `url` from the sidebar grid.
+        #[swift_bridge(swift_name = "browserSiteUnpinUrl")]
+        fn browser_site_unpin_url(url: &str) -> bool;
 
         // Absolute path to Rust's cross-platform favicon cache. Empty while a
         // missing entry is being fetched.
-        #[swift_bridge(swift_name = "browserBookmarkFaviconPath")]
-        fn browser_bookmark_favicon_path(url: &str) -> String;
+        #[swift_bridge(swift_name = "browserSiteFaviconPath")]
+        fn browser_site_favicon_path(url: &str) -> String;
 
         // Store favicon bytes the webview resolved (declared icon link) into
         // the shared cache so pins/tabs/docked browser all show it.
         #[swift_bridge(swift_name = "browserFaviconStore")]
         fn browser_favicon_store(url: &str, bytes: &[u8]) -> bool;
-
-        // One sidebar management command as JSON ({"op": "rename" | "move" |
-        // "createGroupAndMove" | "renameGroup" | "deleteGroup" | "setPinned",
-        // ...}).
-        #[swift_bridge(swift_name = "browserBookmarksCommand")]
-        fn browser_bookmarks_command(json: &str) -> bool;
-
-        // Pin `url` to the sidebar grid, bookmarking it first when needed.
-        #[swift_bridge(swift_name = "browserBookmarkPin")]
-        fn browser_bookmark_pin(url: &str, title: &str) -> bool;
 
         #[swift_bridge(swift_name = "startBrowserTabDownload")]
         fn start_browser_tab_download(
@@ -1039,9 +1019,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.prepareInternalBrowserTabForInput")]
         fn prepare_internal_browser_tab_for_input(tab_id: &str) -> bool;
 
-        // Bookmarks store changed (any writer) — chrome refreshes its sidebar.
-        #[swift_bridge(swift_name = "LxApp.browserBookmarksChanged")]
-        fn browser_bookmarks_changed();
+        // Site pins or cached site favicons changed — chrome refreshes its sidebar.
+        #[swift_bridge(swift_name = "LxApp.browserSitePinsChanged")]
+        fn browser_site_pins_changed();
 
         // Browser core changed outside the shell (for example lxdev closed a
         // tab). Reconcile native chrome with the authoritative tab registry.
@@ -1091,10 +1071,12 @@ impl lingxia_browser::BrowserNativeInputHost for AppleBrowserNativeInputHost {
 #[cfg(all(target_os = "macos", feature = "browser-shell"))]
 fn install_browser_native_input_host() {
     let _ = lingxia_browser::register_native_input_host(Arc::new(AppleBrowserNativeInputHost));
-    // Sidebar bookmarks live-refresh: any bookmarks mutation (star, sidebar
-    // action, webui manager page) notifies the Swift shell.
-    lingxia_browser_shell::set_bookmarks_change_listener(Box::new(|| {
-        self::bridge::browser_bookmarks_changed();
+    // Sidebar site pins & favicon live-refresh: any mutation notifies the Swift shell.
+    lingxia_shell::add_pins_change_listener(Arc::new(|| {
+        self::bridge::browser_site_pins_changed();
+    }));
+    lingxia_browser_shell::set_site_favicon_change_listener(Box::new(|| {
+        self::bridge::browser_site_pins_changed();
     }));
     lingxia_browser::set_tabs_changed_handler(Arc::new(|| {
         self::bridge::browser_tabs_changed();
@@ -1815,63 +1797,48 @@ pub fn get_builtin_browser_app_id() -> String {
     crate::browser::APP_ID.to_string()
 }
 
-pub fn browser_bookmark_status(url: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_status", false, || {
-        crate::browser::bookmark_status(url)
+pub fn browser_site_normalize_url(raw: &str) -> String {
+    ffi_catch_unwind!("browser_site_normalize_url", String::new(), || {
+        lingxia_shell::normalize_site_url(raw)
     })
 }
 
-pub fn browser_bookmark_state(url: &str) -> u32 {
-    ffi_catch_unwind!("browser_bookmark_state", 0, || {
-        crate::browser::bookmark_state(url)
+pub fn browser_site_is_pinned(url: &str) -> bool {
+    ffi_catch_unwind!("browser_site_is_pinned", false, || {
+        lingxia_shell::is_site_url_pinned(url).unwrap_or(false)
     })
 }
 
-pub fn browser_bookmark_normalize_url(raw: &str) -> String {
-    ffi_catch_unwind!("browser_bookmark_normalize_url", String::new(), || {
-        crate::browser::normalize_bookmark_url(raw)
+pub fn browser_site_pin(url: &str, title: &str) -> i32 {
+    ffi_catch_unwind!("browser_site_pin", 0, || {
+        let title = title.trim();
+        let title = if title.is_empty() { None } else { Some(title) };
+        match lingxia_shell::pin_site(url, title) {
+            Ok(_) => 1,
+            Err(lingxia_shell::ShellError::LimitReached { .. }) => -1,
+            Err(error) => {
+                log::warn!("failed to pin site: {error}");
+                0
+            }
+        }
     })
 }
 
-pub fn browser_bookmark_toggle(url: &str, title: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_toggle", false, || {
-        crate::browser::bookmark_toggle(url, title)
+pub fn browser_site_unpin_url(url: &str) -> bool {
+    ffi_catch_unwind!("browser_site_unpin_url", false, || {
+        lingxia_shell::unpin_site_url(url).is_ok()
     })
 }
 
-pub fn browser_bookmark_remove_by_url(url: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_remove_by_url", false, || {
-        crate::browser::bookmark_remove_by_url(url)
-    })
-}
-
-pub fn browser_bookmarks_snapshot_json() -> String {
-    ffi_catch_unwind!("browser_bookmarks_snapshot_json", String::new(), || {
-        crate::browser::bookmarks_snapshot_json()
-    })
-}
-
-pub fn browser_bookmark_favicon_path(url: &str) -> String {
-    ffi_catch_unwind!("browser_bookmark_favicon_path", String::new(), || {
-        crate::browser::bookmark_favicon_path(url)
+pub fn browser_site_favicon_path(url: &str) -> String {
+    ffi_catch_unwind!("browser_site_favicon_path", String::new(), || {
+        crate::browser::site_favicon_path(url)
     })
 }
 
 pub fn browser_favicon_store(url: &str, bytes: &[u8]) -> bool {
     ffi_catch_unwind!("browser_favicon_store", false, || {
         crate::browser::store_favicon(url, bytes)
-    })
-}
-
-pub fn browser_bookmarks_command(json: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmarks_command", false, || {
-        crate::browser::bookmarks_command_json(json)
-    })
-}
-
-pub fn browser_bookmark_pin(url: &str, title: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_pin", false, || {
-        crate::browser::bookmark_pin(url, title)
     })
 }
 
@@ -2195,9 +2162,15 @@ pub fn shell_is_pinned(kind: &str, key: &str) -> bool {
         if shell_pin_is_home_lxapp(kind, key) {
             return false;
         }
-        shell_pin_target(kind, key)
-            .and_then(|target| lingxia_shell::is_pinned(&target).ok())
-            .unwrap_or(false)
+        match kind {
+            "lxapp" => shell_pin_target(kind, key)
+                .and_then(|target| lingxia_shell::is_pinned(&target).ok())
+                .unwrap_or(false),
+            "site" => lingxia_shell::site_pin_for_id(key)
+                .map(|found| found.is_some())
+                .unwrap_or(false),
+            _ => false,
+        }
     })
 }
 
@@ -2205,6 +2178,18 @@ pub fn shell_set_pinned(kind: &str, key: &str, pinned: bool) -> i32 {
     ffi_catch_unwind!("shell_set_pinned", 0, || {
         if pinned && shell_pin_is_home_lxapp(kind, key) {
             return 0;
+        }
+        if kind == "site" {
+            if pinned {
+                return 0;
+            }
+            return match lingxia_shell::unpin_site_id(key) {
+                Ok(_) => 1,
+                Err(error) => {
+                    log::warn!("failed to unpin site Pin: {error}");
+                    0
+                }
+            };
         }
         let Some(target) = shell_pin_target(kind, key) else {
             return 0;
@@ -2231,9 +2216,6 @@ fn shell_pin_target(kind: &str, key: &str) -> Option<lingxia_shell::ShellPinTarg
     }
     match kind {
         "lxapp" => Some(lingxia_shell::ShellPinTarget::Lxapp {
-            key: key.to_string(),
-        }),
-        "bookmark" => Some(lingxia_shell::ShellPinTarget::Bookmark {
             key: key.to_string(),
         }),
         _ => None,
@@ -3820,10 +3802,6 @@ pub fn terminal_gpu_capture_bgra(
             height: 0,
         }
     }
-}
-
-pub fn browser_bookmarks_enabled() -> bool {
-    lingxia_host_config::browser_bookmarks_enabled()
 }
 
 pub fn browser_system_pages_enabled() -> bool {

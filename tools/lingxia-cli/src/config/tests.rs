@@ -457,7 +457,6 @@ fn settings_destination_authoring_round_trips_and_validates() {
     config.capabilities.as_mut().unwrap().browser = true;
     config.browser = Some(BrowserConfig {
         platforms: Vec::new(),
-        bookmarks: true,
         webui: Some(LxappSourceConfig {
             path: Some("./browser".to_string()),
             package: None,
@@ -679,15 +678,6 @@ fn terminal_settings_takes_one_source() {
         msg.contains("terminal.settings must use either path or package"),
         "{msg}"
     );
-}
-
-#[test]
-fn browser_bookmarks_is_default_on_and_independent_of_webui() {
-    let default: BrowserConfig = serde_yaml_ng::from_str("{}").unwrap();
-    assert!(default.bookmarks);
-    let disabled: BrowserConfig = serde_yaml_ng::from_str("bookmarks: false").unwrap();
-    assert!(!disabled.bookmarks);
-    assert!(disabled.webui.is_none());
 }
 
 #[test]

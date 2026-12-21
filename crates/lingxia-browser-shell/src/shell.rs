@@ -164,6 +164,45 @@ fn reorder_pins(_app: Arc<LxApp>, input: ReorderPinsInput) -> lingxia_error::Res
     shell_pins()
 }
 
+fn favicon_change_listener() -> &'static OnceLock<Box<dyn Fn() + Send + Sync>> {
+    static LISTENER: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+    &LISTENER
+}
+
+pub fn set_site_favicon_change_listener(listener: Box<dyn Fn() + Send + Sync>) {
+    let _ = favicon_change_listener().set(listener);
+}
+
+fn notify_favicon_changed() {
+    if let Some(listener) = favicon_change_listener().get() {
+        listener();
+    }
+}
+
+pub fn site_favicon_path(url: &str) -> Option<String> {
+    let runtime = lxapp::get_platform()?;
+    let notify = Arc::new(notify_favicon_changed);
+    lingxia_service::favicon::cached_or_request(
+        &runtime.app_cache_dir(),
+        url,
+        lingxia_browser::network(),
+        notify,
+    )
+    .map(|path| path.to_string_lossy().into_owned())
+}
+
+pub fn store_site_favicon(url: &str, bytes: &[u8]) -> bool {
+    let Some(runtime) = lxapp::get_platform() else {
+        return false;
+    };
+    let stored =
+        lingxia_service::favicon::store_for_url(&runtime.app_cache_dir(), url, bytes).is_some();
+    if stored {
+        notify_favicon_changed();
+    }
+    stored
+}
+
 /// One call covers a screenful of rows; more is a caller bug, not a bigger page.
 const MAX_SITE_ICON_URLS: usize = 400;
 const SITE_ICON_DIR: &str = "site-icons";

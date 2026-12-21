@@ -8,8 +8,6 @@ extern crate self as lingxia;
 
 mod address_actions;
 mod address_bar;
-mod bookmarks;
-mod bookmarks_html;
 mod downloads;
 mod facade;
 mod history;
@@ -29,16 +27,6 @@ pub use address_actions::{
     press_address_bar_action, set_address_actions_change_listener,
 };
 pub use address_bar::{resolve_input, resolve_input_json};
-pub use bookmarks::{
-    BookmarkEntry, BookmarksSnapshot, command_json as bookmarks_command_json,
-    favicon_path as bookmark_favicon_path, is_bookmarked,
-    normalize_url_for_match as normalize_bookmark_url, pin_url as pin_bookmark_url,
-    pin_url_with_favicon as pin_bookmark_url_with_favicon,
-    pinned_entry_for_url as pinned_bookmark_for_url, remove_by_url as remove_bookmark_by_url,
-    set_change_listener as set_bookmarks_change_listener, snapshot as bookmarks_snapshot,
-    snapshot_json as bookmarks_snapshot_json, store_favicon as store_bookmark_favicon,
-    toggle_bookmark,
-};
 pub use facade::{
     APP_ID, classify_navigation, classify_navigation_json, close, download, open, open_for_app,
     should_hide_url, tab_path, update_tab,
@@ -61,6 +49,7 @@ pub use lxapp::LxApp;
 pub use lxapp::host;
 pub use panel::{open_panel_lxapp, panel_item_for_id, panels_config_json};
 use serde::Deserialize;
+pub use shell::{set_site_favicon_change_listener, site_favicon_path, store_site_favicon};
 use std::io::Read;
 pub use tabs::{SearchHost, set_search_host};
 
@@ -234,7 +223,7 @@ mod tests {
             .lines()
             .filter(|line| line.contains("register_host_entry("))
             .collect();
-        assert!(entries.len() > 40, "{registry}");
+        assert!(entries.len() > 20, "{registry}");
         let web_ui =
             |entry: &str| entry.contains("(\"tabs\", ") || entry.contains("(\"addressBar\", ");
         assert_eq!(

@@ -314,15 +314,13 @@ impl ProductTheme {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrowserConfig {
     /// Empty enables every target; a phone-only browser must not pull its
     /// native runtime into desktop builds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub platforms: Vec<String>,
-    #[serde(default = "default_true")]
-    pub bookmarks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webui: Option<LxappSourceConfig>,
 }
