@@ -222,6 +222,8 @@ pub struct ViewSession {
     focused_control: Option<String>,
     /// Limits this page has come near, each warned once; drained by the host.
     budget_warned: std::collections::BTreeSet<&'static str>,
+    /// Texts a dev session warned about painting past their box, by identity.
+    text_overflow_warned: std::collections::HashSet<String>,
     /// Field refusals not yet logged, and those already logged (bounded), so each is said once.
     refusals: Vec<String>,
     refusals_logged: std::collections::HashSet<String>,
@@ -708,6 +710,7 @@ impl ViewSession {
             hovered: None,
             focused_control: None,
             budget_warned: Default::default(),
+            text_overflow_warned: Default::default(),
             refusals: Vec::new(),
             refusals_logged: Default::default(),
             budget_warnings: Vec::new(),

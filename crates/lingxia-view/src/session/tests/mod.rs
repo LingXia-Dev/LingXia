@@ -2340,6 +2340,28 @@ fn a_page_near_a_limit_is_warned_once() {
     assert_eq!(page.frame_metrics().cost.images, 1);
 }
 
+/// A text that cannot break past its box is named where it was written, once per element.
+#[test]
+fn a_text_past_its_box_is_warned_once_where_it_was_written() {
+    let module = source(
+        "function render(){return h('view',{style:{width:80}},h('text',{__loc:'pages/home.tsx:12:7'},'PC-ID-e2b2d792-5e3e-419a-91b0-7c2e4d1a9f33'))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.layout(300, 300, 1.0).unwrap();
+    let warnings = page.take_budget_warnings();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with("VIEW_TEXT_OVERFLOW: <text> at pages/home.tsx:12:7 paints ")
+            && warnings[0].ends_with(
+                "Let it break (wrap-break-word), cut it (truncate, line-clamp-2) or hide it \
+                 (overflow-hidden)."
+            ),
+        "{warnings:?}"
+    );
+    page.layout(300, 300, 1.0).unwrap();
+    assert!(page.take_budget_warnings().is_empty(), "once per element");
+}
+
 #[test]
 fn a_click_refused_for_a_superseded_frame_is_recorded_for_the_host() {
     let module = source(

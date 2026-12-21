@@ -106,6 +106,8 @@ each, naming the element and where it was written:
 VIEW_A11Y name: a focusable control needs an accessible name: <button> at kit/src/row.tsx:3:5 in Row (pages/home.tsx:9:3)
 ```
 
+It also warns once for each text that lays out past its box with nothing hiding it (`VIEW_TEXT_OVERFLOW`).
+
 A page whose first render fails has no frame to keep: the host shows its recovery panel, with Retry, in
 the page's place as soon as the page is shown. A spec that looks for an element on it fails at once with
 that error (`E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`) instead of

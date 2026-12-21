@@ -16482,7 +16482,7 @@ ${compose(hook, seen)}`;}
       wire("role", props.role ?? "dialog");
       wire("modal", 1);
     }
-    if (location2 !== void 0 && (judged.has(tag) || focusing.some((name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return props[name2] !== void 0}) || result2.wire.some(([key]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return key === "role"})))
+    if (location2 !== void 0 && (tag === "text" || judged.has(tag) || focusing.some((name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return props[name2] !== void 0}) || result2.wire.some(([key]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return key === "role"})))
       wire("sourceLocation", sourceOf(location2));
     switch (tag) {
       case "link": {

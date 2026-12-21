@@ -983,6 +983,24 @@ impl Renderer {
                     .lines()
                     .skip(shown_lines)
                     .any(|line| !line.text_range().is_empty());
+                if record.tag == tag::TEXT
+                    && (cfg!(test) || crate::engine::dev_globals())
+                    && let Some(message) = text_overflow(
+                        record,
+                        text,
+                        shown_lines,
+                        label_x,
+                        label_y,
+                        [painted_width, content_boxes[index][3]],
+                        || {
+                            std::iter::successors(Some(index), |at| parents[*at])
+                                .any(|at| clips(&records[at]))
+                        },
+                    )
+                {
+                    self.text_overflows
+                        .push((identities[index].to_string(), message));
+                }
                 for (line_at, line) in text.lines().enumerate().take(shown_lines) {
                     let metrics = line.metrics();
                     for (item_at, item) in line.items().enumerate() {
@@ -2593,6 +2611,73 @@ fn anchor_identity(
         })
         .flatten()
         .map_or_else(|| target.to_owned(), |other| identities[other].to_string())
+}
+
+/// Whether a box hides what overflows it: a scroll, `overflow: hidden`, or a line clamp.
+fn clips(record: &Record) -> bool {
+    record.string(field::OVERFLOW) == Some("hidden")
+        || crate::layout::style::scrolls(record)
+        || (record.tag == tag::TEXT && record.get(field::TEXT_LINES).is_some())
+}
+
+/// A dev warning for a text whose lines lay out past its content box `[width, height]` by more
+/// than half a pixel, unless it or a box around it hides that. Glyph ink past the line box does
+/// not count.
+fn text_overflow(
+    record: &Record,
+    text: &crate::text::cache::ShapedText,
+    shown: usize,
+    x: f32,
+    y: f32,
+    [width, height]: [f32; 2],
+    hidden: impl FnOnce() -> bool,
+) -> Option<String> {
+    let (mut start, mut end, mut bottom) = (0.0f32, 0.0f32, 0.0f32);
+    let rtl = text.is_rtl();
+    for line in text.lines().take(shown) {
+        let metrics = line.metrics();
+        let (mut left, mut right) = (x + metrics.offset, x + metrics.offset + metrics.advance);
+        // Trailing spaces hang past the line's end and draw nothing.
+        if rtl {
+            left += metrics.hanging_advance;
+        } else {
+            right -= metrics.hanging_advance;
+        }
+        start = start.max(-left);
+        end = end.max(right - width);
+        bottom = bottom.max(y + metrics.block_max_coord - height);
+    }
+    let past = |px: f32| px > 0.5;
+    if !(past(start) || past(end) || past(bottom)) || hidden() {
+        return None;
+    }
+    let name = match &*record.key {
+        "" => "<text>".to_owned(),
+        key => format!("<text key=\"{key}\">"),
+    };
+    let at = record
+        .string(field::SOURCE_LOCATION)
+        .map(|source| format!(" at {source}"))
+        .unwrap_or_default();
+    Some(if past(start) || past(end) {
+        let (px, edge) = if end >= start {
+            (end, "end")
+        } else {
+            (start, "start")
+        };
+        format!(
+            "VIEW_TEXT_OVERFLOW: {name}{at} paints {} px past the {edge} of its box: a run that \
+             cannot break is wider than the box. Let it break (wrap-break-word), cut it \
+             (truncate, line-clamp-2) or hide it (overflow-hidden).",
+            px.round()
+        )
+    } else {
+        format!(
+            "VIEW_TEXT_OVERFLOW: {name}{at} paints {} px below its box: its lines are taller \
+             than the box's height. Use min-h-* so the box grows, or line-clamp-N to cut it.",
+            bottom.round()
+        )
+    })
 }
 
 #[cfg(test)]

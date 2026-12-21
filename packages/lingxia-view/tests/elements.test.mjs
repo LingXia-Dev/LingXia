@@ -255,16 +255,16 @@ test('unsupported tags, callbacks and child shapes fail with their JSX site', ()
     /VIEW_PROP: onClick is not a property of <text>\n  at <text> \(pages\/home.tsx:5:12\)\n  at <view> \(pages\/home.tsx:4:10\)\n  at Card \(pages\/home.tsx:9:3\)/);
 });
 
-test('a dev build sends where each judged element was written, with its components outward', () => {
+test('a dev build sends where each judged element and each text was written, with its components outward', () => {
   const Row = () => h('button', { __loc: 'kit/src/row.tsx:3:5', onClick() {} }, h('text', { __loc: 'kit/src/row.tsx:3:30' }, 'Open'));
   const Card = () => h('view', { __loc: 'pages/home.tsx:4:10' }, h(Row, { __loc: 'pages/home.tsx:5:12' }), h('image', { __loc: 'pages/home.tsx:6:7', src: 'a.png', alt: '' }));
   const page = rendered(() => h('view', { __loc: 'pages/home.tsx:9:1' }, h(Card, { __loc: 'pages/home.tsx:9:3' })));
   const [button, image] = page.children[0].children;
   assert.equal(button.props.sourceLocation, 'kit/src/row.tsx:3:5 in Row (pages/home.tsx:5:12) in Card (pages/home.tsx:9:3)');
   assert.equal(image.props.sourceLocation, 'pages/home.tsx:6:7 in Card (pages/home.tsx:9:3)');
-  // A plain container or a run of text has nothing the accessibility rules judge.
+  // A plain container has nothing the accessibility rules judge; a text is named by its overflow warning.
   assert.equal(page.props.sourceLocation, undefined);
-  assert.equal(button.children[0].props.sourceLocation, undefined);
+  assert.equal(button.children[0].props.sourceLocation, 'kit/src/row.tsx:3:30 in Row (pages/home.tsx:5:12) in Card (pages/home.tsx:9:3)');
   // A release build carries no locations, so it sends none.
   assert.equal(rendered(() => h('button', { onClick() {} }, 'Open')).props.sourceLocation, undefined);
 });

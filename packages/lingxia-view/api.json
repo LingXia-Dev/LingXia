@@ -15408,6 +15408,16 @@
       "fix": "Put the text in the i18n catalogs and render it with t('key'); symbols and numbers need no key. Mark a subtree that reads the same in every language (a name, code, a specimen) translate=\"no\"."
     },
     {
+      "name": "VIEW_TEXT_OVERFLOW",
+      "kind": "error",
+      "stages": [
+        "native"
+      ],
+      "severity": "warning",
+      "when": "Under lingxia dev, a text's lines lay out past its box (a run that cannot break is wider than the box, or the lines are taller than its height) and neither it nor a box around it hides that. Logged once per element; release builds never check.",
+      "fix": "Let it break (wrap-break-word), cut it (truncate, line-clamp-2) or hide it (overflow-hidden); for height, min-h-* lets the box grow, line-clamp-N cuts it."
+    },
+    {
       "name": "VIEW_TEXT_SCALE",
       "kind": "error",
       "stages": [

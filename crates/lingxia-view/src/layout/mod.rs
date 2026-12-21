@@ -88,6 +88,8 @@ pub struct Renderer {
     pub(crate) editor_parts: HashMap<String, [[f32; 4]; 2]>,
     /// The drawings this page's canvases show, by canvas id.
     pub(crate) canvases: crate::scene::canvas::Store,
+    /// Dev sessions: texts this frame laid out past their box with nothing hiding it, by identity.
+    pub(crate) text_overflows: Vec<(String, String)>,
     /// Pictures' own sizes by source, one pixel per point; a failed one is 0×0.
     pub(crate) natural: HashMap<String, [f32; 2]>,
 }
@@ -146,6 +148,7 @@ impl Default for Renderer {
             popover_caps: HashMap::new(),
             editor_parts: HashMap::new(),
             canvases: Default::default(),
+            text_overflows: Vec::new(),
             natural: HashMap::new(),
         }
     }

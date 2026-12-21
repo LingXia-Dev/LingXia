@@ -1008,8 +1008,9 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
     wire('modal', 1);
   }
   // A dev build says where each element the accessibility rules judge was written: a control,
-  // an element with a role (as wired, so a dialog's default counts) or one a handler makes a stop.
-  if (location !== undefined && (judged.has(tag) || focusing.some(name => props[name] !== undefined) || result.wire.some(([key]) => key === 'role')))
+  // an element with a role (as wired, so a dialog's default counts) or one a handler makes a stop;
+  // and each text, which a warning about its overflow names.
+  if (location !== undefined && (tag === 'text' || judged.has(tag) || focusing.some(name => props[name] !== undefined) || result.wire.some(([key]) => key === 'role')))
     wire('sourceLocation', sourceOf(location));
 
   switch (tag) {

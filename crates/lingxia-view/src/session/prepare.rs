@@ -1141,6 +1141,12 @@ impl ViewSession {
                     if redecorate {
                         inputs.decorate(&mut display, &mut self.renderer)?;
                     }
+                    // Once per element, as long as the page lives.
+                    for (identity, message) in std::mem::take(&mut self.renderer.text_overflows) {
+                        if self.text_overflow_warned.insert(identity) {
+                            self.budget_warnings.push(message);
+                        }
+                    }
                     if !self.budget_warned.contains("listUnbounded")
                         && let Some(hint) = crate::layout::list_layout::unbounded_hint(
                             &records,

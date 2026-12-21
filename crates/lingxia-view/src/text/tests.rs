@@ -776,6 +776,71 @@ mod text_overflow {
         );
     }
 
+    /// The overflow warnings one layout of `fields` raises.
+    fn overflows(content: &str, fields: &[(usize, serde_json::Value)]) -> Vec<String> {
+        let mut renderer = Renderer::default();
+        renderer
+            .layout(&text(content, fields), 200, 200, 1.0)
+            .unwrap();
+        std::mem::take(&mut renderer.text_overflows)
+            .into_iter()
+            .map(|(_, message)| message)
+            .collect()
+    }
+
+    /// A text laid out past its box warns, by how far and why, unless it or a box around it hides
+    /// that or its lines break; one that fits does not.
+    #[test]
+    fn a_text_past_its_box_warns_unless_something_hides_it() {
+        let wide = overflows(ID, &[]);
+        assert_eq!(wide.len(), 1, "{wide:?}");
+        assert!(
+            wide[0].starts_with("VIEW_TEXT_OVERFLOW: <text key=\"label\"> paints ")
+                && wide[0].contains(" px past the end of its box: a run that cannot break"),
+            "{}",
+            wide[0]
+        );
+        let tall = overflows(
+            "One two three four five six seven eight nine ten",
+            &[(field::HEIGHT, json!(20))],
+        );
+        assert_eq!(tall.len(), 1, "{tall:?}");
+        assert!(
+            tall[0].contains(" px below its box: its lines are taller"),
+            "{}",
+            tall[0]
+        );
+        for (case, content, fields) in [
+            ("clamped", ID, vec![(field::TEXT_LINES, json!(2))]),
+            ("hidden", ID, vec![(field::OVERFLOW, json!("hidden"))]),
+            (
+                "broken",
+                ID,
+                vec![(field::OVERFLOW_WRAP, json!("break-word"))],
+            ),
+            ("short", "Hi", vec![]),
+            ("wrapped", "One two three four five six", vec![]),
+        ] {
+            assert_eq!(overflows(content, &fields), Vec::<String>::new(), "{case}");
+        }
+        let mut records = text(ID, &[]);
+        records[0] = node(
+            tag::VIEW,
+            None,
+            "root",
+            &[
+                (field::WIDTH, json!(80)),
+                (field::OVERFLOW, json!("hidden")),
+            ],
+        );
+        let mut renderer = Renderer::default();
+        renderer.layout(&records, 200, 200, 1.0).unwrap();
+        assert!(
+            renderer.text_overflows.is_empty(),
+            "a clipping parent hides it"
+        );
+    }
+
     /// A clamp that cuts text ends its last line in an ellipsis, a cut between broken words too
     /// and centred.
     #[test]
