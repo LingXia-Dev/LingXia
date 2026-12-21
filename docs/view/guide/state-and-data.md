@@ -591,7 +591,7 @@ channel, which throws `BRIDGE_STREAM_CLOSED`.
 ## Errors and stale data
 
 Every resource reports failures in `error` under `status: 'failed'`, never by throwing into render.
-Show `errorText(error)`, words in the page's language chosen by `code` (`message` is English for a log), and offer
+Show `errorText(error)`, words in the page's language chosen by `reason` when it has words of its own, else by `code` (`message` is English for a log), and offer
 `reload()`/`run()`/`connect()`. While a reload runs, `value` keeps the old result and `stale` is
 `true`, so dim it rather than blanking the screen.
 

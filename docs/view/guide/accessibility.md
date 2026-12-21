@@ -37,7 +37,7 @@ stays on its node while the page lives, so `lxdev page click --ref eN` acts on e
 
 | Element | Named by |
 | --- | --- |
-| `<button>`, `<checkbox>` | `aria-label`, else the text and image `alt` inside it, in order |
+| `<button>`, `<checkbox>` | `aria-label`, else the text, `aria-label`s and image `alt` inside it, in order |
 | `<switch>`, `<link>` | `aria-label`, else its text |
 | `<input>`, `<textarea>` | `aria-label`; the placeholder is a hint, the value is the text |
 | `<slider>`, `<select>`, `<dialog>`, `<webview>` | `aria-label`, which is required |
@@ -47,7 +47,7 @@ stays on its node while the page lives, so `lxdev page click --ref eN` acts on e
 Give icon-only buttons an `aria-label`. Labels are non-empty, at most 1 KiB, and do not
 change what is painted.
 
-A description (`aria-describedby`) reads its elements' text in order, blocks joined by ", ", or by a space after a block ending in `. ! ? : ;` (or `。！？：；`).
+A description (`aria-describedby`) reads each element's `aria-label`, else its text, in order, blocks joined by ", ", or by a space after a block ending in `. ! ? : ;` (or `。！？：；`).
 
 ## Roles
 

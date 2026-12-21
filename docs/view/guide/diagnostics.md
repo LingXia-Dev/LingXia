@@ -47,7 +47,7 @@ a code (`VIEW_…: detail`); the meaning of every code is in [errors](../referen
 
 ## Build errors
 
-`lingxia build` checks every GPU page before it writes anything. It reports all problems of a page at
+`lingxia build` and `lingxia check` check every GPU page; a build writes nothing until it passes. It reports all problems of a page at
 once, each with its source position, and writes no module for a page that has any:
 
 ```text
@@ -72,6 +72,7 @@ pages/profile/index.tsx:6:25: VIEW_CLASS_ELEMENT: active:p-2: active styles chan
 | `VIEW_FRAGMENT` | the page returns a fragment; put it inside `<page>` |
 | `VIEW_CSS` | the stylesheet holds more than tokens, or a page imports two |
 | `VIEW_ANIMATION` | an inline `style.animation` or invalid `@keyframes` ([Motion](motion.md)) |
+| `VIEW_BUTTON` | a `<List>`, `<scroll>`, `<dialog>` or popover written inside a `<button>`, `<checkbox>` or `<switch>`; put it beside the control ([Interaction](interaction.md)) |
 
 A class problem points at the string literal that holds the class, which may be in another module
 (a shared `const` or class map). Line and column are 1-based.
@@ -98,8 +99,16 @@ the host offers a Retry that renders again in the same session. Read these messa
 `VIEW_INPUT: click page=… node=… commit=… current=… reresolved=…` line, and a tap whose handler is gone
 warns as a dropped activation.
 
-A page whose first render fails has no frame to keep. A spec that looks for an element on it fails at
-once with that error (`E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`) instead of
+Under `lingxia dev` the running page also logs the accessibility problems the build cannot see, once
+each, naming the element and where it was written:
+
+```text
+VIEW_A11Y name: a focusable control needs an accessible name: <button> at kit/src/row.tsx:3:5 in Row (pages/home.tsx:9:3)
+```
+
+A page whose first render fails has no frame to keep: the host shows its recovery panel, with Retry, in
+the page's place as soon as the page is shown. A spec that looks for an element on it fails at once with
+that error (`E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`) instead of
 waiting for the page to become ready.
 
 Common runtime codes: `VIEW_KEY` (duplicate keys, or a key that is neither a string nor a number), `VIEW_LOCAL` (a value

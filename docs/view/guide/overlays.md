@@ -30,6 +30,8 @@ export function render() {
 - **A dialog covers the host's navigation and tab bars** on phones while it is open or playing its exit.
   The bars take no input and assistive tech skips them meanwhile. Pad the dialog's content by
   `env.safeArea` (the system bars alone), not `env.insets`, or it leaves a gap where the bars were.
+- **A dialog reads the page's size class.** A `<SizeClassScope>` around its opener stops at it; a popover
+  keeps its opener's ([Layout](layout.md)).
 - **A popover stays under the bars.** One that opens near the tab bar is drawn beneath it: open it
   upward with `style={{ positionArea: 'top' }}` (or `top span-inline-start`, …) or use a sheet (a dialog) there.
 - **Beside the anchor.** `positionArea: 'inline-end'` (or `inline-start`) puts an anchored popover at the anchor's
@@ -109,8 +111,8 @@ takes the same steps.
 - It shows half a second after a mouse rests on the trigger or a key moves focus onto it, against the
   trigger. Leaving hides it after a short grace, so the mouse can cross into
   the hint. Escape or a press anywhere else hides it.
-- A finger shows the hint of a `<view>` or `<text>` with a long press (unless it is selectable text or
-  has `onContextMenu`), never a button's or a link's. A `<view>` or `<text>` trigger is no Tab stop,
+- A finger shows the hint of a `<view>` or `<text>` with a long press (unless it is selectable text, has
+  `onContextMenu` or sits inside a pressable control, where a held finger is the control's), never a button's or a link's. A `<view>` or `<text>` trigger is no Tab stop,
   so its hint only repeats what is shown at more length. What must be read goes behind a control the
   user taps: a `popoverTarget` button or link.
 - While it shows, assistive tech reads the hint as the trigger's description (`aria-describedby`),

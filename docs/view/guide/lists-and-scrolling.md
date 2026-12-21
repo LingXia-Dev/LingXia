@@ -85,7 +85,7 @@ export function render() {
   content changed meanwhile and the scroll is still there, so a load that brought too few rows to
   scroll asks again. `reason` is `'scroll'` only when the reader's scrolling made the change, including
   a snap settling after it and a reveal of the focus they moved by key; the mount, content changes and
-  the page's own moves (`anchor`, `scrollToIndex`, a reveal it asked for) say `'layout'`, so a "follow
+  the page's own moves (`anchor`, `scrollToIndex`, `scrollToEnd`, a reveal it asked for) say `'layout'`, so a "follow
   the newest message" state stops only when the reader scrolls away. A test's scroll counts as the
   reader's.
 - `onVisibleChange({ items, current, timeStamp })` lists the children on screen in order: each element
@@ -152,8 +152,8 @@ arrays. A mutable array is keyed again on every render.
 `anchor` is where the list rests:
 
 - `anchor="end"` opens at the last row and, while at its end, stays there as rows arrive, grow or are
-  measured. Scrolled away from it, by the reader or by `scrollToIndex`, it holds the row in view, and
-  follows again once it is back at its end.
+  measured. Moved away from it, by the reader, a `scrollToIndex`, a glide to another row or a reveal of a
+  row above, it holds the row in view, and follows again once it is back at its end.
 - `anchor={{ index, align: 'start' | 'end' }}` brings row `index` to the top or bottom of the viewport,
   and again each time the value changes.
 
@@ -167,7 +167,7 @@ the frame of the render the handler causes, counting that render's rows: past th
 last, an empty list stays, and the same row again moves it again. Neither changes where the list rests:
 after `scrollToEnd` an `anchor="end"` list follows again. With `durationMs` it glides there instead of
 jumping; the scroll runs natively, so rows render only as they come into view, a finger or wheel on the
-list stops it, and reduced motion jumps.
+list, a later jump, a reveal or a snap stops it, and reduced motion jumps.
 
 ```tsx
 import { List, useList } from '@lingxia/view';
