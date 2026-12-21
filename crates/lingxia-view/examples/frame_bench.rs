@@ -14,8 +14,9 @@
 //! `LXV_STACK_MB` (8) of stack: Rong sizes QuickJS's stack limit from the thread it starts on,
 //! and the main thread's 1 MiB on Windows is less than a host's executor threads have.
 //!
-//! One `VIEW key=value ...` line per page and pass, which `scripts/perf/ab.mjs` in Rong
-//! compares across builds: `first_ms` is the first frame, `cold10_ms` the mean of the next 10,
+//! `node scripts/bench/quickjs-jit.mjs` builds it with and without the JIT and compares the
+//! two on the standard pages, here or on an Android phone. One `VIEW key=value ...` line per
+//! page and pass: `first_ms` is the first frame, `cold10_ms` the mean of the next 10,
 //! `steady_ms` the median of the last third, `idle_mean_ms` the between-frame GC. `mode` says
 //! whether this build has the QuickJS JIT (`--features quickjs-jit`) or only the interpreter.
 
