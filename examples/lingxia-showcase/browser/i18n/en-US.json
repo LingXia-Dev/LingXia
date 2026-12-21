@@ -163,6 +163,14 @@
     "defaultMessage": "{count, plural, one {Exported # bookmark} other {Exported # bookmarks}}",
     "description": "After an HTML export."
   },
+  "bookmarks.action.add": {
+    "defaultMessage": "Bookmark this page",
+    "description": "The address bar's bookmark button and menu item on a page without a bookmark."
+  },
+  "bookmarks.action.remove": {
+    "defaultMessage": "Remove bookmark",
+    "description": "The address bar's bookmark button and menu item on a bookmarked page."
+  },
   "bookmarks.problem.url": {
     "defaultMessage": "Enter a web address that starts with http:// or https://",
     "description": "Browser system pages: bookmarks.problem.url"

@@ -1,6 +1,38 @@
 import { definePage, lx } from '@lingxia/logic';
-import type { BookmarkEntry, BookmarkGroup, BookmarksView } from '@lingxia/native';
 import { siteIconCache } from '../../logic/siteIcons';
+import {
+  addBookmark,
+  createGroup,
+  deleteGroup,
+  exportAndSaveBookmarksHtml,
+  moveBookmark,
+  pickAndImportBookmarksHtml,
+  readBookmarks,
+  reconcilePins,
+  removeBookmark,
+  renameBookmark,
+  renameGroup,
+  reorderBookmarks,
+  reorderGroups,
+  setBookmarkPinned,
+  watchBookmarks,
+  type BookmarkEntry,
+  type BookmarkGroup,
+  type BookmarksSnapshot,
+} from '../../logic/bookmarks';
+
+interface ShellPinItem {
+  kind: 'lxapp' | 'site';
+  key?: string;
+  id?: string;
+  url?: string;
+  title?: string;
+}
+
+interface ShellPinsView {
+  items: ShellPinItem[];
+  max: number;
+}
 
 interface BookmarksData {
   groups: BookmarkGroup[];
@@ -45,20 +77,29 @@ export default definePage({
       });
     });
 
-    function apply(view: BookmarksView) {
-      void icons.want(view.entries.map((entry) => entry.url));
+    const shell = page.native.shell;
+    let latestBookmarks: BookmarksSnapshot = { groups: [], entries: [] };
+
+    function syncView() {
+      const pinnedIds = latestBookmarks.entries.filter((entry) => entry.pinId).map((entry) => entry.id);
+      void icons.want(latestBookmarks.entries.map((entry) => entry.url));
       page.update((d) => {
-        d.groups = view.groups;
-        d.entries = view.entries;
-        d.pinnedIds = view.pinnedIds;
+        d.groups = latestBookmarks.groups;
+        d.entries = latestBookmarks.entries;
+        d.pinnedIds = pinnedIds;
         // A scope whose rail entry went away falls back to All.
         const scope = d.selectedGroupId;
-        const gone = scope === '__pinned__' ? !view.pinnedIds.length
-          : scope === '__ungrouped__' ? !view.groups.length
-            : scope !== '__all__' && !view.groups.some((group) => group.id === scope);
+        const gone = scope === '__pinned__' ? !pinnedIds.length
+          : scope === '__ungrouped__' ? !latestBookmarks.groups.length
+            : scope !== '__all__' && !latestBookmarks.groups.some((group) => group.id === scope);
         if (gone) d.selectedGroupId = '__all__';
         d.loading = false;
       });
+    }
+
+    function applyPins(view: ShellPinsView) {
+      const ids = new Set(view.items.flatMap((pin) => (pin.kind === 'site' && pin.id ? [pin.id] : [])));
+      void reconcilePins(ids).catch((error) => console.warn('bookmark pins', error));
     }
 
     /** Creates a group, or renames group `id`; a name another group has is refused here, in words. */
@@ -69,17 +110,12 @@ export default definePage({
         return { problem: lx.app.t('bookmarks.problem.groupExists', { name: trimmed }) };
       }
       try {
-        if (id) await page.native.bookmarks.renameGroup({ id, name: trimmed });
-        else await page.native.bookmarks.createGroup({ name: trimmed });
+        if (id) await renameGroup(id, trimmed);
+        else await createGroup(trimmed);
       } catch (error) {
         return problemOf(error);
       }
-      await refresh();
       return null;
-    }
-
-    async function refresh() {
-      apply(await page.native.bookmarks.list());
     }
 
     /** The ids of `ids` with `id` swapped one step by `delta`, or null at an end. */
@@ -96,8 +132,15 @@ export default definePage({
       async onLoad() {
         // System pages open in their own stack; the bar shows back only when a page is under them.
         void page.navigationBar.update({ homeButton: 'hidden' });
-        page.native.bookmarks.watch(apply, { signal: page.signal });
-        await refresh().catch(() => page.update((d) => { d.loading = false; }));
+        watchBookmarks((snapshot) => {
+          latestBookmarks = snapshot;
+          syncView();
+        }, page.signal);
+        shell.watchPins(applyPins, { signal: page.signal });
+        await readBookmarks().then((snapshot) => {
+          latestBookmarks = snapshot;
+          syncView();
+        }).catch(() => page.update((d) => { d.loading = false; }));
       },
       actions: {
         async selectGroup({ groupId }: { groupId: string }) {
@@ -106,17 +149,16 @@ export default definePage({
         async addBookmark({ title, url, groupId }: { title: string; url: string; groupId: string }): Promise<Problem> {
           if (!WEB_URL.test(url.trim())) return { problem: lx.app.t('bookmarks.problem.url') };
           try {
-            const added = await page.native.bookmarks.add({
+            const added = await addBookmark({
               url: url.trim(),
               title: title.trim() || undefined,
               groupId: groupId.startsWith('__') ? undefined : groupId,
             });
             // Added while Pinned shows, it is pinned so it stays in view.
-            if (groupId === '__pinned__') await page.native.bookmarks.setPinned({ id: added.entry.id, pinned: true });
+            if (groupId === '__pinned__') await setBookmarkPinned(added.id, true, shell);
           } catch (error) {
             return problemOf(error);
           }
-          await refresh();
           return null;
         },
         /** Applies the edit form: only what changed goes to the store. */
@@ -124,36 +166,37 @@ export default definePage({
           const entry = page.data.entries.find((item) => item.id === id);
           if (!entry) return { problem: lx.app.t('bookmarks.problem.gone') };
           const nextGroup = groupId.startsWith('__') ? undefined : groupId;
+          const nextTitle = title.trim();
           try {
-            if (title.trim() !== entry.title) await page.native.bookmarks.rename({ id, title: title.trim() });
-            if (nextGroup !== entry.groupId) await page.native.bookmarks.move({ id, groupId: nextGroup });
-            if (pinned !== page.data.pinnedIds.includes(id)) await page.native.bookmarks.setPinned({ id, pinned });
+            if (nextTitle !== entry.title) await renameBookmark(id, nextTitle, shell);
+            if (nextGroup !== entry.groupId) await moveBookmark(id, nextGroup);
+            await setBookmarkPinned(id, pinned, shell);
           } catch (error) {
-            await refresh();
             return problemOf(error);
           }
-          await refresh();
           return null;
         },
         async removeBookmark({ id }: { id: string }) {
-          await page.native.bookmarks.remove({ id });
-          await refresh();
+          await removeBookmark(id, shell);
         },
         async shiftBookmark({ id, delta }: { id: string; delta: -1 | 1 }) {
           const entry = page.data.entries.find((item) => item.id === id);
           if (!entry) return;
-          // The route reorders one group at a time: the entry's own group.
+          // Reorder one group at a time: the entry's own group.
           const scope = page.data.entries
             .filter((item) => item.groupId === entry.groupId)
             .map((item) => item.id);
           const orderedIds = shifted(scope, id, delta);
           if (!orderedIds) return;
-          await page.native.bookmarks.reorder({ groupId: entry.groupId, orderedIds });
-          await refresh();
+          await reorderBookmarks(entry.groupId, orderedIds);
         },
-        async setPinned({ id, pinned }: { id: string; pinned: boolean }) {
-          await page.native.bookmarks.setPinned({ id, pinned });
-          await refresh();
+        async setPinned({ id, pinned }: { id: string; pinned: boolean }): Promise<Problem> {
+          try {
+            await setBookmarkPinned(id, pinned, shell);
+          } catch (error) {
+            return problemOf(error);
+          }
+          return null;
         },
         async createGroup({ name }: { name: string }): Promise<Problem> {
           return saveGroupName(name, undefined);
@@ -165,22 +208,20 @@ export default definePage({
         async shiftGroup({ id, delta }: { id: string; delta: -1 | 1 }) {
           const orderedIds = shifted(page.data.groups.map((group) => group.id), id, delta);
           if (!orderedIds) return;
-          await page.native.bookmarks.reorderGroups({ orderedIds });
-          await refresh();
+          await reorderGroups(orderedIds);
         },
         async deleteGroup({ id }: { id: string }) {
-          await page.native.bookmarks.deleteGroup({ id });
-          await refresh();
+          await deleteGroup(id);
         },
         async importHtml(): Promise<Notice | null> {
-          const result = await page.native.bookmarks.importHtml();
+          const result = await pickAndImportBookmarksHtml();
           if (!result) return null;
-          await refresh();
           return { message: lx.app.t('bookmarks.status.imported', { count: result.imported }) };
         },
-        async exportHtml(): Promise<Notice> {
-          const { count } = await page.native.bookmarks.exportHtml();
-          return { message: lx.app.t('bookmarks.status.exported', { count }) };
+        async exportHtml(): Promise<Notice | null> {
+          const result = await exportAndSaveBookmarksHtml();
+          if (!result) return null;
+          return { message: lx.app.t('bookmarks.status.exported', { count: result.count }) };
         },
         async openUrl({ url }: { url: string }) {
           await lx.nav.go({ url });

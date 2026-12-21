@@ -27,13 +27,8 @@ function fakeNative(options: { granted?: boolean; resolve?: (input: { input: str
     },
     addressBar: {
       resolve: call('addressBar.resolve', (input) => options.resolve?.(input) ?? { kind: 'address', url: `https://${input.input}/` }),
-    },
-    bookmarks: {
-      watch: watch('bookmarks.watch'),
-      setPinned: call('bookmarks.setPinned'),
-      rename: call('bookmarks.rename'),
-      remove: call('bookmarks.remove'),
-      add: call('bookmarks.add', () => ({ entry: { id: 'b9' } })),
+      setActions: call('addressBar.setActions'),
+      watchActionPresses: watch('addressBar.watchActionPresses'),
     },
     history: {
       watch: watch('history.watch'),
@@ -41,7 +36,11 @@ function fakeNative(options: { granted?: boolean; resolve?: (input: { input: str
       remove: call('history.remove'),
     },
     shell: {
-      pins: call('shell.pins', () => ({ items: [], max: 12 })),
+      pins: call('shell.pins', () => ({ items: [], max: 8 })),
+      watchPins: watch('shell.watchPins'),
+      pinSite: call('shell.pinSite', (input) => ({ item: { kind: 'site', id: 's9', url: input.url, title: input.title ?? input.url }, items: [], max: 8 })),
+      updateSitePin: call('shell.updateSitePin'),
+      unpin: call('shell.unpin'),
       siteIcons: call('shell.siteIcons', () => ({ icons: {} })),
     },
   };
@@ -170,37 +169,34 @@ test('a tab that is not at its start is not this page\'s tab', async () => {
   await page.unmount();
 });
 
-test('pins follow pinnedIds in order; Unpin, Rename and Remove reach the bookmarks', async () => {
+test('pins follow shell.watchPins in order; Unpin and Rename reach shell pin routes', async () => {
   const fake = fakeNative();
   const page = await mountStart(fake);
-  fake.emit('bookmarks.watch', {
-    version: 1,
-    groups: [],
-    entries: [
-      { id: 'a', url: 'https://a.example/', title: 'A' },
-      { id: 'b', url: 'https://www.b.example/x', title: '' },
-      { id: 'c', url: 'https://c.example/', title: 'C' },
+  fake.emit('shell.watchPins', {
+    max: 8,
+    items: [
+      { kind: 'lxapp', key: 'app.chat' },
+      { kind: 'site', id: 'c', url: 'https://c.example/', title: 'C' },
+      { kind: 'site', id: 'b', url: 'https://www.b.example/x', title: '' },
     ],
-    pinnedIds: ['c', 'b'],
   });
   assert.deepEqual(page.data.pins.map((pin) => [pin.id, pin.title]), [['c', 'C'], ['b', 'b.example']]);
   await page.actions.unpin({ id: 'c' });
   await page.actions.renamePin({ id: 'b', title: ' Bee ' });
   await page.actions.removeBookmark({ id: 'b' });
-  assert.deepEqual(fake.of('bookmarks.setPinned'), [{ id: 'c', pinned: false }]);
-  assert.deepEqual(fake.of('bookmarks.rename'), [{ id: 'b', title: 'Bee' }]);
-  assert.deepEqual(fake.of('bookmarks.remove'), [{ id: 'b' }]);
+  assert.deepEqual(fake.of('shell.unpin'), [{ kind: 'site', id: 'c' }, { kind: 'site', id: 'b' }]);
+  assert.deepEqual(fake.of('shell.updateSitePin'), [{ id: 'b', title: 'Bee' }]);
   await page.unmount();
 });
 
 test('adding a pin past the limit says the limit the route reports', async () => {
   const fake = fakeNative();
-  fake.native.bookmarks.setPinned = async () => {
-    throw Object.assign(new Error('full'), { code: 'E_QUOTA', data: { max: 12 } });
+  fake.native.shell.pinSite = async () => {
+    throw Object.assign(new Error('full'), { code: 'SHELL_PIN_LIMIT', data: { max: 8 } });
   };
   const page = await mountStart(fake);
   assert.deepEqual(await page.actions.addPin({ title: '', url: 'ftp://x' }), { problem: 'start.problem.url' });
-  assert.deepEqual(await page.actions.addPin({ title: 'X', url: 'https://x.example' }), { problem: 'start.problem.pinsFull {"max":12}' });
+  assert.deepEqual(await page.actions.addPin({ title: 'X', url: 'https://x.example' }), { problem: 'start.problem.pinsFull {"max":8}' });
   await page.unmount();
 });
 

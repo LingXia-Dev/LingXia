@@ -1,9 +1,23 @@
 import { definePage, lx, type, type PageChannel } from '@lingxia/logic';
-import type { BookmarksView, HistoryEntry } from '@lingxia/native';
+import type { HistoryEntry } from '@lingxia/native';
 import { hostOf, originOf } from '../../shared/format';
 import { siteIconCache } from '../../logic/siteIcons';
 import { searchFor, setDefaultEngine, watchEngines, type EnginesView } from '../../logic/engines';
 import { choosePhoto, clearPhoto, setVeil, watchBackground } from '../../logic/background';
+import { keepBookmarkAction } from '../../logic/bookmarkAction';
+
+interface ShellPinItem {
+  kind: 'lxapp' | 'site';
+  key?: string;
+  id?: string;
+  url?: string;
+  title?: string;
+}
+
+interface ShellPinsView {
+  items: ShellPinItem[];
+  max: number;
+}
 
 /** A site the page shows as a tile or a row; `icon` is the site's cached one. */
 interface Site {
@@ -123,17 +137,24 @@ export default definePage({
       if (granted) giveFocus();
     }
 
-    function showPins(view: BookmarksView) {
-      const byId = new Map(view.entries.map((entry) => [entry.id, entry]));
+    function showPins(view: ShellPinsView) {
       const pins: Site[] = [];
-      for (const id of view.pinnedIds) {
-        const entry = byId.get(id);
-        if (!entry) continue;
-        const host = hostOf(entry.url);
-        pins.push({ id, url: entry.url, title: entry.title || host, host, icon: icons.iconOf(entry.url) });
+      for (const item of view.items) {
+        if (item.kind !== 'site' || !item.id || !item.url) continue;
+        const host = hostOf(item.url);
+        pins.push({
+          id: item.id,
+          url: item.url,
+          title: item.title || host,
+          host,
+          icon: icons.iconOf(item.url),
+        });
       }
       void icons.want(pins.map((pin) => pin.url));
-      page.update((d) => { d.pins = pins; });
+      page.update((d) => {
+        d.pins = pins;
+        d.pinMax = view.max;
+      });
     }
 
     function showEngines(view: EnginesView) {
@@ -188,6 +209,8 @@ export default definePage({
           await page.native.tabs.open({ tabId: params.tabId, url });
           return;
         }
+        // This instance lives as long as its browser main, unlike one made for typed words.
+        keepBookmarkAction(page.native, page.signal);
         page.native.tabs.watchActive((state) => {
           const tabId = state.atStart ? state.tabId : null;
           page.update((d) => {
@@ -203,7 +226,7 @@ export default definePage({
           });
         }, page.signal);
         watchEngines(showEngines, page.signal);
-        page.native.bookmarks.watch(showPins, { signal: page.signal });
+        page.native.shell.watchPins(showPins, { signal: page.signal });
         page.native.history.watch(recentChanged, { signal: page.signal });
         const pins = await page.native.shell.pins().catch(() => null);
         page.update((d) => {
@@ -243,21 +266,20 @@ export default definePage({
           await openSite(url, newTab);
         },
         async unpin({ id }: { id: string }) {
-          await page.native.bookmarks.setPinned({ id, pinned: false });
+          await page.native.shell.unpin({ kind: 'site', id });
         },
         async renamePin({ id, title }: { id: string; title: string }) {
-          await page.native.bookmarks.rename({ id, title: title.trim() });
+          await page.native.shell.updateSitePin({ id, title: title.trim() });
         },
         async removeBookmark({ id }: { id: string }) {
-          await page.native.bookmarks.remove({ id });
+          await page.native.shell.unpin({ kind: 'site', id });
         },
-        /** Adds a pinned bookmark; a full sidebar is said with its limit, from the route's `data.max`. */
+        /** Adds a pinned site; a full sidebar is said with its limit, from the route's `data.max`. */
         async addPin({ title, url }: { title: string; url: string }): Promise<Problem> {
           const address = url.trim();
           if (!/^https?:\/\/[^\s/?#]+/i.test(address)) return { problem: lx.app.t('start.problem.url') };
           try {
-            const added = await page.native.bookmarks.add({ url: address, title: title.trim() || undefined });
-            await page.native.bookmarks.setPinned({ id: added.entry.id, pinned: true });
+            await page.native.shell.pinSite({ url: address, title: title.trim() || undefined });
             return null;
           } catch (error) {
             const max = (error as { data?: { max?: unknown } } | null)?.data?.max;

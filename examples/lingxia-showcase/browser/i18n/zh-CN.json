@@ -163,6 +163,14 @@
     "defaultMessage": "已导出 {count} 个书签",
     "description": "After an HTML export."
   },
+  "bookmarks.action.add": {
+    "defaultMessage": "为此页添加书签",
+    "description": "The address bar's bookmark button and menu item on a page without a bookmark."
+  },
+  "bookmarks.action.remove": {
+    "defaultMessage": "移除书签",
+    "description": "The address bar's bookmark button and menu item on a bookmarked page."
+  },
   "bookmarks.problem.url": {
     "defaultMessage": "请输入以 http:// 或 https:// 开头的网址",
     "description": "Browser system pages: bookmarks.problem.url"

@@ -77,6 +77,12 @@ function Bookmarks({ data, actions }: View) {
     }
   };
 
+  // A pin the sidebar has no room for says so; the menu has no dialog to hold the problem.
+  const warn = async (outcome: Promise<{ ok: true; value: { problem: string } | null } | { ok: false }>) => {
+    const result = await outcome;
+    if (result.ok && result.value) toast.show({ message: result.value.problem, tone: 'danger' });
+  };
+
   const q = query.value.trim().toLowerCase();
   const visible = data.entries.filter((entry) => {
     if (data.selectedGroupId === UNGROUPED && entry.groupId) return false;
@@ -126,7 +132,7 @@ function Bookmarks({ data, actions }: View) {
     return [
       { label: t('bookmarks.open'), icon: 'external-link', onClick: () => { void openUrl.run({ url: entry.url }); } },
       { label: t('bookmarks.edit'), icon: 'edit', onClick: () => openEdit(entry) },
-      { label: pinned ? t('bookmarks.unpin') : t('bookmarks.pin'), icon: pinIcon, onClick: () => { void setPinned.run({ id: entry.id, pinned: !pinned }); } },
+      { label: pinned ? t('bookmarks.unpin') : t('bookmarks.pin'), icon: pinIcon, onClick: () => { void warn(setPinned.run({ id: entry.id, pinned: !pinned })); } },
       ...(canReorder ? [
         { label: t('bookmarks.moveUp'), icon: 'arrow-up', disabled: index === 0, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: -1 }); } },
         { label: t('bookmarks.moveDown'), icon: 'arrow-down', disabled: index === visible.length - 1, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: 1 }); } },
