@@ -115,35 +115,33 @@ async fn open_file_with_viewer(
     viewer: OpenFileViewer,
 ) -> JSResult<()> {
     let runtime = &*lxapp.platform;
-    let appid = lxapp.appid.as_str();
-    let preview = |request| {
-        presented(
-            appid,
-            kinds::OPEN_FILE,
-            Value::default,
-            kinds::settled,
-            || lingxia_service::file::preview_file(runtime, request),
-        )
-    };
-    let other_app = |request| {
-        presented(
-            appid,
-            kinds::OPEN_FILE,
-            Value::default,
-            kinds::settled,
-            || lingxia_service::file::open_in_other_app(runtime, request),
-        )
-    };
-    match viewer {
-        OpenFileViewer::Auto => {
-            if preview(request.clone()).await.is_ok() {
-                return Ok(());
+    // One scope for `Auto`: the in-app viewer may refuse the type before it reads a booked
+    // answer, and the system viewer it falls back to is the one that shows.
+    presented(
+        lxapp.appid.as_str(),
+        kinds::OPEN_FILE,
+        Value::default,
+        kinds::settled,
+        || async move {
+            match viewer {
+                OpenFileViewer::Auto => {
+                    if lingxia_service::file::preview_file(runtime, request.clone())
+                        .await
+                        .is_ok()
+                    {
+                        return Ok(());
+                    }
+                    lingxia_service::file::open_in_other_app(runtime, request).await
+                }
+                OpenFileViewer::App => lingxia_service::file::preview_file(runtime, request).await,
+                OpenFileViewer::System => {
+                    lingxia_service::file::open_in_other_app(runtime, request).await
+                }
             }
-            other_app(request).await.map_err(js_error)
-        }
-        OpenFileViewer::App => preview(request).await.map_err(js_error),
-        OpenFileViewer::System => other_app(request).await.map_err(js_error),
-    }
+        },
+    )
+    .await
+    .map_err(js_error)
 }
 
 /// Open a local file for the person to read; its type comes from the path's
