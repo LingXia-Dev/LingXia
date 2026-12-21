@@ -142,10 +142,19 @@ impl WebViewDelegate for BrowserTabDelegate {
                     self.set_error_document(false);
                 }
             }
-            NavigationEvent::Succeeded { final_url, .. } => {
+            NavigationEvent::Succeeded { id, final_url } => {
                 let is_error_document = navigation.showing_error_page;
                 navigation.error_document_pending = false;
+                let newest = navigation.progress.is_current(*id);
                 drop(navigation);
+                if newest {
+                    crate::tabs::browser_settle_requested_url_if_token_matches(
+                        &self.tab_id,
+                        self.session_id,
+                        self.create_token,
+                        true,
+                    );
+                }
                 if is_error_document {
                     return;
                 }
@@ -181,7 +190,17 @@ impl WebViewDelegate for BrowserTabDelegate {
             }
             // Cancellation is control flow (superseded load, intercepted
             // handoff); it never surfaces error UI.
-            NavigationEvent::Cancelled { .. } => {}
+            NavigationEvent::Cancelled { id, .. } => {
+                if navigation.progress.is_current(*id) {
+                    drop(navigation);
+                    crate::tabs::browser_settle_requested_url_if_token_matches(
+                        &self.tab_id,
+                        self.session_id,
+                        self.create_token,
+                        false,
+                    );
+                }
+            }
         }
     }
 
@@ -602,6 +621,8 @@ mod tests {
 
     #[test]
     fn promoted_docked_tab_records_history() {
+        // Promoting makes the tab active.
+        let _active = tabs::active_tab_test_lock_for_webview();
         let tab_id = "promoted-history-tab".to_string();
         tabs::lock_state().tabs.insert(
             tab_id.clone(),
@@ -627,6 +648,7 @@ mod tests {
                 owner_session_id: None,
                 error_document: false,
                 start_focus: false,
+                uncommitted_from: None,
             },
         );
         let delegate = BrowserTabDelegate {

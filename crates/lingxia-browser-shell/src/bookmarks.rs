@@ -172,13 +172,13 @@ fn save(app_data_dir: &Path, snapshot: &BookmarksSnapshot) -> Result<(), lingxia
 }
 
 #[cfg(not(windows))]
-fn replace_saved_file(tmp: &Path, path: &Path) -> Result<(), lingxia_error::Error> {
+pub(crate) fn replace_saved_file(tmp: &Path, path: &Path) -> Result<(), lingxia_error::Error> {
     std::fs::rename(tmp, path)
         .map_err(|e| lingxia_error::Error::io(format!("rename {}: {e}", path.display())))
 }
 
 #[cfg(windows)]
-fn replace_saved_file(tmp: &Path, path: &Path) -> Result<(), lingxia_error::Error> {
+pub(crate) fn replace_saved_file(tmp: &Path, path: &Path) -> Result<(), lingxia_error::Error> {
     let backup = path.with_extension("json.bak");
     if backup.exists() {
         std::fs::remove_file(&backup)
@@ -1164,11 +1164,13 @@ fn watch_bookmarks(
 ) -> lingxia_error::Result<impl futures::Stream<Item = BookmarksView> + Send + 'static> {
     use futures::StreamExt;
     let changes = channel().subscribe();
-    let snapshot = {
+    let dir = app.app_data_dir();
+    let read = move || {
         let _guard = store_lock().lock().unwrap_or_else(|e| e.into_inner());
-        load(&app.app_data_dir())?
+        load(&dir)
     };
-    Ok(crate::state_then_changes(snapshot, changes).map(bookmarks_view))
+    let snapshot = read()?;
+    Ok(crate::state_then_changes(snapshot, move || read().ok(), changes).map(bookmarks_view))
 }
 
 #[cfg(test)]

@@ -325,6 +325,13 @@ pub struct BrowserConfig {
     pub bookmarks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webui: Option<LxappSourceConfig>,
+    /// The engines words in the address bar and the start page search with. None declared:
+    /// words are refused.
+    #[serde(
+        default,
+        skip_serializing_if = "lingxia_host_config::SearchEnginesConfig::is_empty"
+    )]
+    pub search_engines: lingxia_host_config::SearchEnginesConfig,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
@@ -2421,6 +2428,12 @@ impl LingXiaConfig {
             update.validate()?;
         }
         validate_capability_dependencies(self.capabilities.as_ref())?;
+        if let Some(browser) = self.browser.as_ref() {
+            browser
+                .search_engines
+                .validate()
+                .map_err(|error| anyhow!("browser.{error}"))?;
+        }
         if let Some(AndroidGpu::Abis(abis)) = self.android.as_ref().and_then(|a| a.gpu.as_ref()) {
             for abi in abis {
                 if !matches!(abi.as_str(), "arm64-v8a" | "armeabi-v7a") {

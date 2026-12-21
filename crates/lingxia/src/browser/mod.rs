@@ -57,13 +57,14 @@ pub(crate) use runtime::{
     set_tabs_changed_handler, tab_summary, tabs,
 };
 #[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) use runtime::{
+    address_bar_focused, open, open_declared_main, open_user_new_tab, tab_at_start,
+    take_start_focus,
+};
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{clear_active, discard, reactivate};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{download, navigate, tab_exists, update_tab};
-#[cfg(any(target_os = "ios", target_os = "macos"))]
-pub(crate) use runtime::{
-    open, open_declared_main, open_user_new_tab, tab_at_start, take_start_focus,
-};
 pub(crate) use runtime::{open_aside_for_app, tab_is_aside};
 #[cfg(any(target_os = "ios", target_os = "macos", target_env = "ohos"))]
 pub(crate) use shell::should_hide_url;
@@ -94,6 +95,11 @@ fn settings_required_routes() -> Vec<&'static str> {
         "privacy.clearSiteData",
         "privacy.getSiteDataContext",
         "privacy.getUsage",
+        "searchEngines.add",
+        "searchEngines.list",
+        "searchEngines.remove",
+        "searchEngines.setDefault",
+        "searchEngines.watch",
     ];
     #[cfg(feature = "proxy")]
     let routes = {

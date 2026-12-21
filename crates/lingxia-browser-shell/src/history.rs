@@ -134,6 +134,14 @@ fn open(app_data_dir: &Path) -> Result<Connection, lingxia_error::Error> {
 }
 
 fn load_from(connection: &Connection) -> Result<HistorySnapshot, lingxia_error::Error> {
+    load_newest(connection, MAX_ENTRIES)
+}
+
+/// The newest `max_count` visits, newest first.
+fn load_newest(
+    connection: &Connection,
+    max_count: usize,
+) -> Result<HistorySnapshot, lingxia_error::Error> {
     let mut statement = connection
         .prepare(
             "SELECT id, url, title, visited_at_ms
@@ -143,7 +151,7 @@ fn load_from(connection: &Connection) -> Result<HistorySnapshot, lingxia_error::
         )
         .map_err(database_error)?;
     let rows = statement
-        .query_map([MAX_ENTRIES as i64], |row| {
+        .query_map([max_count.min(MAX_ENTRIES) as i64], |row| {
             Ok(HistoryEntry {
                 id: row.get(0)?,
                 url: row.get(1)?,
@@ -482,15 +490,29 @@ pub(crate) fn count_in(app_data_dir: &Path) -> Result<usize, lingxia_error::Erro
         .map_err(database_error)
 }
 
-/// Returns at most `MAX_ENTRIES` (10k) newest visits — the store itself is
-/// pruned to that cap. No query input: this is an internal webui route and the
-/// history page filters/searches client-side by design.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListInput {
+    /// At most this many of the newest visits; default and maximum 10000.
+    #[serde(default)]
+    max_count: Option<u32>,
+}
+
+/// The newest visits, at most `maxCount` (default and cap 10k, which the store is pruned
+/// to). The history page filters and searches client-side.
 #[lingxia::framework_native("history.list", audience = "control-surface-only")]
-fn list_history(app: Arc<LxApp>) -> lingxia_error::Result<HistorySnapshot> {
+fn list_history(
+    app: Arc<LxApp>,
+    input: Option<ListInput>,
+) -> lingxia_error::Result<HistorySnapshot> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    load(&app.app_data_dir())
+    let connection = open(&app.app_data_dir())?;
+    let max_count = input
+        .and_then(|input| input.max_count)
+        .map_or(MAX_ENTRIES, |count| count as usize);
+    load_newest(&connection, max_count)
 }
 
 #[lingxia::framework_native("history.remove", audience = "control-surface-only")]
@@ -525,14 +547,19 @@ fn watch_history(
 ) -> lingxia_error::Result<impl futures::Stream<Item = HistoryWatchEvent> + Send + 'static> {
     // Subscribe before reading so no change falls between the snapshot and the first event.
     let changes = channel().subscribe();
-    let entries = {
+    let dir = app.app_data_dir();
+    let read = move || {
         let _guard = store_lock()
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        load(&app.app_data_dir())?.entries
+        load(&dir).map(|snapshot| HistoryWatchEvent::Snapshot {
+            entries: snapshot.entries,
+        })
     };
+    let snapshot = read()?;
     Ok(crate::state_then_changes(
-        HistoryWatchEvent::Snapshot { entries },
+        snapshot,
+        move || read().ok(),
         changes,
     ))
 }
@@ -576,6 +603,29 @@ mod tests {
         assert_eq!(clear_since_in(dir.path(), Some(5_000)).unwrap(), 1);
         let snapshot = load(dir.path()).unwrap();
         assert_eq!(snapshot.entries[0].title, "One");
+    }
+
+    #[test]
+    fn a_list_returns_at_most_the_newest_max_count() {
+        let dir = tempfile::tempdir().unwrap();
+        for (index, url) in ["https://one.test", "https://two.test", "https://three.test"]
+            .into_iter()
+            .enumerate()
+        {
+            record_in(dir.path(), url, url, 1_000 * (index as u64 + 1)).unwrap();
+        }
+        let connection = open(dir.path()).unwrap();
+        let urls = |count| {
+            load_newest(&connection, count)
+                .unwrap()
+                .entries
+                .into_iter()
+                .map(|entry| entry.url)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(urls(2), ["https://three.test", "https://two.test"]);
+        assert_eq!(urls(0), Vec::<String>::new());
+        assert_eq!(urls(usize::MAX).len(), 3);
     }
 
     #[test]

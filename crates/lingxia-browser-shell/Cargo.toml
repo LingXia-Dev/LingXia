@@ -35,6 +35,7 @@ log = { workspace = true }
 rong = { workspace = true, default-features = false }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 html5ever = "0.39.0"
+sha2 = "0.11"
 http = { workspace = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]

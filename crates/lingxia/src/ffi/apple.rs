@@ -578,6 +578,10 @@ mod bridge {
         #[swift_bridge(swift_name = "browserTakeStartFocus")]
         fn browser_take_start_focus(tab_id: &str) -> bool;
 
+        // The address field took focus; a start page's later claim is refused.
+        #[swift_bridge(swift_name = "browserAddressBarFocused")]
+        fn browser_address_bar_focused();
+
         #[swift_bridge(swift_name = "configureAppleUserAgentOverride")]
         fn configure_apple_user_agent_override(
             use_default: bool,
@@ -1523,6 +1527,12 @@ pub fn browser_tab_at_start(tab_id: &str) -> bool {
 pub fn browser_take_start_focus(tab_id: &str) -> bool {
     ffi_catch_unwind!("browser_take_start_focus", false, || {
         crate::browser::take_start_focus(tab_id)
+    })
+}
+
+pub fn browser_address_bar_focused() {
+    ffi_catch_unwind!("browser_address_bar_focused", (), || {
+        crate::browser::address_bar_focused()
     })
 }
 

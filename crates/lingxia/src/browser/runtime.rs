@@ -177,6 +177,13 @@ pub(crate) fn take_start_focus(tab_id: &str) -> bool {
     }
 }
 
+/// The address field took focus: a start page that has not claimed it yet leaves it there.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn address_bar_focused() {
+    #[cfg(feature = "browser-runtime")]
+    lingxia_browser::address_bar_focused();
+}
+
 /// Whether `tab_id` belongs to the API-managed aside browser group.
 pub(crate) fn tab_is_aside(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]

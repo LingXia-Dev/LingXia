@@ -88,6 +88,9 @@ pub(crate) struct BrowserTabState {
     pub(crate) error_document: bool,
     /// The user's new-tab action asked the start page to take focus; taken once.
     pub(crate) start_focus: bool,
+    /// `current_url` before a requested load set it ahead of its commit, restored when that
+    /// load ends without one (a cancel, or a response handed to a download).
+    pub(crate) uncommitted_from: Option<Option<String>>,
 }
 
 fn tab_generation_matches(tab: &BrowserTabState, session_id: u64, create_token: u64) -> bool {
@@ -276,6 +279,7 @@ pub(crate) fn notify_tabs_changed() {
     if let Some(handler) = handler {
         handler();
     }
+    let _ = tabs_changes_channel().send(());
 }
 
 fn notify_tab_present_requested(tab_id: &str) {
@@ -423,7 +427,8 @@ fn set_active_browser_tab(tab_id: &str) -> bool {
         }
         active.replace(tab_id.to_string())
     };
-    // A switch away drops the focus the user's new tab asked for.
+    // A switch away drops the focus the user's new tab asked for, and any claim outstanding.
+    lock_start_focus_grant().take();
     if let Some(previous) = previous
         && let Some(tab) = lock_state().tabs.get_mut(&previous)
     {
@@ -666,12 +671,72 @@ pub fn browser_take_start_focus(tab_id: &str) -> bool {
         return false;
     };
     let active = lock_active_tab().clone();
-    let mut state = lock_state();
-    let Some(tab) = state.tabs.get_mut(&normalized) else {
+    let granted = {
+        let mut state = lock_state();
+        let Some(tab) = state.tabs.get_mut(&normalized) else {
+            return false;
+        };
+        let requested = std::mem::take(&mut tab.start_focus);
+        requested && active.as_deref() == Some(normalized.as_str()) && tab_at_start(tab)
+    };
+    if granted {
+        let token = format!("focus-{}", START_FOCUS_SEQ.fetch_add(1, Ordering::Relaxed));
+        *lock_start_focus_grant() = Some((normalized, token));
+        notify_tabs_changed();
+    }
+    granted
+}
+
+/// The one outstanding start-page focus claim: the tab and its token.
+static START_FOCUS_GRANT: Mutex<Option<(String, String)>> = Mutex::new(None);
+static START_FOCUS_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn lock_start_focus_grant() -> MutexGuard<'static, Option<(String, String)>> {
+    START_FOCUS_GRANT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The token the start page over `tab_id` claims focus with, while one is outstanding.
+pub fn browser_start_focus_token(tab_id: &str) -> Option<String> {
+    let normalized = normalize_runtime_tab_id(tab_id)?;
+    lock_start_focus_grant()
+        .as_ref()
+        .filter(|(tab, _)| *tab == normalized)
+        .map(|(_, token)| token.clone())
+}
+
+/// Whether the start page over `tab_id` may take focus with `token`. A claim is refused once
+/// the active tab changed, the address bar took focus, or a newer token replaced it.
+pub fn browser_claim_start_focus(tab_id: &str, token: &str) -> bool {
+    let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
     };
-    let requested = std::mem::take(&mut tab.start_focus);
-    requested && active.as_deref() == Some(normalized.as_str()) && tab_at_start(tab)
+    let claimed = {
+        let mut grant = lock_start_focus_grant();
+        let matches = grant
+            .as_ref()
+            .is_some_and(|(tab, issued)| *tab == normalized && issued == token);
+        matches && grant.take().is_some()
+    };
+    claimed
+        && lock_active_tab().as_deref() == Some(normalized.as_str())
+        && lock_state().tabs.get(&normalized).is_some_and(tab_at_start)
+}
+
+/// The address bar took focus (Cmd/Ctrl+L or a click): an outstanding start-page claim loses.
+pub fn browser_address_bar_focused() {
+    lock_start_focus_grant().take();
+}
+
+fn tabs_changes_channel() -> &'static tokio::sync::broadcast::Sender<()> {
+    static CHANNEL: OnceLock<tokio::sync::broadcast::Sender<()>> = OnceLock::new();
+    CHANNEL.get_or_init(|| tokio::sync::broadcast::channel(16).0)
+}
+
+/// Every tabs-changed, for in-process observers; the platform's handler is separate.
+pub fn browser_tabs_changes() -> tokio::sync::broadcast::Receiver<()> {
+    tabs_changes_channel().subscribe()
 }
 
 /// Marks a freshly opened tab as opened by the user's new-tab action. The open already
@@ -687,6 +752,15 @@ pub(crate) fn request_start_focus(tab_id: &str) {
     if marked {
         notify_tabs_changed();
     }
+}
+
+pub(crate) fn browser_tab_is_ephemeral(tab_id: &str) -> bool {
+    normalize_runtime_tab_id(tab_id).is_some_and(|normalized| {
+        lock_state()
+            .tabs
+            .get(&normalized)
+            .is_some_and(|tab| tab.data_mode == WebViewDataMode::Ephemeral)
+    })
 }
 
 /// Records whether the browser's load-error document shows in this generation of the tab.
@@ -839,6 +913,8 @@ fn browser_update_tab_info_inner(
         let mut new_title = None;
         if current_url.is_some() {
             let value = normalize_optional_string(current_url);
+            // The WebView's own report: the requested load has committed.
+            tab.uncommitted_from = None;
             if tab.current_url != value {
                 if value.as_deref().is_some_and(|url| !is_blank_url(url)) {
                     tab.start_focus = false;
@@ -1072,12 +1148,49 @@ pub(crate) fn browser_commit_navigation_if_token_matches(
                 tab.pending_url = None;
             }
             tab.current_url = committed_url;
+            tab.uncommitted_from = None;
             true
         } else {
             false
         }
     };
     if committed {
+        notify_tabs_changed();
+    }
+}
+
+/// Shows `url` as the tab's address while its load is requested, ahead of the commit.
+fn mark_requested_url(tab: &mut BrowserTabState, url: &str) {
+    if tab.uncommitted_from.is_none() {
+        tab.uncommitted_from = Some(tab.current_url.clone());
+    }
+    tab.current_url = Some(url.to_string());
+}
+
+/// The newest load ended: committed, it keeps its address; otherwise the tab returns to the
+/// address it had, so a tab whose first load was cancelled is at its start again.
+pub(crate) fn browser_settle_requested_url_if_token_matches(
+    tab_id: &str,
+    session_id: u64,
+    create_token: u64,
+    committed: bool,
+) {
+    let restored = {
+        let mut state = lock_state();
+        match state.tabs.get_mut(tab_id) {
+            Some(tab) if tab.session_id == session_id && tab.create_token == create_token => {
+                match tab.uncommitted_from.take() {
+                    Some(previous) if !committed => {
+                        tab.current_url = previous;
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    };
+    if restored {
         notify_tabs_changed();
     }
 }
@@ -1200,6 +1313,7 @@ fn open_internal_browser_tab_with_scope(
                     owner_session_id,
                     error_document: false,
                     start_focus: false,
+                    uncommitted_from: None,
                 },
             );
             url_callback_policy
@@ -1251,7 +1365,7 @@ fn open_internal_browser_tab_with_scope(
             Ok(()) => {
                 if let Some(s) = lock_state().tabs.get_mut(&tab_id) {
                     s.pending_url = None;
-                    s.current_url = Some(normalized_target_url.clone());
+                    mark_requested_url(s, &normalized_target_url);
                 }
             }
             Err(error) if error.is(lingxia_error::code::NOT_FOUND) => {
@@ -1841,6 +1955,7 @@ pub(crate) fn insert_blank_main_tab_for_test(tab_id: &str, session_id: u64) {
             owner_session_id: None,
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         },
     );
 }
@@ -1880,6 +1995,52 @@ mod tests {
         // A navigation queued while the blank page shows is not the start any more.
         lock_state().tabs.get_mut(&tab_id).unwrap().pending_url = Some("https://next.test/".into());
         assert!(!at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn a_requested_load_that_ends_without_a_commit_leaves_the_tab_where_it_was() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        let (session, token) = {
+            let state = lock_state();
+            let tab = &state.tabs[&tab_id];
+            (tab.session_id, tab.create_token)
+        };
+        let request = |url: &str| {
+            mark_requested_url(lock_state().tabs.get_mut(&tab_id).unwrap(), url);
+        };
+        request("https://file.test/report.zip");
+        assert!(!at_start(&tab_id), "the address shows the request");
+        browser_settle_requested_url_if_token_matches(&tab_id, session, token, false);
+        assert!(
+            at_start(&tab_id),
+            "the download left the blank tab at its start"
+        );
+        assert_eq!(
+            browser_tab_info(&tab_id).unwrap().current_url.as_deref(),
+            Some("about:blank")
+        );
+
+        request("https://site.test/");
+        browser_update_tab_info(&tab_id, Some("https://site.test/"), None);
+        browser_settle_requested_url_if_token_matches(&tab_id, session, token, false);
+        assert_eq!(
+            browser_tab_info(&tab_id).unwrap().current_url.as_deref(),
+            Some("https://site.test/"),
+            "a load the WebView reported stays"
+        );
+
+        request("https://a.test/");
+        request("https://b.test/");
+        browser_settle_requested_url_if_token_matches(&tab_id, session, token, false);
+        assert_eq!(
+            browser_tab_info(&tab_id).unwrap().current_url.as_deref(),
+            Some("https://site.test/"),
+            "back to the page before both requests"
+        );
         lock_state().tabs.remove(&tab_id);
     }
 
@@ -1930,6 +2091,105 @@ mod tests {
             tab.pending_url = tab.current_url.clone();
         }
         assert!(at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    /// A start tab, active, whose start page was handed focus: the token it claims with.
+    fn issued_token(tab_id: &str) -> String {
+        insert_blank_main_tab_for_test(tab_id, 5);
+        let _ = set_active_browser_tab(tab_id);
+        request_start_focus(tab_id);
+        assert!(browser_take_start_focus(tab_id));
+        browser_start_focus_token(tab_id).expect("a token after focus was handed over")
+    }
+
+    #[test]
+    fn a_fresh_focus_token_is_granted_once() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        let token = issued_token(&tab_id);
+        assert!(!browser_claim_start_focus(&tab_id, "forged"));
+        assert!(browser_claim_start_focus(&tab_id, &token));
+        assert!(!browser_claim_start_focus(&tab_id, &token), "granted once");
+        assert_eq!(browser_start_focus_token(&tab_id), None);
+        lock_state().tabs.remove(&tab_id);
+        clear_active_browser_tab();
+    }
+
+    #[test]
+    fn a_late_claim_loses_to_the_address_bar_a_tab_switch_or_a_newer_token() {
+        let _active = active_tab_test_lock();
+        let (tab_id, other) = (generate_tab_id(), generate_tab_id());
+        insert_blank_main_tab_for_test(&other, 5);
+
+        let token = issued_token(&tab_id);
+        browser_address_bar_focused();
+        assert!(
+            !browser_claim_start_focus(&tab_id, &token),
+            "the address bar took focus"
+        );
+
+        let token = issued_token(&tab_id);
+        let _ = set_active_browser_tab(&other);
+        let _ = set_active_browser_tab(&tab_id);
+        assert!(!browser_claim_start_focus(&tab_id, &token), "a tab switch");
+
+        let first = issued_token(&tab_id);
+        let second = issued_token(&tab_id);
+        assert_ne!(first, second);
+        assert!(!browser_claim_start_focus(&tab_id, &first), "replaced");
+        assert!(browser_claim_start_focus(&tab_id, &second));
+        lock_state().tabs.remove(&tab_id);
+        lock_state().tabs.remove(&other);
+        clear_active_browser_tab();
+    }
+
+    #[test]
+    fn every_start_change_is_announced_outside_the_state_lock() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        let mut changes = browser_tabs_changes();
+        let seen: Arc<Mutex<Vec<Option<bool>>>> = Arc::default();
+        let recorded = seen.clone();
+        let watched = tab_id.clone();
+        let this_test = std::thread::current().id();
+        set_tabs_changed_handler(Arc::new(move || {
+            // Other tests announce too, and may hold the state lock on their own threads.
+            if std::thread::current().id() != this_test {
+                return;
+            }
+            // Under the state lock this never succeeds; another thread holds it only briefly.
+            let readable = (0..500).any(|_| {
+                let free = BROWSER_STATE
+                    .get()
+                    .is_some_and(|state| state.try_lock().is_ok());
+                if !free {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                free
+            });
+            let at_start = readable.then(|| browser_tab_info(&watched).is_some_and(|t| t.at_start));
+            let mut seen = recorded.lock().unwrap();
+            if seen.last().copied().unwrap_or(Some(true)) != at_start {
+                seen.push(at_start);
+            }
+        }));
+        browser_set_error_document_if_token_matches(&tab_id, 5, 1, true);
+        browser_set_error_document_if_token_matches(&tab_id, 5, 1, false);
+        browser_update_tab_info(&tab_id, Some("https://example.test/"), None);
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        let _ = BROWSER_TABS_CHANGED_HANDLER
+            .get()
+            .map(|slot| slot.lock().unwrap().take());
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [Some(false), Some(true), Some(false), Some(true)]
+        );
+        assert!(
+            changes.try_recv().is_ok(),
+            "in-process observers hear it too"
+        );
         lock_state().tabs.remove(&tab_id);
     }
 
@@ -1995,6 +2255,7 @@ mod tests {
             owner_session_id: Some(42),
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         };
         let entry = ClosedBrowserTab::from_tab(&tab).unwrap();
         assert_eq!(entry.url, "https://example.test/");
@@ -2041,6 +2302,7 @@ mod tests {
                     owner_session_id: None,
                     error_document: false,
                     start_focus: false,
+                    uncommitted_from: None,
                 },
             );
             tab_id
@@ -2098,6 +2360,7 @@ mod tests {
                     owner_session_id: None,
                     error_document: false,
                     start_focus: false,
+                    uncommitted_from: None,
                 },
             );
             previous
@@ -2149,6 +2412,7 @@ mod tests {
                     owner_session_id: None,
                     error_document: false,
                     start_focus: false,
+                    uncommitted_from: None,
                 },
             );
         }
@@ -2193,6 +2457,7 @@ mod tests {
             owner_session_id: None,
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         };
 
         assert!(tab_generation_matches(&tab, 42, 8));
@@ -2260,6 +2525,7 @@ mod tests {
                 owner_session_id: None,
                 error_document: false,
                 start_focus: false,
+                uncommitted_from: None,
             },
         );
         assert!(browser_update_tab_info(
@@ -2378,6 +2644,7 @@ mod tests {
             owner_session_id: None,
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         };
 
         assert!(validate_reused_tab_policy(&tab, WebViewDataMode::ProfileDefault, false).is_ok());
@@ -2425,6 +2692,7 @@ mod tests {
                 owner_session_id: Some(3),
                 error_document: false,
                 start_focus: false,
+                uncommitted_from: None,
             },
         );
 
@@ -2466,6 +2734,7 @@ mod tests {
             owner_session_id: None,
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         };
         lock_state()
             .tabs
@@ -2534,6 +2803,7 @@ mod tests {
             owner_session_id: Some(3),
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         };
         lock_state().tabs.insert(
             docked_tab_id.clone(),
@@ -2601,6 +2871,7 @@ mod tests {
             owner_session_id: None,
             error_document: false,
             start_focus: false,
+            uncommitted_from: None,
         };
         lock_state().tabs.insert(tab_id.clone(), make_tab(false));
         lock_state()

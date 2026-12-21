@@ -1048,8 +1048,10 @@ fn watch_proxy_settings(
 ) -> lingxia_error::Result<impl futures::Stream<Item = ProxySettingsResult> + Send + 'static> {
     // Subscribe before reading so no change falls between the snapshot and the first event.
     let changes = proxy_state_sender().subscribe();
-    let state = get_proxy_settings_result(&app.app_data_dir())?;
-    Ok(crate::state_then_changes(state, changes))
+    let dir = app.app_data_dir();
+    let state = get_proxy_settings_result(&dir)?;
+    let reread = move || get_proxy_settings_result(&dir).ok();
+    Ok(crate::state_then_changes(state, reread, changes))
 }
 
 pub(crate) fn warmup() {

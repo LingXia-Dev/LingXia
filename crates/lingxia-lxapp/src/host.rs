@@ -1613,11 +1613,13 @@ pub fn route_policy(name: &str) -> Result<Option<EffectiveRoutePolicy>, RoutePol
         .map(|route| route.metadata.policy()))
 }
 
+/// A route's input. With none sent, an `Option` payload is `None`; any other is missing.
 pub fn parse_input<T: DeserializeOwned>(input: Option<&str>) -> lingxia_error::Result<T> {
     match input {
         Some(json) => serde_json::from_str(json)
             .map_err(|e| lingxia_error::Error::invalid_arg(format!("Invalid input JSON: {}", e))),
-        None => Err(lingxia_error::Error::invalid_arg("Missing input")),
+        None => serde_json::from_value(serde_json::Value::Null)
+            .map_err(|_| lingxia_error::Error::invalid_arg("Missing input")),
     }
 }
 
@@ -2098,6 +2100,21 @@ pub fn register_builtin_routes() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_omitted_input_is_none_for_an_optional_payload_and_missing_otherwise() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Input {
+            #[allow(dead_code)]
+            count: Option<u32>,
+        }
+        let omitted: Option<Input> = super::parse_input(None).unwrap();
+        assert!(omitted.is_none());
+        let error = super::parse_input::<Input>(None).unwrap_err();
+        assert_eq!(error.message(), "Missing input");
+        let sent: Option<Input> = super::parse_input(Some("{}")).unwrap();
+        assert!(sent.is_some());
+    }
+
     use super::*;
     use crate::appservice::LxAppWorkers;
     use crate::register_synthetic_lxapp;

@@ -72,11 +72,13 @@ pub enum CallerClass {
 }
 
 impl CallerClass {
-    fn admits(self, audience: RouteAudience) -> bool {
+    fn admits(self, audience: &RouteAudience) -> bool {
         match audience {
             RouteAudience::AppSessionOnly => true,
             RouteAudience::ControlAppOnly => self == Self::ControlApp,
-            RouteAudience::ControlSurfaceOnly => self == Self::ControlSurface,
+            RouteAudience::ControlSurfaceOnly | RouteAudience::ControlSurfaceApp(_) => {
+                self == Self::ControlSurface
+            }
             RouteAudience::ControlAppOrSurface => self != Self::StandardApp,
         }
     }
@@ -122,7 +124,7 @@ pub fn generate_clients(
     }
     manifest
         .routes
-        .retain(|route| caller.admits(route.audience));
+        .retain(|route| caller.admits(&route.audience));
     manifest.routes.sort_by(|a, b| a.route.cmp(&b.route));
     let mut wanted = vec![(OutputKind::LogicTypeScript, LOGIC_CLIENT)];
     for client in ViewClient::ALL {
@@ -1247,8 +1249,13 @@ fn extract_route_info(
     let route = route.as_str();
     let audience = match attr
         .audience
-        .or(defaults.and_then(|defaults| defaults.audience))
+        .clone()
+        .or_else(|| defaults.and_then(|defaults| defaults.audience.clone()))
     {
+        Some(RouteAudience::ControlSurfaceApp(_)) if !framework => bail!(
+            "{}: route `{route}` names an app; only a framework route names an app",
+            loc.display()
+        ),
         Some(audience) => audience,
         None if framework => bail!(
             "{}: framework route `{route}` needs `audience = \"…\"`, on the route or in route_defaults!",
@@ -2871,9 +2878,20 @@ impl RouteNode {
 
 fn render_route_method(route: &NativeRoute, target: RenderTarget) -> String {
     let input_ts = route.input.as_deref().map(rust_to_ts);
+    // An `Option` payload may be left out: the host reads none as `None`.
+    let optional = route
+        .input
+        .as_deref()
+        .is_some_and(|ty| ty.replace(' ', "").starts_with("Option<"));
     let input_arg = input_ts
         .as_ref()
-        .map(|ty| format!("input: {ty}"))
+        .map(|ty| {
+            if optional {
+                format!("input?: {ty}")
+            } else {
+                format!("input: {ty}")
+            }
+        })
         .unwrap_or_default();
 
     match target {
@@ -3671,6 +3689,56 @@ mod tests {
     }
 
     #[test]
+    fn an_optional_payload_is_an_optional_client_argument() {
+        let manifest = scan_source(
+            r#"
+            #[derive(serde::Deserialize)]
+            struct ListInput { max_count: Option<u32> }
+            #[lingxia::native("demo.list")]
+            fn list(input: Option<ListInput>) -> lingxia::Result<()> { todo!() }
+            #[lingxia::native("demo.open")]
+            fn open(input: ListInput) -> lingxia::Result<()> { todo!() }
+        "#,
+        );
+        let ts = render_logic_ts(&manifest).unwrap();
+        assert!(ts.contains("(input?: ListInput | null)"), "{ts}");
+        assert!(ts.contains("(input: ListInput)"), "{ts}");
+    }
+
+    #[test]
+    fn a_framework_route_limited_to_one_surface_registers_that_app_and_reaches_surface_clients() {
+        let manifest = scan_source(
+            r#"
+            #[lingxia::framework_native("start.open", audience = "control-surface-only", app = "app.example.surface")]
+            fn open() -> lingxia::Result<()> { todo!() }
+        "#,
+        );
+        let registry = render_rust_module(&manifest, None).unwrap();
+        assert!(
+            registry.contains(
+                "crate::__lingxia_route_open(\"start\", \"open\", ::lingxia::host::RouteAudience::ControlSurfaceApp(\"app.example.surface\"))"
+            ),
+            "{registry}"
+        );
+        // Clients are typed per session class; the host checks the app on each call.
+        let audience = RouteAudience::ControlSurfaceApp("app.example.surface".into());
+        assert!(CallerClass::ControlSurface.admits(&audience));
+        assert!(!CallerClass::ControlApp.admits(&audience));
+        assert!(!CallerClass::StandardApp.admits(&audience));
+
+        let error = scan_error(
+            r#"
+            #[lingxia::native("start.open", audience = "control-surface-only", app = "app.example.surface")]
+            fn open() -> lingxia::Result<()> { todo!() }
+        "#,
+        );
+        assert!(
+            error.contains("only a framework route names an app"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_route_the_crate_root_cannot_reach_is_an_error_not_a_missing_route() {
         let private = scan_files(&[
             ("lib.rs", "mod net;"),
@@ -4130,7 +4198,7 @@ mod tests {
         let routes: Vec<_> = manifest
             .routes
             .iter()
-            .map(|r| (r.route.as_str(), r.audience))
+            .map(|r| (r.route.as_str(), r.audience.clone()))
             .collect();
         assert_eq!(
             routes,

@@ -6,6 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use thiserror::Error;
 
+mod search_engines;
+pub use search_engines::{
+    MAX_SEARCH_ENGINE_NAME_CHARS, MAX_SEARCH_TEMPLATE_LEN, SearchEngine, SearchEnginesConfig,
+    search_url, validate_search_engine_name, validate_search_template,
+};
+
 static APP_CONFIG: OnceLock<AppConfig> = OnceLock::new();
 static RUNNER_HOST: AtomicBool = AtomicBool::new(false);
 const APP_STATE_DIR: &str = "app_state";
@@ -713,6 +719,10 @@ impl AppConfig {
     }
 
     fn validate(&self) -> Result<(), AppContextError> {
+        self.browser
+            .search_engines
+            .validate()
+            .map_err(|error| AppContextError::InvalidConfig(format!("browser.{error}")))?;
         if self.product_name.is_empty() {
             return Err(AppContextError::InvalidConfig(
                 "productName is mandatory and cannot be empty".to_string(),
@@ -1312,6 +1322,14 @@ pub struct BrowserChromeConfig {
     /// History, Bookmarks, Downloads and the browser's own Settings.
     #[serde(rename = "systemPages", default)]
     pub system_pages: bool,
+    /// The engines words in the address bar and the start page search with; none declared
+    /// means words are refused.
+    #[serde(
+        rename = "searchEngines",
+        default,
+        skip_serializing_if = "SearchEnginesConfig::is_empty"
+    )]
+    pub search_engines: SearchEnginesConfig,
 }
 fn bookmarks_default() -> bool {
     true
@@ -1321,6 +1339,7 @@ impl Default for BrowserChromeConfig {
         Self {
             bookmarks: true,
             system_pages: false,
+            search_engines: SearchEnginesConfig::default(),
         }
     }
 }
@@ -1330,10 +1349,30 @@ pub fn browser_bookmarks_enabled() -> bool {
 pub fn browser_system_pages_enabled() -> bool {
     app_config().is_some_and(|config| config.browser.system_pages)
 }
+/// The host's declared search engines; empty without an app config.
+pub fn browser_search_engines() -> SearchEnginesConfig {
+    app_config()
+        .map(|config| config.browser.search_engines.clone())
+        .unwrap_or_default()
+}
 
 #[cfg(test)]
 mod browser_chrome_tests {
     use super::*;
+    #[test]
+    fn an_embedded_search_engine_follows_the_template_rules() {
+        let app = |template: &str| {
+            AppConfig::parse_and_validate(&format!(
+                r#"{{"productName":"Demo","productVersion":"1.0.0","browser":{{"searchEngines":
+                {{"default":"one","items":[{{"id":"one","name":"One","template":"{template}"}}]}}}}}}"#
+            ))
+        };
+        let config = app("https://one.example/?q=%s").unwrap();
+        assert_eq!(config.browser.search_engines.items[0].id, "one");
+        let error = app("http://one.example/?q=%s").unwrap_err().to_string();
+        assert!(error.contains("browser.searchEngines `one`"), "{error}");
+    }
+
     #[test]
     fn bookmarks_default_on_and_explicit_false_roundtrips() {
         let default: BrowserChromeConfig = serde_json::from_str("{}").unwrap();

@@ -18,8 +18,10 @@ mod privacy;
 mod proxy;
 #[cfg(all(any(target_os = "macos", target_os = "windows"), feature = "proxy"))]
 mod proxy_settings;
+mod search_engines;
 mod settings;
 mod shell;
+mod start_page;
 mod url_match;
 
 pub use address_bar::{resolve_input, resolve_input_json};
@@ -54,6 +56,7 @@ pub use lxapp::LxApp;
 #[doc(hidden)]
 pub use lxapp::host;
 pub use panel::{open_panel_lxapp, panel_item_for_id, panels_config_json};
+pub use search_engines::default_search_template;
 use serde::Deserialize;
 use std::io::Read;
 
@@ -153,30 +156,59 @@ pub fn warmup() {
     proxy::warmup();
 }
 
-/// The current state, then each change: the shape of a `watch` route. The stream ends
-/// when the receiver lags or closes, and the caller's reconnect starts from a fresh state.
-fn state_then_changes<E, T>(
+/// The current state, then each change: the shape of a `watch` route. A receiver that fell
+/// behind gets `reread()`'s fresh state in place of the changes it missed; the stream ends
+/// when the channel closes or the state can no longer be read.
+fn state_then_changes<E, T, R>(
     state: E,
+    reread: R,
     changes: tokio::sync::broadcast::Receiver<T>,
 ) -> impl futures::Stream<Item = E> + Send + 'static
 where
     E: Send + 'static,
     T: Clone + Into<E> + Send + 'static,
+    R: FnMut() -> Option<E> + Send + 'static,
 {
     use futures::StreamExt;
-    let changes = futures::stream::unfold(changes, |mut changes| async move {
-        changes
-            .recv()
-            .await
-            .ok()
-            .map(|change| (change.into(), changes))
-    });
+    use tokio::sync::broadcast::error::RecvError;
+    let changes =
+        futures::stream::unfold((changes, reread), |(mut changes, mut reread)| async move {
+            let next = match changes.recv().await {
+                Ok(change) => Some(change.into()),
+                Err(RecvError::Lagged(_)) => reread(),
+                Err(RecvError::Closed) => None,
+            };
+            next.map(|item| (item, (changes, reread)))
+        });
     futures::stream::once(std::future::ready(state)).chain(changes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::parse_browser_webui_manifest;
+
+    #[test]
+    fn a_watcher_that_fell_behind_gets_the_state_again_and_keeps_its_stream() {
+        use futures::StreamExt;
+        let (sender, receiver) = tokio::sync::broadcast::channel::<u32>(1);
+        let mut stream = Box::pin(super::state_then_changes(0u32, || Some(100), receiver));
+        for change in [1, 2, 3] {
+            sender.send(change).unwrap();
+        }
+        futures::executor::block_on(async {
+            assert_eq!(stream.next().await, Some(0));
+            assert_eq!(
+                stream.next().await,
+                Some(100),
+                "lagged: the state, read again"
+            );
+            assert_eq!(stream.next().await, Some(3));
+            sender.send(4).unwrap();
+            assert_eq!(stream.next().await, Some(4));
+            drop(sender);
+            assert_eq!(stream.next().await, None);
+        });
+    }
 
     #[test]
     fn rejects_non_browser_app_id() {
@@ -199,11 +231,22 @@ mod tests {
             .filter(|line| line.contains("register_host_entry("))
             .collect();
         assert!(entries.len() > 40, "{registry}");
+        let start_page = entries
+            .iter()
+            .filter(|entry| {
+                entry.contains("(\"startPage\", ") || entry.contains("(\"searchEngines\", ")
+            })
+            .count();
+        assert_eq!(start_page, 15, "{registry}");
         for entry in entries {
             let pins = entry.contains("(\"shell\", \"pins\"")
                 || entry.contains("(\"shell\", \"reorderPins\"");
+            let start_page =
+                entry.contains("(\"startPage\", ") || entry.contains("(\"searchEngines\", ");
             let audience = if pins {
                 "RouteAudience::ControlAppOrSurface)"
+            } else if start_page {
+                "RouteAudience::ControlSurfaceApp(\"app.lingxia.browser\"))"
             } else {
                 "RouteAudience::ControlSurfaceOnly)"
             };

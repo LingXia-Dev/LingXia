@@ -99,6 +99,33 @@ pub fn take_start_focus(tab_id: &str) -> bool {
     tabs::browser_take_start_focus(tab_id)
 }
 
+/// The token the start page over `tab_id` claims focus with, issued when
+/// [`take_start_focus`] handed it focus.
+pub fn start_focus_token(tab_id: &str) -> Option<String> {
+    tabs::browser_start_focus_token(tab_id)
+}
+
+/// Whether the start page may focus its field with `token`; refused after the address bar
+/// took focus, a tab switch, or a newer token.
+pub fn claim_start_focus(tab_id: &str, token: &str) -> bool {
+    tabs::browser_claim_start_focus(tab_id, token)
+}
+
+/// The address bar took focus; a start page's outstanding focus claim is refused.
+pub fn address_bar_focused() {
+    tabs::browser_address_bar_focused();
+}
+
+/// Every tab-set or tab-metadata change, for in-process observers such as start-page routes.
+pub fn tabs_changes() -> tokio::sync::broadcast::Receiver<()> {
+    tabs::browser_tabs_changes()
+}
+
+/// Whether `tab_id` keeps no website data past its session.
+pub fn tab_is_ephemeral(tab_id: &str) -> bool {
+    tabs::browser_tab_is_ephemeral(tab_id)
+}
+
 /// [`open`] for automation: also brings the tab onscreen and resolves once
 /// the tab reports `url`, so the caller's next action has a live page.
 pub async fn open_and_present(

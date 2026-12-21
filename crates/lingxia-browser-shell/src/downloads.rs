@@ -266,11 +266,17 @@ fn watch_downloads(
     // Subscribe before reading so no change falls between the snapshot and the first event.
     let changes: broadcast::Receiver<DownloadEvent> =
         lingxia_service::downloads::subscribe(&dir).map_err(map_downloads_error)?;
-    let downloads = lingxia_service::downloads::snapshot(&dir)
-        .map_err(map_downloads_error)?
-        .downloads;
+    let read = move || {
+        lingxia_service::downloads::snapshot(&dir)
+            .map(|snapshot| DownloadsWatchEvent::Snapshot {
+                downloads: snapshot.downloads,
+            })
+            .map_err(map_downloads_error)
+    };
+    let snapshot = read()?;
     Ok(crate::state_then_changes(
-        DownloadsWatchEvent::Snapshot { downloads },
+        snapshot,
+        move || read().ok(),
         changes,
     ))
 }

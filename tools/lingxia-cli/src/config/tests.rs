@@ -34,6 +34,33 @@ fn load_config_yaml(source: &str) -> Result<LingXiaConfig> {
 }
 
 #[test]
+fn declared_search_engines_follow_the_template_rules() {
+    let browser = |engines: &str| {
+        load_config_yaml(&format!(
+            "app:\n  projectName: a\n  packageId: com.example.a\n  productName: A\n  \
+                 productVersion: 0.0.1\n  platforms: [android]\n  controlAppId: a\n\
+                 capabilities: {{ webview: true, browser: true }}\n\
+                 browser:\n  searchEngines:\n{engines}"
+        ))
+        .map(|config| config.browser.unwrap().search_engines)
+    };
+    let engines = browser(
+        "    default: one\n    regionDefaults: { CN: two }\n    items:\n\
+         \x20     - { id: one, name: One, template: \"https://one.example/?q=%s\" }\n\
+         \x20     - { id: two, name: Two, template: \"https://two.example/s?wd=%s\" }\n",
+    )
+    .unwrap();
+    assert_eq!(engines.first_run_default(Some("CN")), Some("two"));
+    let error = browser(
+        "    default: one\n    items:\n\
+         \x20     - { id: one, name: One, template: \"https://%s.example/\" }\n",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("browser.searchEngines `one`"), "{error}");
+}
+
+#[test]
 fn android_gpu_is_built_per_abi() {
     let android = |yaml: &str| {
         load_config_yaml(&format!(
@@ -463,6 +490,7 @@ fn settings_destination_authoring_round_trips_and_validates() {
             package: None,
             version: None,
         }),
+        search_engines: Default::default(),
     });
     config.validate().expect("valid browser destination");
     // Destinations that leave the browser's pages alone work without them.

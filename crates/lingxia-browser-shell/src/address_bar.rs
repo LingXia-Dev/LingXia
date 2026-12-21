@@ -131,7 +131,18 @@ fn classify_browser_address_value(raw: &str) -> BrowserAddressValueKind {
     }
 }
 
+/// Resolves address-bar input. With `allow_search_fallback`, words search with the default
+/// engine; with no engine declared they are refused.
 pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInputResponse {
+    resolve_input_with(request, crate::search_engines::default_search_template)
+}
+
+/// [`resolve_input`] with the default engine's template from `search_template`, which is read
+/// only for submitted words, never while the user types.
+pub(crate) fn resolve_input_with(
+    request: BrowserAddressInputRequest,
+    search_template: impl FnOnce() -> Option<String>,
+) -> BrowserAddressInputResponse {
     let preferred_scheme =
         normalize_browser_preferred_scheme(request.context.preferred_scheme.as_deref());
     let trimmed = request.raw_input.trim();
@@ -201,6 +212,13 @@ pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInput
 
     let value_kind = classify_browser_address_value(trimmed);
     let normalized = trimmed.to_string();
+    let search_url = (matches!(value_kind, BrowserAddressValueKind::SearchQuery)
+        && matches!(request.trigger, BrowserAddressInputTrigger::Submit)
+        && request.context.allow_search_fallback)
+        .then(search_template)
+        .flatten()
+        .and_then(|template| lingxia_host_config::search_url(&template, &normalized));
+
     let state = BrowserAddressState {
         raw_input: request.raw_input,
         display_text: normalized.clone(),
@@ -210,15 +228,24 @@ pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInput
         inferred_scheme: None,
     };
 
-    let should_suggest = matches!(request.trigger, BrowserAddressInputTrigger::Edit)
-        || (matches!(value_kind, BrowserAddressValueKind::SearchQuery)
-            && request.context.allow_search_fallback);
-
-    if should_suggest {
+    if matches!(request.trigger, BrowserAddressInputTrigger::Edit) {
         return BrowserAddressInputResponse {
             action: BrowserAddressAction::Suggest,
             state,
             navigation: None,
+            suggestions: None,
+            error: None,
+        };
+    }
+
+    if let Some(url) = search_url {
+        return BrowserAddressInputResponse {
+            action: BrowserAddressAction::Navigate,
+            state,
+            navigation: Some(BrowserAddressNavigation {
+                url,
+                target: BrowserNavigationTarget::CurrentTab,
+            }),
             suggestions: None,
             error: None,
         };
@@ -257,10 +284,10 @@ pub fn resolve_input_json(request_json: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_input;
+    use super::{resolve_input, resolve_input_with};
     use lingxia_browser::{
         BrowserAddressAction, BrowserAddressInputContext, BrowserAddressInputRequest,
-        BrowserAddressInputTrigger, BrowserAddressValueKind,
+        BrowserAddressInputResponse, BrowserAddressInputTrigger, BrowserAddressValueKind,
     };
 
     #[test]
@@ -344,6 +371,73 @@ mod tests {
             response.state.value_kind,
             BrowserAddressValueKind::SearchQuery
         );
+    }
+
+    fn submit_words(
+        raw: &str,
+        search: bool,
+        template: Option<&str>,
+    ) -> BrowserAddressInputResponse {
+        resolve_input_with(
+            BrowserAddressInputRequest {
+                raw_input: raw.to_string(),
+                trigger: BrowserAddressInputTrigger::Submit,
+                context: BrowserAddressInputContext {
+                    allow_search_fallback: search,
+                    ..Default::default()
+                },
+            },
+            || template.map(str::to_string),
+        )
+    }
+
+    #[test]
+    fn the_engine_is_read_only_for_submitted_words() {
+        for (raw, trigger) in [
+            ("rust lang", BrowserAddressInputTrigger::Edit),
+            ("example.com", BrowserAddressInputTrigger::Submit),
+            ("example.com", BrowserAddressInputTrigger::Edit),
+        ] {
+            let _ = resolve_input_with(
+                BrowserAddressInputRequest {
+                    raw_input: raw.to_string(),
+                    trigger,
+                    context: BrowserAddressInputContext {
+                        allow_search_fallback: true,
+                        ..Default::default()
+                    },
+                },
+                || panic!("read the engine store for {raw}"),
+            );
+        }
+    }
+
+    #[test]
+    fn words_search_with_the_default_engine_when_search_is_on() {
+        let response = submit_words(" rust lang ", true, Some("https://search.example/?q=%s"));
+        assert_eq!(response.action, BrowserAddressAction::Navigate);
+        assert_eq!(
+            response.navigation.as_ref().map(|n| n.url.as_str()),
+            Some("https://search.example/?q=rust+lang")
+        );
+        assert_eq!(
+            response.state.value_kind,
+            BrowserAddressValueKind::SearchQuery
+        );
+        // A host is still an address with an engine at hand.
+        let host = submit_words("example.com", true, Some("https://search.example/?q=%s"));
+        assert_eq!(
+            host.navigation.as_ref().map(|n| n.url.as_str()),
+            Some("https://example.com")
+        );
+        for (search, template) in [(true, None), (false, Some("https://search.example/?q=%s"))] {
+            let refused = submit_words("rust lang", search, template);
+            assert_eq!(refused.action, BrowserAddressAction::Reject);
+            assert_eq!(
+                refused.error.as_ref().map(|e| e.code.as_str()),
+                Some("search_fallback_unavailable")
+            );
+        }
     }
 
     #[test]

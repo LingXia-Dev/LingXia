@@ -11,12 +11,14 @@ use syn::{
 };
 
 /// Who may call a route; immutable registration metadata, so a published contract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RouteAudience {
     AppSessionOnly,
     ControlAppOnly,
     ControlSurfaceOnly,
     ControlAppOrSurface,
+    /// `control-surface-only` with `app = "…"`: that one control-surface lxapp.
+    ControlSurfaceApp(String),
 }
 
 impl RouteAudience {
@@ -35,13 +37,14 @@ impl RouteAudience {
         }
     }
 
-    /// The `lingxia::host::RouteAudience` variant.
-    pub fn variant(self) -> &'static str {
+    /// The `lingxia::host::RouteAudience` variant, as Rust source.
+    pub fn variant(&self) -> String {
         match self {
-            Self::AppSessionOnly => "AppSessionOnly",
-            Self::ControlAppOnly => "ControlAppOnly",
-            Self::ControlSurfaceOnly => "ControlSurfaceOnly",
-            Self::ControlAppOrSurface => "ControlAppOrSurface",
+            Self::AppSessionOnly => "AppSessionOnly".into(),
+            Self::ControlAppOnly => "ControlAppOnly".into(),
+            Self::ControlSurfaceOnly => "ControlSurfaceOnly".into(),
+            Self::ControlAppOrSurface => "ControlAppOrSurface".into(),
+            Self::ControlSurfaceApp(app) => format!("ControlSurfaceApp({app:?})"),
         }
     }
 }
@@ -64,6 +67,7 @@ pub fn parse_route_attr(
     let mut mode: Option<(Shape, &Expr)> = None;
     let mut sync: Option<&Expr> = None;
     let mut audience = None;
+    let mut app: Option<(&LitStr, &Expr)> = None;
     for (index, arg) in args.iter().enumerate() {
         match arg {
             Expr::Lit(lit) if index == 0 => {
@@ -123,6 +127,19 @@ pub fn parse_route_attr(
                     macro_name,
                 )?)?);
             }
+            Expr::Assign(assign) if matches!(assign.left.as_ref(), Expr::Path(path) if path.path.is_ident("app")) =>
+            {
+                let value = string_value(&assign.right, "app", macro_name)?;
+                if value.value().trim().is_empty() {
+                    return Err(syn::Error::new_spanned(value, "app must name an lxapp"));
+                }
+                if app.replace((value, arg)).is_some() {
+                    return Err(syn::Error::new_spanned(
+                        arg,
+                        format!("duplicate app option in #[{macro_name}(...)]"),
+                    ));
+                }
+            }
             _ => {
                 return Err(syn::Error::new_spanned(
                     arg,
@@ -144,6 +161,15 @@ pub fn parse_route_attr(
         (None, Some(_)) => Shape::Sync,
         (None, None) => Shape::Call,
     };
+    if let Some((app, arg)) = app {
+        if audience != Some(RouteAudience::ControlSurfaceOnly) {
+            return Err(syn::Error::new_spanned(
+                arg,
+                "`app` narrows `audience = \"control-surface-only\"`; state that audience too",
+            ));
+        }
+        audience = Some(RouteAudience::ControlSurfaceApp(app.value()));
+    }
     Ok(RouteAttr {
         name,
         shape,
@@ -837,6 +863,48 @@ mod tests {
         for (tokens, audience, shape) in cases {
             let parsed = attr(tokens).expect("route attribute");
             assert_eq!((parsed.audience, parsed.shape), (audience, shape));
+        }
+    }
+
+    #[test]
+    fn a_control_surface_route_can_be_limited_to_one_app() {
+        use quote::quote;
+        let parsed = attr(quote!(
+            "demo.x",
+            audience = "control-surface-only",
+            app = "app.example.surface"
+        ))
+        .unwrap();
+        assert_eq!(
+            parsed.audience,
+            Some(RouteAudience::ControlSurfaceApp(
+                "app.example.surface".into()
+            ))
+        );
+        for (tokens, expected) in [
+            (
+                quote!("demo.x", app = "app.example.surface"),
+                "`app` narrows `audience = \"control-surface-only\"`",
+            ),
+            (
+                quote!(
+                    "demo.x",
+                    audience = "control-app-only",
+                    app = "app.example.surface"
+                ),
+                "`app` narrows `audience = \"control-surface-only\"`",
+            ),
+            (
+                quote!(audience = "control-surface-only", app = "a.b", app = "a.c"),
+                "duplicate app",
+            ),
+            (
+                quote!(audience = "control-surface-only", app = ""),
+                "app must name an lxapp",
+            ),
+        ] {
+            let error = attr(tokens).unwrap_err().to_string();
+            assert!(error.contains(expected), "{error}");
         }
     }
 
