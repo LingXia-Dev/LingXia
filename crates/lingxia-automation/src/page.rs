@@ -110,6 +110,17 @@ struct JSClickOptions {
     force: Option<bool>,
 }
 
+#[derive(FromJSObject, Default)]
+struct JSInputSeqOptions {
+    page: Option<String>,
+}
+
+#[derive(FromJSObject)]
+struct JSSettleOptions {
+    page: Option<String>,
+    after: u64,
+}
+
 #[derive(FromJSObject)]
 struct JSHitOptions {
     css: String,
@@ -706,6 +717,31 @@ impl JSPageDriver {
         json_to_js(&ctx, &value)
     }
 
+    /// How many pointer inputs a GPU page has accepted; a real press reads it before it taps.
+    #[js_method(rename = "inputSeq")]
+    async fn input_seq(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSInputSeqOptions>,
+    ) -> JSResult<f64> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let options = options.0.unwrap_or_default();
+        let seq = auto::page_input_seq(&app, options.page.as_deref())
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(seq as f64)
+    }
+
+    /// Resolves once the GPU page took a pointer input past `after` and committed what it
+    /// did, as a semantic act settles.
+    #[js_method]
+    async fn settle(&self, ctx: JSContext, options: JSSettleOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        auto::page_settle(&app, options.page.as_deref(), options.after)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))
+    }
+
     /// Double-click: select the word at the match's center (text and editors).
     #[js_method]
     async fn dblclick(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
@@ -1283,6 +1319,27 @@ impl JSFeedbackDriver {
             .await
             .map_err(auto_err)?;
         json_to_js(&ctx, &value)
+    }
+
+    /// How many pointer inputs the layer has accepted.
+    #[js_method(rename = "inputSeq")]
+    async fn input_seq(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSInputSeqOptions>,
+    ) -> JSResult<f64> {
+        let options = options.0.unwrap_or_default();
+        let app = self.app(&ctx, &options.page)?;
+        Ok(auto::feedback_input_seq(&app).await.map_err(auto_err)? as f64)
+    }
+
+    /// Resolves once the layer took a pointer input past `after` and committed what it did.
+    #[js_method]
+    async fn settle(&self, ctx: JSContext, options: JSSettleOptions) -> JSResult<()> {
+        let app = self.app(&ctx, &options.page)?;
+        auto::feedback_settle(&app, options.after)
+            .await
+            .map_err(auto_err)
     }
 
     /// Model state of the feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`).

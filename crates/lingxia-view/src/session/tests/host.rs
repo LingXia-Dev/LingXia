@@ -7905,6 +7905,8 @@ mod autoclose;
 mod panel_press;
 #[path = "picker_fill.rs"]
 mod picker_fill;
+#[path = "press_settle.rs"]
+mod press_settle;
 #[path = "problems_banner.rs"]
 mod problems_banner;
 #[path = "timers.rs"]

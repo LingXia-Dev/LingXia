@@ -1379,6 +1379,36 @@ pub async fn page_hit(
     }
 }
 
+/// The GPU page's count of accepted pointer inputs, read before a real press.
+pub async fn page_input_seq(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<u64, String> {
+    match gpu::backend(app, page_name)? {
+        Some(page) => page.input_seq().await,
+        None => Err("E_NOT_SUPPORTED: a WebView page counts no input".into()),
+    }
+}
+
+/// Wait until the GPU page took a pointer input past `after` and committed what it did.
+pub async fn page_settle(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    after: u64,
+) -> Result<(), String> {
+    match gpu::backend(app, page_name)? {
+        Some(page) => page.settle(after).await,
+        None => Err("E_NOT_SUPPORTED: a WebView page counts no input".into()),
+    }
+}
+
+/// [`page_input_seq`] on the feedback layer over `app`'s window.
+pub async fn feedback_input_seq(app: &Arc<LxApp>) -> Result<u64, String> {
+    feedback(app)?.input_seq().await
+}
+
+/// [`page_settle`] on the feedback layer over `app`'s window.
+pub async fn feedback_settle(app: &Arc<LxApp>, after: u64) -> Result<(), String> {
+    feedback(app)?.settle(after).await
+}
+
 /// [`page_hit`] on the feedback layer over `app`'s window.
 pub async fn feedback_hit(
     app: &Arc<LxApp>,

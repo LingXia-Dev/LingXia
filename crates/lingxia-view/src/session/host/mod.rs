@@ -70,6 +70,8 @@ pub use worker::ViewWorker;
 
 const BOOTSTRAP: Duration = Duration::from_secs(5);
 const CARET_BLINK: Duration = Duration::from_millis(500);
+/// How long a real press may take to reach the page after the host sent it.
+const PRESS_GRACE: Duration = Duration::from_millis(300);
 /// The same failure this many times in a row stops rendering until a retry or a new size: a
 /// deterministic error would otherwise re-render and fail at frame rate.
 const STALL_AFTER: u32 = 3;
@@ -541,6 +543,10 @@ struct Main<F> {
     /// An answered call settles once a frame started after its answer was seen presents.
     settle_after: std::collections::HashMap<u64, u64>,
     next_automation_call: u64,
+    /// Pointer inputs the page accepted, counted for a real press to wait on.
+    pointer_seq: u64,
+    /// `settle` calls waiting for input past their seq: that seq and when they began.
+    settle_inputs: std::collections::HashMap<u64, (u64, Duration)>,
     /// A test's `advanceFrames`: its call, the steps left and each step's length in ms.
     frame_steps: Option<(u64, u32, f64)>,
     /// The automation act being delivered; the first activation it starts reports to it.
@@ -846,6 +852,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     automation_calls: Default::default(),
                     settle_after: Default::default(),
                     next_automation_call: 0,
+                    pointer_seq: 0,
+                    settle_inputs: Default::default(),
                     frame_steps: None,
                     act_call: None,
                     act_fill: false,
@@ -1410,6 +1418,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
             return false;
         }
+        self.inner.main().pointer_seq += 1;
         if self.inner.problems_pointer(&event) {
             return true;
         }
@@ -2008,6 +2017,20 @@ impl<A: PlatformAdapter> ViewHost<A> {
             ),
             Some("data") => self.automation_data(),
             Some("result") => self.automation_result(request["call"].as_u64().unwrap_or(u64::MAX)),
+            Some("inputSeq") => Ok(serde_json::json!({ "seq": self.inner.main().pointer_seq })),
+            Some("settle") => {
+                let after = request["after"]
+                    .as_u64()
+                    .ok_or("E_INVALID_ARG: settle needs the input seq read before the press")?;
+                let call = self.automation_call()?;
+                let now = self.inner.adapter.now();
+                let mut main = self.inner.main();
+                if let Some(slot) = main.automation_calls.get_mut(&call) {
+                    *slot = Some(Ok(serde_json::Value::Null));
+                }
+                main.settle_inputs.insert(call, (after, now));
+                Ok(serde_json::json!({ "call": call }))
+            }
             Some("frame") => Ok(self
                 .inner
                 .frame_metrics(request["windowMs"].as_u64().map(Duration::from_millis))),
@@ -2284,6 +2307,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         while main.automation_calls.len() >= 64 {
             if let Some((old, _)) = main.automation_calls.pop_first() {
                 main.settle_after.remove(&old);
+                main.settle_inputs.remove(&old);
             }
         }
         main.next_automation_call += 1;
@@ -2331,7 +2355,20 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// `done` once the call answered and the frame its changes produced is committed.
     fn automation_result(&self, call: u64) -> Result<serde_json::Value, String> {
+        let now = self.inner.adapter.now();
         let mut main = self.inner.main();
+        // A real press settles only after the page took its input; one that never came was lost.
+        if let Some(&(after, began)) = main.settle_inputs.get(&call) {
+            if main.pointer_seq <= after {
+                if now.saturating_sub(began) < PRESS_GRACE {
+                    return Ok(serde_json::json!({ "done": false }));
+                }
+                main.settle_inputs.remove(&call);
+                main.automation_calls.remove(&call);
+                return Err("E_TIMEOUT: the press never reached the page".into());
+            }
+            main.settle_inputs.remove(&call);
+        }
         // Work the answer started that has not reached the main thread yet.
         let quiet = main.activating == 0 && main.inputs_in_flight == 0;
         let after = if quiet && matches!(main.automation_calls.get(&call), Some(Some(_))) {

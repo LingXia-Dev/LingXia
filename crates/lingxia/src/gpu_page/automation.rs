@@ -122,6 +122,47 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         self.request(json!({"op": "hit", "css": css, "index": index, "x": point[0], "y": point[1]}))
     }
 
+    fn input_seq(&self) -> GpuFuture<u64> {
+        let reply = self.request(json!({"op": "inputSeq"}));
+        Box::pin(async move {
+            reply.await?["seq"]
+                .as_u64()
+                .ok_or_else(|| "E_NOT_SUPPORTED: inputSeq answered no seq".to_owned())
+        })
+    }
+
+    fn settle(&self, after: u64) -> GpuFuture<()> {
+        let reply = self.request(json!({"op": "settle", "after": after}));
+        let native = self.native.clone();
+        Box::pin(async move {
+            let call = reply.await?["call"]
+                .as_u64()
+                .ok_or_else(|| "E_NOT_SUPPORTED: settle answered no call".to_owned())?;
+            let poll = GpuAutomation { native };
+            let settle = act_settle();
+            let deadline = std::time::Instant::now() + settle;
+            loop {
+                let answer = tokio::time::timeout_at(
+                    deadline.into(),
+                    poll.request(json!({"op": "result", "call": call})),
+                )
+                .await;
+                match act_progress(answer) {
+                    ActProgress::Done | ActProgress::Disposed => return Ok(()),
+                    ActProgress::Failed(error) => return Err(error),
+                    ActProgress::Pending => {}
+                }
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!(
+                        "E_TIMEOUT: the press did not settle within {}ms",
+                        settle.as_millis()
+                    ));
+                }
+                tokio::time::sleep(ACT_POLL).await;
+            }
+        })
+    }
+
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()> {
         let action = match action {
             GpuAction::Click { force } => json!({"kind": "click", "force": force}),

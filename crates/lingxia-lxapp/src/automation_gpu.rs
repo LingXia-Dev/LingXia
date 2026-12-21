@@ -84,6 +84,15 @@ pub trait GpuPageAutomation: Send + Sync {
     fn hit(&self, _css: Option<&str>, _index: Option<usize>, _point: [f64; 2]) -> GpuFuture<Value> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no hit test".to_owned()) })
     }
+    /// How many pointer inputs the page has accepted; a real press reads it before it taps.
+    fn input_seq(&self) -> GpuFuture<u64> {
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding counts no input".to_owned()) })
+    }
+    /// Resolves once the page took a pointer input past `after` and committed what it did, as
+    /// a semantic act settles; `E_TIMEOUT` when no input reached it.
+    fn settle(&self, _after: u64) -> GpuFuture<()> {
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding counts no input".to_owned()) })
+    }
     /// A PNG of the presented frame. A `<webview>` whose content has not drawn yet fails it
     /// with `E_INVALID_STATE` (`webviewNotReady`), unless `allow_not_ready` takes its placeholder.
     fn screenshot(&self, allow_not_ready: bool) -> GpuFuture<Vec<u8>>;
