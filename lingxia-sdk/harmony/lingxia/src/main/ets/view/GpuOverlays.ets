@@ -23,6 +23,7 @@ class ReceiverJson {
   label: string = '';
   app_id?: string;
   page_instance_id?: string;
+  webtag?: string;
 }
 
 function who(kind: string, label: string, appId?: string, pageInstanceId?: string): ReceiverJson {
@@ -224,7 +225,10 @@ export class GpuOverlays {
           [x - (at.x ?? 0), y - (at.y ?? 0)]);
       }
       if (node.getNodeType() === 'Web') {
-        return answer(who('other', 'WebView page'));
+        // A page's WebView carries its webtag in its id; the core names the page from it.
+        const web = who('webview', 'WebView page');
+        web.webtag = id.startsWith('lx-web-') ? id.substring('lx-web-'.length) : '';
+        return answer(web);
       }
       if (id === CAPSULE_ID || id === CAPSULE_ROW_ID || id.startsWith('lx-bar-')) {
         return answer(who('chrome', id));

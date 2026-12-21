@@ -107,7 +107,7 @@ internal object LxAppGesture {
                         .put("page_instance_id", view.getPageInstanceId()).put("label", "GPU page"))
                         .put("localPoint", local(view))
                     view is com.lingxia.lxapp.WebPage ->
-                        return@onMain out.put("receiver", JSONObject().put("kind", "other").put("label", "WebView page"))
+                        return@onMain out.put("receiver", JSONObject().put("kind", "webview").put("webtag", view.getWebTag().orEmpty()))
                     view.javaClass.simpleName in CHROME ->
                         return@onMain out.put("receiver", JSONObject().put("kind", "chrome").put("label", view.javaClass.simpleName))
                 }

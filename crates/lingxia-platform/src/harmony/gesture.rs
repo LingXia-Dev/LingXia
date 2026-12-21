@@ -6,7 +6,7 @@ use super::app::Platform;
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    InputReceiver, NativeGesture, PullRefreshIndicator, WindowFrame,
+    InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -524,11 +524,16 @@ impl NativeGesture for Platform {
             let p = value.as_array()?;
             Some([p.first()?.as_f64()?, p.get(1)?.as_f64()?])
         };
+        let receiver = if reply["receiver"]["kind"] == "webview" {
+            Receiver::web_view(reply["receiver"]["webtag"].as_str().unwrap_or_default())
+        } else {
+            serde_json::from_value(reply["receiver"].take())
+                .map_err(|e| Error::internal(format!("input receiver: {e}")))?
+        };
         Ok(InputReceiver {
             window_point: [x, y],
             local_point: point(&reply["localPoint"]),
-            receiver: serde_json::from_value(reply["receiver"].take())
-                .map_err(|e| Error::internal(format!("input receiver: {e}")))?,
+            receiver,
         })
     }
 

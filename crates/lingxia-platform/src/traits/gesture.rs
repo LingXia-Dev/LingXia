@@ -495,8 +495,48 @@ pub trait NativeGesture: Send + Sync {
     ) -> Result<AppGestureResult, Error>;
 }
 
+impl Receiver {
+    /// The lxapp page a WebView shows, from its webtag; a WebView of no page otherwise.
+    pub fn web_view(webtag: &str) -> Self {
+        let tag = lingxia_surface::WebTag::from(webtag);
+        match tag.page_instance_id() {
+            Some(instance) if !tag.key().is_empty() => Receiver::Page {
+                page_instance_id: instance.to_owned(),
+                app_id: tag.extract_parts().0,
+                label: "WebView page".into(),
+            },
+            _ => Receiver::Other {
+                label: "a WebView of no page".into(),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_web_view_is_its_page_by_the_instance_in_its_webtag() {
+        let tag = lingxia_surface::WebTag::new("app.example", "pages/home#inst-7", Some(3));
+        assert_eq!(
+            Receiver::web_view(tag.as_str()),
+            Receiver::Page {
+                app_id: "app.example".into(),
+                page_instance_id: "inst-7".into(),
+                label: "WebView page".into(),
+            }
+        );
+        for untagged in [
+            "",
+            "app.example:browser",
+            "app.example:pages/home~child~probe#inst-7#3",
+        ] {
+            assert!(
+                matches!(Receiver::web_view(untagged), Receiver::Other { .. }),
+                "{untagged}"
+            );
+        }
+    }
+
     use super::*;
 
     #[test]

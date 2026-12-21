@@ -9,7 +9,7 @@ use super::{Platform, with_env};
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, InputReceiver,
-    NativeGesture, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
+    NativeGesture, PullRefreshIndicator, Receiver, WHEEL_NOTCH, WindowFrame,
 };
 use lingxia_error::Error;
 
@@ -313,11 +313,16 @@ impl NativeGesture for Platform {
         if receiver["kind"] == "page" && receiver["page_instance_id"].as_str() == Some("") {
             receiver = json!({ "kind": "other", "label": "a GPU view of no page" });
         }
+        let receiver = if receiver["kind"] == "webview" {
+            Receiver::web_view(receiver["webtag"].as_str().unwrap_or_default())
+        } else {
+            serde_json::from_value(receiver)
+                .map_err(|e| Error::internal(format!("receiver: {e}")))?
+        };
         Ok(InputReceiver {
             window_point: point("windowPoint")
                 .ok_or_else(|| Error::internal("receiver: no window point"))?,
-            receiver: serde_json::from_value(receiver)
-                .map_err(|e| Error::internal(format!("receiver: {e}")))?,
+            receiver,
             local_point: point("localPoint"),
         })
     }

@@ -522,17 +522,7 @@ mod mac {
         } else {
             String::new()
         };
-        let tag = lingxia_surface::WebTag::from(tag.as_str());
-        match tag.page_instance_id() {
-            Some(instance) if !tag.key().is_empty() => Receiver::Page {
-                page_instance_id: instance.to_owned(),
-                app_id: tag.extract_parts().0,
-                label: "WebView page".into(),
-            },
-            _ => Receiver::Other {
-                label: "a WebView of no page".into(),
-            },
-        }
+        Receiver::web_view(&tag)
     }
 
     /// `window`'s visible child windows, front first.
@@ -2256,6 +2246,25 @@ mod ios {
     }
 
     /// Who takes a touch at key-window point `point`, and the point in that view.
+    fn is_web_view(view: *mut AnyObject) -> bool {
+        match objc2::runtime::AnyClass::get(c"WKWebView") {
+            Some(class) => unsafe { msg_send![view, isKindOfClass: class] },
+            None => false,
+        }
+    }
+
+    /// The lxapp page a WebView shows, from the tag the SDK binds it with.
+    unsafe fn web_view_page(view: *mut AnyObject) -> crate::traits::gesture::Receiver {
+        let selector = objc2::sel!(automationWebTag);
+        let tagged: bool = unsafe { msg_send![view, respondsToSelector: selector] };
+        let tag = if tagged {
+            text(unsafe { msg_send![view, automationWebTag] })
+        } else {
+            String::new()
+        };
+        crate::traits::gesture::Receiver::web_view(&tag)
+    }
+
     unsafe fn receiver_at(
         point: CGPoint,
     ) -> Result<(crate::traits::gesture::Receiver, Option<[f64; 2]>), String> {
@@ -2316,13 +2325,8 @@ mod ios {
                 if name.contains("DimmingView") {
                     return Ok((Receiver::Other { label: name }, None));
                 }
-                if name.contains("WKWebView") {
-                    return Ok((
-                        Receiver::Other {
-                            label: "WebView page".into(),
-                        },
-                        None,
-                    ));
+                if is_web_view(view) {
+                    return Ok((web_view_page(view), None));
                 }
                 if name.contains("NavigationBar")
                     || name.contains("TabBar")
