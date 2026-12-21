@@ -452,6 +452,10 @@ pub trait Automation: Send + Sync + 'static {
         target: GestureTarget,
         at: [f64; 2],
     ) -> impl Future<Output = Result<InputReceiver, Error>> + Send;
+    fn feedback_frame(
+        &self,
+        target: GestureTarget,
+    ) -> impl Future<Output = Result<WindowFrame, Error>> + Send;
     fn orient_window(
         &self,
         landscape: bool,
@@ -522,6 +526,12 @@ impl<P: NativeScreenshot + NativeGesture + Send + Sync + 'static> Automation for
         at: [f64; 2],
     ) -> impl Future<Output = Result<InputReceiver, Error>> + Send {
         NativeGesture::input_receiver(self, target, at)
+    }
+    fn feedback_frame(
+        &self,
+        target: GestureTarget,
+    ) -> impl Future<Output = Result<WindowFrame, Error>> + Send {
+        NativeGesture::feedback_frame(self, target)
     }
     fn orient_window(
         &self,

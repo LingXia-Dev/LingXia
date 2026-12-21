@@ -107,6 +107,14 @@ impl NativeGesture for Platform {
     }
 
     #[cfg(target_os = "macos")]
+    async fn feedback_frame(
+        &self,
+        target: crate::traits::gesture::GestureTarget,
+    ) -> Result<crate::traits::gesture::WindowFrame, Error> {
+        mac::feedback_frame(target).await
+    }
+
+    #[cfg(target_os = "macos")]
     async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error> {
         mac::orient_window(landscape).await
     }
@@ -650,6 +658,52 @@ mod mac {
                 window_point: [point.0, point.1],
                 receiver,
                 local_point,
+            })
+        })
+        .await
+    }
+
+    /// Where the front-most visible overlay child window of `target`'s window (the feedback
+    /// layer, or a media preview over it) sits in the content view, top-left, in points.
+    pub(super) async fn feedback_frame(
+        target: GestureTarget,
+    ) -> Result<crate::traits::gesture::WindowFrame, Error> {
+        use objc2_foundation::{NSPoint, NSRect};
+        on_main(move || unsafe {
+            let (number, _, _, _) = resolve(&target)?;
+            let (window, content) = content_view_of(number)?;
+            let children: *mut AnyObject = msg_send![window, childWindows];
+            let count: usize = if children.is_null() {
+                0
+            } else {
+                msg_send![children, count]
+            };
+            // Children added later are ordered above.
+            let layer = (0..count).rev().find_map(|index| {
+                let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
+                let visible: bool = msg_send![child, isVisible];
+                (visible && objc_class(child).ends_with("GpuOverlayWindow")).then_some(child)
+            });
+            let layer = layer.ok_or_else(|| "no feedback layer shows over this window".to_string())?;
+            let frame: NSRect = msg_send![layer, frame];
+            let top_left = NSPoint {
+                x: frame.origin.x,
+                y: frame.origin.y + frame.size.height,
+            };
+            let in_window: NSPoint = msg_send![window, convertPointFromScreen: top_left];
+            let point: NSPoint =
+                msg_send![content, convertPoint: in_window, fromView: std::ptr::null::<AnyObject>()];
+            let flipped: bool = msg_send![content, isFlipped];
+            let bounds: NSRect = msg_send![content, bounds];
+            let top = if flipped {
+                point.y
+            } else {
+                bounds.size.height - point.y
+            };
+            Ok(crate::traits::gesture::WindowFrame {
+                window_id: number.to_string(),
+                origin: [point.x, top],
+                scale: [1.0, 1.0],
             })
         })
         .await

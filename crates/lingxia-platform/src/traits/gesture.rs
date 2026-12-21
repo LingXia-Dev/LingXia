@@ -458,6 +458,21 @@ pub trait NativeGesture: Send + Sync {
         Err(Error::not_supported("input_receiver on this host"))
     }
 
+    /// Where the window feedback layer over `target`'s window sits in it: a layer point times
+    /// `scale` plus `origin` is a window point. A layer over the whole window, the default,
+    /// shares the window's points.
+    async fn feedback_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
+        let window_id = match target {
+            GestureTarget::Window { window_id } => window_id.unwrap_or_default(),
+            GestureTarget::Page { .. } => String::new(),
+        };
+        Ok(WindowFrame {
+            window_id,
+            origin: [0.0, 0.0],
+            scale: [1.0, 1.0],
+        })
+    }
+
     /// Turn the host window to `landscape` (wider than tall) or portrait, as
     /// a desktop user resizes it; returns the new content size in points.
     async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error>;

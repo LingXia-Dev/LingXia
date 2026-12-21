@@ -350,6 +350,26 @@ impl NativeGesture for Platform {
         })
     }
 
+    async fn feedback_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
+        let host = resolve(&target)?.0;
+        let layer = feedback_popup(host)
+            .ok_or_else(|| Error::not_found("no feedback layer shows over this window"))?;
+        // The layer's client origin in the host's client pixels, which are window points here.
+        let mut origin = POINT { x: 0, y: 0 };
+        // SAFETY: maps between two live windows, and reads one's DPI.
+        let dpi = unsafe {
+            let _ = ClientToScreen(layer, &mut origin);
+            let _ = ScreenToClient(HWND(host as *mut _), &mut origin);
+            GetDpiForWindow(layer)
+        };
+        let scale = if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 };
+        Ok(WindowFrame {
+            window_id: super::screenshot::window_id_of(host as usize),
+            origin: [f64::from(origin.x), f64::from(origin.y)],
+            scale: [scale, scale],
+        })
+    }
+
     async fn perform_edge_back(
         &self,
         _window_id: Option<String>,
@@ -519,6 +539,41 @@ fn receiver_of(
         return (Receiver::Chrome { label: class }, None);
     }
     (Receiver::Other { label: class }, None)
+}
+
+/// The front-most visible GPU page in a popup `host` owns that no page registers: the window
+/// feedback layer, or a media preview over it.
+fn feedback_popup(host: isize) -> Option<HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GW_OWNER, GetWindow};
+    unsafe extern "system" fn visit(candidate: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: `found` is the tuple below, alive for the enumeration.
+        let (host, found) = unsafe { &mut *(found.0 as *mut (HWND, Option<HWND>)) };
+        // SAFETY: reads of a live top-level window.
+        let owned = unsafe {
+            IsWindowVisible(candidate).as_bool()
+                && GetWindow(candidate, GW_OWNER).is_ok_and(|owner| owner == *host)
+        };
+        if owned && class_of(candidate) == "LingXiaGpuPage" && !registered_page(candidate) {
+            *found = Some(candidate);
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut found = (HWND(host as *mut _), None);
+    // SAFETY: the callback only touches `found`, which outlives the call; top-level windows
+    // enumerate top first.
+    unsafe {
+        let _ = EnumWindows(Some(visit), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.1
+}
+
+/// Whether a page registers `window` as its content window.
+fn registered_page(window: HWND) -> bool {
+    lingxia_webview::platform::windows::list_content_webtags()
+        .into_iter()
+        .filter_map(|tag| lingxia_webview::platform::windows::find_webview_handler(&tag))
+        .any(|handler| handler.content_window() == Some(window.0 as isize))
 }
 
 fn is_gpu_page(window: HWND) -> bool {

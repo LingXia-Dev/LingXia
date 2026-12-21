@@ -18,7 +18,7 @@ export interface PressScope {
   appId(): string | undefined;
   /** The bound page instance; the current page when absent. */
   bound?: string;
-  /** The locator reads the window feedback layer, whose points are the window's. */
+  /** The locator reads the window feedback layer, whose points the host places in the window. */
   feedback: boolean;
 }
 
@@ -78,7 +78,7 @@ export async function realPress(
     hitNode = hit.node;
   }
   const gesture = scope.gesture();
-  const where = scope.feedback ? { window: true as const } : target;
+  const where = scope.feedback ? { window: true as const, feedback: true } : target;
   let receiver: InputReceiver | undefined;
   try {
     receiver = await gesture.receiver({ ...where, x, y });

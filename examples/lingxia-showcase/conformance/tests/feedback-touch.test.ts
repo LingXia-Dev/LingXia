@@ -1,45 +1,22 @@
 import { expect, test, type Fixture } from '@lingxia/test';
 
-// A press on the feedback layer, injected at window points: the platform's input dispatch routes
-// it as it routes a finger or the mouse, so a layer the system passes over fails here as it does
-// for the user. An automation click reaches the layer through its semantics and would not.
-
-type Point = [number, number];
-
-/** The window point at the centre of a feedback-layer element once it has settled. Skips where
- *  the host cannot report its window, or the layer covers only part of it (a desktop page card),
- *  so the layer's points are not window points. */
-async function layerPoint(t: Fixture, testId: string): Promise<Point> {
-  const element = t.app.feedback.view.testId(testId);
-  await element.first().waitFor({ state: 'visible', timeout: 30_000 });
-  // A sheet slides in from below; its box is only where a finger lands once the entrance ends.
-  await t.app.feedback.view.settled();
-  const window = await t.app.chrome.viewport().catch(() => null);
-  if (!window) t.skip('the host does not report its window, so a layer point cannot be placed in it');
-  const layer = await t.app.feedback.view.testId('lx-feedback').boundingBox().catch(() => null);
-  if (layer && (Math.abs(layer.width - window!.width) > 1 || Math.abs(layer.height - window!.height) > 1)) {
-    t.skip('the feedback layer covers part of the window (a desktop page card); window points are offset there');
-  }
-  const box = await element.first().boundingBox();
-  return [box.x + box.width / 2, box.y + box.height / 2];
-}
-
-async function tapWindow(t: Fixture, at: Point) {
-  try {
-    await t.app.gesture.tap(at);
-  } catch (error) {
-    if ((error as { code?: string }).code === 'E_NOT_SUPPORTED') t.skip('the host cannot inject input');
-    throw error;
-  }
-}
+// A press on the feedback layer is a locator click: the host places the layer's point in the
+// window, asks its own input dispatch who takes a touch there, and taps the window, so a layer
+// the system passes over fails here as it does for the user. A desktop layer covers the page
+// card only; the host's placement covers that.
 
 async function pressOnLayer(t: Fixture, testId: string) {
-  await tapWindow(t, await layerPoint(t, testId));
+  const element = t.app.feedback.view.testId(testId).first();
+  await element.waitFor({ state: 'visible', timeout: 30_000 });
+  // A sheet slides in from below; its box is only where a finger lands once the entrance ends.
+  await t.app.feedback.view.settled();
+  await element.click();
 }
 
 test('a press answers an action sheet item and its Cancel on the feedback layer', {
   id: 'UI-FEEDBACK-PRESS-001', covers: ['lx.ui.actionSheet'],
   start: { page: 'ui', params: { type: 'actionsheet' } },
+  requires: { input: ['touch', 'mouse'] },
 }, async (t) => {
   const app = t.app;
   const picked = app.logic.eval(({ lx }) =>
@@ -59,6 +36,7 @@ test('a press answers an action sheet item and its Cancel on the feedback layer'
 test('a press answers a confirm with its confirm and its cancel button on the feedback layer', {
   id: 'UI-FEEDBACK-PRESS-002', covers: ['lx.ui.confirm'],
   start: { page: 'ui', params: { type: 'modal' } },
+  requires: { input: ['touch', 'mouse'] },
 }, async (t) => {
   const app = t.app;
   const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm('Press', { message: 'Confirm with a press' }));
@@ -75,6 +53,7 @@ test('a press answers a confirm with its confirm and its cancel button on the fe
 test('a press on an alert\'s button closes it on the feedback layer', {
   id: 'UI-FEEDBACK-PRESS-003', covers: ['lx.ui.alert'],
   start: { page: 'ui', params: { type: 'modal' } },
+  requires: { input: ['touch', 'mouse'] },
 }, async (t) => {
   const app = t.app;
   const closed = app.logic.eval(async ({ lx }) => { await lx.ui.alert('Press', { message: 'Close with a press' }); return 'closed'; });

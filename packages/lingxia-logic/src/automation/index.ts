@@ -4471,6 +4471,8 @@ export interface GestureOptions {
   page?: string;
   /** Window points on the host window instead of a page. */
   window?: string | true;
+  /** The window's feedback layer instead of a page or window, in its own points; not with `page` or `window`. */
+  feedback?: true;
 }
 
 /** What a gesture did. */
@@ -4491,6 +4493,8 @@ export interface GestureResult {
 
 /** Options of `receiver`: a point of the page (or `window`), in its own points. */
 export interface GestureReceiverOptions extends GestureViewportOptions {
+  /** The window's feedback layer instead of a page or window, in its own points; not with `page` or `window`. */
+  feedback?: true;
   /** Horizontal position. */
   x: number;
   /** Vertical position. */

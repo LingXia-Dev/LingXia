@@ -8,7 +8,7 @@ use crate::{auto_err, require_host_context};
 use lingxia_error::Error;
 use lingxia_platform::traits::gesture::{
     AppGestureRequest, FlingDirection, GestureDelivery, GestureEnd, GestureInput, GestureShape,
-    GestureTarget,
+    GestureTarget, WindowFrame,
 };
 use lingxia_platform::traits::prelude::*;
 use lxapp::{LxApp, automation as auto};
@@ -48,6 +48,9 @@ struct GestureOptions {
     /// default window).
     #[serde(default)]
     window: Option<serde_json::Value>,
+    /// Points of the window's feedback layer instead of a page or window.
+    #[serde(default)]
+    feedback: bool,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +179,9 @@ struct ReceiverOptions {
     page: Option<String>,
     #[serde(default)]
     window: Option<serde_json::Value>,
+    /// Points of the window's feedback layer instead of a page or window.
+    #[serde(default)]
+    feedback: bool,
     x: f64,
     y: f64,
 }
@@ -202,6 +208,108 @@ fn page_target(app: &Arc<LxApp>, page: Option<&str>) -> JSResult<GestureTarget> 
 
 fn platform() -> JSResult<Arc<lingxia_platform::Platform>> {
     lxapp::get_platform().ok_or_else(|| crate::error::invalid_state("platform is not initialized"))
+}
+
+/// Where a gesture or a receiver question goes: a page (the current one when `page` is
+/// absent), a window, or the window's feedback layer. The layer's points go to its window
+/// through the frame the host places it at: a desktop layer covers the page card only.
+async fn place(
+    ctx: &JSContext,
+    lxapp: &Weak<LxApp>,
+    page: Option<&str>,
+    window: Option<serde_json::Value>,
+    feedback: bool,
+) -> JSResult<(GestureTarget, Option<WindowFrame>)> {
+    if feedback {
+        if page.is_some() || window.is_some() {
+            return Err(crate::error::invalid_arg(
+                "feedback: a target of its own, not with page or window",
+            ));
+        }
+        let target = GestureTarget::Window { window_id: None };
+        let frame = platform()?
+            .feedback_frame(target.clone())
+            .await
+            .map_err(platform_err)?;
+        return Ok((target, Some(frame)));
+    }
+    let target = match window {
+        Some(serde_json::Value::String(id)) => GestureTarget::Window {
+            window_id: Some(id),
+        },
+        Some(serde_json::Value::Bool(true)) => GestureTarget::Window { window_id: None },
+        Some(serde_json::Value::Null) | Some(serde_json::Value::Bool(false)) | None => {
+            let app = upgrade_authorized(ctx, lxapp)?;
+            page_target(&app, page)?
+        }
+        Some(other) => {
+            return Err(crate::error::invalid_arg(format!(
+                "window: expected a window id or true, got {other}"
+            )));
+        }
+    };
+    Ok((target, None))
+}
+
+/// `shape` with its points and lengths taken from the feedback layer into its window.
+fn placed(shape: GestureShape, frame: &WindowFrame) -> GestureShape {
+    let point = |at: [f64; 2]| {
+        let (x, y) = frame.window_point(at[0], at[1]);
+        [x, y]
+    };
+    let scale = |delta: [f64; 2]| [delta[0] * frame.scale[0], delta[1] * frame.scale[1]];
+    match shape {
+        GestureShape::Line {
+            from,
+            to,
+            duration_ms,
+            steps,
+            hold_ms,
+        } => GestureShape::Line {
+            from: point(from),
+            to: point(to),
+            duration_ms,
+            steps,
+            hold_ms,
+        },
+        GestureShape::Fling {
+            from,
+            direction,
+            velocity,
+        } => GestureShape::Fling {
+            from: point(from),
+            direction,
+            velocity: velocity * frame.scale[0],
+        },
+        GestureShape::Hold { at, duration_ms } => GestureShape::Hold {
+            at: point(at),
+            duration_ms,
+        },
+        GestureShape::Pinch {
+            centre,
+            from_span,
+            to_span,
+            pan,
+            duration_ms,
+        } => GestureShape::Pinch {
+            centre: point(centre),
+            from_span: from_span * frame.scale[0],
+            to_span: to_span * frame.scale[0],
+            pan: scale(pan),
+            duration_ms,
+        },
+        GestureShape::Wheel {
+            at,
+            delta,
+            ctrl,
+            phased,
+        } => GestureShape::Wheel {
+            at: point(at),
+            delta: scale(delta),
+            ctrl,
+            phased,
+        },
+    }
 }
 
 /// A WebView app has no page input where the host reaches GPU pages only.
@@ -241,26 +349,23 @@ impl JSPageGesture {
     async fn perform(&self, ctx: JSContext, options: JSObject) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
         let options: GestureOptions = parse(Some(options), "gesture.perform")?;
-        let target = match options.window {
-            Some(serde_json::Value::String(id)) => GestureTarget::Window {
-                window_id: Some(id),
-            },
-            Some(serde_json::Value::Bool(true)) => GestureTarget::Window { window_id: None },
-            Some(serde_json::Value::Null) | Some(serde_json::Value::Bool(false)) | None => {
-                let app = upgrade_authorized(&ctx, &self.lxapp)?;
-                page_target(&app, options.page.as_deref())?
-            }
-            Some(other) => {
-                return Err(crate::error::invalid_arg(format!(
-                    "window: expected a window id or true, got {other}"
-                )));
-            }
-        };
+        let (target, frame) = place(
+            &ctx,
+            &self.lxapp,
+            options.page.as_deref(),
+            options.window,
+            options.feedback,
+        )
+        .await?;
+        let shape: GestureShape = options.shape.into();
         let request = AppGestureRequest {
             target,
             input: options.input,
             finger: options.finger,
-            shape: options.shape.into(),
+            shape: match &frame {
+                Some(frame) => placed(shape, frame),
+                None => shape,
+            },
             end: options.end,
         };
         let platform = platform()?;
@@ -283,25 +388,30 @@ impl JSPageGesture {
         json_to_js(&ctx, &json)
     }
 
-    /// Which view a press at `x`, `y` of the page (or `window`) reaches, asked of the host's
-    /// own input dispatch: `{windowPoint, receiver: {kind, appId?, pageInstanceId?, label},
-    /// node?}`.
+    /// Which view a press at `x`, `y` of the page (or `window`, or `feedback`: the window's
+    /// feedback layer) reaches, asked of the host's own input dispatch: `{windowPoint,
+    /// receiver: {kind, appId?, pageInstanceId?, label}, node?}`.
     #[js_method]
     async fn receiver(&self, ctx: JSContext, options: JSObject) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
         let options: ReceiverOptions = parse(Some(options), "gesture.receiver")?;
-        let target = match options.window {
-            Some(serde_json::Value::String(id)) => GestureTarget::Window {
-                window_id: Some(id),
-            },
-            Some(serde_json::Value::Bool(true)) => GestureTarget::Window { window_id: None },
-            _ => {
-                let app = upgrade_authorized(&ctx, &self.lxapp)?;
-                page_target(&app, options.page.as_deref())?
+        let (target, frame) = place(
+            &ctx,
+            &self.lxapp,
+            options.page.as_deref(),
+            options.window,
+            options.feedback,
+        )
+        .await?;
+        let at = match &frame {
+            Some(frame) => {
+                let (x, y) = frame.window_point(options.x, options.y);
+                [x, y]
             }
+            None => [options.x, options.y],
         };
         let app = self.lxapp.upgrade().map(|app| app.appid.clone());
-        let answer = auto::input_receiver(target, [options.x, options.y], app)
+        let answer = auto::input_receiver(target, at, app)
             .await
             .map_err(platform_err)?;
         json_to_js(&ctx, &answer)
