@@ -202,10 +202,14 @@ export interface CaseRecord {
   trace_truncated?: boolean;
   /** Acts a GPU page dropped (its control or option went away) and the locator resent. */
   act_dropped?: number;
+  /** Locator acts injected as real input through the host window. */
+  act_pressed?: number;
+  /** Locator acts sent to the element without input: the host cannot inject, or the spec asked. */
+  act_dispatched?: number;
   /** Page renderers the spec's locators read (`gpu`, `webview`); absent when it read no page. */
   renderers?: string[];
   /** Gestures injected, with the path each was delivered through. */
-  gestures?: { api: string; input: string; delivered: "window" | "view"; events: number; duration_ms: number }[];
+  gestures?: { api: string; input: string; delivered: "window" | "view"; events: number; duration_ms: number; reason?: "receiver_unsupported" }[];
   steps: StepRecord[];
   assertions: AssertionRecord[];
   attachments: AttachmentRef[];

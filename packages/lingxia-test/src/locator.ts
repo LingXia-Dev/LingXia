@@ -761,11 +761,11 @@ export class PageLocator implements Locator {
       const el = document.querySelectorAll(${JSON.stringify(this.selector)})[${index}];
       if (!el || !el.isConnected) return "element detached";
       el.scrollIntoView({block:"center", inline:"center", behavior:"instant"});
-      if (${JSON.stringify(!POINTER_STATE_VERBS.has(verb))} && (el.matches(":disabled") || el.closest('[aria-disabled="true"]'))) return "element is disabled";
+      if (${JSON.stringify(!POINTER_STATE_VERBS.has(verb))} && (el.matches(":disabled") || el.closest('[aria-disabled="true"]'))) return "disabled: element is disabled";
       if ((${JSON.stringify(verb)} === "fill" || ${JSON.stringify(verb)} === "type") && (el.readOnly || el.getAttribute("aria-readonly") === "true")) return "element is readonly";
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return hit && (hit === el || el.contains(hit)) ? true : "element is obscured";
+      return hit && (hit === el || el.contains(hit)) ? true : "covered: element is obscured";
     })()`;
     const result = await this.guard(() => deadline.call("page.eval (actionability)",
       () => this.page.eval!({ page: this.options.page, script }), () => this.callContext(verb)));
@@ -803,12 +803,12 @@ export class PageLocator implements Locator {
             if (last.kind === "unique" && last.renderer === "gpu" && !last.inViewport) {
               // A GPU page acts through the presented frame, so the match must be on screen first.
               await this.reveal(last.index, verb, budget);
-              reason = "element is outside the viewport";
+              reason = "not_visible: element is outside the viewport";
               previousRect = undefined;
             } else if (force && last.count === 1) {
               // Forced: attached and enabled are enough; no viewport, stability
               // or hit-test wait.
-              if (last.enabled === false && !POINTER_STATE_VERBS.has(verb)) reason = "element is disabled";
+              if (last.enabled === false && !POINTER_STATE_VERBS.has(verb)) reason = "disabled: element is disabled";
               else if ((verb === "fill" || verb === "type") && last.editable === false) reason = "element is not editable";
               else {
                 try {
@@ -827,10 +827,10 @@ export class PageLocator implements Locator {
               const rect = JSON.stringify(last.rect);
               const stable = last.rect === undefined || previousRect === rect;
               previousRect = rect;
-              if (last.enabled === false && !POINTER_STATE_VERBS.has(verb)) reason = "element is disabled";
+              if (last.enabled === false && !POINTER_STATE_VERBS.has(verb)) reason = "disabled: element is disabled";
               else if ((verb === "fill" || verb === "type") && last.editable === false) reason = "element is not editable";
               else if (!stable) {
-                reason = refusal?.reason ?? "element is moving";
+                reason = refusal?.reason ?? "moving: element is moving";
                 cause = refusal?.cause;
               }
               else {

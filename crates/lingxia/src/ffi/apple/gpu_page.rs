@@ -12,6 +12,7 @@ mod bridge {
         app_id: String,
         path: String,
         webtag: String,
+        page_instance_id: String,
     }
 
     extern "Rust" {
@@ -1105,6 +1106,10 @@ fn gpu_page_info(token: i64) -> bridge::GpuPageInfo {
         webtag: page
             .as_ref()
             .map(|p| p.webtag().as_str().to_owned())
+            .unwrap_or_default(),
+        page_instance_id: page
+            .as_ref()
+            .map(|p| p.instance_id_string())
             .unwrap_or_default(),
     }
 }

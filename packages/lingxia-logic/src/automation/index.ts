@@ -691,6 +691,22 @@ export interface PageClickOptions extends PageSelectorOptions {
   force?: boolean;
 }
 
+/** Options of `hit`: the match to check, and a point of the page. */
+export interface PageHitOptions extends PageSelectorOptions {
+  /** Horizontal position, page points. */
+  x: number;
+  /** Vertical position, page points. */
+  y: number;
+}
+
+/** What a press at a point reaches. */
+export interface PageHit {
+  /** The node a finger's down picks there; null over nothing that takes a press. */
+  node: { identity: string; testId?: string; tag: string } | null;
+  /** The node is the match, or inside it. */
+  inside: boolean;
+}
+
 /** Options of `fill`. */
 export interface PageFillOptions extends PageTypeOptions {
   /** Write without the in-viewport check; see `PageClickOptions.force`. */
@@ -1304,7 +1320,7 @@ export interface FeedbackState {
  * The window feedback layer: toasts and dialogs drawn over every page. With
  * no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`.
  */
-export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
+export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "hit" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
   /** Read the feedback layer's model state (`toast`, `dialog`, `blocksInput`, `focused`). */
   state(): Promise<FeedbackState>;
 };
@@ -1576,6 +1592,13 @@ export interface PageDriver {
    * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled, off screen or covered.
    */
   dblclick(options: PageClickOptions): Promise<void>;
+  /**
+   * What a press at a page point reaches on a GPU page: the node a finger's down picks
+   * there, and whether it is the match or inside it.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} A WebView page: its check is a DOM hit test.
+   */
+  hit(options: PageHitOptions): Promise<PageHit>;
   /**
    * Take keyboard focus from the element when it holds it; an editor hears its blur.
    * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
@@ -4462,6 +4485,36 @@ export interface GestureResult {
   durationMs: number;
   /** The held finger, with `end: 'hold'`. */
   finger?: number;
+  /** Why a host that injects into its window put this one straight into the view. */
+  reason?: 'receiver_unsupported';
+}
+
+/** Options of `receiver`: a point of the page (or `window`), in its own points. */
+export interface GestureReceiverOptions extends GestureViewportOptions {
+  /** Horizontal position. */
+  x: number;
+  /** Vertical position. */
+  y: number;
+}
+
+/** Who takes a touch, as the host's own input dispatch picks it. */
+export type InputReceiverKind = 'page' | 'feedback' | 'chrome' | 'system' | 'other';
+
+/** The view a press at a point reaches. */
+export interface InputReceiver {
+  /** The point in window points: a `window` gesture there lands where the touch does. */
+  windowPoint: readonly [number, number];
+  /** Who takes it; `label` names it in a refusal. */
+  receiver: {
+    kind: InputReceiverKind;
+    /** The app of a page, or the app whose window the feedback layer covers. */
+    appId?: string;
+    /** The page instance, for `page`. */
+    pageInstanceId?: string;
+    label: string;
+  };
+  /** The node a press there picks in a GPU page or the feedback layer. */
+  node?: { identity: string; testId?: string; tag: string };
 }
 
 /** Where a pull-to-refresh is. */
@@ -4571,6 +4624,12 @@ export interface PageGesture {
    * @throws {E_NOT_SUPPORTED} The host cannot inject the input.
    */
   perform(options: GestureOptions): Promise<GestureResult>;
+  /**
+   * Which view a press at a point of the page (or `window`) reaches.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host cannot tell.
+   */
+  receiver(options: GestureReceiverOptions): Promise<InputReceiver>;
   /** The devices this host can imitate; empty where it cannot inject. */
   inputs(): readonly GestureInput[];
   /** Host automation beyond page gestures; empty where there is none. */

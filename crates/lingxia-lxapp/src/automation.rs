@@ -227,6 +227,12 @@ pub async fn input_receiver(
     use lingxia_platform::traits::prelude::*;
     let platform = crate::get_platform()
         .ok_or_else(|| lingxia_error::Error::invalid_state("platform is not initialized"))?;
+    let target_app = match &target {
+        lingxia_platform::traits::gesture::GestureTarget::Page { app_id, .. } => {
+            Some(app_id.clone())
+        }
+        _ => None,
+    };
     let found = platform.input_receiver(target, at).await?;
     let hit = |frame: Arc<dyn gpu::GpuPageAutomation>| async move {
         match found.local_point {
@@ -260,6 +266,8 @@ pub async fn input_receiver(
             )
         }
         Receiver::Feedback { app_id, label } => {
+            // A host that cannot name the layer's app answers for the window the page is in.
+            let app_id = app_id.or(target_app);
             let frame = crate::feedback::feedback_layer()
                 .and_then(|layer| app_id.as_deref().and_then(|app| layer.automation(app)));
             let node = match frame {
@@ -1353,6 +1361,31 @@ pub async fn page_semantic_action(
 
 /// Double-click the match: GPU pages select the word at its center (text and editors), as a
 /// long press does; WebView pages get `dblclick` and the word under its center selected.
+/// What a press at page point `point` of a GPU page reaches, checked against `selector`:
+/// `{node, inside}`. A WebView page answers `E_NOT_SUPPORTED`; its check is a DOM hit test.
+pub async fn page_hit(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    selector: &str,
+    index: Option<usize>,
+    point: [f64; 2],
+) -> Result<Value, String> {
+    match gpu::backend(app, page_name)? {
+        Some(page) => page.hit(Some(selector), index, point).await,
+        None => Err("E_NOT_SUPPORTED: a WebView page has no frame hit test".into()),
+    }
+}
+
+/// [`page_hit`] on the feedback layer over `app`'s window.
+pub async fn feedback_hit(
+    app: &Arc<LxApp>,
+    selector: &str,
+    index: Option<usize>,
+    point: [f64; 2],
+) -> Result<Value, String> {
+    feedback(app)?.hit(Some(selector), index, point).await
+}
+
 pub async fn page_dblclick(
     app: &Arc<LxApp>,
     page_name: Option<&str>,

@@ -245,7 +245,7 @@ export function createWorld(options = {}) {
 
   /** Gestures as sent; `gestureHost` shapes the fake host's answers. */
   const gestureCalls = [];
-  const gestureHost = { inputs: ["touch"], capabilities: ["chrome", "refreshIndicator", "hostInput"], delivered: "window", indicator: undefined, nextFinger: 1, pointer: "coarse" };
+  const gestureHost = { inputs: [], capabilities: ["chrome", "refreshIndicator", "hostInput"], delivered: "window", indicator: undefined, nextFinger: 1, pointer: "coarse" };
   const gesture = {
     inputs() { return [...gestureHost.inputs]; },
     capabilities() { return [...gestureHost.capabilities]; },
@@ -253,9 +253,26 @@ export function createWorld(options = {}) {
       if (gestureHost.inputs.length === 0) throw Object.assign(new Error("E_NOT_SUPPORTED: no gestures"), { code: "E_NOT_SUPPORTED" });
       gestureCalls.push(structuredClone(options));
       gestureHost.onPerform?.(options);
+      // A tap lands on the element under its point, as a finger's would.
+      if (options.shape?.kind === "hold" && options.shape.durationMs === 0) {
+        const [x, y] = options.shape.at;
+        const under = elements.filter((element) => {
+          const r = element.targetRect ?? element.rect;
+          return r && element.visible !== false && x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
+        }).at(-1);
+        if (under) {
+          under.tapped = (under.tapped ?? 0) + 1;
+          if (typeof under.onClick === "function") under.onClick(under);
+        }
+      }
       const finger = options.end === "hold" ? (options.finger ?? gestureHost.nextFinger++) : undefined;
       return { input: options.input ?? gestureHost.inputs[0], delivered: gestureHost.delivered, events: 3, durationMs: 10,
         ...(finger !== undefined ? { finger } : {}) };
+    },
+    // `gestureHost.receiver(options)` answers who takes a touch; unset, the host cannot tell.
+    async receiver(options) {
+      if (!gestureHost.receiver) throw Object.assign(new Error("E_NOT_SUPPORTED: no receiver"), { code: "E_NOT_SUPPORTED" });
+      return gestureHost.receiver(options);
     },
     async viewport() { return { left: 0, top: 0, width: 400, height: 800 }; },
     async chrome({ scope } = {}) {
@@ -312,6 +329,18 @@ export function createWorld(options = {}) {
         return { exists: false, index, total: pairs.length, visible: false, enabled: false, editable: false };
       }
       return serialize(pair[0], pair[1], pairs.length);
+    },
+    // An element's `coveredBy` test id stands for a node over it in the presented frame.
+    async hit({ css, index = 0, page: pageName }) {
+      const target = queryAll(css, pageEntry("hit", pageName))[index];
+      if (!target) throw Object.assign(new Error(`Element not found: ${css}`), { code: "E_NOT_FOUND", reason: "elementNotFound" });
+      if (target.coveredBy) return { node: { identity: "cover", testId: target.coveredBy, tag: "view" }, inside: false };
+      return { node: { identity: `node-${target.testId ?? "x"}`, ...(target.testId ? { testId: target.testId } : {}), tag: "button" }, inside: true };
+    },
+    async semanticAction({ css, index = 0, name, page: pageName }) {
+      const target = queryAll(css, pageEntry("semanticAction", pageName))[index];
+      if (!target) throw new Error(`semanticAction missed ${css}`);
+      (target.actions ??= []).push(name);
     },
     async click({ css, index, force, page: pageName }) {
       if (blocked) throw new Error("fixture should not reach the app after abort");

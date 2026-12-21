@@ -145,6 +145,15 @@ impl NativeGesture for Platform {
         ))
     }
 
+    #[cfg(target_os = "ios")]
+    async fn input_receiver(
+        &self,
+        target: crate::traits::gesture::GestureTarget,
+        at: [f64; 2],
+    ) -> Result<crate::traits::gesture::InputReceiver, Error> {
+        ios::input_receiver(target, at).await
+    }
+
     // A phone turns with the device: rotate it through the device fixture.
     #[cfg(target_os = "ios")]
     async fn orient_window(&self, _landscape: bool) -> Result<[f64; 2], Error> {
@@ -1874,8 +1883,8 @@ mod ios {
                 }
                 None => {}
             }
-            let mut view: *mut AnyObject =
-                msg_send![window, hitTest: point, withEvent: std::ptr::null_mut::<AnyObject>()];
+            // The view a real touch would reach, so the press and `input_receiver` agree.
+            let mut view = receiving_view(point).unwrap_or(std::ptr::null_mut());
             let control = objc2::class!(UIControl);
             while !view.is_null() {
                 let is_control: bool = msg_send![view, isKindOfClass: control];
@@ -1920,6 +1929,149 @@ mod ios {
             duration_ms: started.elapsed().as_secs_f64() * 1000.0,
             finger: None,
         })
+    }
+
+    /// The view UIKit's own dispatch gives a touch at key-window point `point`: the front-most
+    /// window, by level and then order, whose hit test takes it.
+    unsafe fn receiving_view(point: CGPoint) -> Option<*mut AnyObject> {
+        unsafe {
+            let key = key_window()?;
+            let mut windows: Vec<(f64, usize, *mut AnyObject)> = app_windows()
+                .into_iter()
+                .enumerate()
+                .map(|(order, window)| {
+                    let level: f64 = msg_send![window, windowLevel];
+                    (level, order, window)
+                })
+                .collect();
+            windows.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+            windows.into_iter().find_map(|(_, _, window)| {
+                let hidden: bool = msg_send![window, isHidden];
+                if hidden {
+                    return None;
+                }
+                let local: CGPoint = msg_send![window, convertPoint: point, fromWindow: key];
+                let hit: *mut AnyObject =
+                    msg_send![window, hitTest: local, withEvent: std::ptr::null_mut::<AnyObject>()];
+                (!hit.is_null()).then_some(hit)
+            })
+        }
+    }
+
+    /// Who takes a touch at key-window point `point`, and the point in that view.
+    unsafe fn receiver_at(
+        point: CGPoint,
+    ) -> Result<(crate::traits::gesture::Receiver, Option<[f64; 2]>), String> {
+        use crate::traits::gesture::Receiver;
+        unsafe {
+            let key = key_window().ok_or("no key window")?;
+            let Some(hit) = receiving_view(point) else {
+                return Ok((
+                    Receiver::Other {
+                        label: "nothing takes the touch".into(),
+                    },
+                    None,
+                ));
+            };
+            let mut view = hit;
+            while !view.is_null() {
+                if is_gpu_page(view) {
+                    let local: CGPoint = msg_send![view, convertPoint: point, fromView: key];
+                    let local = Some([local.x, local.y]);
+                    let parent: *mut AnyObject = msg_send![view, superview];
+                    if !parent.is_null() && class_name(parent).ends_with("GpuOverlayView") {
+                        let app = text(msg_send![view, automationAppId]);
+                        let app_id = (!app.is_empty()).then_some(app);
+                        return Ok((
+                            Receiver::Feedback {
+                                app_id,
+                                label: "feedback layer".into(),
+                            },
+                            local,
+                        ));
+                    }
+                    let app_id = text(msg_send![view, automationAppId]);
+                    let page_instance_id = text(msg_send![view, automationPageInstanceId]);
+                    if page_instance_id.is_empty() {
+                        return Ok((
+                            Receiver::Other {
+                                label: "a GPU view of no page".into(),
+                            },
+                            None,
+                        ));
+                    }
+                    return Ok((
+                        Receiver::Page {
+                            app_id,
+                            page_instance_id,
+                            label: "GPU page".into(),
+                        },
+                        local,
+                    ));
+                }
+                let name = class_name(view);
+                if name.contains("Alert")
+                    || name.contains("Keyboard")
+                    || name.contains("RemoteView")
+                {
+                    return Ok((Receiver::System { label: name }, None));
+                }
+                if name.contains("DimmingView") {
+                    return Ok((Receiver::Other { label: name }, None));
+                }
+                if name.contains("WKWebView") {
+                    return Ok((
+                        Receiver::Other {
+                            label: "WebView page".into(),
+                        },
+                        None,
+                    ));
+                }
+                if name.contains("NavigationBar")
+                    || name.contains("TabBar")
+                    || name.contains("LxChromeProbe")
+                    || name.contains("Capsule")
+                {
+                    return Ok((Receiver::Chrome { label: name }, None));
+                }
+                view = msg_send![view, superview];
+            }
+            let window: *mut AnyObject = msg_send![hit, window];
+            let label = if window.is_null() {
+                class_name(hit)
+            } else {
+                class_name(window)
+            };
+            Ok((
+                Receiver::Other {
+                    label: format!("{} in {label}", class_name(hit)),
+                },
+                None,
+            ))
+        }
+    }
+
+    pub(super) async fn input_receiver(
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> Result<crate::traits::gesture::InputReceiver, Error> {
+        on_main(move || unsafe {
+            let key = key_window().ok_or("no key window")?;
+            let point = match &target {
+                GestureTarget::Window { .. } => CGPoint { x: at[0], y: at[1] },
+                GestureTarget::Page { .. } => {
+                    let view = page_view(&target)? as *mut AnyObject;
+                    msg_send![view, convertPoint: CGPoint { x: at[0], y: at[1] }, toView: key]
+                }
+            };
+            let (receiver, local_point) = receiver_at(point)?;
+            Ok(crate::traits::gesture::InputReceiver {
+                window_point: [point.x, point.y],
+                receiver,
+                local_point,
+            })
+        })
+        .await
     }
 
     enum Pressable {

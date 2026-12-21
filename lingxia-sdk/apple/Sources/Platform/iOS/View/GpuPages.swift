@@ -976,6 +976,11 @@ final class GpuPageView: UIView {
         return info.app_id.toString() == appId && info.webtag.toString() == webtag
     }
 
+    /// The app and page instance this view shows, for automation's receiver answer; empty for
+    /// a window overlay's page.
+    @objc var automationAppId: String { gpuPageInfo(token).app_id.toString() }
+    @objc var automationPageInstanceId: String { gpuPageInfo(token).page_instance_id.toString() }
+
     /// A touch phase from automation (0 down, 1 move, 2 up, 3 cancel) of automated finger
     /// `finger` at a view point. It takes the path a finger's touches take once UIKit has
     /// delivered them here; false when the page takes no input now.

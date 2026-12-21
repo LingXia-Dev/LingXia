@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
+import { createWorld as fakeWorld, installFakeHost } from "./helpers/fake-host.mjs";
 import { expect, test as lxTest } from "../dist/index.js";
 import { reset, run } from "../dist/runner.js";
+
+/** A host that injects touch, as these specs need; the fake's default injects nothing. */
+function createWorld(options) {
+  const world = fakeWorld(options);
+  world.gestureHost.inputs = ["touch"];
+  return world;
+}
 
 afterEach(() => {
   reset();

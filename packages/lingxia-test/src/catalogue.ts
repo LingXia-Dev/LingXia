@@ -198,6 +198,7 @@ export const PAGE_DRIVER_API = [
   'eval',
   'fill',
   'gesture',
+  'hit',
   'hud',
   'key',
   'loseDevice',
@@ -221,6 +222,7 @@ export const FEEDBACK_DRIVER_API = [
   'click',
   'dblclick',
   'fill',
+  'hit',
   'press',
   'query',
   'screenshot',
@@ -234,7 +236,7 @@ export const FEEDBACK_DRIVER_API = [
 ] as const;
 export const PAGE_POINTER_API = ['click', 'down', 'drag', 'move', 'scroll', 'up'] as const;
 export const PAGE_KEY_API = ['press', 'type'] as const;
-export const PAGE_GESTURE_API = ['capabilities', 'chrome', 'edgeBack', 'inputs', 'orientWindow', 'perform', 'refreshIndicator', 'viewport'] as const;
+export const PAGE_GESTURE_API = ['capabilities', 'chrome', 'edgeBack', 'inputs', 'orientWindow', 'perform', 'receiver', 'refreshIndicator', 'viewport'] as const;
 export const NAV_DRIVER_API = [
   'back',
   'current',

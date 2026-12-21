@@ -160,7 +160,8 @@ test('view-web webview demo opens a 70% sheet via floating button and exits via 
   // 2) Backdrop tap (`closedBy="any"`) in the top 30% scrim dismisses the 70% sheet.
   await view.testId('lab-webview-expand').click();
   await expect(view.testId('lab-webview-sheet')).toBeVisible({ timeout: 5_000 });
-  await view.testId('lab-webview-sheet-backdrop').click({ force: true });
+  const sheetBox = await view.testId('lab-webview-sheet').boundingBox();
+  await view.tap([sheetBox.x + sheetBox.width / 2, sheetBox.y / 2]);
   await expect(view.testId('lab-webview-sheet')).not.toBeAttached({ timeout: 5_000 });
   await expect(readout).toHaveAttribute('data-state', 'title=Embed Demo hash=#part-1 taps=0 sheet=false', { timeout: 3_000 });
 

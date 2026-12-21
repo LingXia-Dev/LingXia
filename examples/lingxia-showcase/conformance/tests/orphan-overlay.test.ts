@@ -6,8 +6,9 @@ test('a date picker closes when its field leaves the page', { covers: ['view:pic
   const view = t.app.view;
   await view.testId('lab-orphan-date').click();
   await expect(view.testId('lx-picker')).toBeVisible();
-  // The picker covers the page on a phone: the field goes as a pane switch would take it.
-  await view.testId('lab-orphan-toggle').click();
+  // The picker covers the page on a phone, so no press reaches the toggle: the field goes as a
+  // pane switch would take it.
+  await view.testId('lab-orphan-toggle').performAction('activate');
   await expect(view.testId('lab-orphan-gone')).toBeVisible();
   await expect(view.testId('lx-picker')).not.toBeAttached();
   await view.testId('lab-orphan-toggle').click();

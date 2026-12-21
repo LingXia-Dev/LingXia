@@ -50,7 +50,8 @@ const WHEEL_END_MS = 200;
 const MIN_TARGET = 8;
 
 function trace(result: GestureResult): GestureTrace {
-  return { input: result.input, delivered: result.delivered, events: result.events, durationMs: result.durationMs };
+  return { input: result.input, delivered: result.delivered, events: result.events, durationMs: result.durationMs,
+    ...(result.reason ? { reason: result.reason } : {}) };
 }
 
 function checkPoint(value: unknown, name: string): Point {

@@ -238,7 +238,10 @@ redacted) as a starting point for scenarios.
   with the error, not a timeout.
 - **`fill` sets text without focusing**: no keyboard, no keyboard avoidance.
   To exercise the keyboard, `click()` then `type()`.
-- **`force: true` is a last resort**, only after `element is obscured`.
+- **`click()` is a real press** where the host injects input: it fails
+  `covered:` while a dialog, toast mask or chrome takes the touch there.
+  `force: true` skips that check but still presses at the element;
+  `performAction('click')` acts without a press.
 - **Nav waits for `onReady`** and rejects if the app replaces the page first;
   pass `waitUntil: 'commit'`, then assert the landing page.
 - **Hooks are file-scoped**: `test.reset`, `beforeEach`, `afterEach`.

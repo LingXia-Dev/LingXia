@@ -166,6 +166,13 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   ambiguous input transport failure. Gestures inject timed paths into the host window (Android
   `Instrumentation`, macOS timestamped mouse/scroll events) so native chrome sees real input;
   fallback delivery is recorded in the report.
+- **Real presses**: where the host injects input, `click`/`dblclick` press for real: the in-page
+  frame hit (`{op: "hit"}`) must reach the match, then the host's `input_receiver` must name the
+  same page instance (or the feedback layer, for its locators), then a tap goes in at its
+  `windowPoint`. Either refusal is `covered:`. A host without `input_receiver` still presses,
+  through the page target (`reason: receiver_unsupported`); `force` skips both checks but still
+  presses. Only a host that injects nothing dispatches to the element (`act_dispatched`), as do
+  `fill`, `selectOption` and `performAction`. The run emits one `input_dispatch` diagnostic.
 - **Display & locked screens**: runs keep the display awake on macOS and HarmonyOS. Before each
   test on macOS, a locked screen emits `screen_locked`, skips remaining cases, and marks the report
   partial. Hidden-page visibility and animation-frame checks run only during failure forensics under

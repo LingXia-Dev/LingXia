@@ -250,14 +250,11 @@ export interface InputOptions {
 /** `click` / `fill` options. */
 export interface ActionOptions extends InputOptions {
   /**
-   * Skip the in-viewport, stability and hit-test waits and dispatch to the
-   * element itself; it must still be attached (one match) and enabled. Use it
-   * for an element no scroll can bring under the pointer, such as the lower
-   * part of an overflowing sheet, or for a desktop app window that another
-   * window covers: a forced action is dispatched as DOM events on the
-   * element, never as input at its position on screen. The action then
-   * proves less about what a user can reach, so prefer the default wherever
-   * it works.
+   * Skip the in-viewport, stability and hit-test waits; it must still be
+   * attached (one match) and enabled. Where the host injects input a forced
+   * click still presses at the element's position, so whatever is on top
+   * takes it; `performAction('click')` acts on the element without a press.
+   * Prefer the default wherever it works.
    */
   force?: boolean;
 }
@@ -725,6 +722,8 @@ export interface GestureTrace {
   delivered: "window" | "view";
   events: number;
   durationMs: number;
+  /** A host that injects into its window put this one straight into the view. */
+  reason?: "receiver_unsupported";
 }
 
 /** One gesture of a spec, as its JSON result records it. */

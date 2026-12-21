@@ -979,6 +979,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   let capabilities: readonly string[] | undefined;
   let pointer: string | undefined;
   let systemDialogs: SystemDialogsPrepared | undefined;
+  /** Why locator acts went without the host's receiver check, across the run. */
+  const dispatchReasons = new Set<string>();
   const budget = runBudget(control, plan.length);
   const fullName = (item: RegisteredSpec, repeat: number) =>
     (item.id ? `${item.id} | ${item.title}` : item.title) + (repeatEach > 1 ? ` [repeat ${repeat}/${repeatEach}]` : "");
@@ -1731,9 +1733,12 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     if (fixture.observed.size > 0) record.observed = [...fixture.observed].sort();
     if (fixture.renderers.size > 0) record.renderers = [...fixture.renderers].sort();
     if (fixture.actDropped > 0) record.act_dropped = fixture.actDropped;
+    if (fixture.actPressed > 0) record.act_pressed = fixture.actPressed;
+    if (fixture.actDispatched > 0) record.act_dispatched = fixture.actDispatched;
+    for (const reason of fixture.dispatchReasons) dispatchReasons.add(reason);
     if (fixture.gestures.length > 0) {
-      record.gestures = fixture.gestures.map(({ api, input, delivered, events, durationMs }) =>
-        ({ api, input, delivered, events, duration_ms: Math.round(durationMs) }));
+      record.gestures = fixture.gestures.map(({ api, input, delivered, events, durationMs, reason }) =>
+        ({ api, input, delivered, events, duration_ms: Math.round(durationMs), ...(reason ? { reason } : {}) }));
     }
     record.attachments = [...fixture.attachments];
     setExpectScope();
@@ -1843,6 +1848,13 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     }
   }
 
+  const dispatchedTests = cases.filter((entry) => (entry.act_dispatched ?? 0) > 0).length;
+  if (dispatchedTests > 0 || dispatchReasons.size > 0) {
+    const pressedTests = cases.filter((entry) => (entry.act_pressed ?? 0) > 0).length;
+    await host.emit({ type: "diagnostic", phase: "input_dispatch",
+      message: `${dispatchedTests} test${dispatchedTests === 1 ? "" : "s"} dispatched, not pressed; ` +
+        `${pressedTests} pressed; reasons: ${[...dispatchReasons].sort().join(", ") || "none"}` });
+  }
   const counts = countStatuses(cases);
   const duration_ms = Date.now() - started;
   const reportedControl: Record<string, string> = { ...control };

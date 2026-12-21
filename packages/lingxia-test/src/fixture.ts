@@ -16,6 +16,7 @@ import { PluginScope, wrapPlugin } from "./plugin.js";
 import { ScenarioScope, installScenario } from "./mock.js";
 import { ClockScope, wrapClock } from "./clock.js";
 import { Gestures, type GestureScope } from "./gesture.js";
+import { canInject, realPress, type PressScope } from "./press.js";
 import { watchDialogs, wrapDialogs, type DialogWatch } from "./dialogs.js";
 import { activeOpenApi } from "./openapi.js";
 import { ActionDeadline, TimeoutError, asFixtureTimeout, isDriverTimeout } from "./deadline.js";
@@ -93,7 +94,7 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef, SystemDialogAnswer, SystemDialogKind, SystemDocument } from "@lingxia/logic/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageGesture, PageInfo, PageKey, PageRef, SystemDialogAnswer, SystemDialogKind, SystemDocument } from "@lingxia/logic/automation";
 
 export { TimeoutError };
 
@@ -152,6 +153,12 @@ export class LiveFixture implements Fixture {
   private viewPin: ViewEnvironment | null = null;
   /** Acts a GPU page dropped and the locator resent. */
   actDropped = 0;
+  /** Locator presses injected as real input. */
+  actPressed = 0;
+  /** Locator acts sent to the element without input, where the host cannot inject. */
+  actDispatched = 0;
+  /** Why acts were pressed without the host's receiver check, or dispatched. */
+  readonly dispatchReasons = new Set<string>();
   /** Page renderers this spec's locators read. */
   readonly renderers = new Set<string>();
   /** Gestures this spec injected, with the delivery path of each. */
@@ -1218,10 +1225,11 @@ export class LiveFixture implements Fixture {
     return {
       page: <C extends PageDefinition & JsonPageData<C>>(selector?: PageSelector, options?: PageBindOptions) =>
         this.bindPage<C>(driver, selector, options),
-      view: this.wrapView(() => driver().page, undefined),
+      view: this.wrapView(() => driver().page, undefined, { appId: () => ref.appid }),
       feedback: (() => {
         const { testId, getByRole, css, screenshot, settled } =
-          this.wrapView(() => driver().feedback as unknown as PageDriver, undefined);
+          this.wrapView(() => driver().feedback as unknown as PageDriver, undefined,
+            { appId: () => ref.appid, gesture: () => driver().page.gesture, feedback: true });
         return {
           view: { testId, getByRole, css, screenshot, settled },
           state: () => this.act("feedback.state", "", () => driver().feedback.state()),
@@ -1298,7 +1306,7 @@ export class LiveFixture implements Fixture {
           (appId, instanceId) => {
             const home = fixture.hostAutomation.lxapp(appId);
             fixture.boundPages.add(instanceId);
-            return fixture.wrapView(() => home.page, instanceId);
+            return fixture.wrapView(() => home.page, instanceId, { appId: () => appId });
           });
       },
       get profile() {
@@ -1611,7 +1619,7 @@ export class LiveFixture implements Fixture {
   }
 
   /** `bound` is the immutable instance id captured by app.page(). */
-  private wrapView(page: () => PageDriver, bound: string | undefined): TestView {
+  private wrapView(page: () => PageDriver, bound: string | undefined, press: ViewPress = {}): TestView {
     const location = () => {
       const frame = callerLocation();
       return { source: frame.file, line: frame.line, column: frame.column };
@@ -1620,16 +1628,16 @@ export class LiveFixture implements Fixture {
     const counted = <T,>(act: () => Promise<T>) => this.countDropped(act);
     const lazyPage: PageLike = {
       query: async (options) => this.noteRenderer(await page().query(options) as QueryMatch),
-      click: (options) => counted(() => page().click(options)),
-      fill: (options) => counted(() => page().fill(options)),
+      click: (options) => counted(() => this.pressed(page, bound, press, options, 1, () => page().click(options))),
+      fill: (options) => counted(() => this.dispatched(() => page().fill(options))),
       press: (options) => counted(() => page().press(options)),
       type: (options) => counted(() => page().type(options)),
       eval: (options) => page().eval(options),
       scrollTo: (options) => counted(() => page().scrollTo(options)),
-      selectOption: (options) => counted(() => page().selectOption(options)),
-      dblclick: (options) => counted(() => page().dblclick(options)),
+      selectOption: (options) => counted(() => this.dispatched(() => page().selectOption(options))),
+      dblclick: (options) => counted(() => this.pressed(page, bound, press, options, 2, () => page().dblclick(options))),
       blur: (options) => counted(() => page().blur(options)),
-      semanticAction: (options) => counted(() => page().semanticAction(options)),
+      semanticAction: (options) => counted(() => this.dispatched(() => page().semanticAction(options), "explicit")),
       hover: (options) => counted(() => hoverPointer(page(), options)),
       pinState: (options) => counted(() => page().pinState(options)),
     };
@@ -1813,6 +1821,40 @@ export class LiveFixture implements Fixture {
         deadline.clampNote(),
       ].filter(Boolean).join("\n"));
     });
+  }
+
+  /**
+   * A click as a user's: a real press through the window where the host injects input,
+   * else the element's own dispatch.
+   */
+  private async pressed(
+    page: () => PageDriver,
+    bound: string | undefined,
+    press: ViewPress,
+    options: { css: string; index?: number; force?: boolean },
+    taps: 1 | 2,
+    dispatch: () => Promise<void>,
+  ): Promise<void> {
+    const scope: PressScope = {
+      query: async (q) => this.noteRenderer(await page().query(q) as QueryMatch),
+      hit: (q) => page().hit(q),
+      gesture: press.gesture ?? (() => page().gesture),
+      appId: press.appId ?? (() => undefined),
+      ...(bound === undefined ? {} : { bound }),
+      feedback: press.feedback === true,
+    };
+    if (!canInject(scope)) return this.dispatched(dispatch);
+    const outcome = await realPress(scope, options.css, options.index ?? 0,
+      { force: options.force === true, taps });
+    this.actPressed += 1;
+    if (outcome.reason) this.dispatchReasons.add(`pressed:${outcome.reason}`);
+  }
+
+  /** An act sent to the element without input: `explicit` when the spec asked for it so. */
+  private async dispatched(act: () => Promise<void>, reason: "receiver_unsupported" | "explicit" = "receiver_unsupported"): Promise<void> {
+    await act();
+    this.actDispatched += 1;
+    this.dispatchReasons.add(`dispatched:${reason}`);
   }
 
   /** Count acts a GPU page dropped (the locator resends them). */
@@ -2133,6 +2175,13 @@ export class LiveFixture implements Fixture {
 }
 
 /** An app the fixture reaches, re-selected when a profile switch reopens it. */
+/** How a view's locators press: the app's gestures and identity, and whether it is the feedback layer. */
+interface ViewPress {
+  gesture?: () => PageGesture;
+  appId?: () => string | undefined;
+  feedback?: boolean;
+}
+
 interface AppRef {
   /** Learned at the first profile switch when not known up front. */
   appid: string | undefined;

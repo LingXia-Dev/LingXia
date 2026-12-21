@@ -111,6 +111,15 @@ struct JSClickOptions {
 }
 
 #[derive(FromJSObject)]
+struct JSHitOptions {
+    css: String,
+    index: Option<usize>,
+    page: Option<String>,
+    x: f64,
+    y: f64,
+}
+
+#[derive(FromJSObject)]
 struct JSTypeOptions {
     css: String,
     text: String,
@@ -680,6 +689,23 @@ impl JSPageDriver {
         .map_err(fail(&app, options.page.as_deref()))
     }
 
+    /// What a press at page point `x`, `y` reaches on a GPU page: `{node, inside}`, where
+    /// `inside` says the node is the match or within it.
+    #[js_method]
+    async fn hit(&self, ctx: JSContext, options: JSHitOptions) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let value = auto::page_hit(
+            &app,
+            options.page.as_deref(),
+            &options.css,
+            options.index,
+            [options.x, options.y],
+        )
+        .await
+        .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
     /// Double-click: select the word at the match's center (text and editors).
     #[js_method]
     async fn dblclick(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
@@ -1247,6 +1273,16 @@ impl JSFeedbackDriver {
     #[js_method(constructor)]
     fn _ctor() -> JSResult<()> {
         Err(HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.automation()").into())
+    }
+
+    /// What a press at layer point `x`, `y` reaches: `{node, inside}`.
+    #[js_method]
+    async fn hit(&self, ctx: JSContext, options: JSHitOptions) -> JSResult<JSValue> {
+        let app = self.app(&ctx, &options.page)?;
+        let value = auto::feedback_hit(&app, &options.css, options.index, [options.x, options.y])
+            .await
+            .map_err(auto_err)?;
+        json_to_js(&ctx, &value)
     }
 
     /// Model state of the feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`).
