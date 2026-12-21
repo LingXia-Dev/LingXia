@@ -6,6 +6,7 @@
 
 extern crate self as lingxia;
 
+mod address_actions;
 mod address_bar;
 mod bookmarks;
 mod bookmarks_html;
@@ -23,6 +24,10 @@ mod shell;
 mod tabs;
 mod url_match;
 
+pub use address_actions::{
+    AddressBarAction, MAX_ADDRESS_ACTIONS, address_bar_actions, address_bar_actions_json,
+    press_address_bar_action, set_address_actions_change_listener,
+};
 pub use address_bar::{resolve_input, resolve_input_json};
 pub use bookmarks::{
     BookmarkEntry, BookmarksSnapshot, command_json as bookmarks_command_json,
@@ -234,11 +239,15 @@ mod tests {
             |entry: &str| entry.contains("(\"tabs\", ") || entry.contains("(\"addressBar\", ");
         assert_eq!(
             entries.iter().filter(|entry| web_ui(entry)).count(),
-            4,
+            6,
             "{registry}"
         );
         for entry in entries {
             let pins = entry.contains("(\"shell\", \"pins\"")
+                || entry.contains("(\"shell\", \"watchPins\"")
+                || entry.contains("(\"shell\", \"pinSite\"")
+                || entry.contains("(\"shell\", \"updateSitePin\"")
+                || entry.contains("(\"shell\", \"unpin\"")
                 || entry.contains("(\"shell\", \"reorderPins\"");
             let for_web_ui = web_ui(entry);
             let audience = if pins {

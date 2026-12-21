@@ -29,17 +29,34 @@ struct ActiveTab {
     at_start: bool,
     data_mode: DataMode,
     #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     focus_token: Option<String>,
 }
 
 /// The current tab when it is a main tab: an aside or URL-callback tab can be current too.
-fn current_main_tab() -> Option<lingxia_browser::BrowserTabInfo> {
+pub(crate) fn current_main_tab() -> Option<lingxia_browser::BrowserTabInfo> {
     lingxia_browser::current_tab().filter(|tab| lingxia_browser::tab_is_main(&tab.tab_id))
 }
 
 fn active_tab() -> ActiveTab {
     let tab = current_main_tab();
     let at_start = tab.as_ref().is_some_and(|tab| tab.at_start);
+    let url = tab
+        .as_ref()
+        .filter(|tab| !tab.at_start)
+        .and_then(|tab| tab.current_url.as_deref())
+        .filter(|url| is_web_url(url))
+        .map(ToString::to_string);
+    let title = tab
+        .as_ref()
+        .filter(|tab| !tab.at_start)
+        .and_then(|tab| tab.title.as_deref())
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(ToString::to_string);
     let tab_id = tab.map(|tab| tab.tab_id);
     let ephemeral = tab_id
         .as_deref()
@@ -55,11 +72,13 @@ fn active_tab() -> ActiveTab {
         } else {
             DataMode::Persistent
         },
+        url,
+        title,
     }
 }
 
 /// A page that outlived its tab cannot move another one.
-fn require_active(tab_id: &str, active: Option<&str>) -> lingxia_error::Result<()> {
+pub(crate) fn require_active(tab_id: &str, active: Option<&str>) -> lingxia_error::Result<()> {
     if active == Some(tab_id) {
         Ok(())
     } else {

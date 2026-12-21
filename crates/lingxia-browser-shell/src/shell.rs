@@ -1,10 +1,11 @@
 //! Ordered, mixed sidebar Pins and cached site icons, exposed to trusted control surfaces.
 use lingxia_platform::traits::prelude::*;
-use lingxia_shell::{MAX_SHELL_PINS, ShellPin};
+use lingxia_shell::{MAX_SHELL_PINS, ShellPin, ShellPinTarget};
 use lxapp::LxApp;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use tokio::sync::broadcast;
 
 /// A full sidebar, as a code a caller can branch on.
 ///
@@ -30,9 +31,41 @@ pub(crate) fn map_pin_error(error: lingxia_shell::ShellError) -> lingxia_error::
     }
 }
 
+fn pins_broadcast() -> &'static broadcast::Sender<()> {
+    static TX: OnceLock<broadcast::Sender<()>> = OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, _) = broadcast::channel(32);
+        let sender = tx.clone();
+        lingxia_shell::add_pins_change_listener(Arc::new(move || {
+            let _ = sender.send(());
+        }));
+        tx
+    })
+}
+
 #[derive(serde::Deserialize)]
 struct ReorderPinsInput {
     items: Vec<ShellPin>,
+}
+
+#[derive(serde::Deserialize)]
+struct PinSiteInput {
+    url: String,
+    #[serde(default)]
+    title: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct UpdateSitePinInput {
+    id: String,
+    title: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum UnpinInput {
+    Lxapp { key: String },
+    Site { id: String },
 }
 
 /// The sidebar's Pins and how many it holds.
@@ -40,9 +73,17 @@ struct ReorderPinsInput {
 /// The budget is shared with pinned lxapps, so a caller cannot derive the room
 /// it has left from its own rows, and hard-coding the total would copy a
 /// constant that lives here.
-#[derive(serde::Serialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ShellPins {
+    items: Vec<ShellPin>,
+    max: usize,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PinSiteOutput {
+    item: ShellPin,
     items: Vec<ShellPin>,
     max: usize,
 }
@@ -57,6 +98,63 @@ fn shell_pins() -> lingxia_error::Result<ShellPins> {
 
 #[lingxia::framework_native("shell.pins", audience = "control-app-or-surface")]
 fn pins(_app: Arc<LxApp>) -> lingxia_error::Result<ShellPins> {
+    shell_pins()
+}
+
+#[lingxia::framework_native("shell.watchPins", watch, audience = "control-app-or-surface")]
+fn watch_pins(
+    _app: Arc<LxApp>,
+) -> lingxia_error::Result<impl futures::Stream<Item = ShellPins> + Send + 'static> {
+    use futures::StreamExt;
+    let changes = pins_broadcast().subscribe();
+    let mut last: Option<ShellPins> = None;
+    Ok(crate::state_then_changes((), || Some(()), changes)
+        .filter_map(|()| std::future::ready(shell_pins().ok()))
+        .filter(move |state| {
+            let fresh = last.as_ref() != Some(state);
+            last = Some(state.clone());
+            std::future::ready(fresh)
+        }))
+}
+
+#[lingxia::framework_native("shell.pinSite", audience = "control-app-or-surface")]
+fn pin_site(_app: Arc<LxApp>, input: PinSiteInput) -> lingxia_error::Result<PinSiteOutput> {
+    let (item, _) =
+        lingxia_shell::pin_site(&input.url, input.title.as_deref()).map_err(map_pin_error)?;
+    let snapshot = shell_pins()?;
+    Ok(PinSiteOutput {
+        item,
+        items: snapshot.items,
+        max: snapshot.max,
+    })
+}
+
+#[lingxia::framework_native("shell.updateSitePin", audience = "control-app-or-surface")]
+fn update_site_pin(
+    _app: Arc<LxApp>,
+    input: UpdateSitePinInput,
+) -> lingxia_error::Result<PinSiteOutput> {
+    let (item, _) =
+        lingxia_shell::update_site_pin(&input.id, &input.title).map_err(map_pin_error)?;
+    let snapshot = shell_pins()?;
+    Ok(PinSiteOutput {
+        item,
+        items: snapshot.items,
+        max: snapshot.max,
+    })
+}
+
+#[lingxia::framework_native("shell.unpin", audience = "control-app-or-surface")]
+fn unpin(_app: Arc<LxApp>, input: UnpinInput) -> lingxia_error::Result<ShellPins> {
+    match input {
+        UnpinInput::Lxapp { key } => {
+            lingxia_shell::set_pinned(ShellPinTarget::Lxapp { key }, false)
+                .map_err(map_pin_error)?;
+        }
+        UnpinInput::Site { id } => {
+            lingxia_shell::unpin_site_id(&id).map_err(map_pin_error)?;
+        }
+    }
     shell_pins()
 }
 
