@@ -53,8 +53,12 @@ test('an editor gives the page the keys it lists and keeps the caret', { covers:
 test('moving to another editor blurs the first, and a read-only editor keeps its text', { covers: ['view:input'], start: openDemo('suggestions') }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-type-state');
-  await view.testId('lab-type-input').click();
+  const input = view.testId('lab-type-input');
+  await input.click();
   await expect(state).toHaveAttribute('data-state', /last=focus/);
+  // The suggestions it opens on focus lie over the other editor: a finger closes them first.
+  await input.press('Escape');
+  await expect(state).toHaveAttribute('data-state', /open=false/);
   const reference = view.testId('lab-type-readonly');
   await reference.click();
   await expect(state).toHaveAttribute('data-state', /last=blur/);

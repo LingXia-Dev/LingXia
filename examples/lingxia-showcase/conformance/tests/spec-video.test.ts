@@ -1,5 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import { skipWhenCovered } from './covered.js';
+import { pressBar } from './press.js';
 import { CONFORMANCE_APP_ID } from './conformance.js';
 
 // The media specs play the bundled clip (`media=packaged`): the lab's own player streams public video.
@@ -54,7 +55,7 @@ test('kit video controls show the player full screen and Escape brings it back',
   expect((await t.app.nav.current()).name).toBe('spec-video');
   await view.testId('lab-video-player-controls-fullscreen').click();
   await expect(layer).toBeVisible();
-  await view.testId('lab-video-player-controls-full-fullscreen').click();
+  await pressBar(view, 'lab-video-player', 'fullscreen');
   await expect(layer).not.toBeAttached();
 });
 
@@ -75,7 +76,7 @@ test('a landscape full-screen video turns the window and leaving gives it back',
   const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
   await expect.poll(wide, { timeout: 5_000 }).toBe(true);
-  await view.testId('lab-video-player-controls-full-fullscreen').click();
+  await pressBar(view, 'lab-video-player', 'fullscreen');
   await expect(layer).not.toBeAttached();
   await expect.poll(wide, { timeout: 5_000 }).toBe(before);
 });

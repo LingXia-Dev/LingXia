@@ -1,5 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import { decodePng } from './png.js';
+import { pressBar } from './press.js';
 
 type Fixture = Parameters<Parameters<typeof test>[2]>[0];
 
@@ -86,7 +87,7 @@ test('a portrait full-screen video keeps the window upright', { start: { page: '
   expect(box.height).toBeGreaterThanOrEqual(area.height - 1);
   await expectFitted(t, await clipAspect(t, 'video-portrait'));
   await expectGround(t);
-  await view.testId('video-portrait-controls-full-fullscreen').click();
+  await pressBar(view, 'video-portrait', 'fullscreen');
   await expect(layer).not.toBeAttached();
   await new Promise<void>(resolve => setTimeout(resolve, 1000));
   expect(await upright(view)).toBe(true);
@@ -104,7 +105,7 @@ test('a wide full-screen video turns the window and is drawn at its own aspect',
   await t.waitFor(() => upright(view), { until: tall => !tall });
   await expectFitted(t, aspect);
   await expectGround(t);
-  await view.testId('video-hero-controls-full-fullscreen').click();
+  await pressBar(view, 'video-hero', 'fullscreen');
   await expect(layer).not.toBeAttached();
   await t.waitFor(() => upright(view), { until: tall => tall });
   // The page under the full screen comes back where it was.
@@ -130,7 +131,7 @@ test('a full-screen video takes the whole window and gives it back on leaving', 
   const area = await t.app.chrome.viewport();
   const box = await layer.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(area.height - 1);
-  await view.testId('video-portrait-controls-full-fullscreen').click();
+  await pressBar(view, 'video-portrait', 'fullscreen');
   await expect(layer).not.toBeAttached();
   await t.waitFor(nav, { until: items => items.length > 0 });
   await t.waitFor(top, { until: ([i, s]) => i === inset && s === safe });
@@ -212,7 +213,7 @@ test('the window shows the page through full screen and back, light and dark', {
       await expect(layer).toBeVisible();
       if (clip === 'video-hero') await t.waitFor(() => upright(view), { until: tall => !tall });
       await expectWindowShowsPage(t, `${look}-${clip}-full`);
-      await view.testId(`${clip}-controls-full-fullscreen`).click();
+      await pressBar(view, clip, 'fullscreen');
       await expect(layer).not.toBeAttached();
       await t.waitFor(() => upright(view), { until: tall => tall });
       await expectWindowShowsPage(t, `${look}-${clip}-back`);
