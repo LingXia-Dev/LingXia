@@ -790,7 +790,11 @@ test('a View reading env.sizeClass or env.canDock is marked as reading the host 
   assert.equal(envReads() & 1, 1);
   discard();
   prepare(quiet, createView({}, env));
-  assert.equal(envReads() & 1, 0, 'each view starts unread');
+  assert.equal(envReads() & 1, 1, 'kept: a component recalled from memo does not read again');
+  discard();
+  reset();
+  prepare(quiet, createView({}, env));
+  assert.equal(envReads() & 1, 0, 'a reset page starts unread');
   discard();
 });
 

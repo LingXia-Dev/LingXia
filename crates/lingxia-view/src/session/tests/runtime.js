@@ -1566,19 +1566,18 @@ ${trace2}`);
       const cells2 = /* @__PURE__ */ new Map();
       render.collectors.push(cells2);
       try {
-        let row = node.list.cache.get(i), key = node.list.states.get(i)?.key;
+        let row = node.list.cache.get(i), key = node.list.states.get(i)?.key, judge, outerView;
         if (!row) {
           const { candidate } = render, handles = handlesIssued(), declarations = candidate.hookSites.size, resources = candidate.resources.size;
           const reads = render.cellReads, contextReads = render.contextReads;
+          outerView = render.readsView;
           render.readsView = false;
           const mark2 = layerMark();
           ({ row, key } = renderRow(node, i, cells2, depth));
           finishTopLayerRow(row);
           const layer = rowLayer(mark2);
           if (layer) rowLayers.set(row, layer);
-          const pure = cells2.size === 0 && !render.readsView && handlesIssued() === handles && render.cellReads === reads && render.contextReads === contextReads && candidate.hookSites.size === declarations && candidate.resources.size === resources;
-          if (pure) node.list.pure.add(i);
-          else node.list.pure.delete(i);
+          judge = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return cells2.size === 0 && !layer && !render.readsView && handlesIssued() === handles && render.cellReads === reads && render.contextReads === contextReads && candidate.hookSites.size === declarations && candidate.resources.size === resources};
         } else {
           const layer = rowLayers.get(row);
           if (layer) keepRowLayer(layer, node.list.stale === true);
@@ -1590,6 +1589,11 @@ ${trace2}`);
         visibleKeys.add(key);
         sliceable.add(row);
         write(row, index, depth + 1);
+        if (judge) {
+          if (judge()) node.list.pure.add(i);
+          else node.list.pure.delete(i);
+          render.readsView = outerView || render.readsView;
+        }
         node.list.cache.set(i, row);
         node.list.states.set(i, { key, locals: cells2 });
       } finally {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -4415,7 +4419,9 @@ ${trace2}`);
     top.entries.push({ identity: identity2, kind, sequence: opened.get(identity2), close: closeRequest });
     noteViewportRead();
     noteEnv("*");
-    const env = envOf(render.view);
+    const pageEnv = envOf(render.view);
+    const scoped = scopedSizeClass(parent.contexts);
+    const env = scoped && pageEnv && pageEnv.sizeClass !== scoped ? { ...pageEnv, sizeClass: scoped } : pageEnv;
     const docking = anchor ? { layer: {}, panel: {} } : dock(rest, env, rtlOf(parent, env));
     const lit = kind === "auto" && !submenus.has(id);
     const caught = lit || spotlight !== void 0;
@@ -4512,6 +4518,14 @@ ${trace2}`);
   function ownedPopovers() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const top = render.candidate?.topLayer ?? page.committed?.topLayer;
     return top ? [...top.popovers].filter(([id, entry]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return entry.open && (entry.anchorId || anchors.get(id))}).map(([id]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return id}) : [];
+  }
+  function forgetGone(top) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    for (const id of uncontrolled) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (top?.popovers.has(id)) continue;
+      uncontrolled.delete(id);
+      anchors.delete(id);
+      submenus.delete(id);
+    }
   }
   function closeOrphans(ids2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const top = render.candidate?.topLayer ?? page.committed?.topLayer;
@@ -6294,7 +6308,6 @@ ${compose(hook, seen)}`;}
   }
   function createView(data, env, revision) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const { actions: actions2, channels: channels3 } = currentActions();
-    hostContextRead = false;
     const frozen2 = immutable(normalizeEnv(env));
     const watched = frozen2 && typeof frozen2 === "object" ? new Proxy(frozen2, {
       get(target, key, receiver) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -6324,6 +6337,7 @@ ${compose(hook, seen)}`;}
   var envOf = (view2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return (view2 && rawEnvs.get(view2)) ?? view2?.env};
   var envReads = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return (hostContextRead || classesReadSizeClass() ? 1 : 0) | (appearanceRead || classesReadTheme() ? 2 : 0) | (clockStep() === 1e3 ? 4 : clockStep() ? 8 : 0) | (viewportRead || classesReadViewport() ? 16 : 0) | (capsuleRead ? 64 : 0)};
   function resetEnvReads() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    hostContextRead = false;
     appearanceRead = false;
     viewportRead = false;
     capsuleRead = false;
@@ -18188,6 +18202,7 @@ ${site}` : ""}`);
     page.updates.clear();
     page.invalidated = candidate.invalidateAfterCommit === true;
     page.swap = null;
+    forgetGone(candidate.topLayer);
     for (const { key, cell, index } of candidate.dragResets ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (page.locals.get(key) !== cell || cell.value === index) continue;
       page.updates.set(cell, index);

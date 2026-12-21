@@ -48,3 +48,16 @@ test('reading env.viewport or a viewport class marks the viewport; env.capsule i
   reset(); configureClasses([{ name: 'md:wide', when: { minWidth: 600 }, style: { width: 200 } }]);
   assert.equal(run(() => h('page', {}, h('view', { className: 'md:wide' }))), 16);
 });
+
+test('a component recalled from memo that read sizeClass keeps the page reading the host context', () => {
+  reset();
+  const wide = { ...env, sizeClass: 'regular', canDock: true };
+  let runs = 0;
+  function Size() { runs++; return h('text', {}, useEnv().sizeClass); }
+  const page = ({ data }) => h('page', {}, h('text', {}, String(data.n)), h(Size, {}));
+  prepare(page, createView({ n: 1 }, wide, 0)); commit();
+  assert.equal(envReads() & 1, 1);
+  prepare(page, createView({ n: 2 }, wide, 1)); commit();
+  assert.equal(runs, 1, 'recalled');
+  assert.equal(envReads() & 1, 1, 'a host sizeClass change still repaints it');
+});

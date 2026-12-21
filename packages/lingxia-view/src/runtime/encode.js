@@ -356,20 +356,22 @@ function writeRows(node, window, index, depth, write) {
   for (const i of rows) {
     const cells = new Map(); render.collectors.push(cells);
     try {
-      let row = node.list.cache.get(i), key = node.list.states.get(i)?.key;
+      let row = node.list.cache.get(i), key = node.list.states.get(i)?.key, judge, outerView;
       if (!row) {
         const { candidate } = render, handles = handlesIssued(), declarations = candidate.hookSites.size, resources = candidate.resources.size;
         const reads = render.cellReads, contextReads = render.contextReads;
+        outerView = render.readsView;
         render.readsView = false;
         const mark = layerMark();
         ({ row, key } = renderRow(node, i, cells, depth));
         finishTopLayerRow(row);
         const layer = rowLayer(mark);
         if (layer) rowLayers.set(row, layer);
-        // Reusable in a later render only if it holds no state, callback or resource and read no state, context or View.
-        const pure = cells.size === 0 && !render.readsView && handlesIssued() === handles && render.cellReads === reads && render.contextReads === contextReads &&
-          candidate.hookSites.size === declarations && candidate.resources.size === resources;
-        if (pure) node.list.pure.add(i); else node.list.pure.delete(i);
+        // Reusable in a later render only if it holds no state, callback, resource or top-layer entry (whose open
+        // state lives outside the row) and read no state, context or View; judged after writing it, so the rows
+        // of a List inside it count.
+        judge = () => cells.size === 0 && !layer && !render.readsView && handlesIssued() === handles && render.cellReads === reads &&
+          render.contextReads === contextReads && candidate.hookSites.size === declarations && candidate.resources.size === resources;
       } else {
         const layer = rowLayers.get(row);
         if (layer) keepRowLayer(layer, node.list.stale === true);
@@ -381,6 +383,11 @@ function writeRows(node, window, index, depth, write) {
       visibleKeys.add(key);
       sliceable.add(row);
       write(row, index, depth + 1);
+      if (judge) {
+        if (judge()) node.list.pure.add(i); else node.list.pure.delete(i);
+        // A row of a List inside another's row: what it read counts toward the outer row too.
+        render.readsView = outerView || render.readsView;
+      }
       node.list.cache.set(i, row);
       node.list.states.set(i, { key, locals: cells });
     } finally { render.collectors.pop(); }

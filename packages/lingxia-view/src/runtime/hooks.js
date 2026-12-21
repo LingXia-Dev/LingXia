@@ -389,7 +389,7 @@ export function useBackHandler(onBack, settings) {
   own(key, null, 'back', leaveGuards.backHandler, { enabled, onBack });
 }
 
-// The host pushes these when the lxapp's surface changes; it repaints only pages whose View read one.
+// The host pushes these when the lxapp's surface changes; it repaints only pages whose View read one, kept across renders as the appearance is.
 const hostContextKeys = new Set(['sizeClass', 'canDock']);
 let hostContextRead = false;
 // Whether page code ever read the appearance; kept across renders, since a recalled component does not read again.
@@ -546,7 +546,6 @@ export function ensureNormalizedView(view) {
 /** `data` undefined: the isolate's own copy, already synced by `syncData`. */
 export function createView(data, env, revision) {
   const { actions, channels } = currentActions();
-  hostContextRead = false;
   const frozen = immutable(normalizeEnv(env));
   const watched = frozen && typeof frozen === 'object' ? new Proxy(frozen, {
     get(target, key, receiver) {
@@ -577,4 +576,4 @@ export const envReads = () => ((hostContextRead || classesReadSizeClass()) ? 1 :
   | (clockStep() === 1000 ? 4 : clockStep() ? 8 : 0)
   | ((viewportRead || classesReadViewport()) ? 16 : 0)
   | (capsuleRead ? 64 : 0);
-export function resetEnvReads() { appearanceRead = false; viewportRead = false; capsuleRead = false; }
+export function resetEnvReads() { hostContextRead = false; appearanceRead = false; viewportRead = false; capsuleRead = false; }

@@ -2,7 +2,7 @@
 // it in open order, wherever it sits in the tree. Native routes `topLayer` boxes to the root.
 import { h } from './nodes.js';
 import { render, page } from './state.js';
-import { envOf, cellOf, noteViewportRead } from './hooks.js';
+import { envOf, cellOf, noteViewportRead, scopedSizeClass } from './hooks.js';
 import { noteEnv } from './memo.js';
 import { resolveClasses } from '../style/classes.js';
 import { limits } from '../generated/contract.js';
@@ -352,7 +352,10 @@ function popover(props, children, identity, parent, location) {
   top.entries.push({ identity, kind, sequence: opened.get(identity), close: closeRequest });
   noteViewportRead();
   noteEnv('*');
-  const env = envOf(render.view);
+  // A popover stays in its opener's SizeClassScope, so its docking and backdrop read the size class its panel's classes do.
+  const pageEnv = envOf(render.view);
+  const scoped = scopedSizeClass(parent.contexts);
+  const env = scoped && pageEnv && pageEnv.sizeClass !== scoped ? { ...pageEnv, sizeClass: scoped } : pageEnv;
   const docking = anchor ? { layer: {}, panel: {} } : dock(rest, env, rtlOf(parent, env));
   // A light-dismiss popover's backdrop is clear unless its `backdrop:` classes paint it, as a sheet's scrim.
   const lit = kind === 'auto' && !submenus.has(id);
@@ -462,6 +465,14 @@ export function ownedPopovers() {
 }
 
 /** The controls that opened popovers `ids` left the page: each closes, whatever its kind. */
+/** At commit: an uncontrolled popover that left the tree (its row scrolled out, its branch unmounted) is closed, as a removed popover is. */
+export function forgetGone(top) {
+  for (const id of uncontrolled) {
+    if (top?.popovers.has(id)) continue;
+    uncontrolled.delete(id); anchors.delete(id); submenus.delete(id);
+  }
+}
+
 export function closeOrphans(ids) {
   const top = render.candidate?.topLayer ?? page.committed?.topLayer;
   for (const id of Array.isArray(ids) ? ids : []) {

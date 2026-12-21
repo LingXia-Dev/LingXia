@@ -14,7 +14,7 @@ import { hapticTurn, resetHaptic } from './haptic.js';
 import { pickerNode, pickerAnchor, resetPicker } from './picker.js';
 import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView } from './hooks.js';
 import { keysOf } from './keys.js';
-import { finishTopLayer, resetTopLayer, copyLayer } from './toplayer.js';
+import { finishTopLayer, resetTopLayer, copyLayer, forgetGone } from './toplayer.js';
 import { resetSnaps } from './snap.js';
 import { fullscreenFallback, fullscreenDrawn, resolveBare } from './fullscreen.js';
 import { resetVideos } from './video.js';
@@ -184,6 +184,7 @@ function commitCandidate() {
   page.locals = candidate.locals; page.callbacks = candidate.callbacks; page.pending = new Map();
   page.committed = candidate; render.candidate = null; page.updates.clear(); page.invalidated = candidate.invalidateAfterCommit === true;
   page.swap = null;
+  forgetGone(candidate.topLayer);
   // A closed dialog's bound drag cell goes back to its opening detent, unless its component went away.
   for (const { key, cell, index } of candidate.dragResets ?? []) {
     if (page.locals.get(key) !== cell || cell.value === index) continue;

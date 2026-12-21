@@ -188,3 +188,13 @@ test('useEnv fills contract defaults for omitted optional environment fields', (
   assert.equal(seen.capsule, null);
   assert.deepEqual(seen.safeArea, { top: 20, right: 0, bottom: 16, left: 0, inlineStart: 0, inlineEnd: 0 });
 });
+
+test('a popover in a compact scope docks and dims by the scope, as its panel\'s classes do', async () => {
+  reset();
+  configureClasses(await compileUtilities(['backdrop:bg-black', 'regular:backdrop:bg-transparent']));
+  const view = () => h('page', {}, h(SizeClassScope, { value: 'compact' }, h('view', {},
+    h('popover', { id: 'p', open: true, onOpenChange: () => {}, 'aria-label': 'P', 'data-testid': 'p', className: 'backdrop:bg-black regular:backdrop:bg-transparent' }, h('text', {}, 'x')))));
+  const nodes = render(view, { appearance: 'light', sizeClass: 'regular', viewport: { width: 1280, height: 800 } });
+  const scrim = byId(nodes, 'p-backdrop');
+  assert.equal(scrim.props.background ?? scrim.props.backgroundColor, '#000000', 'the compact backdrop, not the window\'s regular: one');
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, listTag, List, prepare, prepareWindows, commit, discard, dispatch, useLocal, useId, reset } from '../src/internal.js';
+import { h, listTag, List, prepare, prepareWindows, commit, discard, dispatch, useLocal, useId, useView, reset } from '../src/internal.js';
 import { escapeOverlay } from '../src/runtime/overlay.js';
 import { interest, ownedPopovers, closeOrphans } from '../src/runtime/toplayer.js';
 import { page } from '../src/runtime/state.js';
@@ -924,6 +924,61 @@ test('a row that leaves the window takes the hints of a List nested in it, and b
 const rootList = 'root/component:@lingxia/view#List';
 const frozenRows = n => Object.freeze(Array.from({ length: n }, (_, i) => Object.freeze({ key: `r${i}` })));
 
+test('a row holding a List whose rows read the View renders them again on new data', () => {
+  reset();
+  const turns = frozenRows(2);
+  const Leaf = () => h('text', { 'data-testid': 'leaf' }, String(useView().data.n));
+  const inner = Object.freeze([Object.freeze({ key: 'a' })]);
+  const leafRow = () => h(Leaf, {});
+  const key = i => i.key;
+  const Turn = () => h(List, { items: inner, getKey: key, renderItem: leafRow });
+  const turnRow = turn => h('view', {}, h(Turn, { turn }));
+  const view = () => h(List, { items: turns, getKey: key, renderItem: turnRow });
+  const at = { [rootList]: { start: 0, end: 2, leading: 0, trailing: 0 } };
+  prepare(view, { data: { n: 1 } }, at); commit();
+  const out = decode(prepare(view, { data: { n: 2 } }, at)); commit();
+  const leaves = out.filter(n => n.testId === 'leaf').map(n => n.text);
+  assert.deepEqual(leaves, ['2', '2']);
+});
+
+test('a hint opened in a row that reads only its item shows its panel on the next render', () => {
+  reset();
+  const items = frozenRows(2);
+  const tipRow = item => h('view', {},
+    h('text', { interestFor: `tip-${item.key}`, 'aria-label': item.key }, item.key),
+    h('popover', { id: `tip-${item.key}`, mode: 'hint', 'data-testid': `tip-${item.key}` }, h('text', {}, 'tip')));
+  const key = t => t.key;
+  const view = () => h(List, { items, getKey: key, renderItem: tipRow });
+  const at = { [rootList]: { start: 0, end: 2, leading: 0, trailing: 0 } };
+  prepare(view, {}, at); commit();
+  assert.equal(interest('tip-r0', 0, true), true);
+  const out = decode(prepare(view, {}, at)); commit();
+  assert.ok(out.some(n => n.testId === 'tip-r0'), 'the opened hint is drawn');
+});
+
+test('a row that left with its menu open comes back closed, beside the menu opened since', () => {
+  reset();
+  const items = frozenRows(10);
+  const view = () => h(List, { items, getKey: t => t.key, renderItem: item => h('view', {},
+    h('button', { popoverTarget: `m-${item.key}`, 'data-testid': `open-${item.key}` }, 'more'),
+    h('popover', { id: `m-${item.key}`, 'data-testid': `m-${item.key}`, role: 'menu', 'aria-label': 'Menu' }, h('button', { role: 'menuitem', onClick() {} }, 'x'))) });
+  const at = (start, end) => ({ [rootList]: { start, end, leading: start * 40, trailing: (10 - end) * 40 } });
+  let out = decode(prepare(view, {}, at(0, 9))); commit();
+  const tap = (o, id) => dispatch(o.find(n => n.testId === id).props.onClick);
+  tap(out, 'open-r0');
+  out = decode(prepare(view, {}, at(0, 9))); commit();
+  assert.ok(out.some(n => n.testId === 'm-r0'), 'opened: ' + out.map(n => n.testId).filter(Boolean).join(' '));
+  prepareWindows(at(5, 10)); commit();
+  out = decode(prepare(view, {}, at(5, 10))); commit();
+  tap(out, 'open-r8');
+  out = decode(prepare(view, {}, at(5, 10))); commit();
+  assert.ok(out.some(n => n.testId === 'm-r8'), 'r8 opened');
+  prepareWindows(at(0, 9)); commit();
+  out = decode(prepare(view, {}, at(0, 9))); commit();
+  const open = ['m-r0', 'm-r8'].filter(id => out.some(n => n.testId === id));
+  assert.deepEqual(open, ['m-r8'], 'one auto menu at a time');
+});
+
 test('a shared hint\'s triggers stay in tree order through a window pass', () => {
   reset();
   const items = frozenRows(6);
@@ -953,6 +1008,35 @@ test('a jump to the end committed before its window pass keeps the drawn rows\' 
   prepareWindows({ [rootList]: { start: 6, end: 10, leading: 6 * 40, trailing: 0 } }); commit();
   const ids = [...page.committed.topLayer.popovers.keys()].sort();
   assert.deepEqual(ids, ['t-r6', 't-r7', 't-r8', 't-r9'], 'the window pass replaced them');
+});
+
+test('a discarded render that closed a menu leaves it anchored to its button', () => {
+  reset();
+  const view = ({ data }) => h('page', {},
+    h('button', { popoverTarget: 'menu', 'data-testid': 'open' }, 'more'),
+    h('popover', { id: 'menu', 'data-testid': 'menu', role: 'menu', 'aria-label': 'Menu', open: data.open, onOpenChange() {} }, h('button', { role: 'menuitem', onClick() {} }, 'x')));
+  let out = decode(prepare(view, { data: { open: false } })); commit();
+  dispatch(out.find(n => n.testId === 'open').props.onClick);
+  out = decode(prepare(view, { data: { open: true } })); commit();
+  const anchored = JSON.stringify(out.find(n => n.testId === 'menu').props);
+  prepare(view, { data: { open: false } }); discard();
+  out = decode(prepare(view, { data: { open: true } })); commit();
+  assert.equal(JSON.stringify(out.find(n => n.testId === 'menu').props), anchored);
+});
+
+test('a row that read the View is not reused when the rows of a List inside it read nothing', () => {
+  reset();
+  const turns = frozenRows(2);
+  const inner = Object.freeze([Object.freeze({ key: 'a' })]);
+  const plain = () => h('text', {}, 'leaf');
+  const key = i => i.key;
+  const Turn = () => h('view', {}, h('text', { 'data-testid': 'n' }, String(useView().data.n)), h(List, { items: inner, getKey: key, renderItem: plain }));
+  const turnRow = () => h(Turn, {});
+  const view = () => h(List, { items: turns, getKey: key, renderItem: turnRow });
+  const at = { [rootList]: { start: 0, end: 2, leading: 0, trailing: 0 } };
+  prepare(view, { data: { n: 1 } }, at); commit();
+  const out = decode(prepare(view, { data: { n: 2 } }, at)); commit();
+  assert.deepEqual(out.filter(n => n.testId === 'n').map(n => n.text), ['2', '2']);
 });
 
 test('a hint\'s trigger after a List counts after the List\'s rows', () => {
