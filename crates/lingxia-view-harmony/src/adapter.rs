@@ -217,11 +217,13 @@ impl HarmonyAdapter {
     pub(crate) fn surface_resized(&self, host: &pages::Host, width: u32, height: u32) {
         log::debug!(target: "lingxia_view", "surface {width}x{height} token={}", self.token);
         *lock(&self.size) = Some((width, height));
-        self.awaiting_size.store(false, Ordering::Release);
+        // A replaced node's window left its bind for this size: the presenter it suspended
+        // has no surface until the new window is attached.
+        let deferred = self.awaiting_size.swap(false, Ordering::AcqRel);
         if let Some(window) = lock(&self.window).clone() {
             window.set_geometry(width, height);
             // A Vulkan swapchain follows the size at the next frame.
-            if self.gpu.load(Ordering::Acquire) == 0 {
+            if deferred || self.gpu.load(Ordering::Acquire) == 0 {
                 attach(host, window, width, height);
             }
         }
