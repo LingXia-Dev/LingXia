@@ -177,7 +177,6 @@ pub(crate) fn open_aside_for_app(
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn open_user_new_tab(
     owner: Option<(&str, u64)>,
 ) -> Result<String, lingxia_error::Error> {
@@ -197,7 +196,6 @@ pub(crate) fn open_user_new_tab(
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn tab_at_start(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::tab_at_start(tab_id);
@@ -215,7 +213,6 @@ pub(crate) fn tab_at_start(tab_id: &str) -> bool {
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn take_start_focus(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::take_start_focus(tab_id);
@@ -234,7 +231,6 @@ pub(crate) fn take_start_focus(tab_id: &str) -> bool {
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) struct StartPage {
     pub appid: String,
     pub session_id: u64,
@@ -254,7 +250,6 @@ pub(crate) struct StartPage {
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Error> {
     #[cfg(feature = "browser-runtime")]
     {
@@ -288,7 +283,6 @@ pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Er
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn start_page_title(appid: &str, page_instance_id: &str) -> Option<String> {
     lxapp::try_get(appid)?.page_instance_title(page_instance_id)
 }
@@ -301,7 +295,6 @@ pub(crate) fn start_page_title(appid: &str, page_instance_id: &str) -> Option<St
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn start_page_alive(appid: &str, page_instance_id: &str) -> bool {
     lxapp::try_get(appid).is_some_and(|app| app.page_instance_is_live(page_instance_id))
 }
@@ -314,7 +307,6 @@ pub(crate) fn start_page_alive(appid: &str, page_instance_id: &str) -> bool {
     target_env = "ohos",
     target_os = "windows"
 ))]
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn address_bar_focused() {
     #[cfg(feature = "browser-runtime")]
     lingxia_browser::address_bar_focused();
