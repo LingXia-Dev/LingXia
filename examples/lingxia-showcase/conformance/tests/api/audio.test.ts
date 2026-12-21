@@ -124,7 +124,10 @@ test('player lifecycle, queue, Live state, and LxError codes through lx.audio', 
       out.replaced = await replaced;
       const queued = player.state.get();
       out.queue = [queued.queue.length, queued.item?.title ?? null];
-      await wait(2_800);
+      // Two one-second items; a host may take a while to prepare the second.
+      for (let deadline = Date.now() + 8_000; player.state.get().playback !== 'ended' && Date.now() < deadline;) {
+        await wait(100);
+      }
       const queueEnd = player.state.get();
       out.queueEnd = [queueEnd.playback, queueEnd.index];
       await player.skipTo(1);
