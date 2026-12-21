@@ -6375,9 +6375,12 @@ fn paint_chrome_into(
 /// attached webview panels) out of `hdc`; without WS_CLIPCHILDREN, painting
 /// over a live WebView2 child flashes it until the child repaints.
 fn exclude_host_webview_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &str) {
+    // Content made in a parked parent and presented here is in this window too: left in the
+    // blit, the chrome stamps over its GDI children, such as a failed GPU page's recovery panel.
     if let Some(webtag) = webtag_for_key(webtag_key)
         && let Some(handler) = find_webview_handler(&webtag)
-        && hwnd_from_handle(handler.native_view().window) == hwnd
+        && (hwnd_from_handle(handler.native_view().window) == hwnd
+            || handler.has_parent_window(hwnd_handle(hwnd)))
     {
         exclude_content_from_paint(
             hdc,
