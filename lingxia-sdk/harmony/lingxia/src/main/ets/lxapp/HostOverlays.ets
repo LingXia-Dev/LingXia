@@ -10,6 +10,8 @@ class HostOverlayElement {
   press: (() => void) | null = null;
   scope: string = 'window';
   selected: () => boolean = () => false;
+  /** Where it is now, in window vp; null keeps the last area. */
+  measure: (() => number[] | null) | null = null;
 }
 
 /** The wire shape Rust reads. */
@@ -55,7 +57,8 @@ export class HostOverlays {
    * arrives for it.
    */
   static place(source: string, id: string, label: () => string, role: string, area: Area,
-    press: (() => void) | null = null, scope: string = 'window', selected: () => boolean = () => false): void {
+    press: (() => void) | null = null, scope: string = 'window', selected: () => boolean = () => false,
+    measure: (() => number[] | null) | null = null): void {
     const element = new HostOverlayElement();
     element.source = source;
     element.key = `${source}:${id}`;
@@ -68,6 +71,7 @@ export class HostOverlays {
     element.press = press;
     element.scope = scope;
     element.selected = selected;
+    element.measure = measure;
     HostOverlays.elements.set(element.key, element);
     HostOverlays.report();
   }
@@ -129,7 +133,7 @@ export class HostOverlays {
         out.key = element.key;
         out.label = element.label();
         out.role = element.role;
-        out.bounds = element.bounds;
+        out.bounds = element.measure?.() ?? element.bounds;
         out.scope = element.scope;
         out.selected = element.selected();
         return out;

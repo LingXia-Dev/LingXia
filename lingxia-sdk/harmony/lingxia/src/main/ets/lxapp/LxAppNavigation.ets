@@ -6,6 +6,7 @@ import { LxLog } from '../app/LxLog';
 import { Lingxia } from '../app/Lingxia';
 import { LxApp } from './LxApp';
 import { LxAppContainer, RunOnFrame } from './LxAppContainer';
+import { HostOverlays } from './HostOverlays';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
@@ -1139,13 +1140,20 @@ export struct LxAppNavigation {
     this.reportSheetPresented(index);
   }
 
-  /** Runs `run` once the state set this frame has laid out. */
-  private afterLayout(run: () => void): void {
+  /**
+   * Runs `run` once the state set this frame has laid out, after re-measuring the chrome
+   * automation reads: a sheet moving carries its capsule along without an area change.
+   */
+  private afterLayout(run: () => void = () => {}): void {
+    const finish = (): void => {
+      HostOverlays.refresh();
+      run();
+    };
     try {
       const ui = this.getUIContext();
-      ui.postFrameCallback(new RunOnFrame(() => ui.postFrameCallback(new RunOnFrame(run))));
+      ui.postFrameCallback(new RunOnFrame(() => ui.postFrameCallback(new RunOnFrame(finish))));
     } catch (_) {
-      run();
+      finish();
     }
   }
 
@@ -1295,6 +1303,7 @@ export struct LxAppNavigation {
       this.setSheetHeightOverride(index, -1);
       this.setDrag(index, 0);
       this.setSheetMoving(index, false);
+      this.afterLayout();
     });
   }
 

@@ -3,6 +3,8 @@
  */
 
 import { noteCapsuleFrame } from './capsuleGeometry';
+import { HostOverlays } from './HostOverlays';
+import { localizedString } from '../app/DisplayLanguageResources';
 
 // Capsule button constants
 const CAPSULE_BUTTON_TOTAL_WIDTH = 84.5;
@@ -26,6 +28,9 @@ const CAPSULE_BUTTON_BORDER_RADIUS = 16;
 const CAPSULE_BUTTON_BORDER_WIDTH = 0.5;
 const CAPSULE_BUTTON_Z_INDEX = 9999;
 const CAPSULE_TRAILING_MARGIN = 12;
+let capsuleSerial: number = 0;
+/** The standalone capsule's shift from the right edge; a translate, so window offsets leave it out. */
+const STANDALONE_SHIFT_X = -(CAPSULE_BUTTON_TOTAL_WIDTH + CAPSULE_TRAILING_MARGIN);
 /** The standalone capsule and its button row, for the container's bar copy. */
 export const CAPSULE_ID = 'lx-capsule';
 export const CAPSULE_ROW_ID = 'lx-capsule-row';
@@ -188,6 +193,53 @@ export struct CapsuleButton {
   /** A modal top layer is open: the page draws this capsule, dimmed, in its bar copy; this one
    *  stays in place, invisible, to take taps. */
   @Prop underTopLayer: boolean = false
+  /** Its container is out of sight: automation reads none of its buttons. */
+  @Prop @Watch('chromeChanged') hidden: boolean = false
+  /** The buttons as automation reads them: `capsule` chrome a window tap presses. */
+  private chromeSource: string = ''
+
+  aboutToAppear(): void {
+    this.chromeSource = `capsule-${++capsuleSerial}`;
+    this.chromeChanged();
+  }
+
+  aboutToDisappear(): void {
+    HostOverlays.drop(this.chromeSource);
+  }
+
+  chromeChanged(): void {
+    if (this.hidden) {
+      HostOverlays.hide(this.chromeSource);
+    } else {
+      HostOverlays.show(this.chromeSource);
+    }
+  }
+
+  /** Button `id`'s rect in window vp now: an ancestor moving (a sheet rising) sends no area, and
+   *  the window offset leaves out the standalone capsule's translate. */
+  private measure(id: string): number[] | null {
+    try {
+      const ui = this.getUIContext();
+      const rect = ui.getComponentUtils().getRectangleById(`${this.chromeSource}-${id}`);
+      const shift = this.standalone ? STANDALONE_SHIFT_X : 0;
+      return [ui.px2vp(rect.windowOffset.x) + shift, ui.px2vp(rect.windowOffset.y),
+        ui.px2vp(rect.size.width), ui.px2vp(rect.size.height)];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  private pressMore(): void {
+    if (this.onMorePressed) {
+      this.onMorePressed()
+    }
+  }
+
+  private pressClose(): void {
+    if (this.onClosePressed) {
+      this.onClosePressed()
+    }
+  }
 
   build() {
     if (this.standalone) {
@@ -208,7 +260,7 @@ export struct CapsuleButton {
     .id(CAPSULE_ID)
     .opacity(this.underTopLayer ? 0 : 1)
     .position({ x: '100%', y: calculateCapsuleTop(this.statusBarHeight) })
-    .translate({ x: -(CAPSULE_BUTTON_TOTAL_WIDTH + CAPSULE_TRAILING_MARGIN), y: 0 })
+    .translate({ x: STANDALONE_SHIFT_X, y: 0 })
     .width(CAPSULE_BUTTON_TOTAL_WIDTH)
     .height(CAPSULE_BUTTON_HEIGHT)
     .zIndex(CAPSULE_BUTTON_Z_INDEX)
@@ -242,11 +294,11 @@ export struct CapsuleButton {
       .onTouch((event: TouchEvent) => {
         this.morePressed = event.type === TouchType.Down
       })
-      .onClick(() => {
-        if (this.onMorePressed) {
-          this.onMorePressed()
-        }
-      })
+      .onClick(() => this.pressMore())
+      .id(`${this.chromeSource}-more`)
+      .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'more',
+        (): string => localizedString(getContext(this).resourceManager, 'lx_capsule_more'), 'button', area,
+        (): void => this.pressMore(), 'capsule', () => false, (): number[] | null => this.measure('more')))
 
       Column()
         .width(CAPSULE_BUTTON_DIVIDER_WIDTH)
@@ -263,11 +315,11 @@ export struct CapsuleButton {
       .onTouch((event: TouchEvent) => {
         this.closePressed = event.type === TouchType.Down
       })
-      .onClick(() => {
-        if (this.onClosePressed) {
-          this.onClosePressed()
-        }
-      })
+      .onClick(() => this.pressClose())
+      .id(`${this.chromeSource}-close`)
+      .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'close',
+        (): string => localizedString(getContext(this).resourceManager, 'lx_common_close'), 'button', area,
+        (): void => this.pressClose(), 'capsule', () => false, (): number[] | null => this.measure('close')))
     }
     .padding({
       left: CAPSULE_BUTTON_EDGE_PADDING,

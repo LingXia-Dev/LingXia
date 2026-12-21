@@ -979,7 +979,8 @@ export struct LxAppContainer {
                   capsuleDividerColor: this.capsuleColors().divider,
                   capsuleInteractionColor: this.capsuleColors().interaction,
                   onMorePressed: () => this.handleCapsuleMore(),
-                  onClosePressed: () => this.handleCapsuleClose()
+                  onClosePressed: () => this.handleCapsuleClose(),
+                  hidden: this.hidden
                 })
               }
               // Show NavigationBar only when needed
@@ -1019,7 +1020,8 @@ export struct LxAppContainer {
               capsuleDividerColor: this.capsuleColors().divider,
               capsuleInteractionColor: this.capsuleColors().interaction,
               onMorePressed: () => this.handleCapsuleMore(),
-              onClosePressed: () => this.handleCapsuleClose()
+              onClosePressed: () => this.handleCapsuleClose(),
+              hidden: this.hidden
             })
           }
         }
