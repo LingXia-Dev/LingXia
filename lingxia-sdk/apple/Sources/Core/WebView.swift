@@ -44,6 +44,9 @@ extension WKWebView {
         objc_getAssociatedObject(self, &Self.pageWebTagKey) as? String
     }
 
+    /// The page's webtag for automation's hit test; empty for a WebView of no page.
+    @objc var automationWebTag: String { pageWebTag ?? "" }
+
     @MainActor
     fileprivate func bindPageWebTag(pageInstanceId: String) {
         let bound = objc_getAssociatedObject(

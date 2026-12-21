@@ -323,8 +323,16 @@ mod mac {
                 GestureTarget::Window { window_id } => {
                     let number =
                         parse_window_id(window_id.as_deref()).map_err(|e| e.to_string())?;
-                    let window = resolve_window(app, number)
+                    let mut window = resolve_window(app, number)
                         .ok_or_else(|| "no NSWindow available for gesture input".to_string())?;
+                    // An overlay a dialog made key is not the app's window: its parent is.
+                    while number.is_none() {
+                        let parent: *mut AnyObject = msg_send![window, parentWindow];
+                        if parent.is_null() {
+                            break;
+                        }
+                        window = parent;
+                    }
                     (window, None)
                 }
                 GestureTarget::Page { view, .. } => {
@@ -480,28 +488,73 @@ mod mac {
     ) -> (*mut AnyObject, objc2_foundation::NSPoint) {
         use objc2_foundation::{NSPoint, NSRect};
         unsafe {
-            let children: *mut AnyObject = msg_send![window, childWindows];
-            if children.is_null() {
-                return (window, location);
-            }
             let screen: NSPoint = msg_send![window, convertPointToScreen: location];
-            let count: usize = msg_send![children, count];
-            // Children added later are ordered above.
-            for index in (0..count).rev() {
-                let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
-                let visible: bool = msg_send![child, isVisible];
+            for child in child_windows_front_first(window) {
                 let ignores: bool = msg_send![child, ignoresMouseEvents];
                 let frame: NSRect = msg_send![child, frame];
                 let inside = screen.x >= frame.origin.x
                     && screen.y >= frame.origin.y
                     && screen.x < frame.origin.x + frame.size.width
                     && screen.y < frame.origin.y + frame.size.height;
-                if visible && !ignores && inside {
+                if !ignores && inside {
                     let local: NSPoint = msg_send![child, convertPointFromScreen: screen];
                     return (child, local);
                 }
             }
             (window, location)
+        }
+    }
+
+    fn is_web_view(view: *mut AnyObject) -> bool {
+        match objc2::runtime::AnyClass::get(c"WKWebView") {
+            Some(class) => unsafe { msg_send![view, isKindOfClass: class] },
+            None => false,
+        }
+    }
+
+    /// The lxapp page a WebView shows, from the tag the SDK binds it with.
+    unsafe fn web_view_page(view: *mut AnyObject) -> crate::traits::gesture::Receiver {
+        use crate::traits::gesture::Receiver;
+        let selector = objc2::sel!(automationWebTag);
+        let tagged: bool = unsafe { msg_send![view, respondsToSelector: selector] };
+        let tag = if tagged {
+            objc_text(unsafe { msg_send![view, automationWebTag] })
+        } else {
+            String::new()
+        };
+        let tag = lingxia_surface::WebTag::from(tag.as_str());
+        match tag.page_instance_id() {
+            Some(instance) if !tag.key().is_empty() => Receiver::Page {
+                page_instance_id: instance.to_owned(),
+                app_id: tag.extract_parts().0,
+                label: "WebView page".into(),
+            },
+            _ => Receiver::Other {
+                label: "a WebView of no page".into(),
+            },
+        }
+    }
+
+    /// `window`'s visible child windows, front first.
+    unsafe fn child_windows_front_first(window: *mut AnyObject) -> Vec<*mut AnyObject> {
+        unsafe {
+            let children: *mut AnyObject = msg_send![window, childWindows];
+            if children.is_null() {
+                return Vec::new();
+            }
+            let count: usize = msg_send![children, count];
+            let mut visible: Vec<(isize, *mut AnyObject)> = (0..count)
+                .filter_map(|index| {
+                    let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
+                    let shown: bool = msg_send![child, isVisible];
+                    let order: isize = msg_send![child, orderedIndex];
+                    shown.then_some((order, child))
+                })
+                .collect();
+            // `childWindows` keeps the order they were added in; the window list's order is
+            // what the screen shows, 0 the front-most.
+            visible.sort_by_key(|(order, _)| *order);
+            visible.into_iter().map(|(_, child)| child).collect()
         }
     }
 
@@ -616,13 +669,10 @@ mod mac {
                         local,
                     );
                 }
-                if name.contains("WKWebView") {
-                    return (
-                        Receiver::Other {
-                            label: "WebView page".into(),
-                        },
-                        None,
-                    );
+                if is_web_view(view) {
+                    // A WebView page has no frame to place the point in: its page alone is
+                    // the answer.
+                    return (web_view_page(view), None);
                 }
                 view = msg_send![view, superview];
             }
@@ -672,18 +722,9 @@ mod mac {
         on_main(move || unsafe {
             let (number, _, _, _) = resolve(&target)?;
             let (window, content) = content_view_of(number)?;
-            let children: *mut AnyObject = msg_send![window, childWindows];
-            let count: usize = if children.is_null() {
-                0
-            } else {
-                msg_send![children, count]
-            };
-            // Children added later are ordered above.
-            let layer = (0..count).rev().find_map(|index| {
-                let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
-                let visible: bool = msg_send![child, isVisible];
-                (visible && objc_class(child).ends_with("GpuOverlayWindow")).then_some(child)
-            });
+            let layer = child_windows_front_first(window)
+                .into_iter()
+                .find(|child| objc_class(*child).ends_with("GpuOverlayWindow"));
             let layer = layer.ok_or_else(|| "no feedback layer shows over this window".to_string())?;
             let frame: NSRect = msg_send![layer, frame];
             let top_left = NSPoint {

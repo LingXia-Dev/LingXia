@@ -520,12 +520,27 @@ fn receiver_of(
         );
     }
     if class.starts_with("Chrome_WidgetWin") || class == "LingXiaWebViewSurface" {
-        return (
-            Receiver::Other {
-                label: "WebView page".into(),
-            },
-            None,
-        );
+        // A WebView page has no frame to place the point in: its page alone is the answer.
+        let page = webview_page_of(child).and_then(|tag| {
+            let instance = tag.page_instance_id()?.to_owned();
+            Some((tag.extract_parts().0, instance))
+        });
+        return match page {
+            Some((app_id, page_instance_id)) => (
+                Receiver::Page {
+                    app_id,
+                    page_instance_id,
+                    label: "WebView page".into(),
+                },
+                None,
+            ),
+            None => (
+                Receiver::Other {
+                    label: "a WebView of no page".into(),
+                },
+                None,
+            ),
+        };
     }
     if class == "#32770" || class_of(HWND(base as *mut _)) == "#32770" {
         return (
@@ -566,6 +581,30 @@ fn feedback_popup(host: isize) -> Option<HWND> {
         let _ = EnumWindows(Some(visit), LPARAM(&mut found as *mut _ as isize));
     }
     found.1
+}
+
+/// The page whose WebView window holds `window` (a WebView2 child, or the page's own window).
+fn webview_page_of(window: HWND) -> Option<lingxia_surface::WebTag> {
+    use windows::Win32::UI::WindowsAndMessaging::GetParent;
+    let pages: Vec<(lingxia_surface::WebTag, isize)> =
+        lingxia_webview::platform::windows::list_content_webtags()
+            .into_iter()
+            .filter_map(|tag| {
+                let handler = lingxia_webview::platform::windows::find_webview_handler(&tag)?;
+                Some((tag, handler.native_view().window))
+            })
+            .collect();
+    let mut current = window;
+    for _ in 0..16 {
+        let mut holding = pages.iter().filter(|(_, page)| *page == current.0 as isize);
+        if let Some((tag, _)) = holding.next() {
+            // A parent several pages share names none of them.
+            return holding.next().is_none().then(|| tag.clone());
+        }
+        // SAFETY: reads a live window's parent.
+        current = unsafe { GetParent(current) }.ok()?;
+    }
+    None
 }
 
 /// Whether a page registers `window` as its content window.
