@@ -71,7 +71,7 @@ internal object LxAppBrowser {
     private var startPage: StartPage? = null
     private var startMounted = false
     private var startPresented = false
-    /** None is declared, or making one failed: a tab at its start shows its blank WebView. */
+    /** None is declared, or making one failed during this showing: the tab shows its blank WebView. */
     private var startUnavailable = false
     private var startViewWaits = 0
     private var startViewWaitPending = false
@@ -162,7 +162,8 @@ internal object LxAppBrowser {
         closeOverflowMenu()
         closeTabSwitcher()
         startChromeRefreshLoop()
-        // Made before the first New Tab, so it opens drawn.
+        // Made before the first New Tab, so it opens drawn; a failure is retried once per showing.
+        startUnavailable = false
         liveStartPage()
         beginAttachActiveTab(activity, initialUrl.trim())
         return true
@@ -815,7 +816,6 @@ internal object LxAppBrowser {
             return
         }
         val raw = addressField?.text?.toString().orEmpty()
-        hideKeyboard(activity, addressField)
         val submitted = runCatching {
             org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeWebView?.url.orEmpty(), activeTabId.orEmpty()))
         }.getOrNull()
@@ -826,6 +826,7 @@ internal object LxAppBrowser {
             markActiveTabInteracted()
             return
         }
+        hideKeyboard(activity, addressField)
         addressField?.clearFocus()
         val targetUrl = when (submitted?.optString("action")) {
             "navigate" -> submitted.optString("url").takeIf { it.isNotEmpty() }
