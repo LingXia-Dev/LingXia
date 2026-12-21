@@ -258,6 +258,27 @@ declare module 'liblingxia.so' {
    */
   export function browserTabIsAside(tabId: string): boolean;
 
+  /** The user's New Tab: the start page over it is owed focus. Null on failure. */
+  export function openUserNewBrowserTab(appid: string, sessionId: number): string | null;
+
+  /** Whether the tab is at its start, where the start page shows over it. */
+  export function browserTabAtStart(tabId: string): boolean;
+
+  /** True once after the user's New Tab: the start page takes focus. */
+  export function browserTakeStartFocus(tabId: string): boolean;
+
+  /** The address field took focus; a later start-page focus claim is refused. */
+  export function browserAddressBarFocused(): void;
+
+  /** A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath, webTag}`, or null. */
+  export function createBrowserStartPage(): string | null;
+
+  /** The start page's title; empty once the instance is gone. */
+  export function browserStartPageTitle(appid: string, pageInstanceId: string): string;
+
+  /** Whether the start page instance still lives; untitled is still alive. */
+  export function browserStartPageAlive(appid: string, pageInstanceId: string): boolean;
+
   /**
    * Run a side panel command on the lxapp's window graph: `focus` (arg: child id),
    * `collapse` / `restore` / `maximize` / `unmaximize` (arg: slot kind), `unregister`.
