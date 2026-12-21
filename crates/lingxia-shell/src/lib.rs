@@ -17,12 +17,15 @@ mod surface_menu;
 
 pub use error::{ShellError, ShellResult};
 pub use manager::{ShellManager, ShellSnapshot};
-pub use pin::{MAX_SHELL_PINS, PinCollection, PinMutation, ShellPin, ShellPinTarget};
+pub use pin::{
+    MAX_SHELL_PINS, PinCollection, PinMutation, ShellPin, ShellPinTarget, normalize_site_url,
+};
 pub use runtime::{
-    ShellHost, SidebarActionIntent, activate_sidebar_action, apply_current_pins,
-    apply_current_sidebar_actions, initialize, is_pinned, manager, pins, reorder_pins,
-    resolved_sidebar_actions, set_pinned, set_sidebar_chrome, set_window_frame, sidebar_chrome,
-    window_frame,
+    ShellHost, SidebarActionIntent, activate_sidebar_action, add_pins_change_listener,
+    apply_current_pins, apply_current_sidebar_actions, initialize, is_pinned, is_site_url_pinned,
+    manager, pin_site, pins, reorder_pins, resolved_sidebar_actions, set_pinned,
+    set_sidebar_chrome, set_window_frame, sidebar_chrome, site_pin_for_id, site_pin_for_url,
+    unpin_site_id, unpin_site_url, update_site_pin, window_frame,
 };
 pub use sidebar_action::{
     MAX_HEADER_SIDEBAR_ACTIONS, MAX_SIDEBAR_ACTION_VALUES, ResolvedShellSidebarAction,

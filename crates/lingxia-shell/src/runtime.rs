@@ -115,49 +115,193 @@ pub fn is_pinned(target: &ShellPinTarget) -> ShellResult<bool> {
     Ok(manager()?.snapshot().pins.is_pinned(target))
 }
 
-pub fn set_pinned(target: ShellPinTarget, pinned: bool) -> ShellResult<crate::PinMutation> {
-    let _mutation = pin_mutation_lock()
+pub fn is_site_url_pinned(url: &str) -> ShellResult<bool> {
+    Ok(manager()?.snapshot().pins.is_site_url_pinned(url))
+}
+
+pub fn site_pin_for_id(id: &str) -> ShellResult<Option<ShellPin>> {
+    Ok(manager()?.snapshot().pins.site_by_id(id).cloned())
+}
+
+pub fn site_pin_for_url(url: &str) -> ShellResult<Option<ShellPin>> {
+    Ok(manager()?.snapshot().pins.site_by_url(url).cloned())
+}
+
+type PinsChangeListener = Arc<dyn Fn() + Send + Sync>;
+
+fn pins_change_listeners() -> &'static Mutex<Vec<PinsChangeListener>> {
+    static LISTENERS: OnceLock<Mutex<Vec<PinsChangeListener>>> = OnceLock::new();
+    LISTENERS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+pub fn add_pins_change_listener(listener: PinsChangeListener) {
+    pins_change_listeners()
         .lock()
-        .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
-    with_active(|active| {
-        let previous = active.manager.snapshot().pins;
-        let (mutation, snapshot) = if pinned {
-            active.manager.pin(target)?
-        } else {
-            active.manager.unpin(&target)?
-        };
-        if mutation == crate::PinMutation::Changed
-            && let Err(error) = active.host.apply_pins(&snapshot.pins.items)
-        {
-            let _ = active.manager.commit_pins(&snapshot.pins, previous.clone());
-            let _ = active.host.apply_pins(&previous.items);
-            return Err(error);
-        }
-        Ok(mutation)
-    })
+        .unwrap_or_else(|error| error.into_inner())
+        .push(listener);
+}
+
+fn notify_pins_changed() {
+    let listeners: Vec<PinsChangeListener> = pins_change_listeners()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    for listener in listeners {
+        listener();
+    }
+}
+
+pub fn set_pinned(target: ShellPinTarget, pinned: bool) -> ShellResult<crate::PinMutation> {
+    let mutation = {
+        let _mutation = pin_mutation_lock()
+            .lock()
+            .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
+        with_active(|active| {
+            let previous = active.manager.snapshot().pins;
+            let (mutation, snapshot) = if pinned {
+                active.manager.pin(target)?
+            } else {
+                active.manager.unpin(&target)?
+            };
+            if mutation == crate::PinMutation::Changed
+                && let Err(error) = active.host.apply_pins(&snapshot.pins.items)
+            {
+                let _ = active.manager.commit_pins(&snapshot.pins, previous.clone());
+                let _ = active.host.apply_pins(&previous.items);
+                return Err(error);
+            }
+            Ok(mutation)
+        })?
+    };
+    if mutation == crate::PinMutation::Changed {
+        notify_pins_changed();
+    }
+    Ok(mutation)
+}
+
+pub fn pin_site(url: &str, title: Option<&str>) -> ShellResult<(ShellPin, crate::PinMutation)> {
+    let (pin, mutation) = {
+        let _mutation = pin_mutation_lock()
+            .lock()
+            .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
+        with_active(|active| {
+            let previous = active.manager.snapshot().pins;
+            let (pin, mutation, snapshot) = active.manager.pin_site(url, title)?;
+            if mutation == crate::PinMutation::Changed
+                && let Err(error) = active.host.apply_pins(&snapshot.pins.items)
+            {
+                let _ = active.manager.commit_pins(&snapshot.pins, previous.clone());
+                let _ = active.host.apply_pins(&previous.items);
+                return Err(error);
+            }
+            Ok((pin, mutation))
+        })?
+    };
+    if mutation == crate::PinMutation::Changed {
+        notify_pins_changed();
+    }
+    Ok((pin, mutation))
+}
+
+pub fn update_site_pin(id: &str, title: &str) -> ShellResult<(ShellPin, crate::PinMutation)> {
+    let (pin, mutation) = {
+        let _mutation = pin_mutation_lock()
+            .lock()
+            .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
+        with_active(|active| {
+            let previous = active.manager.snapshot().pins;
+            let (pin, mutation, snapshot) = active.manager.update_site_title(id, title)?;
+            if mutation == crate::PinMutation::Changed
+                && let Err(error) = active.host.apply_pins(&snapshot.pins.items)
+            {
+                let _ = active.manager.commit_pins(&snapshot.pins, previous.clone());
+                let _ = active.host.apply_pins(&previous.items);
+                return Err(error);
+            }
+            Ok((pin, mutation))
+        })?
+    };
+    if mutation == crate::PinMutation::Changed {
+        notify_pins_changed();
+    }
+    Ok((pin, mutation))
+}
+
+pub fn unpin_site_id(id: &str) -> ShellResult<crate::PinMutation> {
+    let mutation = {
+        let _mutation = pin_mutation_lock()
+            .lock()
+            .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
+        with_active(|active| {
+            let previous = active.manager.snapshot().pins;
+            let (mutation, snapshot) = active.manager.unpin_site_id(id)?;
+            if mutation == crate::PinMutation::Changed
+                && let Err(error) = active.host.apply_pins(&snapshot.pins.items)
+            {
+                let _ = active.manager.commit_pins(&snapshot.pins, previous.clone());
+                let _ = active.host.apply_pins(&previous.items);
+                return Err(error);
+            }
+            Ok(mutation)
+        })?
+    };
+    if mutation == crate::PinMutation::Changed {
+        notify_pins_changed();
+    }
+    Ok(mutation)
+}
+
+pub fn unpin_site_url(url: &str) -> ShellResult<crate::PinMutation> {
+    let mutation = {
+        let _mutation = pin_mutation_lock()
+            .lock()
+            .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
+        with_active(|active| {
+            let previous = active.manager.snapshot().pins;
+            let (mutation, snapshot) = active.manager.unpin_site_url(url)?;
+            if mutation == crate::PinMutation::Changed
+                && let Err(error) = active.host.apply_pins(&snapshot.pins.items)
+            {
+                let _ = active.manager.commit_pins(&snapshot.pins, previous.clone());
+                let _ = active.host.apply_pins(&previous.items);
+                return Err(error);
+            }
+            Ok(mutation)
+        })?
+    };
+    if mutation == crate::PinMutation::Changed {
+        notify_pins_changed();
+    }
+    Ok(mutation)
 }
 
 pub fn reorder_pins(items: Vec<ShellPin>) -> ShellResult<crate::PinMutation> {
-    let _mutation = pin_mutation_lock()
-        .lock()
-        .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
-    with_active(|active| {
-        let previous = active.manager.snapshot().pins;
-        let mut next = previous.clone();
-        let mutation = next.reorder(items)?;
-        if mutation == crate::PinMutation::Unchanged {
-            return Ok(mutation);
-        }
-        let snapshot = active.manager.commit_pins(&previous, next)?;
-        if let Err(error) = active.host.apply_pins(&snapshot.pins.items) {
-            active
-                .manager
-                .commit_pins(&snapshot.pins, previous.clone())?;
-            let _ = active.host.apply_pins(&previous.items);
-            return Err(error);
-        }
-        Ok(mutation)
-    })
+    let mutation = {
+        let _mutation = pin_mutation_lock()
+            .lock()
+            .map_err(|_| ShellError::Host("shell Pin mutation state is poisoned".to_string()))?;
+        with_active(|active| {
+            let previous = active.manager.snapshot().pins;
+            let mut next = previous.clone();
+            let mutation = next.reorder(items)?;
+            if mutation == crate::PinMutation::Unchanged {
+                return Ok(mutation);
+            }
+            let snapshot = active.manager.commit_pins(&previous, next)?;
+            if let Err(error) = active.host.apply_pins(&snapshot.pins.items) {
+                active
+                    .manager
+                    .commit_pins(&snapshot.pins, previous.clone())?;
+                let _ = active.host.apply_pins(&previous.items);
+                return Err(error);
+            }
+            Ok(mutation)
+        })?
+    };
+    if mutation == crate::PinMutation::Changed {
+        notify_pins_changed();
+    }
+    Ok(mutation)
 }
 
 fn pin_mutation_lock() -> &'static Mutex<()> {
@@ -469,8 +613,10 @@ mod tests {
                     key: format!("app.{index}"),
                 }
             } else {
-                ShellPinTarget::Bookmark {
-                    key: format!("bookmark-{index}"),
+                ShellPinTarget::Site {
+                    id: format!("site-{index}"),
+                    url: format!("https://site-{index}.example.com"),
+                    title: format!("Site {index}"),
                 }
             };
             set_pinned(target, true).unwrap();
@@ -499,7 +645,15 @@ mod tests {
         let host = Arc::new(TestHost::default());
         initialize(dir.path(), host.clone()).unwrap();
         set_pinned(ShellPinTarget::Lxapp { key: "chat".into() }, true).unwrap();
-        set_pinned(ShellPinTarget::Bookmark { key: "site".into() }, true).unwrap();
+        set_pinned(
+            ShellPinTarget::Site {
+                id: "site".into(),
+                url: "https://example.com".into(),
+                title: "Example".into(),
+            },
+            true,
+        )
+        .unwrap();
         let original = pins().unwrap();
         let reversed: Vec<_> = original.iter().rev().cloned().collect();
         reorder_pins(reversed.clone()).unwrap();

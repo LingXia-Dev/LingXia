@@ -572,9 +572,13 @@ export type AutomationShellPin =
   }
   | {
     /** A website shortcut opened/focused as a main browser tab. */
-    kind: 'bookmark';
-    /** Persisted bookmark id. */
-    key: string;
+    kind: 'site';
+    /** Stable site Pin id. */
+    id: string;
+    /** Target http/https URL. */
+    url: string;
+    /** Display title shown in tooltips and accessibility labels. */
+    title: string;
   };
 
 /** One Pin and whether it should be kept. */

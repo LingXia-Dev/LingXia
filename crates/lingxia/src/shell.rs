@@ -183,8 +183,10 @@ mod tests {
             ShellPin(ShellPinTarget::Lxapp {
                 key: "chat".to_string(),
             }),
-            ShellPin(ShellPinTarget::Bookmark {
-                key: "bookmark".to_string(),
+            ShellPin(ShellPinTarget::Site {
+                id: "site".to_string(),
+                url: "https://example.com".to_string(),
+                title: "Example".to_string(),
             }),
         ];
 

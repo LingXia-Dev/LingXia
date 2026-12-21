@@ -17,22 +17,51 @@ impl JSShellDriver {
 #[derive(FromJSObject)]
 struct PinInput {
     kind: String,
-    key: String,
+    key: Option<String>,
+    id: Option<String>,
+    url: Option<String>,
+    title: Option<String>,
 }
 
 #[derive(FromJSObject)]
 struct SetPinOptions {
     kind: String,
-    key: String,
+    key: Option<String>,
+    id: Option<String>,
+    url: Option<String>,
+    title: Option<String>,
     pinned: bool,
 }
 
-fn pin_target(kind: &str, key: String) -> JSResult<ShellPinTarget> {
+fn pin_target(
+    kind: &str,
+    key: Option<String>,
+    id: Option<String>,
+    url: Option<String>,
+    title: Option<String>,
+) -> JSResult<ShellPinTarget> {
     match kind.trim().to_ascii_lowercase().as_str() {
-        "lxapp" => Ok(ShellPinTarget::Lxapp { key }),
-        "bookmark" => Ok(ShellPinTarget::Bookmark { key }),
+        "lxapp" => {
+            let key = key.ok_or_else(|| {
+                crate::error::invalid_arg("lxapp shell Pin requires a non-empty 'key'")
+            })?;
+            Ok(ShellPinTarget::Lxapp { key })
+        }
+        "site" => {
+            let id = id.ok_or_else(|| {
+                crate::error::invalid_arg("site shell Pin requires a non-empty 'id'")
+            })?;
+            let url = url.ok_or_else(|| {
+                crate::error::invalid_arg("site shell Pin requires a non-empty 'url'")
+            })?;
+            Ok(ShellPinTarget::Site {
+                id,
+                url,
+                title: title.unwrap_or_default(),
+            })
+        }
         other => Err(crate::error::invalid_arg(format!(
-            "unknown shell Pin kind '{other}' (expected lxapp | bookmark)"
+            "unknown shell Pin kind '{other}' (expected lxapp | site)"
         ))),
     }
 }
@@ -91,7 +120,10 @@ impl JSShellDriver {
         require_host_context(&ctx)?;
         let items = items
             .into_iter()
-            .map(|item| pin_target(&item.kind, item.key).map(lingxia_shell::ShellPin))
+            .map(|item| {
+                pin_target(&item.kind, item.key, item.id, item.url, item.title)
+                    .map(lingxia_shell::ShellPin)
+            })
             .collect::<JSResult<Vec<_>>>()?;
         lingxia_shell::reorder_pins(items).map_err(shell_err)?;
         pins_to_js(&ctx)
@@ -103,7 +135,13 @@ impl JSShellDriver {
     #[js_method(rename = "setPin")]
     async fn set_pin(&self, ctx: JSContext, options: SetPinOptions) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
-        let target = pin_target(&options.kind, options.key)?;
+        let target = pin_target(
+            &options.kind,
+            options.key,
+            options.id,
+            options.url,
+            options.title,
+        )?;
         lingxia_shell::set_pinned(target, options.pinned).map_err(shell_err)?;
         pins_to_js(&ctx)
     }
@@ -116,9 +154,9 @@ mod tests {
     #[test]
     fn pin_kind_is_explicit_and_case_insensitive() {
         assert!(matches!(
-            pin_target("LxApp", "chat".to_string()).unwrap(),
+            pin_target("LxApp", Some("chat".to_string()), None, None, None).unwrap(),
             lingxia_shell::ShellPinTarget::Lxapp { key } if key == "chat"
         ));
-        assert!(pin_target("surface", "chat".to_string()).is_err());
+        assert!(pin_target("surface", Some("chat".to_string()), None, None, None).is_err());
     }
 }

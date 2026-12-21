@@ -89,14 +89,8 @@ fn is_web_url(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
-#[cfg(feature = "browser-shell")]
 fn url_is_pinned(url: &str) -> bool {
-    is_web_url(url) && lingxia_browser_shell::pinned_bookmark_for_url(url).is_some()
-}
-
-#[cfg(not(feature = "browser-shell"))]
-fn url_is_pinned(_url: &str) -> bool {
-    false
+    is_web_url(url) && lingxia_shell::is_site_url_pinned(url).unwrap_or(false)
 }
 
 #[cfg(test)]

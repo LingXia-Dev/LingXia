@@ -18,16 +18,20 @@ impl ShellStore {
     }
 
     pub fn load_pins(&self) -> ShellResult<PinCollection> {
-        let Some(value) = self.load_optional::<PinCollection>(PIN_STORE_FILE)? else {
+        let Some(raw_value) = self.load_optional::<serde_json::Value>(PIN_STORE_FILE)? else {
             return Ok(PinCollection::default());
         };
+        let value: PinCollection = serde_json::from_value(raw_value)
+            .map_err(|error| ShellError::InvalidState(format!("{PIN_STORE_FILE}: {error}")))?;
         value.restore()
     }
 
     pub(crate) fn load_pins_recovering(&self) -> PinCollection {
         match self.load_pins() {
             Ok(pins) => pins,
-            Err(_) => {
+            Err(error) => {
+                // A store of another version is not read: the sidebar starts with no Pins.
+                log::warn!("[Shell] {PIN_STORE_FILE} not loaded, starting empty: {error}");
                 let _ = self.quarantine(PIN_STORE_FILE);
                 PinCollection::default()
             }
@@ -169,8 +173,10 @@ mod tests {
             key: "app.chat".to_string(),
         })
         .unwrap();
-        pins.pin(ShellPinTarget::Bookmark {
-            key: "bookmark-a".to_string(),
+        pins.pin(ShellPinTarget::Site {
+            id: "site-a".to_string(),
+            url: "https://example.com".to_string(),
+            title: "Example".to_string(),
         })
         .unwrap();
         store.save_pins(&pins).unwrap();
@@ -213,7 +219,7 @@ mod tests {
     #[test]
     fn invalid_pin_store_is_quarantined_without_blocking_manager_open() {
         let overflow = serde_json::json!({
-            "version": 1,
+            "version": 2,
             "items": (0..=crate::MAX_SHELL_PINS)
                 .map(|index| serde_json::json!({ "kind": "lxapp", "key": format!("app.{index}") }))
                 .collect::<Vec<_>>()
@@ -221,8 +227,10 @@ mod tests {
         .to_string();
         for invalid in [
             "{".to_string(),
-            r#"{"version":2,"items":[]}"#.to_string(),
-            r#"{"version":1,"items":[{"kind":"lxapp","key":"chat"},{"kind":"lxapp","key":"chat"}]}"#.to_string(),
+            r#"{"version":3,"items":[]}"#.to_string(),
+            r#"{"version":1,"items":[{"kind":"lxapp","key":"chat"},{"kind":"bookmark","id":"b1"}]}"#.to_string(),
+            r#"{"version":1,"items":[{"kind":"lxapp","key":"chat"}]}"#.to_string(),
+            r#"{"version":2,"items":[{"kind":"lxapp","key":"chat"},{"kind":"lxapp","key":"chat"}]}"#.to_string(),
             overflow,
         ] {
             let dir = tempfile::tempdir().unwrap();
@@ -249,7 +257,7 @@ mod tests {
         let backup = path.with_extension("json.bak");
         fs::write(
             &backup,
-            r#"{"version":1,"items":[{"kind":"lxapp","key":"chat"}]}"#,
+            r#"{"version":2,"items":[{"kind":"lxapp","key":"chat"}]}"#,
         )
         .unwrap();
 
