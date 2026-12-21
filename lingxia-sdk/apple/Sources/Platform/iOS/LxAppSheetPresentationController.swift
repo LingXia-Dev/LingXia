@@ -41,6 +41,9 @@ internal enum LxAppSheetMetrics {
     }
 }
 
+/// The area a sheet dims behind it; automation finds it by its class name, as it finds UIKit's.
+final class LxSheetDimmingView: UIView {}
+
 /// Edge-attached bottom sheet for `LxAppSheetViewController`. UIKit's sheet floats inset
 /// from the screen edges at partial detents since iOS 26, with no opt-out.
 @MainActor
@@ -49,7 +52,7 @@ internal final class LxAppSheetPresentationController: UIPresentationController,
 {
     private typealias M = LxAppSheetMetrics
 
-    private let dimmingView = UIView()
+    private let dimmingView = LxSheetDimmingView()
     private let grabber = LxAppSheetGrabber()
     private var pan: UIPanGestureRecognizer?
     private(set) var isExpanded = false
