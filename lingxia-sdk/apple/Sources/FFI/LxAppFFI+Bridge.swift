@@ -1319,6 +1319,10 @@ extension LxApp {
         DispatchQueue.main.async {
             macOSLxApp.browserTabsChanged()
         }
+        #elseif os(iOS)
+        DispatchQueue.main.async {
+            LxAppBrowser.tabsChanged()
+        }
         #endif
     }
 
