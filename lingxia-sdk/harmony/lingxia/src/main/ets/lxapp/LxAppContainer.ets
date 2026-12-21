@@ -261,6 +261,8 @@ export struct LxAppContainer {
 
   // Animation state for WebView transitions
   @State private animationInProgress: boolean = false
+  // Counts transitions: a slide that ends after a newer one began must not finish it.
+  private transitionSeq: number = 0
   @State private previousWebTag: string = ''
   @State private currentAnimationType: AnimationType = AnimationType.None
   @State private currentWebViewTranslateX: number = 0
@@ -1864,6 +1866,8 @@ export struct LxAppContainer {
 
     if (!webViewController && gpuPage === undefined) {
       this.pendingWebTag = newWebTag;
+      // A reveal still waiting for an older target must not present it.
+      this.pendingRevealTag = '';
       hilog.warn(DOMAIN, TAG, `WebView not found for page: ${newWebTag}; waiting for create`);
       return false;
     }
@@ -1970,6 +1974,7 @@ export struct LxAppContainer {
       this.slideProgress = 0;
     }
 
+    const seq = ++this.transitionSeq;
     // Start slide animation
     animateTo({
       duration: ANIMATION_DURATION_STANDARD,
@@ -1978,8 +1983,14 @@ export struct LxAppContainer {
       onFinish: () => {
         if (incoming !== undefined) {
           gpuPageTransitionEnd(incoming.token);
-          slideProbeToken = 0;
-          this.slideProbeTag = '';
+          if (slideProbeToken === incoming.token) {
+            slideProbeToken = 0;
+            this.slideProbeTag = '';
+          }
+        }
+        if (seq !== this.transitionSeq) {
+          hilog.info(DOMAIN, TAG, `slide to ${newWebTag} superseded`);
+          return;
         }
         this.finishTransition(newWebTag, path, oldWebTag);
       }
@@ -1997,6 +2008,7 @@ export struct LxAppContainer {
    */
   private performInstantTransition(newWebTag: string, path: string): void {
     hilog.info(DOMAIN, TAG, `Performing instant transition to ${newWebTag}`);
+    this.transitionSeq++;
 
     // Notify old page becoming inactive if switching pages
     const oldWebTag = this.currentWebTag;
