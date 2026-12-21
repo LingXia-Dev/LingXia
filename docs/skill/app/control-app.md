@@ -32,13 +32,17 @@ for every lxapp and refuses a guest at the call.
 ## Control-app-only calls
 
 Everything under `lx.control`: exit, activate, screenshot, update, autostart,
-serviceEnv, cache, badge, tray, appDisplay, sidebarActions, `terminal.open`, and
+cache, badge, tray, appDisplay, sidebarActions, `terminal.open`, and
 `workspace` (open another lxapp or a declared surface into main or an aside, find,
 list, collapse, restore, move). `lx.control.update` is the product's update; your
 bundle's is `lx.app.update.pending`.
 
 `lx.control.preferences` (language, appearance, contrast) also admits control
 surfaces. `lingxia api <member>` shows who may call it (`Callers`).
+
+The service env is a native route, not `lx`: `native.serviceEnv.get()` and
+`native.serviceEnv.set({ env })` from `@lingxia/native`, for the Control app and
+control surfaces. `set` saves `env` for the next launch and exits the app.
 
 Open to every lxapp: everything outside `lx.control`, including the resolved
 settings (`lx.app.language`, `lx.app.appearance`), `lx.host.info`, and

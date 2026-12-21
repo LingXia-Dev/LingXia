@@ -10,8 +10,6 @@ use std::sync::OnceLock;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum LogicRoute {
     AppExit,
-    AppServiceEnv,
-    AppSetServiceEnv,
     AppBadgeSet,
     AppBadgeClear,
     AppCacheSize,
@@ -79,8 +77,6 @@ pub(crate) enum LogicRoute {
 impl LogicRoute {
     pub(crate) const ALL: &'static [Self] = &[
         Self::AppExit,
-        Self::AppServiceEnv,
-        Self::AppSetServiceEnv,
         Self::AppBadgeSet,
         Self::AppBadgeClear,
         Self::AppCacheSize,
@@ -158,8 +154,6 @@ impl LogicRoute {
     pub(crate) const fn audience(self) -> RouteAudience {
         match self {
             Self::AppExit
-            | Self::AppServiceEnv
-            | Self::AppSetServiceEnv
             | Self::AppBadgeSet
             | Self::AppBadgeClear
             | Self::AppCacheSize
@@ -233,8 +227,6 @@ impl LogicRoute {
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::AppExit => "lx.control.exit",
-            Self::AppServiceEnv => "lx.control.serviceEnv.get",
-            Self::AppSetServiceEnv => "lx.control.serviceEnv.set",
             Self::AppBadgeSet => "lx.control.badge.set",
             Self::AppBadgeClear => "lx.control.badge.clear",
             Self::AppCacheSize => "lx.control.cache.size",

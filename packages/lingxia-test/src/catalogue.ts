@@ -38,7 +38,6 @@ export const CONTROL_API = [
   'exit',
   'preferences',
   'screenshot',
-  'serviceEnv',
   'sidebarActions',
   'terminal',
   'tray',
@@ -84,7 +83,6 @@ export const NAV_API = ['back', 'current', 'go', 'isPage', 'leaveApp', 'open', '
 export const TERMINAL_API = ['open'] as const;
 export const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'open', 'openDeclared', 'restore'] as const;
 export const APP_DISPLAY_API = ['get', 'update'] as const;
-export const SERVICE_ENV_API = ['get', 'set'] as const;
 export const PERMISSION_API = ['get', 'request'] as const;
 export const SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
 export const TRAY_API = ['menu', 'onClick', 'update'] as const;
@@ -379,13 +377,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.control',
     members: CONTROL_RUNTIME_API,
-    properties: ['appDisplay', 'badge', 'preferences', 'serviceEnv', 'sidebarActions', 'tray', 'update', 'workspace'],
-  },
-  {
-    name: 'lx.control.serviceEnv',
-    layer: 'logic',
-    expression: 'lx.control.serviceEnv',
-    members: SERVICE_ENV_API,
+    properties: ['appDisplay', 'badge', 'preferences', 'sidebarActions', 'tray', 'update', 'workspace'],
   },
   {
     name: 'lx.control.update',

@@ -148,7 +148,6 @@ import type {
   PREFERENCE_API,
   PROFILE_DRIVER_API,
   SCENARIO_API,
-  SERVICE_ENV_API,
   PLUGIN_DRIVER_API,
   SHELL_DRIVER_API,
   SIDEBAR_ACTIONS_API,
@@ -204,7 +203,6 @@ export type ManifestGate = [
   AssertTrue<Exact<ControlApi['terminal'], typeof TERMINAL_API>>,
   AssertTrue<Exact<ControlApi['sidebarActions'], typeof SIDEBAR_ACTIONS_API>>,
   AssertTrue<Exact<ControlApi['appDisplay'], typeof APP_DISPLAY_API>>,
-  AssertTrue<Exact<ControlApi['serviceEnv'], typeof SERVICE_ENV_API>>,
   AssertTrue<Exact<DeviceApi['permission'], typeof PERMISSION_API>>,
   AssertTrue<Exact<DeviceApi['timeZone'], typeof LIVE_API>>,
   AssertTrue<Exact<DeviceApi['hourCycle'], typeof LIVE_API>>,
@@ -305,7 +303,6 @@ type RuntimeSurfaceTypes = {
   'lx.control.workspace': WorkspaceApi;
   'lx.control.sidebarActions': ControlApi['sidebarActions'];
   'lx.control.appDisplay': ControlApi['appDisplay'];
-  'lx.control.serviceEnv': ControlApi['serviceEnv'];
   'lx.device.permission': DeviceApi['permission'];
   'lx.control.badge': BadgeApi;
   'lx.control.tray': TrayApi;

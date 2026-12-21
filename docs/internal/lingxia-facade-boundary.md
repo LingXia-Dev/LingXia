@@ -31,6 +31,13 @@ never touched its API.
 | Product domains | `app`, `assets`, `device`, `file`, `media`, `splash`, `update`, `task`, `wifi`, `location`, `network`, `navigation`, `log` | Grouped by what they do, not by owning crate. |
 | Opt-in products | `url_callback` and `UrlCallbackSurface` (`webview`, on by default), `embedded_browser` (`browser-runtime`, which needs `webview`), `terminal` (`terminal-runtime`), `capture`, `automation_runtime`, `product_cli`, `dev` (`devtool`) | Each behind its feature, so a product build without it carries none of the code. |
 
+## Framework routes
+
+The facade's own `#[lingxia::framework_native]` routes (`serviceEnv.*`) are the
+ones every host must serve, browser shell or not; its build script runs the route
+codegen and bootstrap installs them with the builtin inventory. A route only a
+product needs belongs in that product's crate.
+
 ## Host app update
 
 The surface is `lingxia::update::host_app`, a complete check + install flow

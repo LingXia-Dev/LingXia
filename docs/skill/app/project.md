@@ -163,7 +163,8 @@ env (that build has no service server). A prod build can switch
 service servers at runtime; package id, icon, and signed App Link entitlements
 stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
 `lingxia::app::env()` (Rust), and the running service env with
-`lx.control.serviceEnv.get()` (JS, Control app) or `lingxia::app::service_env()` (Rust).
+`native.serviceEnv.get()` (`@lingxia/native`, Control app or a control surface) or
+`lingxia::app::service_env()` (Rust).
 
 ## `features`
 

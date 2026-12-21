@@ -30,10 +30,12 @@ await lx.control.preferences.appearance.set('dark')
 
 Everything under `lx.control`, the calls that act on the product rather than the calling lxapp:
 
-- `exit()`, `activate()`, `screenshot()`, `badge`, `tray`, `cache`, `update`, `autostart`, `serviceEnv`
+- `exit()`, `activate()`, `screenshot()`, `badge`, `tray`, `cache`, `update`, `autostart`
 - `preferences` — the product's `language`, `appearance` and `contrast` (control surfaces may call these too)
 - `sidebarActions` and `appDisplay` (the name and icon the host shows)
 - `workspace` — open another lxapp or a declared surface into the main area or an aside (`lx.control.workspace.open({ app }, { placement: 'main' | 'aside' })`), and find, list, collapse, restore and move surfaces
+
+The service environment is not part of `lx`. The Control app and control surfaces read and switch it through native routes: `native.serviceEnv.get()` and `native.serviceEnv.set({ env: 'dev' | 'prod' })` from `@lingxia/native`. `set` saves the environment for the next launch and asks the app to exit.
 
 Everything outside `lx.control` is open to every lxapp. Every lxapp reads what it renders in from `lx.app.language` and `lx.app.appearance`, and a GPU page reads contrast from `env.highContrast`. Updates to the lxapp's own bundle stay on `lx.app.update`.
 

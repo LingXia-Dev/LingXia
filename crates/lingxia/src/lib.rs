@@ -33,6 +33,9 @@ pub use lingxia_native_macros::routes;
 pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
 
+// The framework routes the facade serves every host (`serviceEnv.*`).
+lingxia::routes!();
+
 pub use host_addon::LogicLauncher;
 pub use lxapp::host;
 /// Cancels a [`LogicFunction::call`]; clone it to share one cancel among calls.

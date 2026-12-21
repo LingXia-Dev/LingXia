@@ -471,9 +471,6 @@ export interface ControlApi {
    */
   readonly update: ControlUpdateApi;
 
-  /** The service environment the product talks to, now and after its next launch. */
-  readonly serviceEnv: ServiceEnvApi;
-
   /**
    * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
    * @supports control.tray
@@ -563,9 +560,6 @@ export interface TabBarApi {}
 
 /** `lx.device.permission`: read a device permission without prompting, or ask for it. */
 export interface PermissionApi {}
-
-/** `lx.control.serviceEnv`: the service environment the product talks to. */
-export interface ServiceEnvApi {}
 
 /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
 export interface AppDisplayApi {}

@@ -66,10 +66,6 @@ argumentContracts({
     ['window id not a window', [{ windowId: 'x' }], 'E_INVALID_ARG'],
     ['current window', [], 'ok'],
   ],
-  'control.serviceEnv.set': {
-    refuseOnly: true,
-    rows: preferenceSetRows('moon'),
-  },
   'control.preferences.appearance.set': { refuseOnly: true, rows: preferenceSetRows('purple') },
   'control.preferences.contrast.set': { refuseOnly: true, rows: preferenceSetRows('max') },
   'control.preferences.language.set': { refuseOnly: true, rows: preferenceSetRows('not a tag!') },

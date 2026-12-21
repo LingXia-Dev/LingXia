@@ -157,6 +157,7 @@ napi-derive-ohos = { workspace = true }
 base64 = { workspace = true }
 
 [build-dependencies]
+lingxia-native-codegen = { workspace = true }
 swift-bridge-build = "0.1.59"
 napi-build-ohos = "1.2.0"
 
@@ -165,6 +166,10 @@ lingxia-platform = { workspace = true, features = ["testing"] }
 
 [[test]]
 name = "test_host"
+required-features = ["testing"]
+
+[[test]]
+name = "service_env_routes"
 required-features = ["testing"]
 
 [[test]]

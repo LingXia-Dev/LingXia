@@ -119,7 +119,7 @@ Names omit the `lingxia-` prefix.
 
 **Facade and host integrations**
 
-- `lingxia`: the facade.
+- `lingxia`: the facade, and the framework routes every host serves whatever products it links (`serviceEnv.*`); a product's routes stay in its crate (`browser-shell`).
 - `control-runtime`: control dispatch, local IPC, the dev-session bridge, and
   the devtool commands' implementations.
 - `windows-sdk`: the Windows host shell.

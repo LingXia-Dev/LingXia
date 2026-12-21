@@ -15,7 +15,6 @@ mod display_language;
 mod notification;
 pub(crate) use notification::{notification_permission, request_notification_permission};
 mod screenshot;
-mod service_env;
 mod update;
 
 /// Host app identity. Everything here is fixed for the life of the process;
@@ -272,7 +271,6 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     cache::init(ctx, &control)?;
     screenshot::init(ctx)?;
     update::init(ctx)?;
-    service_env::init(ctx)?;
 
     Ok(())
 }

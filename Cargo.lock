@@ -3767,6 +3767,7 @@ dependencies = [
  "lingxia-lxapp",
  "lingxia-media",
  "lingxia-messaging",
+ "lingxia-native-codegen",
  "lingxia-native-macros",
  "lingxia-platform",
  "lingxia-provider",

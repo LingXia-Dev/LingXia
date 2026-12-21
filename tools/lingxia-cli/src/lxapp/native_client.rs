@@ -499,6 +499,11 @@ fn route_sources_with_origin(lxapp_root: &Path) -> Result<(Option<RouteSources>,
         .ok()
         .flatten();
     for library in libraries {
+        // The facade's own routes serve every lxapp; their audiences decide who may call.
+        if library.package == "lingxia" {
+            sources.crates.push(library.source);
+            continue;
+        }
         if library.framework && framework_routes != Some(library.package.as_str()) {
             continue;
         }
@@ -1342,12 +1347,13 @@ mod tests {
             ),
         );
         let routes = "lingxia::routes!();\n";
+        // The facade's own routes serve every lxapp, listed or not.
         package(
             root,
             "lingxia",
             "lingxia",
-            &["lingxia-browser-shell", "term"],
-            "",
+            &["lingxia-browser-shell", "term", "lingxia-native-macros"],
+            routes,
         );
         // The CLI passes the host's capabilities as `lingxia/<feature>`.
         let manifest = root.join("lingxia/Cargo.toml");
@@ -1410,7 +1416,12 @@ mod tests {
         assert_eq!(
             crates("app"),
             (
-                vec!["native".into(), "ios-notes".into(), "notes-core".into()],
+                vec![
+                    "native".into(),
+                    "ios-notes".into(),
+                    "lingxia".into(),
+                    "notes-core".into()
+                ],
                 vec![]
             )
         );
@@ -1420,6 +1431,7 @@ mod tests {
                 vec![
                     "native".into(),
                     "ios-notes".into(),
+                    "lingxia".into(),
                     "lingxia-browser-shell".into(),
                     "notes-core".into()
                 ],
@@ -1431,7 +1443,7 @@ mod tests {
         assert_eq!(
             crates("app"),
             (
-                vec!["native".into()],
+                vec!["native".into(), "lingxia".into()],
                 vec!["ios-notes".into(), "notes-core".into()]
             )
         );

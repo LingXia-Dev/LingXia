@@ -474,9 +474,6 @@ export interface ControlApi {
    */
   readonly update: ControlUpdateApi;
 
-  /** The service environment the product talks to, now and after its next launch. */
-  readonly serviceEnv: ServiceEnvApi;
-
   /**
    * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
    * @supports control.tray
@@ -566,9 +563,6 @@ export interface TabBarApi {}
 
 /** `lx.device.permission`: read a device permission without prompting, or ask for it. */
 export interface PermissionApi {}
-
-/** `lx.control.serviceEnv`: the service environment the product talks to. */
-export interface ServiceEnvApi {}
 
 /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
 export interface AppDisplayApi {}
@@ -2204,8 +2198,8 @@ export type HapticKind = 'selection' | 'short' | 'long';
 
 /**
  * Which build of the host app is running, as `lx.host.info.buildEnv` reports it: a
- * `dev` build or the `prod` one. Fixed for the build; the services it talks to are
- * `lx.control.serviceEnv`, and an lxapp's own channel is `LxAppReleaseType`.
+ * `dev` build or the `prod` one. Fixed for the build; an lxapp's own channel is
+ * `LxAppReleaseType`.
  */
 export type HostEnv = 'dev' | 'prod';
 
@@ -4184,33 +4178,6 @@ export interface ScreenInfo {
   scale: number;
 }
 
-/** The service environment the app runs against now and after its next launch. */
-export interface ServiceEnvState {
-  /** The environment the app was built for. */
-  buildEnv: HostEnv;
-  /** Environment this process is running; unchanged until the app restarts. */
-  serviceEnv: HostEnv;
-  /** Environment that will be used after closing and reopening the app. */
-  nextLaunchEnv: HostEnv;
-  /** Environments it may switch to. */
-  available: readonly HostEnv[];
-  /** Switching is allowed in this build. */
-  canSwitch: boolean;
-}
-
-/** What `lx.control.serviceEnv.set` saved, and whether the app is exiting to apply it. */
-export interface ServiceEnvSwitchResult {
-  /** The environments after the switch. */
-  state: ServiceEnvState;
-  /**
-   * The app asked the OS to close it so the next launch uses the new environment;
-   * `false` with no `exitError` when `env` was already running.
-   */
-  exitRequested: boolean;
-  /** If present, the environment was saved; close and reopen the app manually. */
-  exitError?: string;
-}
-
 /** Which system switches are on. */
 export interface SystemSettingInfo {
   /** Location services are on for the device. */
@@ -4405,7 +4372,6 @@ export interface ControlApi {
    * @throws {E_IO} The window could not be captured, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   screenshot(options?: ScreenshotOptions): Promise<ScreenshotResult>;
-  readonly serviceEnv: ServiceEnvApi;
   readonly update: ControlUpdateApi;
   /**
    * Exit the host app immediately without a confirmation dialog.
@@ -4938,18 +4904,6 @@ export interface PickApi {
    * @throws {E_IO} The scanner failed.
    */
   code(options?: PickCodeOptions): Promise<PickCodeResult>;
-}
-
-export interface ServiceEnvApi {
-  /** The running and next-launch service environments. */
-  get(): ServiceEnvState;
-  /**
-   * Save `env` for next launch and request exit; nothing to do when it is
-   * already running. A dev build cannot switch. Save failures
-   * throw before exit. If `exitRequested` is false and `exitError` is set, ask
-   * the user to close and reopen the app.
-   */
-  set(env: HostEnv): ServiceEnvSwitchResult;
 }
 
 export interface SidebarActionsApi {

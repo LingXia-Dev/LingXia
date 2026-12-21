@@ -20,6 +20,8 @@ fn main() {
         napi_build_ohos::setup();
     }
 
+    lingxia_native_codegen::build();
+
     // Keep Apple bridge sources in sync for workspace builds. External consumers can still
     // force generation explicitly with LINGXIA_GENERATE_BRIDGE=1.
     if should_generate_swift_bridge(&target) {

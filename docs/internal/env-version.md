@@ -49,14 +49,17 @@ stays the build-selected default.
 
 ## Runtime service env
 
-Owned by `lingxia-host-config` (core state) and `lingxia-logic` (JS surface).
+Owned by `lingxia-host-config` (core state) and the `lingxia` facade, whose
+`serviceEnv.get` / `serviceEnv.set` framework routes (`control-app-or-surface`)
+are the only lxapp surface: every host links the facade, so a host without the
+browser shell still switches from its Control app.
 
 A `prod` build can switch its service env between configured `dev` and `prod`
 servers; a `dev` build cannot switch. Bootstrap reads
 `app_state/service-env.json` before initializing services; a missing or invalid
 override falls back to the build env.
 
-`lx.control.serviceEnv.set(env)` (control app only) persists the target and
+`serviceEnv.set({ env })` persists the target and
 requests exit; the new server and in-app App Link hosts take effect on the next
 launch, because providers are built once at startup and are never hot-swapped.
 A save failure throws, leaves the running env unchanged and requests no exit.

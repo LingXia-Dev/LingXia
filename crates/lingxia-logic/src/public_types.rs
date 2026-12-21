@@ -1326,8 +1326,8 @@ rong::js_api! {
 }"###;
 
         /// Which build of the host app is running, as `lx.host.info.buildEnv` reports it: a
-        /// `dev` build or the `prod` one. Fixed for the build; the services it talks to are
-        /// `lx.control.serviceEnv`, and an lxapp's own channel is `LxAppReleaseType`.
+        /// `dev` build or the `prod` one. Fixed for the build; an lxapp's own channel is
+        /// `LxAppReleaseType`.
         type HostEnv = r###"'dev' | 'prod'"###;
 
         /// A step of applying a host app update: downloading or installing.

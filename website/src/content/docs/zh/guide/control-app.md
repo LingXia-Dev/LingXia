@@ -30,10 +30,12 @@ await lx.control.preferences.appearance.set('dark')
 
 `lx.control` 下的全部成员，即作用于产品本身、而非调用方 lxapp 的调用：
 
-- `exit()`、`activate()`、`screenshot()`、`badge`、`tray`、`cache`、`update`、`autostart`、`serviceEnv`
+- `exit()`、`activate()`、`screenshot()`、`badge`、`tray`、`cache`、`update`、`autostart`
 - `preferences`——产品的 `language`、`appearance`、`contrast`（control surface 也可以调用）
 - `sidebarActions` 和 `appDisplay`（宿主显示的应用名称与图标）
 - `workspace`——把另一个 lxapp 或声明的界面打开到主区域或侧栏（`lx.control.workspace.open({ app }, { placement: 'main' | 'aside' })`），以及查找、列出、折叠、恢复、移动界面区域
+
+服务环境不属于 `lx`。Control app 和 control surface 通过原生路由读取和切换它：`@lingxia/native` 的 `native.serviceEnv.get()` 和 `native.serviceEnv.set({ env: 'dev' | 'prod' })`。`set` 把环境保存到下次启动使用，并请求应用退出。
 
 `lx.control` 之外的成员对每个 lxapp 开放。每个 lxapp 从 `lx.app.language` 和 `lx.app.appearance` 读取自己实际使用的语言和外观，GPU 页面从 `env.highContrast` 读取对比度。lxapp 自身 bundle 的更新仍走 `lx.app.update`。
 
