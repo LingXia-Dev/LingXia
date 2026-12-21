@@ -517,7 +517,8 @@ async function visibleBrowserViewportWidth(
     });
     return width > 0 ? width : undefined;
   } catch (error) {
-    if (String(error).includes('browser tab is not ready')) return undefined;
+    // WebView2 refuses an evaluate while the tab swaps in its error document.
+    if (/browser tab is not ready|Runtime\.evaluate failed/.test(String(error))) return undefined;
     throw error;
   }
 }
