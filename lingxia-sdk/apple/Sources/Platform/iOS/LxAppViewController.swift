@@ -47,6 +47,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private var webViewContainer: UIView!
     /// The GPU page on screen, when the current page renders natively.
     private weak var activeGpuView: UIView?
+    /// Counts page presentations: a slide that ends after a newer one began must not show its page.
+    private var presentationSeq = 0
+    /// The WebView the latest presentation shows; nil for a GPU page.
+    private weak var presentedWebView: WKWebView?
     nonisolated(unsafe) private var gpuChromeObserver: NSObjectProtocol?
     private var globalCapsuleButton: UIView?
     var globalNavigationBar: LingXiaNavigationBar?
@@ -911,6 +915,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let token = GpuPages.token(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId)
         guard token != 0, rootContainer != nil else { return false }
         let view = GpuPages.view(for: token)
+        presentationSeq += 1
+        presentedWebView = nil
         if let existing = getCurrentWebView() {
             parkInactiveWebView(existing)
         }
@@ -967,6 +973,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
         path: String,
         pageInstanceId: String?
     ) {
+        presentationSeq += 1
+        presentedWebView = webView
         for page in (rootContainer?.subviews ?? []).compactMap({ $0 as? GpuPageView }) {
             page.cancelReveal()
             page.removeFromSuperview()
@@ -1773,6 +1781,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // old bar until the slide completes).
         updateNavigationBarContent(appId: appId, path: path)
 
+        let seq = presentationSeq
         // Animate the slide transition
         UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut], animations: {
             webView.transform = .identity
@@ -1782,6 +1791,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             containerSnapshot.transform = CGAffineTransform(translationX: snapshotSlide, y: 0)
         }, completion: { _ in
             containerSnapshot.removeFromSuperview()
+            guard seq == self.presentationSeq else { return }
             self.finalizeWebViewAttachment(
                 webView: webView, appId: appId, path: path, pageInstanceId: pageInstanceId)
         })
@@ -1798,6 +1808,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
     ) {
         let isBackNavigation = animationType == .pop
         let animationDuration: TimeInterval = 0.3
+        presentationSeq += 1
+        presentedWebView = targetWebView
+        let seq = presentationSeq
 
         // Set up initial positions - use view bounds as fallback if rootContainer bounds is zero
         let screenWidth = rootContainer.bounds.width > 0 ? rootContainer.bounds.width : view.bounds.width
@@ -1922,6 +1935,14 @@ final class LxAppViewController: UIViewController, ObservableObject {
                 // Clean up after animation
                 outgoingBarSnapshot?.removeFromSuperview()
                 enteringBarBackdrop?.removeFromSuperview()
+                // A newer presentation (a back during the slide) owns the screen: put away only
+                // this slide's page, unless that presentation shows it.
+                guard seq == self.presentationSeq else {
+                    if targetWebView !== self.presentedWebView {
+                        self.parkInactiveWebView(targetWebView)
+                    }
+                    return
+                }
                 self.parkInactiveWebView(currentWebView)
 
                 // Properly attach WebView to UI after animation
