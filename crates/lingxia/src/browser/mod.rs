@@ -58,8 +58,8 @@ pub(crate) use runtime::{
 };
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{
-    address_bar_focused, open, open_declared_main, open_user_new_tab, tab_at_start,
-    take_start_focus,
+    address_bar_focused, create_start_page, open, open_declared_main, open_user_new_tab,
+    start_page_title, tab_at_start, take_start_focus,
 };
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{clear_active, discard, reactivate};

@@ -40,6 +40,18 @@ pub mod data_profile;
 pub mod host_class;
 use config::{LxAppConfig, LxAppLogicEntry, LxAppPageEntry};
 
+/// The scene that owns a browser start page: isolated like a page-owned surface, so
+/// automation reaches it only while it is shown.
+pub(crate) const BROWSER_START_SCENE: &str = "browser-start";
+
+/// A start page made by [`LxApp::create_browser_start_instance`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowserStartInstance {
+    pub page_instance_id: String,
+    /// The declared icon as a file, when it could be read.
+    pub icon_path: Option<PathBuf>,
+}
+
 fn honoured_start_page(
     class: AppSessionClass,
     declared: Option<config::BrowserStartPage>,
@@ -2257,6 +2269,93 @@ impl LxApp {
     pub fn browser_start_page(&self) -> Option<config::BrowserStartPage> {
         let declared = self.config().browser_start_page();
         honoured_start_page(self.app_session_class, declared, &self.appid)
+    }
+
+    /// A new isolated instance of the declared start page: off the page stack, out of path
+    /// lookups and the page LRU, disposed by whoever created it. None without a declaration.
+    pub fn create_browser_start_instance(
+        &self,
+    ) -> Result<Option<BrowserStartInstance>, lingxia_error::Error> {
+        let Some(declared) = self.browser_start_page() else {
+            return Ok(None);
+        };
+        // A closed session drops its pages' Logic; the web UI opens here without a page of
+        // its own, as an open would, and a later system page joins it as a reopen does.
+        if !self.is_opened() {
+            self.ensure_app_service_running()?;
+            self.set_status(LxAppSessionStatus::Opening);
+            let launched = self.ensure_app_launch_dispatched();
+            self.set_status(LxAppSessionStatus::Opened);
+            launched?;
+        }
+        let created = self.create_page_instance_with_isolation(
+            PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
+            PageTarget::Name(declared.page),
+            None,
+            PresentationKind::Overlay,
+            true,
+        )?;
+        let page_instance_id = created.page_instance_id.to_string();
+        let page = self
+            .get_page_by_instance_id_str(&page_instance_id)
+            .ok_or_else(|| lingxia_error::Error::internal("start page vanished as it was made"))?;
+        // No opener's Logic makes this page's service, as `lx.nav.go` does for a window; the
+        // worker makes it, and the page's setup waits for it.
+        let (ack_tx, ack_rx) = oneshot::channel::<Result<(), String>>();
+        self.executor.create_page_svc_with_ack(
+            self.clone_arc(),
+            page.path().to_string(),
+            Some(page_instance_id.clone()),
+            ack_tx,
+        )?;
+        let ready = page.clone();
+        std::mem::drop(crate::executor::spawn(async move {
+            match ack_rx.await {
+                Ok(Ok(())) => ready.mark_page_svc_ready(),
+                Ok(Err(error)) => {
+                    warn!("start page service failed: {error}");
+                }
+                Err(_) => {
+                    warn!("start page service was dropped before it was made");
+                }
+            }
+        }));
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnLoad);
+        Ok(Some(BrowserStartInstance {
+            page_instance_id,
+            icon_path: self.start_page_icon_file(&declared.icon),
+        }))
+    }
+
+    /// The declared icon as a file native chrome can load: a bundled lxapp's content may not
+    /// be on disk, so its bytes are copied into the cache. None when it cannot be read.
+    fn start_page_icon_file(&self, icon: &str) -> Option<PathBuf> {
+        let bytes = self
+            .read_bytes(icon)
+            .inspect_err(|error| {
+                warn!("start page icon {icon}: {error}");
+            })
+            .ok()?;
+        let extension = Path::new(icon).extension()?.to_str()?;
+        let file = self
+            .user_cache_dir
+            .join(format!("browser-start-icon.{extension}"));
+        fs::create_dir_all(&self.user_cache_dir)
+            .and_then(|()| fs::write(&file, bytes))
+            .inspect_err(|error| {
+                warn!("start page icon cache: {error}");
+            })
+            .ok()?;
+        Some(file)
+    }
+
+    /// The title a live page instance shows, in the current display language.
+    pub fn page_instance_title(&self, page_instance_id: &str) -> Option<String> {
+        self.live_page_instances()
+            .into_iter()
+            .find(|page| page.instance_id_string() == page_instance_id)
+            .and_then(|page| page.get_navbar_state())
+            .map(|navbar| navbar.title())
     }
 
     pub fn page_entries(&self) -> Vec<LxAppRuntimePageInfo> {

@@ -55,6 +55,8 @@ final class BrowserTabCoordinator: NSObject {
     private static let log = OSLog(subsystem: "LingXia", category: "BrowserTabCoordinator")
     private static let attachMaxRetry = 5
     private static let attachRetryDelay: TimeInterval = 0.05
+    /// 1.5 s at `attachRetryDelay` for a start page's first frame before the tab falls back.
+    private static let startViewMaxWaits = 30
 
     struct Layout {
         static let toolbarHeight: CGFloat = 28
@@ -111,7 +113,7 @@ final class BrowserTabCoordinator: NSObject {
         role: .foreground,
         alpha: 0.06
     )
-    private let addressField = NSTextField()
+    private let addressField = BrowserAddressField()
     /// Save the current website to the bookmarks archive.
     private let starButton = NSButton()
     /// Promote the current website to a persistent sidebar shortcut.
@@ -122,6 +124,19 @@ final class BrowserTabCoordinator: NSObject {
     private let menuButton = NSButton()
     private var pageActionsVisible = true
     private let webContainer = NSView()
+    /// The web UI's start page, shown over the active tab while it is at its start.
+    private struct StartPage {
+        let appId: String
+        let sessionId: UInt64
+        let pageInstanceId: String
+        let icon: NSImage?
+    }
+    nonisolated(unsafe) private var startPage: StartPage?
+    private var startPresented = false
+    /// None is declared, or making one failed: a tab at its start shows its blank WebView.
+    private var startPageUnavailable = false
+    private var startViewWaits = 0
+    private var startViewWaitPending = false
     private var compactProjection = false
     private var compactBrowserBar: CompactBrowserBar?
     private var toolbarHeightConstraint: NSLayoutConstraint?
@@ -170,10 +185,18 @@ final class BrowserTabCoordinator: NSObject {
         canGoForwardObservation?.invalidate()
         tabTitleObservations.values.forEach { $0.invalidate() }
         tabTitleObservations.removeAll()
+        let startPageKey = startPage.map { ($0.appId, $0.sessionId, $0.pageInstanceId) }
+        startPage = nil
 
         let finish = { @Sendable in
             monitors.forEach { NSEvent.removeMonitor($0) }
             timer?.invalidate()
+            if let (appId, sessionId, pageInstanceId) = startPageKey {
+                MainActor.assumeIsolated {
+                    GpuPageMount.detach(GpuPageMount.view(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId))
+                }
+                _ = disposePageInstance(pageInstanceId, "programmatic")
+            }
         }
         if Thread.isMainThread {
             finish()
@@ -269,8 +292,9 @@ final class BrowserTabCoordinator: NSObject {
         }
     }
 
+    /// The user's New Tab: the start page over it takes focus.
     func addTab() {
-        addTabWithURL("about:blank")
+        addTabWithURL("about:blank", userNewTab: true)
     }
 
     func openBrowserLocalSettings() {
@@ -382,6 +406,7 @@ final class BrowserTabCoordinator: NSObject {
     /// mutations also emit this callback, but arrive after local state was updated
     /// and therefore collapse to a no-op.
     func synchronizeTabsFromCore() {
+        applyStartPresentation()
         let data = Data(browserTabIdsJson().toString().utf8)
         guard let coreTabIDs = try? JSONDecoder().decode([String].self, from: data) else {
             return
@@ -692,6 +717,7 @@ final class BrowserTabCoordinator: NSObject {
                 self.syncAddressField(rawURL)
                 self.updatePageSaveButtons(for: rawURL)
                 self.lastObservedURLs[activeId] = rawURL
+                self.applyStartPresentation()
                 guard previousURL != rawURL else { return }
                 if let origin = webView.url.flatMap({ self.faviconRequestOrigin(for: $0) }) {
                     if origin != self.tabFaviconRequestOrigins[activeId] {
@@ -749,7 +775,8 @@ final class BrowserTabCoordinator: NSObject {
     private func addTabWithURL(
         _ url: String,
         stableTabId: String? = nil,
-        declaredSurfaceID: String? = nil
+        declaredSurfaceID: String? = nil,
+        userNewTab: Bool = false
     ) -> String? {
         let owner = host?.browserOwnerForNewTab()
             ?? (host?.keepsBrowserRootWithoutTabs == true ? retainedNewTabOwner : nil)
@@ -781,6 +808,8 @@ final class BrowserTabCoordinator: NSObject {
             openDeclaredBrowserMainTab(owner.appId, owner.sessionId, url, requestedStableTabId ?? "")
         } else if let requestedStableTabId {
             openBrowserTabWithId(owner.appId, owner.sessionId, url, requestedStableTabId)
+        } else if userNewTab {
+            openUserNewBrowserTab(owner.appId, owner.sessionId)
         } else {
             openBrowserTab(owner.appId, owner.sessionId, url)
         }
@@ -975,6 +1004,7 @@ final class BrowserTabCoordinator: NSObject {
                 logicalURL(for: tabId, webViewURL: webView.url?.absoluteString)
             )
             updateBackButtonState(canGoBack: webView.canGoBack)
+            applyStartPresentation()
             return
         }
 
@@ -1457,6 +1487,8 @@ final class BrowserTabCoordinator: NSObject {
 
     private func showBrowserView() {
         setupBrowserViewIfNeeded()
+        // Made before the first New Tab, so it opens drawn.
+        _ = liveStartPage()
         guard let bv = browserView, let container = host?.browserContentContainer else { return }
 
         if bv.superview !== container {
@@ -1510,7 +1542,7 @@ final class BrowserTabCoordinator: NSObject {
             tabs: tabIds.map { id in
                 CompactBrowserBar.TabItem(
                     id: id,
-                    title: tabTitles[id] ?? L10n.string("lx_browser_new_tab"),
+                    title: startPageLabel(for: id)?.title ?? tabTitles[id] ?? L10n.string("lx_browser_new_tab"),
                     active: id == activeTabId
                 )
             }
@@ -1594,6 +1626,8 @@ final class BrowserTabCoordinator: NSObject {
         let raw = webViewURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // The load-error document sits at about:blank; the tab keeps the URL that failed.
         if raw.isEmpty || raw.caseInsensitiveCompare("about:blank") == .orderedSame {
+            // At its start the tab has no address, whatever it showed before.
+            if browserTabAtStart(tabIdString(tabId)) { return "" }
             return lastObservedURLs[tabId] ?? ""
         }
         return raw
@@ -1620,6 +1654,9 @@ final class BrowserTabCoordinator: NSObject {
 
     /// What the sidebar row for main tab `id` shows. The graph decides which rows exist.
     func sidebarRow(id: String) -> (title: String, url: String, favicon: NSImage?) {
+        if let start = startPageLabel(for: id) {
+            return (start.title, "", start.icon)
+        }
         // Favicons are normally kicked by the URL observation — which never
         // fires for tabs RESTORED across a restart. Kick an icon-less tab
         // here (idempotent: the request-origin map dedupes in-flight work).
@@ -1673,6 +1710,123 @@ final class BrowserTabCoordinator: NSObject {
             self.tabFavicons[tabId] = image
             self.host?.browserTabsDidChange()
         }
+    }
+}
+
+// MARK: - Start page
+
+extension BrowserTabCoordinator {
+    /// The live start page: made on first use, and again once the web UI's session restarted.
+    private func liveStartPage() -> StartPage? {
+        if let page = startPage {
+            if browserStartPageAlive(page.appId, page.pageInstanceId) { return page }
+            if let view = GpuPageMount.view(appId: page.appId, sessionId: page.sessionId, pageInstanceId: page.pageInstanceId) {
+                GpuPageMount.detach(view)
+            }
+            _ = disposePageInstance(page.pageInstanceId, "programmatic")
+            startPage = nil
+            startPresented = false
+            startViewWaits = 0
+        }
+        guard !startPageUnavailable else { return nil }
+        let made = createBrowserStartPage()
+        guard made.ok else {
+            startPageUnavailable = true
+            LXLog.info("No start page: a tab at its start shows a blank page", category: "BrowserTabCoordinator")
+            return nil
+        }
+        let icon = NSImage(contentsOfFile: made.icon_path.toString())
+        icon?.isTemplate = true
+        let page = StartPage(
+            appId: made.appid.toString(),
+            sessionId: made.session_id,
+            pageInstanceId: made.page_instance_id.toString(),
+            icon: icon
+        )
+        startPage = page
+        return page
+    }
+
+    private func startView(_ page: StartPage) -> GpuPageView? {
+        GpuPageMount.view(appId: page.appId, sessionId: page.sessionId, pageInstanceId: page.pageInstanceId)
+    }
+
+    /// Level-triggered: each apply reads whether the active tab is at its start, so a stale or
+    /// repeated signal is harmless.
+    fileprivate func applyStartPresentation() {
+        guard let id = activeTabId, let webView = activeWebView,
+              browserTabAtStart(tabIdString(id)),
+              let page = liveStartPage() else {
+            parkStartPage()
+            return
+        }
+        guard let view = startView(page) else {
+            // Its view comes with its first frame; the blank WebView shows until then.
+            guard !startViewWaitPending else { return }
+            startViewWaits += 1
+            guard startViewWaits <= Self.startViewMaxWaits else {
+                // Given up for this instance: said once, until a new instance starts over.
+                if startViewWaits == Self.startViewMaxWaits + 1 {
+                    LXLog.error("Start page has no view after \(Self.startViewMaxWaits) tries", category: "BrowserTabCoordinator")
+                }
+                parkStartPage()
+                return
+            }
+            startViewWaitPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.attachRetryDelay) { [weak self] in
+                self?.startViewWaitPending = false
+                self?.applyStartPresentation()
+            }
+            return
+        }
+        startViewWaits = 0
+        let window = webContainer.window
+        let focusWasInWebView = (window?.firstResponder as? NSView)?.isDescendant(of: webView) == true
+        webView.isHidden = true
+        if view.superview !== webContainer {
+            GpuPageMount.attach(view, to: webContainer)
+            _ = notifyPageInstanceMounted(page.pageInstanceId)
+        }
+        view.isHidden = false
+        if !startPresented {
+            startPresented = true
+            LXLog.debug("start page shown over tab \(id) in \(webContainer.bounds.size)", category: "BrowserTabCoordinator")
+            _ = notifyPageInstanceVisible(page.pageInstanceId)
+            host?.browserTabsDidChange()
+            refreshCompactBrowserBar()
+        }
+        // A user's New Tab hands it focus; a hidden WebView must not keep it.
+        if browserTakeStartFocus(tabIdString(id)) || focusWasInWebView {
+            window?.makeFirstResponder(view)
+        }
+    }
+
+    private func parkStartPage() {
+        activeWebView?.isHidden = false
+        guard startPresented, let page = startPage else { return }
+        startPresented = false
+        LXLog.debug("start page parked", category: "BrowserTabCoordinator")
+        startView(page)?.isHidden = true
+        _ = notifyPageInstanceHidden(page.pageInstanceId, "parked")
+        host?.browserTabsDidChange()
+        refreshCompactBrowserBar()
+    }
+
+    /// A tab at its start is named by the start page, with its icon.
+    fileprivate func startPageLabel(for id: String) -> (title: String, icon: NSImage?)? {
+        guard let page = startPage, browserTabAtStart(tabIdString(id)),
+              case let title = browserStartPageTitle(page.appId, page.pageInstanceId).toString(),
+              !title.isEmpty else { return nil }
+        return (title, page.icon)
+    }
+}
+
+/// The address field. Its focus refuses a start page's later claim on the field.
+private final class BrowserAddressField: NSTextField {
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { browserAddressBarFocused() }
+        return became
     }
 }
 

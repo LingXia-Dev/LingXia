@@ -177,6 +177,48 @@ pub(crate) fn take_start_focus(tab_id: &str) -> bool {
     }
 }
 
+/// A start page made for a browser main to present over its tabs at their start.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) struct StartPage {
+    pub appid: String,
+    pub session_id: u64,
+    pub page_instance_id: String,
+    pub icon_path: String,
+}
+
+/// Starts the browser's web UI if it is not running and makes a new instance of its declared
+/// start page; None when it declares none. The caller disposes it with its main.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Error> {
+    #[cfg(feature = "browser-runtime")]
+    {
+        let app = lxapp::ensure_control_surface_lxapp(
+            super::native_control_authority()?,
+            lingxia_browser::BUILTIN_BROWSER_APPID,
+            lxapp::LxAppStartupOptions::default().release_type,
+        )?;
+        Ok(app
+            .create_browser_start_instance()?
+            .map(|created| StartPage {
+                appid: app.appid.clone(),
+                session_id: app.session_id(),
+                page_instance_id: created.page_instance_id,
+                icon_path: created
+                    .icon_path
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+            }))
+    }
+    #[cfg(not(feature = "browser-runtime"))]
+    unavailable()
+}
+
+/// The start page's title, read per call so a language change retitles start tabs.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn start_page_title(appid: &str, page_instance_id: &str) -> Option<String> {
+    lxapp::try_get(appid)?.page_instance_title(page_instance_id)
+}
+
 /// The address field took focus: a start page that has not claimed it yet leaves it there.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) fn address_bar_focused() {

@@ -343,11 +343,20 @@ fn active_runtime_page_by_path<'a>(
                     page_paths_match(&page.path, path)
                         && page.stack_index.is_none()
                         && page.state.webview_ready
-                        && matches!(page.owner, crate::PageOwner::Page(_))
+                        && isolated_owner(&page.owner)
                         && matches!(page.lifecycle.as_str(), "visible" | "mounted")
                 })
                 .max_by_key(|page| (page.lifecycle == "visible", page.instance_id.as_str()))
         })
+}
+
+/// Owners whose instances are isolated: a page-owned surface, and a browser start page.
+fn isolated_owner(owner: &crate::PageOwner) -> bool {
+    match owner {
+        crate::PageOwner::Page(_) => true,
+        crate::PageOwner::Scene(scene) => scene.0 == crate::lxapp::BROWSER_START_SCENE,
+        crate::PageOwner::Host => false,
+    }
 }
 
 pub use crate::startup::page_paths_match;
@@ -2059,6 +2068,23 @@ mod tests {
         let selected = active_runtime_page_by_path(&pages, "pages/surface/index.tsx").unwrap();
 
         assert_eq!(selected.instance_id, "visible-window");
+    }
+
+    #[test]
+    fn active_page_resolution_finds_a_shown_browser_start_page_but_not_a_parked_one() {
+        let start = |lifecycle: &str| {
+            let mut page = runtime_page("start", "pages/start/index.tsx", false, None);
+            page.owner = crate::PageOwner::Scene(crate::SceneId(
+                crate::lxapp::BROWSER_START_SCENE.to_string(),
+            ));
+            page.lifecycle = lifecycle.to_string();
+            page
+        };
+
+        let shown = vec![start("visible")];
+        let selected = active_runtime_page_by_path(&shown, "pages/start/index.tsx").unwrap();
+        assert_eq!(selected.instance_id, "start");
+        assert!(active_runtime_page_by_path(&[start("hidden")], "pages/start/index.tsx").is_none());
     }
 
     #[test]

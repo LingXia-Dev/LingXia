@@ -130,6 +130,15 @@ mod bridge {
     }
 
     #[swift_bridge(swift_repr = "struct")]
+    pub struct BrowserStartPageResult {
+        pub ok: bool,
+        pub appid: String,
+        pub session_id: u64,
+        pub page_instance_id: String,
+        pub icon_path: String,
+    }
+
+    #[swift_bridge(swift_repr = "struct")]
     pub struct CreatePageInstanceResult {
         pub ok: bool,
         pub page_instance_id: String,
@@ -581,6 +590,14 @@ mod bridge {
         // The address field took focus; a start page's later claim is refused.
         #[swift_bridge(swift_name = "browserAddressBarFocused")]
         fn browser_address_bar_focused();
+
+        // A new start page for a browser main; `ok` is false when none is declared.
+        #[swift_bridge(swift_name = "createBrowserStartPage")]
+        fn create_browser_start_page() -> BrowserStartPageResult;
+
+        // The start page's title in the current language; empty when it is gone.
+        #[swift_bridge(swift_name = "browserStartPageTitle")]
+        fn browser_start_page_title(appid: &str, page_instance_id: &str) -> String;
 
         #[swift_bridge(swift_name = "configureAppleUserAgentOverride")]
         fn configure_apple_user_agent_override(
@@ -1527,6 +1544,38 @@ pub fn browser_tab_at_start(tab_id: &str) -> bool {
 pub fn browser_take_start_focus(tab_id: &str) -> bool {
     ffi_catch_unwind!("browser_take_start_focus", false, || {
         crate::browser::take_start_focus(tab_id)
+    })
+}
+
+pub fn create_browser_start_page() -> self::bridge::BrowserStartPageResult {
+    let none = || self::bridge::BrowserStartPageResult {
+        ok: false,
+        appid: String::new(),
+        session_id: 0,
+        page_instance_id: String::new(),
+        icon_path: String::new(),
+    };
+    ffi_catch_unwind!("create_browser_start_page", none(), || {
+        match crate::browser::create_start_page() {
+            Ok(Some(page)) => self::bridge::BrowserStartPageResult {
+                ok: true,
+                appid: page.appid,
+                session_id: page.session_id,
+                page_instance_id: page.page_instance_id,
+                icon_path: page.icon_path,
+            },
+            Ok(None) => none(),
+            Err(error) => {
+                log::error!("create_browser_start_page failed: {error}");
+                none()
+            }
+        }
+    })
+}
+
+pub fn browser_start_page_title(appid: &str, page_instance_id: &str) -> String {
+    ffi_catch_unwind!("browser_start_page_title", String::new(), || {
+        crate::browser::start_page_title(appid, page_instance_id).unwrap_or_default()
     })
 }
 
