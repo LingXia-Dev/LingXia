@@ -1238,7 +1238,7 @@ export interface PageElement {
   visibleRect?: PageArea | null;
   /** On a GPU page: the box a finger reaches when nothing else lies under it. A control smaller than the platform's touch target is grown to it around its centre; the drawn box otherwise, and for a mouse. */
   targetRect?: PageArea;
-  /** On a GPU page: a focused editor's selection as `[start, end]` offsets into its value, equal at a caret; null or absent otherwise. */
+  /** On a GPU page: a focused editor's selection as `[start, end]` offsets into its value, equal at a caret, or a selectable text's selected range; null or absent otherwise. */
   selection?: readonly [number, number] | null;
 }
 
@@ -4448,6 +4448,14 @@ export type GestureShape =
     at: Point;
     /** Milliseconds held. */
     durationMs: number;
+  }
+  | {
+    /** Quick presses the system counts as one double or triple click (or tap). */
+    kind: 'tap';
+    /** Where. */
+    at: Point;
+    /** Presses: 1, 2 or 3 (default 1). */
+    count?: number;
   }
   /** Two fingers `fromSpan` apart about `centre`, ending `toSpan` apart with the centre moved by `pan`. */
   | {

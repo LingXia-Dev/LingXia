@@ -89,6 +89,9 @@ pub enum GestureShape {
     },
     /// The pointer stays at `at` for `duration_ms`.
     Hold { at: [f64; 2], duration_ms: f64 },
+    /// `count` quick presses at `at`, which the system counts as one multi-click or
+    /// multi-tap: a double click is 2.
+    Tap { at: [f64; 2], count: u32 },
     /// Two fingers about `centre`, `from_span` apart, end `to_span` apart with the centre moved
     /// by `pan`; a trackpad sends the system's magnify instead and a mouse Ctrl + wheel.
     Pinch {
@@ -212,7 +215,67 @@ const FLING_MS: f64 = 80.0;
 pub const WHEEL_NOTCH: f64 = 48.0;
 const MAX_POINTS: usize = 2_000;
 
+/// Between one press of a tap and the next: well inside every system's double-click time.
+pub const TAP_GAP_MS: u64 = 60;
+
+/// A tap where the page counts the presses itself (touch): `count` whole presses through
+/// `press`, `TAP_GAP_MS` apart.
+pub async fn tap_as_presses<F, Fut>(
+    request: AppGestureRequest,
+    mut press: F,
+) -> Result<AppGestureResult, Error>
+where
+    F: FnMut(AppGestureRequest) -> Fut,
+    Fut: std::future::Future<Output = Result<AppGestureResult, Error>>,
+{
+    let (at, count) = request
+        .shape
+        .taps()
+        .ok_or_else(|| Error::invalid_arg("not a tap"))?
+        .map_err(Error::invalid_arg)?;
+    if request.finger.is_some() || request.end != GestureEnd::Up {
+        return Err(Error::invalid_arg("a tap starts and ends its own presses"));
+    }
+    let started = std::time::Instant::now();
+    let mut result = None::<AppGestureResult>;
+    for n in 0..count {
+        if n > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(TAP_GAP_MS)).await;
+        }
+        let one = press(AppGestureRequest {
+            shape: GestureShape::Hold {
+                at,
+                duration_ms: 0.0,
+            },
+            ..request.clone()
+        })
+        .await?;
+        let events = result.as_ref().map_or(0, |r| r.events);
+        result = Some(AppGestureResult {
+            events: events + one.events,
+            ..one
+        });
+    }
+    let mut result = result.ok_or_else(|| Error::invalid_arg("count must be 1, 2 or 3"))?;
+    result.duration_ms = started.elapsed().as_secs_f64() * 1000.0;
+    Ok(result)
+}
+
 impl GestureShape {
+    /// A tap's point and press count, checked; `None` for any other shape.
+    pub fn taps(&self) -> Option<Result<([f64; 2], u32), String>> {
+        let GestureShape::Tap { at, count } = self else {
+            return None;
+        };
+        Some(if !at.iter().all(|v| v.is_finite()) {
+            Err("at: coordinates must be finite".into())
+        } else if !(1..=3).contains(count) {
+            Err("count must be 1, 2 or 3".into())
+        } else {
+            Ok((*at, *count))
+        })
+    }
+
     /// The timed points of the shape, starting at `at_ms = 0`.
     pub fn points(&self) -> Result<Vec<GesturePoint>, String> {
         let finite = |p: &[f64; 2], name: &str| {
@@ -283,6 +346,9 @@ impl GestureShape {
                 let total = duration(*duration_ms, "durationMs")?;
                 out.push(point(*at, 0.0));
                 push_hold(&mut out, *at, 0.0, total);
+            }
+            GestureShape::Tap { .. } => {
+                return Err("a tap is several presses: use taps".into());
             }
             GestureShape::Pinch { .. } => {
                 return Err("a pinch has two paths: use pinch_paths".into());
@@ -514,6 +580,60 @@ impl Receiver {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_tap_is_its_count_of_whole_presses_at_one_point() {
+        let request = |count| AppGestureRequest {
+            target: GestureTarget::Window { window_id: None },
+            input: Some(GestureInput::Touch),
+            finger: None,
+            shape: GestureShape::Tap {
+                at: [10.0, 20.0],
+                count,
+            },
+            end: GestureEnd::Up,
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let presses = std::sync::Mutex::new(Vec::new());
+        let result = runtime
+            .block_on(tap_as_presses(request(2), |press| {
+                presses.lock().unwrap().push(press.shape.clone());
+                async {
+                    Ok(AppGestureResult {
+                        input: GestureInput::Touch,
+                        delivered: GestureDelivery::View,
+                        events: 2,
+                        duration_ms: 0.0,
+                        finger: None,
+                    })
+                }
+            }))
+            .unwrap();
+        assert_eq!(result.events, 4, "both presses' events");
+        let presses = presses.into_inner().unwrap();
+        assert_eq!(presses.len(), 2);
+        assert!(presses.iter().all(|shape| matches!(
+            shape,
+            GestureShape::Hold { at, duration_ms } if *at == [10.0, 20.0] && *duration_ms == 0.0
+        )));
+        for count in [0, 4] {
+            assert!(request(count).shape.taps().unwrap().is_err(), "{count}");
+        }
+        assert!(
+            runtime
+                .block_on(tap_as_presses(
+                    AppGestureRequest {
+                        end: GestureEnd::Hold,
+                        ..request(1)
+                    },
+                    |_| async { unreachable!("no press for a held tap") }
+                ))
+                .is_err()
+        );
+    }
+
     #[test]
     fn a_web_view_is_its_page_by_the_instance_in_its_webtag() {
         let tag = lingxia_surface::WebTag::new("app.example", "pages/home#inst-7", Some(3));

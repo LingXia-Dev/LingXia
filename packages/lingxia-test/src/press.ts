@@ -118,9 +118,8 @@ export async function realPress(
   // A semantic act returns once the page applied it; a real press waits for the same.
   const settles = reaches && match.renderer === "gpu";
   const after = settles ? await scope.inputSeq(target) : 0;
-  for (let tap = 0; tap < options.taps; tap++) {
-    await gesture.perform({ shape: { kind: "hold", at, durationMs: 0 }, input, ...on });
-  }
+  // One gesture, so the system counts a double click's presses as a user's.
+  await gesture.perform({ shape: { kind: "tap", at, count: options.taps }, input, ...on });
   if (settles) await scope.settle({ ...target, after });
   // A host whose dispatch answered the receiver pressed where a finger would, even where it
   // then hands the touch to the view it found (iOS).

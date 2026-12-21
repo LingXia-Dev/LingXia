@@ -9,6 +9,18 @@ test('editors take text through their accessible names', { covers: ['view:input'
   await expect(view.testId('lab-input-values')).toHaveAttribute('data-state', /^code=123456 amount=12 /);
 });
 
+// The system counts the two presses as one double click: the word under them is selected, which two separate presses never select.
+test('a double click selects the word under it in a selectable text', { covers: ['view:text'], requires: { input: ['mouse'] }, start: openDemo('selecting') }, async (t) => {
+  const text = t.app.view.testId('lab-select-text');
+  const length = (await text.textContent())!.length;
+  expect(await text.selection()).toBeNull();
+  await text.dblclick();
+  await expect.poll(async () => {
+    const range = await text.selection();
+    return range !== null && range[0] < range[1] && range[1] - range[0] < length;
+  }).toBe(true);
+});
+
 test('a field states required and invalid, names its hint and error, in a group with a tooltip and an alertdialog', { covers: ['view:a11y', 'view:input'], start: openDemo('form') }, async (t) => {
   const view = t.app.view;
   await expect(view.getByRole('group', { name: 'Delivery' })).toHaveCount(1);

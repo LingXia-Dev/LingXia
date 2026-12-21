@@ -196,7 +196,7 @@ mod mac {
     };
     use crate::traits::gesture::{
         AppGestureRequest, AppGestureResult, FRAME_MS, GestureDelivery, GestureEnd, GestureInput,
-        GesturePoint, GestureShape, GestureTarget, PullRefreshIndicator, WHEEL_NOTCH,
+        GesturePoint, GestureShape, GestureTarget, PullRefreshIndicator, TAP_GAP_MS, WHEEL_NOTCH,
     };
     use dispatch2::DispatchQueue;
     use lingxia_error::Error;
@@ -447,6 +447,11 @@ mod mac {
     }
 
     fn post_mouse(window: i64, x: f64, y: f64, phase: Mouse) -> Result<(), String> {
+        post_click(window, x, y, phase, 1)
+    }
+
+    /// A mouse event that is press `clicks` of a run: 2 for a double click's second.
+    fn post_click(window: i64, x: f64, y: f64, phase: Mouse, clicks: isize) -> Result<(), String> {
         use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
         let (window, content) = content_view_of(window)?;
         let location = content_point_to_window_point(content, x, y)?;
@@ -467,7 +472,7 @@ mod mac {
                 number,
                 None,
                 0,
-                if matches!(phase, Mouse::Dragged) { 0 } else { 1 },
+                if matches!(phase, Mouse::Dragged) { 0 } else { clicks },
                 if matches!(phase, Mouse::Up) { 0.0 } else { 1.0 },
             )
             .ok_or("failed to create mouse event")?;
@@ -879,10 +884,48 @@ mod mac {
     const ENDED: u32 = 4;
     const CANCELLED: u32 = 8;
 
+    /// A tap's presses as one run of clicks, each counting those before it, as a user's
+    /// double click does.
+    async fn tap(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        let (at, count) = request
+            .shape
+            .taps()
+            .ok_or_else(|| Error::invalid_arg("not a tap"))?
+            .map_err(Error::invalid_arg)?;
+        if request.finger.is_some() || request.end != GestureEnd::Up {
+            return Err(Error::invalid_arg("a tap starts and ends its own presses"));
+        }
+        let input = request.input.unwrap_or(GestureInput::Mouse);
+        if input == GestureInput::Touch {
+            return Err(Error::not_supported(
+                "macOS has no touch screen; use mouse or trackpad",
+            ));
+        }
+        let target = request.target.clone();
+        let (window, origin, scale) = on_main(move || resolve_target(&target)).await?;
+        let (x, y) = (origin.0 + at[0] * scale.0, origin.1 + at[1] * scale.1);
+        let started = Instant::now();
+        for clicks in 1..=count as isize {
+            if clicks > 1 {
+                tokio::time::sleep(Duration::from_millis(TAP_GAP_MS)).await;
+            }
+            on_main(move || post_click(window, x, y, Mouse::Down, clicks)).await?;
+            on_main(move || post_click(window, x, y, Mouse::Up, clicks)).await?;
+        }
+        Ok(AppGestureResult {
+            input,
+            delivered: GestureDelivery::Window,
+            events: count * 2,
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            finger: None,
+        })
+    }
+
     pub(super) async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
         match request.shape {
             GestureShape::Pinch { .. } => return pinch(request).await,
             GestureShape::Wheel { .. } => return wheel(request).await,
+            GestureShape::Tap { .. } => return tap(request).await,
             GestureShape::Line { .. } | GestureShape::Fling { .. } | GestureShape::Hold { .. } => {}
         }
         let points = request.shape.points().map_err(Error::invalid_arg)?;
@@ -1714,7 +1757,7 @@ mod mac {
 mod ios {
     use crate::traits::gesture::{
         AppGestureRequest, AppGestureResult, FRAME_MS, GestureDelivery, GestureEnd, GestureInput,
-        GesturePoint, GestureShape, GestureTarget, WHEEL_NOTCH,
+        GesturePoint, GestureShape, GestureTarget, WHEEL_NOTCH, tap_as_presses,
     };
     use dispatch2::DispatchQueue;
     use lingxia_error::Error;
@@ -1865,6 +1908,9 @@ mod ios {
         match request.shape {
             GestureShape::Pinch { .. } => return pinch(request).await,
             GestureShape::Wheel { .. } => return wheel(request).await,
+            GestureShape::Tap { .. } => {
+                return Box::pin(tap_as_presses(request, perform)).await;
+            }
             GestureShape::Line { .. } | GestureShape::Fling { .. } | GestureShape::Hold { .. } => {}
         }
         if let Some(input) = request.input

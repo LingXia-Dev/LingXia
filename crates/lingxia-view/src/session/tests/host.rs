@@ -4514,6 +4514,10 @@ fn a_double_click_selects_the_word_under_it() {
         host.snapshot().unwrap().frame.nodes[0].selection_range,
         Some([0, 5])
     );
+    let query = host
+        .automation_request(&serde_json::json!({"op":"query","css":"[data-testid=\"p\"]"}))
+        .unwrap();
+    assert_eq!(query["selection"], serde_json::json!([0, 5]));
     assert!(menu(&host).is_none());
 }
 

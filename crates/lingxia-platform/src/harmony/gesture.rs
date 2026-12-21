@@ -6,7 +6,7 @@ use super::app::Platform;
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, WindowFrame,
+    InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, WindowFrame, tap_as_presses,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -378,6 +378,9 @@ impl NativeGesture for Platform {
         } = request.shape
         {
             return wheel(request, at, ctrl, phased).await;
+        }
+        if matches!(request.shape, GestureShape::Tap { .. }) {
+            return tap_as_presses(request, |press| self.perform_app_gesture(press)).await;
         }
         if let Some(input) = request.input
             && input != GestureInput::Touch

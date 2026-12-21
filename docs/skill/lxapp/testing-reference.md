@@ -12,7 +12,7 @@ are on the `@lingxia/test` declarations.
   character key in a field is `E_NOT_SUPPORTED`, so type it.
 - GPU pages: `dblclick()` selects the word at the centre of selectable text or
   an editor (a long press on touch); `blur()` takes focus only from an editor
-  that holds it; `selection()` reads a focused editor's `[start, end]`.
+  that holds it; `selection()` reads a focused editor's `[start, end]` or a selectable text's selected range.
 - `fill` on a GPU date or time input takes ISO text, and a value past
   `min`/`max` fails naming the bound. `type` into a GPU number field fails at
   once when its keyboard has no such key (`.` in `inputMode="numeric"`).

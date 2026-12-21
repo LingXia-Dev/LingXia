@@ -256,14 +256,16 @@ export function createWorld(options = {}) {
       // `gestureHost.lost` drops the touch before it reaches the page.
       if (!gestureHost.lost) gestureHost.pointerSeq = (gestureHost.pointerSeq ?? 0) + 1;
       // A tap lands on the element under its point, as a finger's would.
-      if (options.shape?.kind === "hold" && options.shape.durationMs === 0) {
+      const presses = options.shape?.kind === "tap" ? options.shape.count ?? 1
+        : options.shape?.kind === "hold" && options.shape.durationMs === 0 ? 1 : 0;
+      if (presses > 0) {
         const [x, y] = options.shape.at;
         const under = elements.filter((element) => {
           const r = element.targetRect ?? element.rect;
           return r && element.visible !== false && x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
         }).at(-1);
         if (under) {
-          under.tapped = (under.tapped ?? 0) + 1;
+          under.tapped = (under.tapped ?? 0) + presses;
           if (typeof under.onClick === "function") under.onClick(under);
         }
       }

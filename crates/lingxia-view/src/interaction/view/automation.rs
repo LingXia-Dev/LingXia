@@ -258,7 +258,10 @@ impl ViewInteraction {
             .frame
             .clone()
             .ok_or("E_PAGE_NOT_READY: no presented frame")?;
-        let hit = frame.press_hit(point, self.touch_target);
+        // A selectable text takes the press a selection starts with, or a double click's word.
+        let hit = frame
+            .press_hit(point, self.touch_target)
+            .or_else(|| frame.selectable_hit(point));
         let node = hit.map(|index| {
             let node = &frame.nodes[index];
             serde_json::json!({

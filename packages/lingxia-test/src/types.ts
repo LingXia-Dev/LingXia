@@ -385,7 +385,7 @@ export interface Locator {
    * reveal what they act on themselves: this is for a gesture or a read that needs it in view.
    */
   scrollIntoView(options?: { timeout?: number }): Promise<void>;
-  /** The single match's selection as `[start, end]` when it is a focused editor on a GPU page (equal at a caret), else `null`. */
+  /** The single match's selection as `[start, end]` on a GPU page: a focused editor's (equal at a caret) or a selectable text's selected range, else `null`. */
   selection(): Promise<[number, number] | null>;
 }
 

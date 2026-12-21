@@ -50,6 +50,17 @@ test("a click on a host that injects is a real tap at the receiver's window poin
   assert.equal(world.gestureHost.settles, 1, "it returned once the page took the press");
 });
 
+test("a double click is one two-press tap the system counts as a double click", async () => {
+  const { world } = touchWorld(onPage);
+  const { attachments } = installFakeHost(world);
+  lxTest("double", (t) => t.app.view.testId("save").dblclick({ timeout: 1_000 }));
+  const protocol = await globalThis.__LINGXIA_TEST__.run();
+  assert.equal(protocol.failed, 0);
+  assert.deepEqual(world.gestureCalls.map((call) => call.shape), [{ kind: "tap", at: [150, 270], count: 2 }]);
+  assert.equal(report(attachments).cases[0].act_pressed, 1);
+  assert.equal(world.gestureHost.settles, 1);
+});
+
 test("a press the host loses on its way to the page fails, never counted pressed", async () => {
   const { world } = touchWorld(onPage);
   world.gestureHost.lost = true;

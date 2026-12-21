@@ -7,7 +7,8 @@ use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, WHEEL_NOTCH, WindowFrame,
+    InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, TAP_GAP_MS, WHEEL_NOTCH,
+    WindowFrame, tap_as_presses,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -24,7 +25,8 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, GetClassNameW, GetClientRect, GetWindowRect, IsWindowVisible, PostMessageW,
     RegisterWindowMessageW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE, SWP_NOZORDER,
-    SendMessageTimeoutW, SetWindowPos, WM_GETTEXT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    SendMessageTimeoutW, SetWindowPos, WM_GETTEXT, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE,
 };
 use windows::core::BOOL;
 use windows::core::w;
@@ -826,9 +828,63 @@ fn send(held: &Held, phase: usize, at: (f64, f64)) -> Result<(), Error> {
     }
 }
 
+/// A tap. Posted buttons get no double click from the system, so a second press is the
+/// `WM_LBUTTONDBLCLK` Windows makes of two inside its double-click time, a third a plain down
+/// again; touch counts its own.
+async fn tap(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+    let (at, count) = request
+        .shape
+        .taps()
+        .ok_or_else(|| Error::invalid_arg("not a tap"))?
+        .map_err(Error::invalid_arg)?;
+    if request.finger.is_some() || request.end != GestureEnd::Up {
+        return Err(Error::invalid_arg("a tap starts and ends its own presses"));
+    }
+    let input = request.input.unwrap_or(GestureInput::Mouse);
+    let state = begin(&request.target, input, (at[0], at[1]))?;
+    if state.touch {
+        return tap_as_presses(request, |press| Box::pin(perform(press))).await;
+    }
+    let marker = lingxia_webview::platform::windows::SYNTHETIC_MOUSE_WPARAM_MARKER;
+    let client = client_point(&state, (at[0], at[1]));
+    // Windows makes the double click only for a class that asks for it; others see two downs.
+    // SAFETY: reads the class style of a live window.
+    let doubles = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetClassLongPtrW(
+            HWND(state.window as *mut _),
+            windows::Win32::UI::WindowsAndMessaging::GCL_STYLE,
+        )
+    } as u32
+        & windows::Win32::UI::WindowsAndMessaging::CS_DBLCLKS.0
+        != 0;
+    let started = Instant::now();
+    for n in 0..count {
+        if n > 0 {
+            tokio::time::sleep(Duration::from_millis(TAP_GAP_MS)).await;
+        }
+        let down = if n == 1 && doubles {
+            WM_LBUTTONDBLCLK
+        } else {
+            WM_LBUTTONDOWN
+        };
+        post(state.window, down, MK_LBUTTON | marker, client)?;
+        post(state.window, WM_LBUTTONUP, marker, client)?;
+    }
+    Ok(AppGestureResult {
+        input,
+        delivered: GestureDelivery::Window,
+        events: count * 2,
+        duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+        finger: None,
+    })
+}
+
 async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
     if matches!(request.shape, GestureShape::Pinch { .. }) {
         return pinch(request).await;
+    }
+    if matches!(request.shape, GestureShape::Tap { .. }) {
+        return Box::pin(tap(request)).await;
     }
     if matches!(request.shape, GestureShape::Wheel { .. }) {
         return wheel(request).await;

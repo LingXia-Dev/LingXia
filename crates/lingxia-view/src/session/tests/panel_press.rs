@@ -177,7 +177,8 @@ fn a_tap_on_a_button_in_a_dragged_sheet_presses_it() {
 }
 
 /// The `hit` query answers what a finger's down at a point picks: a match's own text counts as
-/// inside it, an open dialog's panel over the match does not, and with no selector only the node.
+/// inside it, as does a selectable text, plain text does not, nor does an open dialog's panel over
+/// the match; with no selector only the node.
 #[test]
 fn a_hit_answers_the_node_a_press_reaches() {
     let worker = ViewWorker::spawn("test-panel-press-hit").unwrap();
@@ -185,7 +186,7 @@ fn a_hit_answers_the_node_a_press_reaches() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const open=useLocal(false);return h('page',{},h('button',{'data-testid':'b',onClick:()=>open.set(true),style:{height:40}},h('text',{'data-testid':'label'},'Open')),h('dialog',{open:open.value,'aria-label':'D','data-testid':'d',style:{width:'100%',height:'100%'}},h('text',{},'Body')))}",
+        "function render(){const open=useLocal(false);return h('page',{},h('button',{'data-testid':'b',onClick:()=>open.set(true),style:{height:40}},h('text',{'data-testid':'label'},'Open')),h('text',{'data-testid':'pick',style:{userSelect:'text'}},'Pick'),h('text',{'data-testid':'plain'},'Plain'),h('dialog',{open:open.value,'aria-label':'D','data-testid':'d',style:{width:'100%',height:'100%'}},h('text',{},'Body')))}",
     );
     let hit = |at: [f32; 2], css: Option<&str>| {
         host.automation_request(
@@ -199,6 +200,17 @@ fn a_hit_answers_the_node_a_press_reaches() {
     assert_eq!(answer["inside"], true, "{answer}");
     assert_eq!(answer["node"]["testId"], "b", "the press takes the button");
     assert_eq!(hit(on_label, None).get("inside"), None);
+    let centre = |id: &str| {
+        let [x, y, w, h] = rect(&host, id);
+        [x + w / 2.0, y + h / 2.0]
+    };
+    let answer = hit(centre("pick"), Some("[data-testid=\"pick\"]"));
+    assert_eq!(
+        answer["inside"], true,
+        "a selectable text takes a press: {answer}"
+    );
+    let answer = hit(centre("plain"), Some("[data-testid=\"plain\"]"));
+    assert_eq!(answer["inside"], false, "plain text takes none: {answer}");
     click(&platform, &host, "b");
     let answer = hit(on_label, Some("[data-testid=\"b\"]"));
     assert_eq!(answer["inside"], false, "the dialog covers it: {answer}");

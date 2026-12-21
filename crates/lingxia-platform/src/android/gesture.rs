@@ -9,7 +9,7 @@ use super::{Platform, with_env};
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, InputReceiver,
-    NativeGesture, PullRefreshIndicator, Receiver, WHEEL_NOTCH, WindowFrame,
+    NativeGesture, PullRefreshIndicator, Receiver, WHEEL_NOTCH, WindowFrame, tap_as_presses,
 };
 use lingxia_error::Error;
 
@@ -224,6 +224,9 @@ impl NativeGesture for Platform {
         &self,
         request: AppGestureRequest,
     ) -> Result<AppGestureResult, Error> {
+        if matches!(request.shape, GestureShape::Tap { .. }) {
+            return tap_as_presses(request, |press| blocking(move || perform(press))).await;
+        }
         blocking(move || perform(request)).await
     }
 

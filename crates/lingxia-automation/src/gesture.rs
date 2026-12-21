@@ -18,6 +18,10 @@ use rong::{
 use serde::Deserialize;
 use std::sync::{Arc, Weak};
 
+fn one() -> u32 {
+    1
+}
+
 fn illegal_ctor() -> RongJSError {
     rong::HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.automation()").into()
 }
@@ -74,6 +78,11 @@ enum ShapeOptions {
     },
     #[serde(rename_all = "camelCase")]
     Hold { at: [f64; 2], duration_ms: f64 },
+    Tap {
+        at: [f64; 2],
+        #[serde(default = "one")]
+        count: u32,
+    },
     #[serde(rename_all = "camelCase")]
     Pinch {
         centre: [f64; 2],
@@ -120,6 +129,7 @@ impl From<ShapeOptions> for GestureShape {
                 velocity,
             },
             ShapeOptions::Hold { at, duration_ms } => GestureShape::Hold { at, duration_ms },
+            ShapeOptions::Tap { at, count } => GestureShape::Tap { at, count },
             ShapeOptions::Pinch {
                 centre,
                 from_span,
@@ -284,6 +294,10 @@ fn placed(shape: GestureShape, frame: &WindowFrame) -> GestureShape {
         GestureShape::Hold { at, duration_ms } => GestureShape::Hold {
             at: point(at),
             duration_ms,
+        },
+        GestureShape::Tap { at, count } => GestureShape::Tap {
+            at: point(at),
+            count,
         },
         GestureShape::Pinch {
             centre,

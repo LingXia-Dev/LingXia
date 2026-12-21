@@ -664,8 +664,10 @@ pub fn describe(
         "enabled": semantic.as_ref().is_none_or(|s| s.enabled),
         "editable": input.is_some_and(|i| i.enabled),
         "focused": semantic.as_ref().is_some_and(|s| s.focused),
-        // A focused editor's UTF-16 [start, end]; equal at a caret.
-        "selection": semantic.as_ref().and_then(|s| s.text_field.as_ref()?.selection),
+        // A focused editor's UTF-16 [start, end], equal at a caret; or a selectable text's selected range.
+        "selection": semantic
+            .as_ref()
+            .and_then(|s| s.text_field.as_ref().and_then(|f| f.selection).or(s.text_selection)),
         // The states `aria-*` sets, as the semantics tree reads them; null where the element has none.
         "checked": if node.mixed {
             json!("mixed")

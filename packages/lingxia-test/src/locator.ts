@@ -75,7 +75,7 @@ export interface QueryMatch {
   visibleRect?: { left: number; top: number; width: number; height: number } | null;
   /** On a GPU page: the box a finger reaches when nothing else lies under it. */
   targetRect?: { left: number; top: number; width: number; height: number };
-  /** On a GPU page: a focused editor's `[start, end]` selection, equal at a caret; null or absent otherwise. */
+  /** On a GPU page: a focused editor's `[start, end]` selection, equal at a caret, or a selectable text's selected range; null or absent otherwise. */
   selection?: [number, number] | null;
   items?: QueryMatch[];
 }
