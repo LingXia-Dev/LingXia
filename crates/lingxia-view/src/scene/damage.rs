@@ -304,6 +304,7 @@ impl DisplayList {
 
     /// [`Self::damage_since`] with the players' frames kept: what a renderer that draws them
     /// on its own redraws.
+    #[cfg(feature = "gpu")]
     pub(crate) fn damage_but_frames(&self, previous: &DisplayList) -> Option<Vec<[u16; 4]>> {
         self.damage(previous, false, true)
     }

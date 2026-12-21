@@ -115,6 +115,8 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_Fil
 libc = { workspace = true }
 
 [dev-dependencies]
+# The examples write their frames as PNG files.
+vello_cpu = { workspace = true, features = ["png"] }
 
 # Runs its own main: AVPlayer needs the main run loop.
 [[test]]

@@ -228,6 +228,7 @@ final class GpuOverlayHost: NSObject {
     func show() {
         view.isHidden = false
         restack()
+        page.redrawCpuIfNeeded()
     }
 
     func close() {

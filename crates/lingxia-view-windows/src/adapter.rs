@@ -422,8 +422,8 @@ impl Presenter for WindowsAdapter {
     }
 
     fn release_transient(&self) {
+        // The outgoing HWND still needs its GDI frame for WM_PAINT until hide_left.
         self.scratch.release();
-        *self.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 }
 

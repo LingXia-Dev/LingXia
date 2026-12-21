@@ -551,6 +551,9 @@ fn hide_left(hwnd: isize) {
         && !page.visible.get()
     {
         page.show_window(false);
+        if !page.visible.get() {
+            page.release_cpu_buffers();
+        }
     }
 }
 
@@ -788,7 +791,6 @@ impl Page {
         } else {
             self.settled();
             self.leave();
-            self.release_cpu_buffers();
         }
     }
 
@@ -1494,10 +1496,10 @@ impl Page {
         {
             let id = self.gpu();
             if id != 0 {
-                return render::run_now(move || {
+                return run_pumping(CAPTURE_LIMIT, move || {
                     lingxia_view::renderer::surfaces::screenshot_png(id)
                 })
-                .ok_or("VIEW_SURFACE: render thread gone")?;
+                .ok_or("VIEW_SURFACE: the render thread did not answer")?;
             }
         }
         lingxia_view::renderer::cpu::PageScratch::screenshot_png(self.host.adapter().scratch.id())

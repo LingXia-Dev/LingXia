@@ -100,6 +100,8 @@ final class GpuPageView: UIView {
     let webContainer: GpuWebViewContainer
     let metalView = GpuMetalSurfaceView()
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
+    /// Set when a hidden overlay clears its CPU surfaces so re-showing forces a redraw.
+    private var cpuNeedsRedraw = false
     /// The colours the page asks its host to paint around it; nil before its first frame.
     var hostChrome: GpuHostChrome? {
         didSet {
@@ -298,14 +300,22 @@ final class GpuPageView: UIView {
     func clearCpuContents() {
         let layer = metalView.layer
         if cpuPresenter.hasPresented {
+            cpuNeedsRedraw = true
             cpuPresenter.release(layer: layer)
             return
         }
         guard layer.contents != nil else { return }
+        cpuNeedsRedraw = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.contents = nil
         CATransaction.commit()
+    }
+
+    func redrawCpuIfNeeded() {
+        guard cpuNeedsRedraw else { return }
+        cpuNeedsRedraw = false
+        gpuPageRender(token, false)
     }
 
     /// Off screen and not kept: drop the layer's drawables (or CPU `CGImage`); the next attach
@@ -1380,6 +1390,7 @@ final class GpuPageView: UIView {
         if cpuPresenter.present(
             pixels: pixels, length: length, width: width, height: height, on: layer)
         {
+            cpuNeedsRedraw = false
             return true
         }
         guard width > 0, height > 0, length == width * height * 4,
@@ -1393,6 +1404,7 @@ final class GpuPageView: UIView {
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
         layer.contents = image
+        cpuNeedsRedraw = false
         return true
     }
 }

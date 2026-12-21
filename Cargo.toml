@@ -87,7 +87,7 @@ language-tags = "0.3.2"
 rcgen = "0.14.10"
 redb = "4.3.0"
 resvg = "0.48.1"
-usvg = "0.48.1"
+usvg = { version = "0.48.1", default-features = false }
 tiny-skia = "0.12.0"
 log = "0.4.34"
 tracing = "0.1.44"
@@ -150,7 +150,8 @@ napi-sys-ohos = "1.2.0"
 skrifa = "=0.44.0"
 kurbo = "=0.13.1"
 peniko = "=0.6.1"
-vello_cpu = "=0.5.0"
+# CPU text and PNG decoding use the runtime's glyph rasterizer and image codecs.
+vello_cpu = { version = "=0.5.0", default-features = false, features = ["std", "u8_pipeline"] }
 vello_common = { version = "=0.5.0", default-features = false }
 # Vello GPU 0.5 on wgpu 31 (linebender/vello#2136), until Vello GPU releases on wgpu 31.
 vello_gpu = { package = "lingxia-vello-gpu", version = "=0.5.0", default-features = false }

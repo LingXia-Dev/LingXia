@@ -7,7 +7,10 @@
 //! large its GPU is. Two launches in a row that scrolled badly overrule either judgement.
 //! A phone that does not say shows none. Timing glass off screen does not work: a phone GPU at rest
 //! runs at a low clock, and ranked a faster phone behind a slower one.
-#![cfg_attr(not(any(target_os = "android", target_env = "ohos")), allow(dead_code))]
+#![cfg_attr(
+    not(all(feature = "gpu", any(target_os = "android", target_env = "ohos"))),
+    allow(dead_code)
+)]
 use super::sentinel::SentinelStore;
 use crate::scene::glass::GlassTier;
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};

@@ -87,6 +87,8 @@ final class GpuPageView: NSView {
     let webContainer: GpuWebViewContainer
     let metalView = GpuMetalSurfaceView()
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
+    /// Set when a hidden overlay releases its CPU surfaces so re-showing forces a redraw.
+    private var cpuNeedsRedraw = false
 
     /// A simulated phone (the Runner): its viewport, its system bars, the host bars over the
     /// page and its width, all in the phone's points; nil measures the window as a desktop
@@ -283,8 +285,12 @@ final class GpuPageView: NSView {
         super.viewDidUnhide()
         let visible = window != nil && !isHiddenOrHasHiddenAncestor
         gpuPageSetVisible(token, visible)
-        if visible, cpuPresenter.setHidden(false) {
-            gpuPageRender(token, false)
+        if visible {
+            let reclaimed = cpuPresenter.setHidden(false)
+            if reclaimed || cpuNeedsRedraw {
+                cpuNeedsRedraw = false
+                gpuPageRender(token, false)
+            }
         }
     }
 
@@ -426,6 +432,9 @@ final class GpuPageView: NSView {
     /// Drops cached CPU `IOSurface`s and `PageScratch` pixels (or idle GPU targets) when an
     /// overlay window is ordered out while keeping its presenter bound.
     func trimHiddenOverlay() {
+        if cpuPresenter.hasPresented || metalView.layer?.contents != nil {
+            cpuNeedsRedraw = true
+        }
         cpuPresenter.release(layer: metalView.layer)
         gpuPageTrim(token)
     }
@@ -453,8 +462,12 @@ final class GpuPageView: NSView {
         gpuPageWindowVisible(token, visible)
         if !shown {
             cpuPresenter.setHidden(true)
-        } else if cpuPresenter.setOccluded(!visible) {
-            gpuPageRender(token, false)
+        } else {
+            let reclaimed = cpuPresenter.setOccluded(!visible)
+            if reclaimed || cpuNeedsRedraw {
+                cpuNeedsRedraw = false
+                gpuPageRender(token, false)
+            }
         }
         if !shown, attached, !keepsPresenterHidden {
             // Shown again, the page shows this until its new surface presents.
@@ -1026,6 +1039,7 @@ final class GpuPageView: NSView {
         if cpuPresenter.present(
             pixels: pixels, length: length, width: width, height: height, on: layer)
         {
+            cpuNeedsRedraw = false
             return true
         }
         guard width > 0, height > 0, length == width * height * 4,
@@ -1039,6 +1053,7 @@ final class GpuPageView: NSView {
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
         layer.contents = image
+        cpuNeedsRedraw = false
         return true
     }
 }

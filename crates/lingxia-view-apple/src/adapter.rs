@@ -239,6 +239,8 @@ impl Presenter for AppleAdapter {
         {
             lingxia_view::renderer::surfaces::mark_held(surface, revision);
         }
+        #[cfg(not(feature = "gpu"))]
+        let _ = frame;
     }
 
     fn present(&self, frame: Frame) -> Result<bool, String> {

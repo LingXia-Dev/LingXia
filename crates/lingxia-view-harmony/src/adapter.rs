@@ -292,7 +292,9 @@ impl HarmonyAdapter {
         if self.awaiting_size.load(Ordering::Acquire) {
             return;
         }
-        if let Some((width, height)) = *lock(&self.size) {
+        // CPU attachment synchronously reads the size again through environment().
+        let size = *lock(&self.size);
+        if let Some((width, height)) = size {
             #[cfg(feature = "gpu")]
             attach(host, window, width, height);
             #[cfg(not(feature = "gpu"))]
