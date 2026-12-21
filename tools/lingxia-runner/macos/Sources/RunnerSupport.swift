@@ -170,7 +170,7 @@ enum RunnerSupport {
             rawInput: String,
             currentURL: String?,
             tabId: String
-        ) -> (url: String, displayText: String)? {
+        ) -> LingxiaRunnerSPI.WebView.AddressSubmission? {
             LingxiaRunnerSPI.WebView.handleAddressSubmission(
                 rawInput: rawInput,
                 currentURL: currentURL,

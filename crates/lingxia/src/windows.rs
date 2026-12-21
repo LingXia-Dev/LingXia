@@ -86,8 +86,8 @@ pub struct BrowserStartPage {
     pub icon_path: String,
 }
 
-/// Starts the browser's web UI if it is not running and makes its declared start page; None
-/// when it declares none. The caller disposes it with its main.
+/// Starts the browser's web UI if it is not running and makes a new instance of its entry page;
+/// None when that is not a GPU page. The caller disposes it with its main.
 pub fn create_browser_start_page() -> crate::Result<Option<BrowserStartPage>> {
     Ok(
         crate::browser::create_start_page()?.map(|page| BrowserStartPage {

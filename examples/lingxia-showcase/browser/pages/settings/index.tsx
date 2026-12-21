@@ -489,6 +489,11 @@ function StartBackgroundCard({ background, actions }: { background: NonNullable<
   const choose = useAction(actions.choosePhoto);
   const remove = useAction(actions.removePhoto);
   const setVeil = useAction(actions.setVeil);
+  const toast = useToast();
+  const choosePhoto = async () => {
+    const result = await choose.run();
+    if (result.ok && result.value) toast.show({ message: result.value.message, tone: result.value.tone ?? 'warning', id: 'settings' });
+  };
   const percent = Math.round((held.value ?? background.veil) * 100);
   return (
     <SettingsCard title={t('settings.startPage')} description={t('settings.startPage.hint')} testId="settings-start-background">
@@ -497,7 +502,7 @@ function StartBackgroundCard({ background, actions }: { background: NonNullable<
           ? <image src={background.photo} alt="" className="w-28 h-16 rounded-control object-cover" />
           : <view className="w-28 h-16 rounded-control bg-text/4 items-center justify-center"><text className="text-footnote text-muted">—</text></view>}
         <view className="flex-row flex-wrap gap-2">
-          <Button label={t('start.background.choose')} variant="secondary" startIcon="image" clickAction={() => choose.run()} data-testid="settings-start-background-choose" />
+          <Button label={t('start.background.choose')} variant="secondary" startIcon="image" clickAction={() => { void choosePhoto(); }} data-testid="settings-start-background-choose" />
           {background.photo ? <Button label={t('start.background.remove')} variant="ghost" clickAction={() => remove.run()} /> : null}
         </view>
       </view>
@@ -537,9 +542,6 @@ function SearchEnginesSection({ engines, defaultId, actions }: { engines: readon
     template.set('');
   };
   const status = (field: 'name' | 'template') => (problem.value?.field === field ? { type: 'error' as const, message: problem.value.message } : undefined);
-  if (!engines.length) {
-    return <SettingsCard title={t('settings.search')} description={t('settings.search.none')} testId="settings-search"><view /></SettingsCard>;
-  }
   return (
     <>
       <SettingsCard title={t('settings.search')} description={t('settings.search.hint')} testId="settings-search">
@@ -551,9 +553,9 @@ function SearchEnginesSection({ engines, defaultId, actions }: { engines: readon
           items={engines.map((engine) => ({ value: engine.id, label: engine.name, description: engine.template }))}
           data-testid="settings-search-default"
         />
-        {engines.some((engine) => !engine.declared) ? (
+        {engines.some((engine) => !engine.builtIn) ? (
           <view className="gap-1">
-            {engines.filter((engine) => !engine.declared).map((engine) => (
+            {engines.filter((engine) => !engine.builtIn).map((engine) => (
               <view key={engine.id} className="flex-row items-center gap-2">
                 <text className="grow basis-0 min-w-0 text-body truncate">{engine.name}</text>
                 <IconButton label={t('settings.search.remove', { name: engine.name })} icon="delete" size="sm" onClick={() => { void remove.run({ id: engine.id }); }} data-testid={`settings-search-remove-${engine.id}`} />

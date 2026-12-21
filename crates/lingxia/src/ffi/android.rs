@@ -1905,6 +1905,29 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserStartPageTitle<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserSubmitAddress<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    raw: JString<'a>,
+    current_url: JString<'a>,
+    tab_id: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let (Ok(raw), Ok(current_url), Ok(tab_id)) = (
+            raw.try_to_string(env),
+            current_url.try_to_string(env),
+            tab_id.try_to_string(env),
+        ) else {
+            return env.new_string("");
+        };
+        let reply = crate::browser::submit_address(&raw, &current_url, &tab_id).unwrap_or_default();
+        env.new_string(reply)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabClose(
     mut env: EnvUnowned,

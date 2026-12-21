@@ -181,15 +181,19 @@ enum RunnerBridge {
         rawInput: String,
         currentURL: String?,
         tabId: String
-    ) -> (url: String, displayText: String)? {
-        guard let result = lingxia.handleBrowserAddressSubmission(
+    ) -> LingxiaRunnerSPI.WebView.AddressSubmission? {
+        switch lingxia.handleBrowserAddressSubmission(
             rawInput: rawInput,
             currentURL: currentURL,
             tabId: tabId
-        ) else {
+        ) {
+        case let .navigate(url, displayText):
+            return .navigate(url: url, displayText: displayText)
+        case .search:
+            return .search
+        case nil:
             return nil
         }
-        return (url: result.url, displayText: result.displayText)
     }
 
     static func tabBar(appId: String) -> TabBar? {

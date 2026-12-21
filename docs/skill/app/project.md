@@ -208,6 +208,8 @@ project-relative `path:` (CLI-built) or an npm `package:` you publish with prebu
 `lxapp.json` + `dist/` (optional `version:`). LingXia ships none; without it the
 chrome hides those entries, and `settingsDestination: browserControlPage` is a
 config error.
+Its entry page, a GPU page, shows over a blank tab. Address-bar words open it
+unpresented with the query `{ search, tabId }`: it opens the results with `tabs.open`.
 `platforms` limits the browser runtime to the listed targets; omit it or use an
 empty list for all targets. A mobile-only browser uses `[ios, android, harmony]`.
 

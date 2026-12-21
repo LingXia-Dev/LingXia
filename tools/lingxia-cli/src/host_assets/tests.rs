@@ -128,29 +128,6 @@ fn update_table_allows_at_most_two_keys() {
 }
 
 #[test]
-fn declared_search_engines_reach_the_runtime_config() {
-    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
-    let engines = lingxia_host_config::SearchEnginesConfig {
-        default: Some("one".into()),
-        region_defaults: Default::default(),
-        items: vec![lingxia_host_config::SearchEngine {
-            id: "one".into(),
-            name: "One".into(),
-            template: "https://one.example/?q=%s".into(),
-        }],
-    };
-    config.browser = Some(crate::config::BrowserConfig {
-        platforms: Vec::new(),
-        bookmarks: true,
-        webui: None,
-        search_engines: engines.clone(),
-    });
-    let json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
-    let runtime = lingxia_host_config::AppConfig::parse_and_validate(&json).unwrap();
-    assert_eq!(runtime.browser.search_engines, engines);
-}
-
-#[test]
 fn browser_bookmarks_survives_yaml_to_runtime_config() {
     let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
     for bookmarks in [true, false] {
@@ -158,7 +135,6 @@ fn browser_bookmarks_survives_yaml_to_runtime_config() {
             platforms: Vec::new(),
             bookmarks,
             webui: None,
-            search_engines: Default::default(),
         });
         let json = build_app_json_from_config(&config, None, None, &test_resolved_env()).unwrap();
         let runtime = lingxia_host_config::AppConfig::parse_and_validate(&json).unwrap();
@@ -190,7 +166,6 @@ fn browser_system_pages_follow_the_declared_webui() {
         platforms: Vec::new(),
         bookmarks: true,
         webui: None,
-        search_engines: Default::default(),
     };
     config.browser = Some(browser.clone());
     assert!(!system_pages(&config));

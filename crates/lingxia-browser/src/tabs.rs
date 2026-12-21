@@ -1502,6 +1502,16 @@ pub(crate) fn is_aside_tab(tab_id: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether `tab_id` is a product tab: not standalone, aside or a URL callback.
+pub(crate) fn is_main_tab(tab_id: &str) -> bool {
+    let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
+        return false;
+    };
+    lock_state().tabs.get(&normalized).is_some_and(|tab| {
+        !tab.standalone && !tab.aside && !tab.url_callback.load(Ordering::Acquire)
+    })
+}
+
 /// Whether `tab_id` is hosted outside product browser chrome. New-window
 /// requests from a URL-callback (login) tab go to the OS browser; other
 /// standalone tabs spawn a sibling aside rather than a main-area tab.
@@ -2324,6 +2334,54 @@ mod tests {
         );
         let mut state = lock_state();
         for tab_id in [product, callback, other, older, newer] {
+            state.tabs.remove(&tab_id);
+        }
+    }
+
+    #[test]
+    fn only_product_tabs_are_main_tabs() {
+        let insert = |standalone: bool, aside: bool, url_callback: bool| {
+            let tab_id = generate_tab_id();
+            lock_state().tabs.insert(
+                tab_id.clone(),
+                BrowserTabState {
+                    session_id: 42,
+                    created_order: next_browser_created_order(),
+                    create_token: 1,
+                    create_in_flight: false,
+                    pending_url: None,
+                    initial_url: None,
+                    current_url: None,
+                    title: None,
+                    title_url: None,
+                    favicon_png: None,
+                    can_go_back: false,
+                    can_go_forward: false,
+                    discarded: false,
+                    data_mode: WebViewDataMode::ProfileDefault,
+                    url_callback: Arc::new(AtomicBool::new(url_callback)),
+                    standalone,
+                    aside,
+                    owner_appid: None,
+                    owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
+                    uncommitted_from: None,
+                },
+            );
+            tab_id
+        };
+        let product = insert(false, false, false);
+        let standalone = insert(true, false, false);
+        let aside = insert(false, true, false);
+        let callback = insert(false, false, true);
+        assert!(is_main_tab(&product));
+        assert!(!is_main_tab(&standalone));
+        assert!(!is_main_tab(&aside));
+        assert!(!is_main_tab(&callback));
+        assert!(!is_main_tab("no-such-tab"));
+        let mut state = lock_state();
+        for tab_id in [product, standalone, aside, callback] {
             state.tabs.remove(&tab_id);
         }
     }

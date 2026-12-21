@@ -891,10 +891,6 @@
     "defaultMessage": "Enter a web address or words to search",
     "description": "Browser start page and settings: start.problem.notAddress"
   },
-  "start.problem.addressOnly": {
-    "defaultMessage": "Enter a web address",
-    "description": "Browser start page and settings: start.problem.addressOnly"
-  },
   "start.problem.url": {
     "defaultMessage": "Enter an address that starts with http:// or https://",
     "description": "Browser start page and settings: start.problem.url"
@@ -950,10 +946,6 @@
   "settings.search.template": {
     "defaultMessage": "Search address",
     "description": "Browser start page and settings: settings.search.template"
-  },
-  "settings.search.none": {
-    "defaultMessage": "This app declares no search engines, so only web addresses open.",
-    "description": "Browser start page and settings: settings.search.none"
   },
   "settings.search.problem.template": {
     "defaultMessage": "Use one %s in an https address, in its path or query.",

@@ -106,7 +106,6 @@ pub(super) fn build_app_json_from_config_with_pairing(
             serde_json::json!({
                 "bookmarks": browser.bookmarks,
                 "systemPages": config.browser_system_pages_enabled(),
-                "searchEngines": browser.search_engines,
             }),
         );
     }

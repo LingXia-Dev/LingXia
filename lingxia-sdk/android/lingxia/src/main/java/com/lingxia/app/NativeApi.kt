@@ -319,6 +319,10 @@ internal object NativeApi {
     @JvmStatic
     external fun browserStartPageAlive(appId: String, pageInstanceId: String): Boolean
 
+    /** The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself. */
+    @JvmStatic
+    external fun browserSubmitAddress(raw: String, currentUrl: String, tabId: String): String
+
     /** Whether the host bundles the browser's system pages; chrome hides their entries otherwise. */
     @JvmStatic
     external fun browserSystemPagesEnabled(): Boolean

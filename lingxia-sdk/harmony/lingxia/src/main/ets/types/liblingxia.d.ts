@@ -279,6 +279,9 @@ declare module 'liblingxia.so' {
   /** Whether the start page instance still lives; untitled is still alive. */
   export function browserStartPageAlive(appid: string, pageInstanceId: string): boolean;
 
+  /** The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself. */
+  export function browserSubmitAddress(raw: string, currentUrl: string, tabId: string): string;
+
   /**
    * Run a side panel command on the lxapp's window graph: `focus` (arg: child id),
    * `collapse` / `restore` / `maximize` / `unmaximize` (arg: slot kind), `unregister`.

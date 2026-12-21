@@ -816,8 +816,22 @@ internal object LxAppBrowser {
         }
         val raw = addressField?.text?.toString().orEmpty()
         hideKeyboard(activity, addressField)
+        val submitted = runCatching {
+            org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeWebView?.url.orEmpty(), activeTabId.orEmpty()))
+        }.getOrNull()
+        if (submitted?.optString("action") == "search") {
+            // The web UI took the words: they stay in the field until the results' address replaces them.
+            hideKeyboard(activity, addressField)
+            addressField?.clearFocus()
+            markActiveTabInteracted()
+            return
+        }
         addressField?.clearFocus()
-        val targetUrl = normalizeAddressInput(raw)
+        val targetUrl = when (submitted?.optString("action")) {
+            "navigate" -> submitted.optString("url").takeIf { it.isNotEmpty() }
+            "reject" -> null
+            else -> normalizeAddressInput(raw)
+        }
         if (targetUrl == null) {
             updateAddressBar(activeWebView?.url.orEmpty())
             return

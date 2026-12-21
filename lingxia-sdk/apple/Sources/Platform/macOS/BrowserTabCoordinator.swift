@@ -133,7 +133,7 @@ final class BrowserTabCoordinator: NSObject {
     }
     nonisolated(unsafe) private var startPage: StartPage?
     private var startPresented = false
-    /// None is declared, or making one failed: a tab at its start shows its blank WebView.
+    /// The entry page is not a GPU page, or making one failed: a tab at its start shows its blank WebView.
     private var startPageUnavailable = false
     private var startViewWaits = 0
     private var startViewWaitPending = false
@@ -1226,12 +1226,25 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private func submitAddress(_ rawInput: String) {
-        guard let result = handleBrowserAddressSubmission(
+        switch handleBrowserAddressSubmission(
             rawInput: rawInput,
             currentURL: activeWebView?.url?.absoluteString,
             tabId: activeTabId
-        ) else { return }
-        _ = openAddressInActiveTab(result.url)
+        ) {
+        case let .navigate(url, _):
+            _ = openAddressInActiveTab(url)
+        case .search:
+            // The words stay in the field until the results' address replaces them. Focus goes
+            // to what the tab shows: the start page over it, else its WebView.
+            if startPresented, let page = startPage, let view = startView(page) {
+                addressField.window?.makeFirstResponder(view)
+            } else if let webView = activeWebView {
+                addressField.window?.makeFirstResponder(webView)
+            }
+            markActiveTabInteracted()
+        case nil:
+            return
+        }
     }
 
     private func openAddressInActiveTab(_ urlString: String) -> Bool {

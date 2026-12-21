@@ -1,7 +1,9 @@
-import { definePage, lx, type PageChannel } from '@lingxia/logic';
-import type { BookmarksView, EnginesView, HistoryEntry } from '@lingxia/native';
+import { definePage, lx, type, type PageChannel } from '@lingxia/logic';
+import type { BookmarksView, HistoryEntry } from '@lingxia/native';
 import { hostOf, originOf } from '../../shared/format';
 import { siteIconCache } from '../../logic/siteIcons';
+import { searchFor, setDefaultEngine, watchEngines, type EnginesView } from '../../logic/engines';
+import { choosePhoto, clearPhoto, setVeil, watchBackground } from '../../logic/background';
 
 /** A site the page shows as a tile or a row; `icon` is the site's cached one. */
 interface Site {
@@ -20,7 +22,7 @@ interface Engine {
 }
 
 interface StartData {
-  /** The tab this page stands over; null while the active tab is elsewhere. */
+  /** The tab this page stands over; null while the active tab is not at its start. */
   tabId: string | null;
   ephemeral: boolean;
   engines: Engine[];
@@ -87,6 +89,8 @@ export function recentSites(entries: readonly HistoryEntry[], count = RECENT): {
 
 export default definePage({
   data: initialData,
+  // Words typed in the browser's address bar open this page unpresented, for their tab.
+  params: type<{ search?: string; tabId?: string }>(),
   setup(page) {
     const icons = siteIconCache(page.native.shell, (found) => {
       page.update((d) => {
@@ -114,7 +118,7 @@ export default definePage({
     async function claim(tabId: string, focusToken: string) {
       if (focusToken === lastToken) return;
       lastToken = focusToken;
-      const { granted } = await page.native.startPage.claimFocus({ tabId, focusToken });
+      const { granted } = await page.native.tabs.claimFocus({ tabId, focusToken });
       // Refused: the address bar or another tab has the user now; leave focus where it is.
       if (granted) giveFocus();
     }
@@ -168,31 +172,37 @@ export default definePage({
     async function openSite(url: string, newTab: boolean) {
       const tabId = page.data.tabId;
       if (newTab || !tabId) {
-        await page.native.startPage.openInNewTab({ url });
+        await page.native.tabs.open({ url });
         return;
       }
-      await page.native.startPage.open({ tabId, url }).catch((error) => {
+      await page.native.tabs.open({ tabId, url }).catch((error) => {
         // The tab moved on before the press reached it; the press has nothing left to do.
         if (reasonOf(error) !== 'staleTarget') throw error;
       });
     }
 
     return {
-      async onLoad() {
-        page.native.startPage.watch((state) => {
+      async onLoad(params) {
+        if (params?.search && params.tabId) {
+          const url = await searchFor(params.search);
+          await page.native.tabs.open({ tabId: params.tabId, url });
+          return;
+        }
+        page.native.tabs.watchActive((state) => {
+          const tabId = state.atStart ? state.tabId : null;
           page.update((d) => {
-            d.tabId = state.tabId;
+            d.tabId = tabId;
             d.ephemeral = state.dataMode === 'ephemeral';
           });
-          if (state.tabId && state.focusToken) void claim(state.tabId, state.focusToken);
+          if (tabId && state.focusToken) void claim(tabId, state.focusToken);
         }, { signal: page.signal });
-        page.native.startPage.watchBackground((background) => {
+        watchBackground((background) => {
           page.update((d) => {
-            d.photo = background.url ?? null;
+            d.photo = background.photo;
             d.veil = background.veil;
           });
-        }, { signal: page.signal });
-        page.native.searchEngines.watch(showEngines, { signal: page.signal });
+        }, page.signal);
+        watchEngines(showEngines, page.signal);
         page.native.bookmarks.watch(showPins, { signal: page.signal });
         page.native.history.watch(recentChanged, { signal: page.signal });
         const pins = await page.native.shell.pins().catch(() => null);
@@ -219,13 +229,13 @@ export default definePage({
           const text = input.trim();
           if (!text || !tabId) return null;
           try {
-            await page.native.startPage.navigate({ tabId, input: text });
+            const resolved = await page.native.addressBar.resolve({ input: text });
+            const url = resolved.kind === 'address' ? resolved.url : await searchFor(text);
+            await page.native.tabs.open({ tabId, url });
             return null;
           } catch (error) {
             if (reasonOf(error) === 'staleTarget') return null;
-            if (codeOf(error) === 'E_INVALID_ARG') {
-              return { problem: lx.app.t(page.data.engines.length ? 'start.problem.notAddress' : 'start.problem.addressOnly') };
-            }
+            if (codeOf(error) === 'E_INVALID_ARG') return { problem: lx.app.t('start.problem.notAddress') };
             throw error;
           }
         },
@@ -261,39 +271,23 @@ export default definePage({
           for (const id of ids) await page.native.history.remove({ id });
         },
         async setEngine({ id }: { id: string }) {
-          const { defaultId } = await page.native.searchEngines.setDefault({ id });
+          const { defaultId } = await setDefaultEngine(id);
           page.update((d) => { d.defaultId = defaultId; });
         },
         async manageEngines() {
           await lx.nav.go({ page: 'settings', params: { section: 'search' } });
         },
         async choosePhoto(): Promise<Problem> {
-          try {
-            const chosen = await page.native.startPage.chooseBackground({});
-            if ('url' in chosen) {
-              page.update((d) => {
-                d.photo = chosen.url ?? null;
-                d.veil = chosen.veil;
-              });
-            }
-            return null;
-          } catch (error) {
-            const reason = reasonOf(error);
-            if (reason === 'pickerOpen') return null;
-            if (reason === 'imageTooLarge') return { problem: lx.app.t('start.problem.photoTooLarge') };
-            if (reason === 'imageDecodeFailed') return { problem: lx.app.t('start.problem.photoUnreadable') };
-            throw error;
-          }
+          const chosen = await choosePhoto();
+          if (chosen === 'tooLarge') return { problem: lx.app.t('start.problem.photoTooLarge') };
+          if (chosen === 'unreadable') return { problem: lx.app.t('start.problem.photoUnreadable') };
+          return null;
         },
         async removePhoto() {
-          const { veil } = await page.native.startPage.clearBackground();
-          page.update((d) => {
-            d.photo = null;
-            d.veil = veil;
-          });
+          await clearPhoto();
         },
         async setVeil({ veil }: { veil: number }) {
-          const saved = await page.native.startPage.setVeil({ veil });
+          const saved = await setVeil(veil);
           page.update((d) => { d.veil = saved.veil; });
         },
       },

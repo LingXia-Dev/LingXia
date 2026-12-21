@@ -169,11 +169,18 @@ import WebKit
             RunnerBridge.closeBrowserTab(tabId: tabId)
         }
 
+        /// What a submitted address does: load `url`, or hand the words to the browser's web UI,
+        /// which loads their results in the tab. Nil when the input goes nowhere.
+        public enum AddressSubmission {
+            case navigate(url: String, displayText: String)
+            case search
+        }
+
         public static func handleAddressSubmission(
             rawInput: String,
             currentURL: String?,
             tabId: String
-        ) -> (url: String, displayText: String)? {
+        ) -> AddressSubmission? {
             RunnerBridge.handleBrowserAddressSubmission(
                 rawInput: rawInput,
                 currentURL: currentURL,

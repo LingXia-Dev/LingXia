@@ -18,6 +18,9 @@ pub enum BrowserAddressAction {
     Navigate,
     Suggest,
     Reject,
+    /// The words went to the browser's web UI, which loads its results in the tab; the field
+    /// keeps them until then.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -68,8 +71,6 @@ pub struct BrowserAddressInputContext {
     pub current_url: Option<String>,
     #[serde(default)]
     pub tab_id: Option<String>,
-    #[serde(default)]
-    pub allow_search_fallback: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

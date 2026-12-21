@@ -1,11 +1,12 @@
 import { localDateTime } from '../../shared/format';
 import { definePage, lx, type } from '@lingxia/logic';
+import { addEngine, removeEngine, setDefaultEngine, watchEngines, type Engine } from '../../logic/engines';
+import { choosePhoto, clearPhoto, setVeil, watchBackground } from '../../logic/background';
 import type {
   AppInfo,
   AutoSwitchRule,
   ClearBrowsingDataInput,
   DownloadSettingsResult,
-  EngineItem,
   PrivacyUsage,
   ProxyMode,
   ProxySettingsInput,
@@ -44,10 +45,10 @@ interface SettingsData {
   /** The present, for "last updated". */
   now: string;
   appInfo: AppInfo | null;
-  /** The search engines; null where the routes do not exist, which hides the section. */
-  engines: EngineItem[] | null;
+  /** The search engines; null until they are read. */
+  engines: Engine[] | null;
   defaultEngineId: string | null;
-  /** The new tab's photo and its dimming; null where the start page routes do not exist. */
+  /** The new tab's photo and its dimming; null until they are read. */
   startPage: { photo: string | null; veil: number } | null;
 }
 
@@ -72,12 +73,6 @@ const initialData: SettingsData = {
   startPage: null,
 };
 
-/** Why an engine was refused, in the user's words; the name is checked before it is sent. */
-function engineProblem(error: unknown): { field: 'name' | 'template'; message: string } {
-  const code = (error as { code?: string } | null)?.code;
-  if (code === 'E_QUOTA') return { field: 'template', message: lx.app.t('settings.search.problem.full') };
-  return { field: 'template', message: lx.app.t('settings.search.problem.template') };
-}
 
 function proxyView(settings: ProxySettingsResult): ProxyView {
   const { gfwlistUpdatedAtMs, autoSwitchRules, ...rest } = settings;
@@ -195,15 +190,15 @@ export default definePage({
         // Proxy routes exist only where the local proxy runs; without them the section stays hidden.
         // The watch opens with the saved settings, then follows each change.
         page.native.proxy.watch(showProxy, { signal: page.signal });
-        page.native.searchEngines.watch((view) => {
+        watchEngines((view) => {
           page.update((d) => {
             d.engines = view.items;
             d.defaultEngineId = view.defaultId;
           });
-        }, { signal: page.signal });
-        page.native.startPage.watchBackground((background) => {
-          page.update((d) => { d.startPage = { photo: background.url ?? null, veil: background.veil }; });
-        }, { signal: page.signal });
+        }, page.signal);
+        watchBackground((background) => {
+          page.update((d) => { d.startPage = background; });
+        }, page.signal);
 
         const [info, download, site]: [AppInfo | null, DownloadSettingsResult | null, SiteDataContext | null] = await Promise.all([
           page.native.app.getInfo().catch(() => null),
@@ -295,31 +290,31 @@ export default definePage({
           });
         },
         async setDefaultEngine({ id }: { id: string }) {
-          const { defaultId } = await page.native.searchEngines.setDefault({ id });
-          page.update((d) => { d.defaultEngineId = defaultId; });
+          await setDefaultEngine(id);
         },
         async removeEngine({ id }: { id: string }) {
-          await page.native.searchEngines.remove({ id });
+          await removeEngine(id);
         },
         /** Adds a custom engine; a refused one answers which field and why, and the form keeps its input. */
         async addEngine({ name, template }: { name: string; template: string }): Promise<{ field: 'name' | 'template'; message: string } | null> {
-          const length = [...name.trim()].length;
-          if (length < 1 || length > 64) return { field: 'name', message: lx.app.t('settings.search.problem.name') };
-          try {
-            await page.native.searchEngines.add({ name: name.trim(), template: template.trim() });
-            return null;
-          } catch (error) {
-            return engineProblem(error);
-          }
+          const added = await addEngine(name, template);
+          if (added === 'name') return { field: 'name', message: lx.app.t('settings.search.problem.name') };
+          if (added === 'template') return { field: 'template', message: lx.app.t('settings.search.problem.template') };
+          if (added === 'full') return { field: 'template', message: lx.app.t('settings.search.problem.full') };
+          return null;
         },
-        async choosePhoto() {
-          await page.native.startPage.chooseBackground();
+        /** A photo the start page cannot use is said in a toast. */
+        async choosePhoto(): Promise<Notice | null> {
+          const chosen = await choosePhoto();
+          if (chosen === 'tooLarge') return { message: lx.app.t('start.problem.photoTooLarge'), tone: 'warning' };
+          if (chosen === 'unreadable') return { message: lx.app.t('start.problem.photoUnreadable'), tone: 'warning' };
+          return null;
         },
         async removePhoto() {
-          await page.native.startPage.clearBackground();
+          await clearPhoto();
         },
         async setVeil({ veil }: { veil: number }) {
-          await page.native.startPage.setVeil({ veil });
+          await setVeil(veil);
         },
         async openHistory() {
           await lx.nav.go({ page: 'history' });

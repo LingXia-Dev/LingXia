@@ -525,6 +525,12 @@ pub fn create_browser_start_page() -> Option<String> {
     )
 }
 
+/// The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself.
+#[napi]
+pub fn browser_submit_address(raw: String, current_url: String, tab_id: String) -> String {
+    crate::browser::submit_address(&raw, &current_url, &tab_id).unwrap_or_default()
+}
+
 /// Whether the start page instance still lives; untitled is still alive.
 #[napi]
 pub fn browser_start_page_alive(appid: String, page_instance_id: String) -> bool {

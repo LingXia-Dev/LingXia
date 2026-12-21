@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import { createChannelMock, createLxMock, mount } from '@lingxia/logic/testing';
 import { defaultEnv, render } from '@lingxia/view/testing';
 import startPage, { recentSites, type FocusMessage } from '../pages/start/index.ts';
+import { addEngine, isValidTemplate, readEngines, regionOf, removeEngine, searchUrl, setDefaultEngine } from '../logic/engines.ts';
 
 type Watch = (event: any) => unknown;
 
 /** The browser's routes as the start page calls them, recording each call and replaying watches. */
-function fakeNative(options: { granted?: boolean; navigate?: (input: { tabId: string; input: string }) => unknown } = {}) {
+function fakeNative(options: { granted?: boolean; resolve?: (input: { input: string }) => unknown } = {}) {
   const calls: Array<[string, unknown]> = [];
   const watches = new Map<string, Watch>();
   const call = (route: string, answer: (input: any) => unknown = () => ({})) => async (input?: unknown) => {
@@ -19,20 +20,13 @@ function fakeNative(options: { granted?: boolean; navigate?: (input: { tabId: st
     return () => watches.delete(route);
   };
   const native = {
-    startPage: {
-      watch: watch('startPage.watch'),
-      watchBackground: watch('startPage.watchBackground'),
-      claimFocus: call('startPage.claimFocus', () => ({ granted: options.granted ?? true })),
-      navigate: call('startPage.navigate', (input) => options.navigate?.(input) ?? { url: input.input }),
-      open: call('startPage.open'),
-      openInNewTab: call('startPage.openInNewTab', () => ({ tabId: 'tab-2' })),
-      chooseBackground: call('startPage.chooseBackground', () => ({ status: 'canceled' })),
-      clearBackground: call('startPage.clearBackground', () => ({ veil: 0.3 })),
-      setVeil: call('startPage.setVeil', (input) => ({ veil: input.veil })),
+    tabs: {
+      watchActive: watch('tabs.watchActive'),
+      claimFocus: call('tabs.claimFocus', () => ({ granted: options.granted ?? true })),
+      open: call('tabs.open', (input) => ({ tabId: input.tabId ?? 'tab-2' })),
     },
-    searchEngines: {
-      watch: watch('searchEngines.watch'),
-      setDefault: call('searchEngines.setDefault', (input) => ({ defaultId: input.id })),
+    addressBar: {
+      resolve: call('addressBar.resolve', (input) => options.resolve?.(input) ?? { kind: 'address', url: `https://${input.input}/` }),
     },
     bookmarks: {
       watch: watch('bookmarks.watch'),
@@ -60,12 +54,40 @@ function fakeNative(options: { granted?: boolean; navigate?: (input: { tabId: st
   };
 }
 
-const lx = () => createLxMock({ app: { t: (key: string, args?: Record<string, unknown>) => (args ? `${key} ${JSON.stringify(args)}` : key) } } as never);
-
-async function mountStart(fake: ReturnType<typeof fakeNative>) {
-  (globalThis as { __lingxiaCreatePageNative?: unknown }).__lingxiaCreatePageNative = () => fake.native;
-  return mount(startPage, { lx: lx(), leakedTimers: 'allow' });
+/** `lx.storage` over a map, as one launch of the lxapp keeps it. */
+function memoryStorage(values = new Map<string, unknown>()) {
+  return {
+    values,
+    get: async (key: string, options?: { decode?: (value: unknown) => unknown }) => {
+      if (!values.has(key)) return undefined;
+      const value = structuredClone(values.get(key));
+      return options?.decode ? options.decode(value) : value;
+    },
+    set: async (key: string, value: unknown) => { values.set(key, structuredClone(value)); },
+    delete: async (key: string) => { values.delete(key); },
+  };
 }
+
+/** `lx.fs` over a set of kept paths, logging what it does. */
+function memoryFs(calls: Array<[string, unknown]>, kept = new Set<string>()) {
+  return {
+    kept,
+    userData: 'lx://userdata',
+    file: (path: string) => ({ exists: async () => kept.has(path) }),
+    rename: async (path: string, options: { to: string }) => { calls.push(['rename', [path, options.to]]); kept.add(options.to); },
+    remove: async (path: string) => { calls.push(['remove', path]); kept.delete(path); },
+  };
+}
+
+const t = (key: string, args?: Record<string, unknown>) => (args ? `${key} ${JSON.stringify(args)}` : key);
+const lx = (extra: Record<string, unknown> = {}) => createLxMock({ app: { t }, storage: memoryStorage(), ...extra } as never);
+
+async function mountStart(fake: ReturnType<typeof fakeNative>, options: { lx?: ReturnType<typeof lx>; params?: Record<string, string> } = {}) {
+  (globalThis as { __lingxiaCreatePageNative?: unknown }).__lingxiaCreatePageNative = () => fake.native;
+  return mount(startPage, { lx: options.lx ?? lx(), params: options.params, leakedTimers: 'allow' } as never);
+}
+
+const atStart = (focusToken?: string) => ({ tabId: 'tab-1', atStart: true, dataMode: 'persistent', ...(focusToken ? { focusToken } : {}) });
 
 test('a focus token is claimed once, and only a granted claim reaches the field', async () => {
   const fake = fakeNative();
@@ -73,15 +95,15 @@ test('a focus token is claimed once, and only a granted claim reaches the field'
   const line = createChannelMock<FocusMessage, never>();
   void page.actions.focusLine(undefined, line.channel);
 
-  fake.emit('startPage.watch', { tabId: 'tab-1', dataMode: 'persistent' });
+  fake.emit('tabs.watchActive', atStart());
   await page.advance(0);
-  assert.deepEqual(fake.of('startPage.claimFocus'), [], 'no token, no claim');
+  assert.deepEqual(fake.of('tabs.claimFocus'), [], 'no token, no claim');
   assert.deepEqual(line.sent, []);
 
-  fake.emit('startPage.watch', { tabId: 'tab-1', dataMode: 'persistent', focusToken: 'focus-1' });
-  fake.emit('startPage.watch', { tabId: 'tab-1', dataMode: 'persistent', focusToken: 'focus-1' });
+  fake.emit('tabs.watchActive', atStart('focus-1'));
+  fake.emit('tabs.watchActive', atStart('focus-1'));
   await page.advance(0);
-  assert.deepEqual(fake.of('startPage.claimFocus'), [{ tabId: 'tab-1', focusToken: 'focus-1' }]);
+  assert.deepEqual(fake.of('tabs.claimFocus'), [{ tabId: 'tab-1', focusToken: 'focus-1' }]);
   assert.deepEqual(line.sent, [{ kind: 'focus' }]);
   await page.unmount();
 });
@@ -91,9 +113,9 @@ test('a refused claim leaves focus alone', async () => {
   const page = await mountStart(fake);
   const line = createChannelMock<FocusMessage, never>();
   void page.actions.focusLine(undefined, line.channel);
-  fake.emit('startPage.watch', { tabId: 'tab-1', dataMode: 'persistent', focusToken: 'focus-2' });
+  fake.emit('tabs.watchActive', atStart('focus-2'));
   await page.advance(0);
-  assert.equal(fake.of('startPage.claimFocus').length, 1);
+  assert.equal(fake.of('tabs.claimFocus').length, 1);
   assert.deepEqual(line.sent, []);
   await page.unmount();
 });
@@ -101,7 +123,7 @@ test('a refused claim leaves focus alone', async () => {
 test('a grant before the View opened its line reaches it when it opens', async () => {
   const fake = fakeNative();
   const page = await mountStart(fake);
-  fake.emit('startPage.watch', { tabId: 'tab-1', dataMode: 'persistent', focusToken: 'focus-3' });
+  fake.emit('tabs.watchActive', atStart('focus-3'));
   await page.advance(0);
   const line = createChannelMock<FocusMessage, never>();
   void page.actions.focusLine(undefined, line.channel);
@@ -109,18 +131,42 @@ test('a grant before the View opened its line reaches it when it opens', async (
   await page.unmount();
 });
 
-test('Enter navigates this tab with the typed text, and refused words say why', async () => {
+test('Enter opens an address in this tab, words search with the default engine, and other text says why', async () => {
   const fake = fakeNative({
-    navigate: ({ input }) => {
-      if (input === 'not an address') throw Object.assign(new Error('refused'), { code: 'E_INVALID_ARG' });
-      return { url: `https://${input}/` };
+    resolve: ({ input }) => {
+      if (input === 'file:///etc/hosts') throw Object.assign(new Error('refused'), { code: 'E_INVALID_ARG' });
+      return input.includes(' ') ? { kind: 'words' } : { kind: 'address', url: `https://${input}/` };
     },
   });
   const page = await mountStart(fake);
-  fake.emit('startPage.watch', { tabId: 'tab-1', dataMode: 'persistent' });
+  fake.emit('tabs.watchActive', atStart());
   assert.equal(await page.actions.submit({ input: '  example.com ' }), null);
-  assert.deepEqual(fake.of('startPage.navigate'), [{ tabId: 'tab-1', input: 'example.com' }]);
-  assert.deepEqual(await page.actions.submit({ input: 'not an address' }), { problem: 'start.problem.addressOnly' });
+  assert.equal(await page.actions.submit({ input: 'rust lang' }), null);
+  assert.deepEqual(fake.of('addressBar.resolve'), [{ input: 'example.com' }, { input: 'rust lang' }]);
+  assert.deepEqual(fake.of('tabs.open'), [
+    { tabId: 'tab-1', url: 'https://example.com/' },
+    { tabId: 'tab-1', url: 'https://www.google.com/search?q=rust+lang' },
+  ]);
+  assert.deepEqual(await page.actions.submit({ input: 'file:///etc/hosts' }), { problem: 'start.problem.notAddress' });
+  await page.unmount();
+});
+
+test('words from the address bar reach the entry page as its query, and their results open in that tab', async () => {
+  const fake = fakeNative();
+  const page = await mountStart(fake, { params: { search: 'rust lang', tabId: 'tab-7' } });
+  await page.advance(0);
+  assert.deepEqual(fake.of('tabs.open'), [{ tabId: 'tab-7', url: 'https://www.google.com/search?q=rust+lang' }]);
+  assert.deepEqual(fake.of('history.list'), [], 'an unpresented search page reads nothing else');
+  await page.unmount();
+});
+
+test('a tab that is not at its start is not this page\'s tab', async () => {
+  const fake = fakeNative();
+  const page = await mountStart(fake);
+  fake.emit('tabs.watchActive', { tabId: 'tab-1', atStart: false, dataMode: 'persistent' });
+  assert.equal(page.data.tabId, null);
+  fake.emit('tabs.watchActive', atStart());
+  assert.equal(page.data.tabId, 'tab-1');
   await page.unmount();
 });
 
@@ -181,17 +227,112 @@ test('a history change reads the newest visits again, once the burst settles', a
   await page.unmount();
 });
 
-test('choosing an engine sets the default; a dismissed picker changes nothing; the veil is stored', async () => {
+test('choosing an engine sets the default; a dismissed picker changes nothing; the veil is stored and clamped', async () => {
   const fake = fakeNative();
-  const page = await mountStart(fake);
+  const storage = memoryStorage();
+  const page = await mountStart(fake, { lx: lx({ storage, pick: { media: async () => ({ status: 'canceled' }) } }) });
   await page.actions.setEngine({ id: 'bing' });
-  assert.deepEqual(fake.of('searchEngines.setDefault'), [{ id: 'bing' }]);
   assert.equal(page.data.defaultId, 'bing');
+  assert.equal((storage.values.get('searchEngines') as { defaultId: string }).defaultId, 'bing');
   assert.equal(await page.actions.choosePhoto(), null);
   assert.equal(page.data.photo, null);
   await page.actions.setVeil({ veil: 0.55 });
-  assert.deepEqual(fake.of('startPage.setVeil'), [{ veil: 0.55 }]);
+  assert.deepEqual(storage.values.get('startPageBackground'), { photo: null, veil: 0.55 });
+  await page.actions.setVeil({ veil: 3 });
+  assert.equal(page.data.veil, 0.8);
   await page.unmount();
+});
+
+test('a chosen photo is bounded, kept in user data and replaces the last one; a huge one is refused before decoding', async () => {
+  const fake = fakeNative();
+  const storage = memoryStorage();
+  const calls: Array<[string, unknown]> = [];
+  let size = { width: 4000, height: 3000 };
+  const page = await mountStart(fake, {
+    lx: lx({
+      storage,
+      pick: { media: async () => ({ status: 'ok', files: [{ path: 'lx://temp/picked', name: 'a.heic', size: 1, type: 'image/heic' }] }) },
+      media: {
+        imageInfo: async () => ({ ...size, type: 'image/heic', path: 'lx://temp/picked' }),
+        compressImage: async (path: string, options: unknown) => { calls.push(['compress', options]); return { path: 'lx://temp/small' }; },
+      },
+      fs: memoryFs(calls),
+    }),
+  });
+  await page.advance(0);
+  assert.equal(await page.actions.choosePhoto(), null);
+  const first = page.data.photo;
+  assert.match(first ?? '', /^lx:\/\/userdata\/start-page\/.+\.jpg$/);
+  assert.deepEqual(calls[0], ['compress', { quality: 85, maxWidth: 2560, maxHeight: 2560 }]);
+  assert.deepEqual(calls[1], ['rename', ['lx://temp/small', first]]);
+  await page.advance(5);
+  await page.actions.choosePhoto();
+  assert.notEqual(page.data.photo, first);
+  assert.deepEqual(calls.at(-1), ['remove', first], 'the photo it replaced is deleted');
+  size = { width: 10000, height: 5000 };
+  const before = calls.length;
+  assert.deepEqual(await page.actions.choosePhoto(), { problem: 'start.problem.photoTooLarge' });
+  assert.equal(calls.length, before, 'nothing decoded or kept');
+  const last = page.data.photo;
+  await page.actions.removePhoto();
+  assert.equal(page.data.photo, null);
+  assert.deepEqual(calls.at(-1), ['remove', last], 'a cleared photo is deleted');
+  assert.equal(storage.values.has('startPageBackground'), false, 'the default background keeps no key');
+  await page.unmount();
+});
+
+test('a kept photo that is gone is forgotten, and its key with it', async () => {
+  const fake = fakeNative();
+  const storage = memoryStorage(new Map([['startPageBackground', { photo: 'lx://userdata/start-page/gone.jpg', veil: 0.35 }]]));
+  const page = await mountStart(fake, { lx: lx({ storage, fs: memoryFs([]) }) });
+  await page.advance(0);
+  assert.equal(page.data.photo, null);
+  assert.equal(storage.values.has('startPageBackground'), false);
+  await page.unmount();
+});
+
+test('the first run picks the region\'s engine and keeps it; custom engines are checked, bounded and removable', async () => {
+  const { setLx } = await import('@lingxia/logic/testing');
+  const storage = memoryStorage();
+  setLx(createLxMock({ storage } as never));
+  assert.equal((await readEngines(() => 'CN')).defaultId, 'baidu');
+  assert.equal((await readEngines(() => 'DE')).defaultId, 'baidu', 'a later region does not move the choice');
+  const fresh = memoryStorage();
+  setLx(createLxMock({ storage: fresh } as never));
+  assert.equal((await readEngines(() => undefined)).defaultId, 'google');
+  assert.equal(await addEngine(' ', 'https://mine.example/?q=%s'), 'name');
+  assert.equal(await addEngine('Mine', 'http://mine.example/?q=%s'), 'template');
+  const mine = await addEngine('Mine', 'https://mine.example/s/%s');
+  assert.ok(typeof mine === 'object' && !mine.builtIn);
+  assert.deepEqual(await addEngine('Again', 'https://mine.example/s/%s'), mine, 'one engine per template');
+  await setDefaultEngine(mine.id);
+  assert.equal((await removeEngine(mine.id)).defaultId, 'google', 'removing the default falls back');
+  assert.equal((await removeEngine('google')).items.some((item) => item.id === 'google'), true, 'built-in engines stay');
+  for (let index = 0; index < 16; index += 1) await addEngine('Many', `https://many.example/${index}?q=%s`);
+  assert.equal(await addEngine('Late', 'https://late.example/?q=%s'), 'full');
+});
+
+test('a template is one %s in the path or query of an https URL, and the words are encoded for where it sits', () => {
+  assert.ok(isValidTemplate('https://search.example/?q=%s'));
+  assert.ok(isValidTemplate('https://search.example/find/%s/all'));
+  for (const template of [
+    'https://search.example/?q=',
+    'https://search.example/?q=%s&r=%s',
+    'https://%s.example/',
+    'https://search.example/#%s',
+    'http://search.example/?q=%s',
+    'https://me:pw@search.example/?q=%s',
+    'https://me@search.example/?q=%s',
+    'javascript:alert(%s)',
+    'search.example/?q=%s',
+    `https://search.example/?q=%s&pad=${'a'.repeat(2048)}`,
+  ]) assert.equal(isValidTemplate(template), false, template);
+  assert.equal(searchUrl('https://search.example/?q=%s&t=web', ' a b/c&d '), 'https://search.example/?q=a+b%2Fc%26d&t=web');
+  assert.equal(searchUrl('https://search.example/find/%s', 'a b/c'), 'https://search.example/find/a%20b%2Fc');
+  assert.equal(searchUrl('https://search.example/?q=%s', '日本'), 'https://search.example/?q=%E6%97%A5%E6%9C%AC');
+  assert.equal(regionOf('zh-Hans-CN'), 'CN');
+  assert.equal(regionOf('en_us'), 'US');
+  assert.equal(regionOf('zh-Hans'), undefined);
 });
 
 // The View, rendered on the real runtime.

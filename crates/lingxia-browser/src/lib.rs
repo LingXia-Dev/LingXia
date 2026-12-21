@@ -225,6 +225,11 @@ pub fn tab_exists(tab_id: &str) -> bool {
     tabs::tab_exists(tab_id)
 }
 
+/// Whether `tab_id` is a product browser tab: not standalone, aside or a URL callback.
+pub fn tab_is_main(tab_id: &str) -> bool {
+    tabs::is_main_tab(tab_id)
+}
+
 /// Whether `tab_id` is hosted outside the product browser chrome, such as a
 /// docked aside or URL surface. It remains visible to browser automation.
 pub fn tab_is_standalone(tab_id: &str) -> bool {

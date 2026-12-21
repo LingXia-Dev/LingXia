@@ -891,10 +891,6 @@
     "defaultMessage": "请输入网址或要搜索的内容",
     "description": "Browser start page and settings: start.problem.notAddress"
   },
-  "start.problem.addressOnly": {
-    "defaultMessage": "请输入网址",
-    "description": "Browser start page and settings: start.problem.addressOnly"
-  },
   "start.problem.url": {
     "defaultMessage": "请输入以 http:// 或 https:// 开头的网址",
     "description": "Browser start page and settings: start.problem.url"
@@ -950,10 +946,6 @@
   "settings.search.template": {
     "defaultMessage": "搜索地址",
     "description": "Browser start page and settings: settings.search.template"
-  },
-  "settings.search.none": {
-    "defaultMessage": "此应用未声明搜索引擎，只能打开网址。",
-    "description": "Browser start page and settings: settings.search.none"
   },
   "settings.search.problem.template": {
     "defaultMessage": "请在 https 地址的路径或查询中使用一个 %s。",

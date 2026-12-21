@@ -131,17 +131,17 @@ fn classify_browser_address_value(raw: &str) -> BrowserAddressValueKind {
     }
 }
 
-/// Resolves address-bar input. With `allow_search_fallback`, words search with the default
-/// engine; with no engine declared they are refused.
+/// Resolves address-bar input. Submitted words go to the browser's web UI, which opens their
+/// results in the tab; without one they are refused.
 pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInputResponse {
-    resolve_input_with(request, crate::search_engines::default_search_template)
+    resolve_input_with(request, crate::tabs::search_in_web_ui)
 }
 
-/// [`resolve_input`] with the default engine's template from `search_template`, which is read
-/// only for submitted words, never while the user types.
+/// [`resolve_input`] with `search`, which takes submitted words for a tab and says whether it
+/// took them; it is never called while the user types.
 pub(crate) fn resolve_input_with(
     request: BrowserAddressInputRequest,
-    search_template: impl FnOnce() -> Option<String>,
+    search: impl FnOnce(&str, Option<&str>) -> bool,
 ) -> BrowserAddressInputResponse {
     let preferred_scheme =
         normalize_browser_preferred_scheme(request.context.preferred_scheme.as_deref());
@@ -212,12 +212,9 @@ pub(crate) fn resolve_input_with(
 
     let value_kind = classify_browser_address_value(trimmed);
     let normalized = trimmed.to_string();
-    let search_url = (matches!(value_kind, BrowserAddressValueKind::SearchQuery)
+    let searched = matches!(value_kind, BrowserAddressValueKind::SearchQuery)
         && matches!(request.trigger, BrowserAddressInputTrigger::Submit)
-        && request.context.allow_search_fallback)
-        .then(search_template)
-        .flatten()
-        .and_then(|template| lingxia_host_config::search_url(&template, &normalized));
+        && search(&normalized, request.context.tab_id.as_deref());
 
     let state = BrowserAddressState {
         raw_input: request.raw_input,
@@ -238,14 +235,11 @@ pub(crate) fn resolve_input_with(
         };
     }
 
-    if let Some(url) = search_url {
+    if searched {
         return BrowserAddressInputResponse {
-            action: BrowserAddressAction::Navigate,
+            action: BrowserAddressAction::Search,
             state,
-            navigation: Some(BrowserAddressNavigation {
-                url,
-                target: BrowserNavigationTarget::CurrentTab,
-            }),
+            navigation: None,
             suggestions: None,
             error: None,
         };
@@ -258,7 +252,7 @@ pub(crate) fn resolve_input_with(
         },
         BrowserAddressValueKind::SearchQuery => BrowserAddressInputError {
             code: "search_fallback_unavailable".to_string(),
-            message: "Search fallback is not enabled for this browser input".to_string(),
+            message: "No web UI takes words for this browser".to_string(),
         },
         BrowserAddressValueKind::Invalid | BrowserAddressValueKind::Url => {
             BrowserAddressInputError {
@@ -355,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn submit_search_query_rejects_when_fallback_is_disabled() {
+    fn submitted_words_are_refused_without_a_web_ui() {
         let response = resolve_input(BrowserAddressInputRequest {
             raw_input: "openai".to_string(),
             trigger: BrowserAddressInputTrigger::Submit,
@@ -373,26 +367,25 @@ mod tests {
         );
     }
 
-    fn submit_words(
-        raw: &str,
-        search: bool,
-        template: Option<&str>,
-    ) -> BrowserAddressInputResponse {
+    fn submit_words(raw: &str, tab_id: Option<&str>, takes: bool) -> BrowserAddressInputResponse {
         resolve_input_with(
             BrowserAddressInputRequest {
                 raw_input: raw.to_string(),
                 trigger: BrowserAddressInputTrigger::Submit,
                 context: BrowserAddressInputContext {
-                    allow_search_fallback: search,
+                    tab_id: tab_id.map(str::to_string),
                     ..Default::default()
                 },
             },
-            || template.map(str::to_string),
+            |words, tab| {
+                assert_eq!((words, tab), ("rust lang", tab_id));
+                takes
+            },
         )
     }
 
     #[test]
-    fn the_engine_is_read_only_for_submitted_words() {
+    fn the_web_ui_is_asked_only_for_submitted_words() {
         for (raw, trigger) in [
             ("rust lang", BrowserAddressInputTrigger::Edit),
             ("example.com", BrowserAddressInputTrigger::Submit),
@@ -402,42 +395,29 @@ mod tests {
                 BrowserAddressInputRequest {
                     raw_input: raw.to_string(),
                     trigger,
-                    context: BrowserAddressInputContext {
-                        allow_search_fallback: true,
-                        ..Default::default()
-                    },
+                    context: BrowserAddressInputContext::default(),
                 },
-                || panic!("read the engine store for {raw}"),
+                |_, _| panic!("asked the web UI for {raw}"),
             );
         }
     }
 
     #[test]
-    fn words_search_with_the_default_engine_when_search_is_on() {
-        let response = submit_words(" rust lang ", true, Some("https://search.example/?q=%s"));
-        assert_eq!(response.action, BrowserAddressAction::Navigate);
+    fn submitted_words_go_to_the_web_ui_and_are_refused_when_it_does_not_take_them() {
+        let taken = submit_words(" rust lang ", Some("tab-1"), true);
+        assert_eq!(taken.action, BrowserAddressAction::Search);
+        assert!(taken.navigation.is_none() && taken.error.is_none());
+        assert_eq!(taken.state.value_kind, BrowserAddressValueKind::SearchQuery);
+        let refused = submit_words("rust lang", Some("tab-1"), false);
+        assert_eq!(refused.action, BrowserAddressAction::Reject);
         assert_eq!(
-            response.navigation.as_ref().map(|n| n.url.as_str()),
-            Some("https://search.example/?q=rust+lang")
+            refused.error.as_ref().map(|e| e.code.as_str()),
+            Some("search_fallback_unavailable")
         );
         assert_eq!(
-            response.state.value_kind,
-            BrowserAddressValueKind::SearchQuery
+            serde_json::to_value(BrowserAddressAction::Search).unwrap(),
+            "search"
         );
-        // A host is still an address with an engine at hand.
-        let host = submit_words("example.com", true, Some("https://search.example/?q=%s"));
-        assert_eq!(
-            host.navigation.as_ref().map(|n| n.url.as_str()),
-            Some("https://example.com")
-        );
-        for (search, template) in [(true, None), (false, Some("https://search.example/?q=%s"))] {
-            let refused = submit_words("rust lang", search, template);
-            assert_eq!(refused.action, BrowserAddressAction::Reject);
-            assert_eq!(
-                refused.error.as_ref().map(|e| e.code.as_str()),
-                Some("search_fallback_unavailable")
-            );
-        }
     }
 
     #[test]

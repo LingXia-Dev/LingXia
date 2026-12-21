@@ -241,8 +241,8 @@ pub(crate) struct StartPage {
     pub webtag: String,
 }
 
-/// Starts the browser's web UI if it is not running and makes a new instance of its declared
-/// start page; None when it declares none. The caller disposes it with its main.
+/// Starts the browser's web UI if it is not running and makes a new instance of its entry
+/// page; None when that is not a GPU page. The caller disposes it with its main.
 #[cfg(any(
     target_os = "ios",
     target_os = "macos",
@@ -259,7 +259,7 @@ pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Er
             lxapp::LxAppStartupOptions::default().release_type,
         )?;
         Ok(app
-            .create_browser_start_instance()?
+            .create_browser_start_instance(None)?
             .map(|created| StartPage {
                 appid: app.appid.clone(),
                 session_id: app.session_id(),
@@ -273,6 +273,22 @@ pub(crate) fn create_start_page() -> Result<Option<StartPage>, lingxia_error::Er
     }
     #[cfg(not(feature = "browser-runtime"))]
     unavailable()
+}
+
+/// An unpresented instance of the web UI's entry page with `query`, which takes words typed in
+/// a native address bar; its page instance id.
+#[cfg(feature = "browser-shell")]
+pub(crate) fn create_search_page(
+    query: std::collections::BTreeMap<String, String>,
+) -> Result<Option<String>, lingxia_error::Error> {
+    let app = lxapp::ensure_control_surface_lxapp(
+        super::native_control_authority()?,
+        lingxia_browser::BUILTIN_BROWSER_APPID,
+        lxapp::LxAppStartupOptions::default().release_type,
+    )?;
+    Ok(app
+        .create_browser_start_instance(Some(query))?
+        .map(|created| created.page_instance_id))
 }
 
 /// The start page's title, read per call so a language change retitles start tabs.

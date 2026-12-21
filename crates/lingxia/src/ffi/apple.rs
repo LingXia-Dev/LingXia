@@ -591,7 +591,7 @@ mod bridge {
         #[swift_bridge(swift_name = "browserAddressBarFocused")]
         fn browser_address_bar_focused();
 
-        // A new start page for a browser main; `ok` is false when none is declared.
+        // A new start page for a browser main; `ok` is false without a GPU entry page.
         #[swift_bridge(swift_name = "createBrowserStartPage")]
         fn create_browser_start_page() -> BrowserStartPageResult;
 

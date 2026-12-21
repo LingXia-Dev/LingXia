@@ -18,10 +18,9 @@ mod privacy;
 mod proxy;
 #[cfg(all(any(target_os = "macos", target_os = "windows"), feature = "proxy"))]
 mod proxy_settings;
-mod search_engines;
 mod settings;
 mod shell;
-mod start_page;
+mod tabs;
 mod url_match;
 
 pub use address_bar::{resolve_input, resolve_input_json};
@@ -56,9 +55,9 @@ pub use lxapp::LxApp;
 #[doc(hidden)]
 pub use lxapp::host;
 pub use panel::{open_panel_lxapp, panel_item_for_id, panels_config_json};
-pub use search_engines::default_search_template;
 use serde::Deserialize;
 use std::io::Read;
+pub use tabs::{SearchHost, set_search_host};
 
 const BROWSER_WEBUI_MANIFEST_ASSET_PATH: &str = "app.lingxia.browser/lxapp.json";
 
@@ -231,21 +230,20 @@ mod tests {
             .filter(|line| line.contains("register_host_entry("))
             .collect();
         assert!(entries.len() > 40, "{registry}");
-        let start_page = entries
-            .iter()
-            .filter(|entry| {
-                entry.contains("(\"startPage\", ") || entry.contains("(\"searchEngines\", ")
-            })
-            .count();
-        assert_eq!(start_page, 15, "{registry}");
+        let web_ui =
+            |entry: &str| entry.contains("(\"tabs\", ") || entry.contains("(\"addressBar\", ");
+        assert_eq!(
+            entries.iter().filter(|entry| web_ui(entry)).count(),
+            4,
+            "{registry}"
+        );
         for entry in entries {
             let pins = entry.contains("(\"shell\", \"pins\"")
                 || entry.contains("(\"shell\", \"reorderPins\"");
-            let start_page =
-                entry.contains("(\"startPage\", ") || entry.contains("(\"searchEngines\", ");
+            let for_web_ui = web_ui(entry);
             let audience = if pins {
                 "RouteAudience::ControlAppOrSurface)"
-            } else if start_page {
+            } else if for_web_ui {
                 "RouteAudience::ControlSurfaceApp(\"app.lingxia.browser\"))"
             } else {
                 "RouteAudience::ControlSurfaceOnly)"

@@ -66,6 +66,19 @@ flowchart LR
   rejected as invalid.
 - **System pages**: bookmarks, history, downloads, and settings are bundled as a GPU View lxapp
   (`app.lingxia.browser`) whose Logic calls `lingxia-browser-shell`'s native routes, and opened as `ControlSurface` pages through the facade.
+- **The web UI owns search and the start page**: engines, the default, the start-page background
+  and their storage live in the lxapp. The shell has no engine list and no template.
+- **Start page**: a blank main tab shows an isolated instance of the web UI's entry page (GPU only;
+  a WebView entry logs once and leaves the tab blank). Its title is the page's navigation-bar title,
+  its icon the app's icon.
+- **Words in a native address bar**: `resolve_input` answers `search` after making an unpresented
+  entry-page instance with query `{ search, tabId }`; its `tabs.open` for that tab disposes it.
+  No web UI refuses with `search_fallback_unavailable`. No open within 3 s ends the handover with a
+  log: the instance is disposed and the words stay in the field.
+- **Web UI routes** (control-surface-only, app `app.lingxia.browser`): `tabs.watchActive`
+  (`{ tabId, atStart, dataMode, focusToken? }`), `tabs.claimFocus`, `tabs.open({ url, tabId? })`
+  (http/https; a `tabId` must be the active main tab, else `staleTarget`) and `addressBar.resolve`
+  (`{ kind: 'address', url } | { kind: 'words' }`); plus `history.list`.
 
 ---
 

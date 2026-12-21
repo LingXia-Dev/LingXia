@@ -38,6 +38,7 @@ import {
 	  createBrowserStartPage,
 	  browserStartPageTitle,
 	  browserStartPageAlive,
+	  browserSubmitAddress,
 	  notifyPageInstanceMounted,
 	  notifyPageInstanceVisible,
 	  notifyPageInstanceHidden,
@@ -214,6 +215,12 @@ function browserUrlDisplay(rawUrl: string): BrowserUrlDisplay {
  * the start page, not a hardcoded native fallback.
  * Returns the URL to navigate to, or '' when the input is not a navigable URL.
  */
+/** What the core made of a submitted address. */
+class AddressSubmit {
+  action: string = '';
+  url?: string;
+}
+
 function resolveAddressInput(input: string): string {
   const trimmed = String(input ?? '').trim();
   if (!trimmed) {
@@ -584,6 +591,8 @@ export struct LxAppBrowser {
   private startUnavailable: boolean = false;
   /** The window's keyboard avoidance from before the browser showed; null while hidden. */
   private avoidBefore: KeyboardAvoidMode | null = null;
+  /** Words went to the web UI: the field keeps them until the tab's address changes. */
+  private searchedWords: boolean = false;
   private startCreated = (page: GpuPageModel): void => {
     if (page.webTag === this.startInfo?.webTag) this.applyStartPresentation();
   };
@@ -1666,7 +1675,9 @@ export struct LxAppBrowser {
 
   private endAddressEditing(): void {
     this.addressEditing = false;
-    this.updateAddressDisplay(this.url);
+    if (!this.searchedWords) {
+      this.updateAddressDisplay(this.url);
+    }
   }
 
   private submitAddressInput(): void {
@@ -1675,7 +1686,23 @@ export struct LxAppBrowser {
       this.updateAddressDisplay(this.url);
       return;
     }
-    const target = resolveAddressInput(this.addressText);
+    let submitted: AddressSubmit | null = null;
+    try {
+      const answer: string = browserSubmitAddress(this.addressText, this.url, this.activeTabId);
+      submitted = answer.length > 0 ? JSON.parse(answer) as AddressSubmit : null;
+    } catch (error) {
+      LxLog.e(TAG, `browserSubmitAddress threw: ${error}`);
+    }
+    if (submitted?.action === 'search') {
+      // The web UI took the words: they stay in the field until the results' address replaces them.
+      this.markActiveTabInteracted();
+      this.searchedWords = true;
+      this.addressEditing = false;
+      this.getUIContext().getFocusController().clearFocus();
+      return;
+    }
+    const target = submitted === null ? resolveAddressInput(this.addressText)
+      : submitted.action === 'navigate' ? (submitted.url ?? '') : '';
     if (target) {
       // An address-bar navigation is a user interaction.
       this.markActiveTabInteracted();
@@ -1848,6 +1875,7 @@ export struct LxAppBrowser {
       const currentUrl = controller.getUrl();
       if (currentUrl && currentUrl !== this.url) {
         this.url = currentUrl;
+        this.searchedWords = false;
         if (!this.addressEditing) {
           this.updateAddressDisplay(currentUrl);
         }

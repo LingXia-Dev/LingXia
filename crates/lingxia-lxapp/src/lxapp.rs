@@ -8,7 +8,7 @@ use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "js-appservice")]
 use rong::{JSContext, JSResult, Source, error::HostError};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
@@ -48,50 +48,10 @@ pub(crate) const BROWSER_START_SCENE: &str = "browser-start";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserStartInstance {
     pub page_instance_id: String,
-    /// The declared icon as a file, when it could be read.
+    /// The app's icon as a file, when it has one.
     pub icon_path: Option<PathBuf>,
     /// The instance's view key, by which a host finds its GPU page.
     pub webtag: String,
-}
-
-fn honoured_start_page(
-    class: AppSessionClass,
-    declared: Option<config::BrowserStartPage>,
-    appid: &str,
-) -> Option<config::BrowserStartPage> {
-    let declared = declared?;
-    if class == AppSessionClass::ControlSurface {
-        return Some(declared);
-    }
-    static LOGGED: AtomicBool = AtomicBool::new(false);
-    if !LOGGED.swap(true, Ordering::Relaxed) {
-        crate::warn!(
-            "{appid}: lxapp.json `browser` is read only for the browser's own web UI; ignored"
-        );
-    }
-    None
-}
-
-#[cfg(test)]
-mod start_page_tests {
-    use super::*;
-
-    #[test]
-    fn a_start_page_is_honoured_only_for_a_control_surface() {
-        let declared = || {
-            Some(config::BrowserStartPage {
-                page: "start".into(),
-                icon: "public/start-page.svg".into(),
-            })
-        };
-        assert_eq!(
-            honoured_start_page(AppSessionClass::ControlSurface, declared(), "a"),
-            declared()
-        );
-        for class in [AppSessionClass::ControlApp, AppSessionClass::StandardApp] {
-            assert_eq!(honoured_start_page(class, declared(), "a"), None);
-        }
-    }
 }
 mod content;
 pub mod device_region;
@@ -2269,21 +2229,27 @@ impl LxApp {
         self.config().update_prompt()
     }
 
-    /// lxapp.json `browser.startPage`, honoured only for a control-surface session; elsewhere
-    /// it is ignored and logged once.
-    pub fn browser_start_page(&self) -> Option<config::BrowserStartPage> {
-        let declared = self.config().browser_start_page();
-        honoured_start_page(self.app_session_class, declared, &self.appid)
-    }
-
-    /// A new isolated instance of the declared start page: off the page stack, out of path
-    /// lookups and the page LRU, disposed by whoever created it. None without a declaration.
+    /// A new isolated instance of the entry page, given `query` as its page query: off the page
+    /// stack, out of path lookups and the page LRU, disposed by whoever created it. None when
+    /// the entry is not a GPU page, which cannot be mounted over a tab.
     pub fn create_browser_start_instance(
         &self,
+        query: Option<BTreeMap<String, String>>,
     ) -> Result<Option<BrowserStartInstance>, lingxia_error::Error> {
-        let Some(declared) = self.browser_start_page() else {
+        if self.renderer() != crate::PageRenderer::Gpu {
+            static LOGGED: AtomicBool = AtomicBool::new(false);
+            if !LOGGED.swap(true, Ordering::Relaxed) {
+                warn!(
+                    "{}: the entry page renders with WebView, so a blank tab stays blank",
+                    self.appid
+                );
+            }
             return Ok(None);
-        };
+        }
+        let entry = self.initial_route();
+        if entry.is_empty() {
+            return Ok(None);
+        }
         // A closed session drops its pages' Logic; the web UI opens here without a page of
         // its own, as an open would, and a later system page joins it as a reopen does.
         if !self.is_opened() {
@@ -2298,8 +2264,8 @@ impl LxApp {
         }
         let created = self.create_page_instance_with_isolation(
             PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
-            PageTarget::Name(declared.page),
-            None,
+            PageTarget::Path(entry),
+            query.map(PageQueryInput::Params),
             PresentationKind::Overlay,
             true,
         )?;
@@ -2332,30 +2298,10 @@ impl LxApp {
         Ok(Some(BrowserStartInstance {
             webtag: page.webtag().key().to_string(),
             page_instance_id,
-            icon_path: self.start_page_icon_file(&declared.icon),
+            icon_path: registry::display_icon(&self.appid)
+                .file()
+                .map(PathBuf::from),
         }))
-    }
-
-    /// The declared icon as a file native chrome can load: a bundled lxapp's content may not
-    /// be on disk, so its bytes are copied into the cache. None when it cannot be read.
-    fn start_page_icon_file(&self, icon: &str) -> Option<PathBuf> {
-        let bytes = self
-            .read_bytes(icon)
-            .inspect_err(|error| {
-                warn!("start page icon {icon}: {error}");
-            })
-            .ok()?;
-        let extension = Path::new(icon).extension()?.to_str()?;
-        let file = self
-            .user_cache_dir
-            .join(format!("browser-start-icon.{extension}"));
-        fs::create_dir_all(&self.user_cache_dir)
-            .and_then(|()| fs::write(&file, bytes))
-            .inspect_err(|error| {
-                warn!("start page icon cache: {error}");
-            })
-            .ok()?;
-        Some(file)
     }
 
     /// Whether the page instance still lives, titled or not.
@@ -6714,6 +6660,27 @@ mod delayed_destroy_tests {
         app.set_status(LxAppSessionStatus::Opened);
         crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
         assert_eq!(app.status(), LxAppSessionStatus::Closed);
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_webview_entry_page_makes_no_start_page() {
+        let _host = crate::headless_webviews();
+        let appid = format!("app.lingxia.start-webview.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        *app.config.lock().unwrap() = config::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": false,
+            "pages": [{ "name": "start", "path": "pages/start" }]
+        }))
+        .unwrap();
+        assert_eq!(app.create_browser_start_instance(None).unwrap(), None);
+        assert!(!app.has_live_browser_start_instance());
         manager.retire_lxapp(&appid).unwrap();
     }
 

@@ -13,8 +13,8 @@ use super::{
 use lingxia_browser::BrowserTabInfo;
 #[cfg(feature = "browser-runtime")]
 use lingxia_browser_shell::{
-    BrowserAddressInputContext, BrowserAddressInputRequest, BrowserAddressInputTrigger,
-    resolve_input,
+    BrowserAddressAction, BrowserAddressInputContext, BrowserAddressInputRequest,
+    BrowserAddressInputTrigger, resolve_input,
 };
 use lingxia_error::Error;
 use lingxia_platform::traits::app_runtime::{LxAppOpenMode, OpenUrlRequest, OpenUrlTarget};
@@ -339,7 +339,7 @@ fn give_up_start_page(state: &mut StartPageState, tab_id: &str, why: &str) {
 }
 
 /// The live start page: made on first use, and again once the web UI's session restarted,
-/// which leaves the old instance dead. None when the web UI declares none.
+/// which leaves the old instance dead. None when its entry page is not a GPU page.
 #[cfg(feature = "browser-runtime")]
 fn live_start_page() -> Result<Option<StartPage>, String> {
     let held = start_page_state().page.clone();
@@ -8292,10 +8292,13 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
         trigger: BrowserAddressInputTrigger::Submit,
         context: BrowserAddressInputContext {
             tab_id: Some(tab_id.to_string()),
-            allow_search_fallback: true,
             ..Default::default()
         },
     });
+    // The web UI took the words and loads their results in the tab.
+    if response.action == BrowserAddressAction::Search {
+        return;
+    }
     let Some(navigation) = response.navigation else {
         log::info!(
             "address input did not resolve to a navigation: {}",

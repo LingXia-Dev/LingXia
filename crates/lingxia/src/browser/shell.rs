@@ -1,6 +1,14 @@
 //! Internal adapter for shell-specific browser UI behavior.
 
-#[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
+#[cfg_attr(
+    not(any(
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "android",
+        target_env = "ohos"
+    )),
+    allow(dead_code)
+)]
 pub(crate) fn resolve_input_json(request_json: &str) -> Option<String> {
     #[cfg(feature = "browser-shell")]
     return lingxia_browser_shell::resolve_input_json(request_json);
@@ -9,6 +17,44 @@ pub(crate) fn resolve_input_json(request_json: &str) -> Option<String> {
         let _ = request_json;
         None
     }
+}
+
+/// A phone address bar's submit, as `{action: "navigate", url}`, `{action: "search"}` (the web UI
+/// took the words; the field keeps them until the results load) or `{action: "reject"}`; None
+/// without the browser shell, where the host resolves addresses itself.
+#[cfg_attr(not(any(target_os = "android", target_env = "ohos")), allow(dead_code))]
+#[cfg(not(feature = "browser-shell"))]
+pub(crate) fn submit_address(_raw: &str, _current_url: &str, _tab_id: &str) -> Option<String> {
+    None
+}
+
+#[cfg_attr(not(any(target_os = "android", target_env = "ohos")), allow(dead_code))]
+#[cfg(feature = "browser-shell")]
+pub(crate) fn submit_address(raw: &str, current_url: &str, tab_id: &str) -> Option<String> {
+    use lingxia_browser::{
+        BrowserAddressAction, BrowserAddressInputContext, BrowserAddressInputRequest,
+        BrowserAddressInputResponse, BrowserAddressInputTrigger,
+    };
+    let filled = |value: &str| (!value.is_empty()).then(|| value.to_string());
+    let request = BrowserAddressInputRequest {
+        raw_input: raw.to_string(),
+        trigger: BrowserAddressInputTrigger::Submit,
+        context: BrowserAddressInputContext {
+            preferred_scheme: None,
+            current_url: filled(current_url),
+            tab_id: filled(tab_id),
+        },
+    };
+    let answer = resolve_input_json(&serde_json::to_string(&request).ok()?)?;
+    let response: BrowserAddressInputResponse = serde_json::from_str(&answer).ok()?;
+    let reply = match (response.action, response.navigation) {
+        (BrowserAddressAction::Navigate, Some(navigation)) => {
+            serde_json::json!({ "action": "navigate", "url": navigation.url })
+        }
+        (BrowserAddressAction::Search, _) => serde_json::json!({ "action": "search" }),
+        _ => serde_json::json!({ "action": "reject" }),
+    };
+    Some(reply.to_string())
 }
 
 #[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
@@ -190,6 +236,7 @@ pub(crate) fn bookmark_toggle(url: &str, title: &str) -> bool {
 #[cfg(feature = "browser-shell")]
 pub(crate) fn register_runtime() {
     lingxia_browser_shell::register_runtime();
+    lingxia_browser_shell::set_search_host(super::runtime::create_search_page);
 }
 
 #[cfg(feature = "browser-shell")]
