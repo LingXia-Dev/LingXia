@@ -79,9 +79,10 @@ export function sampleFacts(context: common.UIAbilityContext, win: window.Window
     ? [0, Math.max(0, facts.height - chrome[2]), facts.width, chrome[2], 0]
     : null;
   // The avoid area leaves out the row an input method draws above its keys; the keyboard
-  // panel's own rect does not, so the page clears whichever reaches higher.
+  // panel's own rect does not, so the page clears whichever reaches higher. The panel only adds
+  // to a keyboard the avoid area has: a page subscribed after the hide may still get a late show.
   const avoided = overlap(win.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD), rect)[2];
-  const panel = panelTop === null ? 0 : Math.max(0, rect.y + rect.height - panelTop);
+  const panel = panelTop === null || avoided <= 0 ? 0 : Math.max(0, rect.y + rect.height - panelTop);
   facts.keyboard = Math.max(avoided, panel);
   // HarmonyOS scales text linearly up to its configured maximum.
   const scale = config.fontSizeScale ?? 1;
