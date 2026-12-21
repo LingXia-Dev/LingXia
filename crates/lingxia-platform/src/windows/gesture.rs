@@ -187,7 +187,8 @@ impl NativeGesture for Platform {
     async fn chrome_elements(&self, scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
         let window = resolve_screenshot_window(None)?.0 as isize;
         let probe = super::shell::automation();
-        let reveal = matches!(scope.as_deref(), Some("sidebar" | "tabBar"));
+        // A peek's rows are `sidebar` elements; no other scope would return them.
+        let reveal = scope.as_deref() == Some("sidebar");
         let mut elements = match probe {
             Some(probe) => {
                 let (elements, opening) = probe.chrome_elements(window, reveal);

@@ -9179,7 +9179,7 @@ pub(crate) fn chrome_elements_for_window(
         items.retain(|item| item.scope != "tabBar");
     }
     let mut opening = false;
-    // A rail shows no tabs; as on macOS, a query for tabs peeks it as a pointer would.
+    // A rail shows no tabs; a `sidebar` query peeks it as a pointer would.
     if reveal_tabs && crate::shell::sidebar_peek_layout(state.client, &state.layout).is_some() {
         match sidebar_peek::rows(hwnd) {
             Some(rows) => {
@@ -9190,7 +9190,7 @@ pub(crate) fn chrome_elements_for_window(
                 opening = post_to_window_thread(
                     window,
                     Box::new(move || {
-                        sidebar_peek::open(hwnd_from_handle(window));
+                        sidebar_peek::open_for_automation(hwnd_from_handle(window));
                     }),
                 );
             }
