@@ -117,3 +117,63 @@ test("a host that cannot inject dispatches to the element, counted and reported 
   assert.equal(diagnostics[0].message,
     "2 tests dispatched, not pressed; 0 pressed; reasons: dispatched:explicit, dispatched:receiver_unsupported");
 });
+
+test("a WebView page's match is pressed where its page takes the touch, with no frame check", async () => {
+  const world = createWorld();
+  world.gestureHost.inputs = ["mouse"];
+  world.gestureHost.receiver = (options) => ({
+    windowPoint: [options.x + 10, options.y + 50],
+    receiver: { kind: "page", appId: "demo-app", pageInstanceId: "p1", label: "WebView page" },
+  });
+  const save = world.add({ testId: "save", rect: BOX, inViewport: true });
+  const { attachments } = installFakeHost(world);
+  lxTest("webview press", (t) => t.app.view.testId("save").click({ timeout: 1_000 }));
+  await globalThis.__LINGXIA_TEST__.run();
+  const [record] = report(attachments).cases;
+  assert.equal(record.status, "passed", record.error?.message);
+  assert.equal(record.act_pressed, 1);
+  assert.equal(save.clicked, undefined, "no semantic click");
+  assert.deepEqual(world.gestureCalls.at(-1).shape.at, [150, 270]);
+});
+
+test("an unbound locator refuses a press that another instance of its app takes", async () => {
+  const { world } = touchWorld((options) => ({ ...onPage(options), receiver: { kind: "page", appId: "demo-app", pageInstanceId: "p9", label: "GPU page" } }));
+  const { attachments } = installFakeHost(world);
+  lxTest("other instance", (t) => t.app.view.testId("save").click({ timeout: 300 }));
+  await globalThis.__LINGXIA_TEST__.run();
+  const [record] = report(attachments).cases;
+  assert.equal(record.status, "failed");
+  assert.match(record.error.message, /covered: \[data-testid="save"\] is under page "GPU page" #p9/);
+  assert.equal(world.gestureCalls.length, 0);
+});
+
+test("a feedback locator asks and presses the layer as a target of its own", async () => {
+  const asked = [];
+  const { world } = touchWorld((options) => {
+    asked.push(options);
+    return { windowPoint: [options.x + 300, options.y + 40], receiver: { kind: "feedback", label: "feedback layer" } };
+  });
+  const { attachments } = installFakeHost(world);
+  lxTest("layer press", (t) => t.app.feedback.view.testId("save").click({ timeout: 1_000 }));
+  await globalThis.__LINGXIA_TEST__.run();
+  const [record] = report(attachments).cases;
+  assert.equal(record.status, "passed", record.error?.message);
+  assert.equal(asked[0].feedback, true);
+  assert.equal(asked[0].window, undefined, "the layer is not a window modifier");
+  const tap = world.gestureCalls.at(-1);
+  assert.deepEqual(tap.shape.at, [440, 260], "the window point the host placed the layer's point at");
+  assert.equal(tap.window, true);
+});
+
+test("without a receiver, a feedback locator's press still goes to the layer, not the window", async () => {
+  const { world } = touchWorld();
+  const { attachments } = installFakeHost(world);
+  lxTest("layer press, no receiver", (t) => t.app.feedback.view.testId("save").click({ timeout: 1_000 }));
+  await globalThis.__LINGXIA_TEST__.run();
+  const [record] = report(attachments).cases;
+  assert.equal(record.status, "passed", record.error?.message);
+  const tap = world.gestureCalls.at(-1);
+  assert.deepEqual(tap.shape.at, [140, 220], "the layer's own point");
+  assert.equal(tap.feedback, true);
+  assert.equal(tap.window, undefined);
+});

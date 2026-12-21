@@ -1225,7 +1225,10 @@ export class LiveFixture implements Fixture {
     return {
       page: <C extends PageDefinition & JsonPageData<C>>(selector?: PageSelector, options?: PageBindOptions) =>
         this.bindPage<C>(driver, selector, options),
-      view: this.wrapView(() => driver().page, undefined, { appId: () => ref.appid }),
+      view: this.wrapView(() => driver().page, undefined, {
+        appId: () => ref.appid,
+        current: () => driver().nav.current().then((info) => info.instanceId ?? undefined),
+      }),
       feedback: (() => {
         const { testId, getByRole, css, screenshot, settled } =
           this.wrapView(() => driver().feedback as unknown as PageDriver, undefined,
@@ -1840,7 +1843,7 @@ export class LiveFixture implements Fixture {
       hit: (q) => page().hit(q),
       gesture: press.gesture ?? (() => page().gesture),
       appId: press.appId ?? (() => undefined),
-      ...(bound === undefined ? {} : { bound }),
+      ...(bound === undefined ? (press.current ? { current: press.current } : {}) : { bound }),
       feedback: press.feedback === true,
     };
     if (!canInject(scope)) return this.dispatched(dispatch);
@@ -2179,6 +2182,8 @@ export class LiveFixture implements Fixture {
 interface ViewPress {
   gesture?: () => PageGesture;
   appId?: () => string | undefined;
+  /** The current page's instance, which an unbound locator's press must reach. */
+  current?: () => Promise<string | undefined>;
   feedback?: boolean;
 }
 

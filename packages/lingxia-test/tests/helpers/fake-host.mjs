@@ -505,6 +505,8 @@ export function createWorld(options = {}) {
   const app = {
     page,
     nav,
+    // The window feedback layer reads the same elements: press specs only need its locators.
+    feedback: page,
     dialogs: dialogs.driver,
     mock: { async reset() { return { generation: 0, function: null }; } },
     async info() {

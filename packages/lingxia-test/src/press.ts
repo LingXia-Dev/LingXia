@@ -18,7 +18,9 @@ export interface PressScope {
   appId(): string | undefined;
   /** The bound page instance; the current page when absent. */
   bound?: string;
-  /** The locator reads the window feedback layer, whose points the host places in the window. */
+  /** The current page's instance, for an unbound locator; unknown skips the instance check. */
+  current?: () => Promise<string | undefined>;
+  /** The locator reads the window feedback layer: a target of its own, placed in the window by the host. */
   feedback: boolean;
 }
 
@@ -78,7 +80,8 @@ export async function realPress(
     hitNode = hit.node;
   }
   const gesture = scope.gesture();
-  const where = scope.feedback ? { window: true as const, feedback: true } : target;
+  // The layer is a target of its own: the host places its points in the window.
+  const where = scope.feedback ? { feedback: true as const } : target;
   let receiver: InputReceiver | undefined;
   try {
     receiver = await gesture.receiver({ ...where, x, y });
@@ -89,13 +92,14 @@ export async function realPress(
     const { kind, appId, pageInstanceId, label } = receiver.receiver;
     const wanted = scope.feedback ? "feedback" : "page";
     const sameNode = !hitNode || !receiver.node || receiver.node.identity === hitNode.identity;
-    const samePage = scope.feedback || scope.bound === undefined || pageInstanceId === scope.bound;
+    const page = scope.feedback ? undefined : scope.bound ?? await scope.current?.();
+    const samePage = page === undefined || pageInstanceId === page;
     const app = scope.appId();
     // A host that cannot name the layer's app (iOS) answers for the one window it shows.
     const sameApp = app === undefined || appId === app || (scope.feedback && appId === undefined);
     if (kind !== wanted || !sameApp || !samePage || !sameNode) {
-      const owner = appId && appId !== app ? ` of ${appId}` : "";
-      const over = kind === wanted && sameApp && receiver.node ? nodeName(receiver.node) : `${kind} "${label}"${owner}`;
+      const owner = appId && appId !== app ? ` of ${appId}` : !samePage && pageInstanceId ? ` #${pageInstanceId}` : "";
+      const over = kind === wanted && sameApp && samePage && receiver.node ? nodeName(receiver.node) : `${kind} "${label}"${owner}`;
       throw refusal(`covered: ${css} is under ${over}`);
     }
   }
@@ -103,7 +107,7 @@ export async function realPress(
   // With a window point the tap goes through the window's dispatch; without one, the page's
   // own target, which a host routes as it can.
   const at: [number, number] = receiver ? [receiver.windowPoint[0], receiver.windowPoint[1]] : [x, y];
-  const on = receiver || scope.feedback ? { window: true as const } : target;
+  const on = receiver ? { window: true as const } : scope.feedback ? { feedback: true as const } : target;
   for (let tap = 0; tap < options.taps; tap++) {
     await gesture.perform({ shape: { kind: "hold", at, durationMs: 0 }, input, ...on });
   }
