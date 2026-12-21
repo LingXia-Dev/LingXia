@@ -389,6 +389,16 @@ const actionsOf = screen => {
   };
 };
 
+test('Parts specimen: its actions are a dialog footer, shared on a phone with the main one last, at their own width wider', async () => {
+  for (const [at, shared] of [[phone, true], [wide, false]]) {
+    const screen = await renderExample('Dialog/Dialog', 'Parts', at);
+    const button = label => { let node = screen.getByText(label); while (node.tag !== 'button') node = node.parent; return node; };
+    const cancel = button('Cancel'), remove = button('Delete');
+    assert.equal(cancel.parent, remove.parent);
+    assert.deepEqual([cancel.parent.props.flexDirection, cancel.props.grow === 1, remove.props.grow === 1, cancel.parent.children.indexOf(remove)], ['row', shared, shared, 1]);
+  }
+});
+
 test('AlertDialog opened from a compact scope in a wide window keeps its actions in one row at their own width', async () => {
   const screen = await renderPage(`
     import { AlertDialog } from '@liulidesign/core/AlertDialog';

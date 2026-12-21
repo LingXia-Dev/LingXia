@@ -1,6 +1,7 @@
 import { List, useLocal, useView, type ScrollEdgeEvent, type View } from '@lingxia/view';
 import { Said, unused } from '../example';
 import { Button } from '../Button/Button';
+import { Footer } from '../internal/footer';
 import { LayerContext } from '../internal/layer';
 import { TextArea } from '../TextArea/TextArea';
 import { TextInput } from '../TextInput/TextInput';
@@ -439,7 +440,7 @@ export function Specimen() {
 
 /**
  * The panel drawn at rest on a scrim, for the gallery's parts stage: Dialog's own part classes,
- * without the overlay, so it sits in the page; its actions sit on the overlay's layer as in a dialog.
+ * without the overlay, so it sits in the page; its actions are a dialog's own footer, shared or stacked as there.
  */
 export function Parts() {
   return (
@@ -451,12 +452,10 @@ export function Parts() {
               <text className={dialogRecipe.title.base}>Delete this note?</text>
             </view>
             <text className={dialogRecipe.description.base}>It leaves every device you are signed in on.</text>
-            <LayerContext.Provider value="overlay">
-              <view className={dialogRecipe.footer.base}>
-                <Button label="Cancel" onClick={() => say('Kept the note')} />
-                <Button label="Delete" variant="destructive" onClick={() => say('Deleted the note')} />
-              </view>
-            </LayerContext.Provider>
+            <Footer className={dialogRecipe.footer.base} rowClassName={dialogRecipe.footer.row} stackedClassName={dialogRecipe.footer.stacked}>
+              <Button label="Cancel" onClick={() => say('Kept the note')} />
+              <Button label="Delete" variant="destructive" onClick={() => say('Deleted the note')} />
+            </Footer>
           </view>
         </view>
       )}
