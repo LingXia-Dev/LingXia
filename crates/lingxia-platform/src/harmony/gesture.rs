@@ -1,11 +1,12 @@
-//! Touch gestures for automation on HarmonyOS. An app cannot inject into the system input
-//! dispatcher, so a gesture goes straight to the page's own touch handling ("view"
-//! delivery) through the driver the page host installs: GPU pages take timed touches.
+//! Touch gestures for automation on HarmonyOS. A window gesture goes into the app's own
+//! window as real touches ("window" delivery, routed by ArkUI). A page gesture goes straight
+//! to the page's own touch handling ("view" delivery) through the driver the page host
+//! installs: GPU pages take timed touches.
 use super::app::Platform;
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    NativeGesture, PullRefreshIndicator, WindowFrame,
+    InputReceiver, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -65,7 +66,7 @@ pub fn set_refresh_indicator(app_id: &str, webtag: &str, indicator: Option<PullR
 }
 
 /// The host's own overlays (toast, modal, action sheet) and tab bar items: the only chrome Harmony
-/// can read, and the only window targets a tap reaches. Keys name the element to the shell; bounds are vp.
+/// can read. Keys name the element to the shell; bounds are vp.
 static OVERLAYS: Mutex<Vec<(String, ChromeElement)>> = Mutex::new(Vec::new());
 /// Overlays the shell has put up that have not laid out their elements yet.
 static PENDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -125,38 +126,166 @@ pub fn set_host_overlays(elements: &str) {
         .collect();
 }
 
-/// A tap at window point `at` on a host overlay element: the shell runs that element's press.
-fn overlay_tap(points: &[GesturePoint], end: GestureEnd) -> Result<AppGestureResult, Error> {
-    let unsupported = || {
-        Error::not_supported(
-            "window gestures reach only the host's own overlays on HarmonyOS; apps cannot inject input",
-        )
-    };
-    let (first, last) = (
-        points.first().ok_or_else(unsupported)?,
-        points.last().ok_or_else(unsupported)?,
-    );
-    if end != GestureEnd::Up || (first.x - last.x).hypot(first.y - last.y) > 8.0 {
-        return Err(unsupported());
+/// The app window a real touch at a window point reaches, as the shell reports it.
+#[derive(serde::Deserialize)]
+struct InputWindow {
+    /// The window's id for injection.
+    id: i32,
+    /// The window's origin in the main window, in px.
+    left: f64,
+    top: f64,
+    /// px per window point (vp).
+    density: f64,
+    /// The main window's origin on the display, in px.
+    #[serde(rename = "displayLeft")]
+    display_left: f64,
+    #[serde(rename = "displayTop")]
+    display_top: f64,
+}
+
+/// Ask the shell `method` with `args`; it answers through the native callback.
+async fn ask_shell(method: &'static str, args: Vec<String>) -> Result<String, Error> {
+    crate::rt::native_call(move |callback_id| {
+        let callback_id = callback_id.to_string();
+        let mut forwarded: Vec<&str> = args.iter().map(String::as_str).collect();
+        forwarded.push(&callback_id);
+        lingxia_messaging::arkts::call_arkts(method, &forwarded)
+            .map_err(|e| Error::internal(format!("{method}: {e}")))
+    })
+    .await
+}
+
+async fn input_window_at(x: f64, y: f64) -> Result<InputWindow, Error> {
+    let answer = ask_shell("inputWindowAt", vec![x.to_string(), y.to_string()]).await?;
+    serde_json::from_str(&answer).map_err(|e| Error::internal(format!("input window: {e}")))
+}
+
+mod inject {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+
+    pub(super) const DOWN: i32 = 1;
+    pub(super) const MOVE: i32 = 2;
+    pub(super) const UP: i32 = 3;
+
+    #[link(name = "ohinput")]
+    unsafe extern "C" {
+        fn OH_Input_CreateTouchEvent() -> *mut c_void;
+        fn OH_Input_DestroyTouchEvent(event: *mut *mut c_void);
+        fn OH_Input_SetTouchEventAction(event: *mut c_void, action: i32);
+        fn OH_Input_SetTouchEventFingerId(event: *mut c_void, id: i32);
+        fn OH_Input_SetTouchEventDisplayX(event: *mut c_void, x: i32);
+        fn OH_Input_SetTouchEventDisplayY(event: *mut c_void, y: i32);
+        fn OH_Input_SetTouchEventActionTime(event: *mut c_void, time: i64);
+        fn OH_Input_SetTouchEventWindowId(event: *mut c_void, id: i32);
     }
-    let key = OVERLAYS
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .iter()
-        .rev()
-        .find(|(_, e)| {
-            let [x, y, w, h] = e.bounds;
-            last.x >= x && last.x <= x + w && last.y >= y && last.y <= y + h
-        })
-        .map(|(key, _)| key.clone())
-        .ok_or_else(unsupported)?;
-    lingxia_messaging::arkts::call_arkts("hostOverlayPress", &[&key])
-        .map_err(|e| Error::internal(format!("host overlay press: {e}")))?;
+
+    type InjectFn = unsafe extern "C" fn(i32, *mut c_void, i32, i32) -> i32;
+
+    /// `OH_WindowManager_InjectTouchEvent` (API 20), looked up at run time so the library
+    /// still loads on an older system.
+    fn injector() -> Option<InjectFn> {
+        static INJECT: OnceLock<Option<usize>> = OnceLock::new();
+        let address = *INJECT.get_or_init(|| unsafe {
+            let lib = libc::dlopen(c"libnative_window_manager.so".as_ptr(), libc::RTLD_NOW);
+            if lib.is_null() {
+                return None;
+            }
+            let symbol = libc::dlsym(lib, c"OH_WindowManager_InjectTouchEvent".as_ptr());
+            (!symbol.is_null()).then_some(symbol as usize)
+        });
+        address.map(|address| unsafe { std::mem::transmute::<usize, InjectFn>(address) })
+    }
+
+    /// One touch event into `window` at its own px `(x, y)`, at display px `(dx, dy)`.
+    pub(super) fn touch(
+        window: i32,
+        action: i32,
+        (x, y): (i32, i32),
+        (dx, dy): (i32, i32),
+    ) -> Result<(), String> {
+        let inject = injector().ok_or("window touch injection needs HarmonyOS API 20")?;
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+        let micros = now.tv_sec * 1_000_000 + now.tv_nsec / 1_000;
+        unsafe {
+            let mut event = OH_Input_CreateTouchEvent();
+            if event.is_null() {
+                return Err("could not make a touch event".into());
+            }
+            OH_Input_SetTouchEventAction(event, action);
+            OH_Input_SetTouchEventFingerId(event, 0);
+            OH_Input_SetTouchEventDisplayX(event, dx);
+            OH_Input_SetTouchEventDisplayY(event, dy);
+            OH_Input_SetTouchEventActionTime(event, micros);
+            OH_Input_SetTouchEventWindowId(event, window);
+            let code = inject(window, event, x, y);
+            OH_Input_DestroyTouchEvent(&mut event);
+            if code == 0 {
+                Ok(())
+            } else {
+                Err(format!("window touch injection failed ({code})"))
+            }
+        }
+    }
+}
+
+/// A one-finger window gesture through the window's own input dispatch: ArkUI routes it as
+/// a real touch, to chrome, overlays and pages alike.
+async fn window_touch(
+    points: Vec<GesturePoint>,
+    end: GestureEnd,
+) -> Result<AppGestureResult, Error> {
+    if end != GestureEnd::Up {
+        return Err(Error::not_supported(
+            "a held window finger on HarmonyOS; lift it in the same gesture",
+        ));
+    }
+    let first = *points
+        .first()
+        .ok_or_else(|| Error::invalid_arg("a gesture needs a point"))?;
+    let duration_ms = points.last().map_or(0.0, |p| p.at_ms);
+    let window = input_window_at(first.x, first.y).await?;
+    let events = tokio::task::spawn_blocking(move || -> Result<u32, Error> {
+        let started = std::time::Instant::now();
+        let last = points.len() - 1;
+        for (index, point) in points.iter().enumerate() {
+            let due = std::time::Duration::from_secs_f64(point.at_ms.max(0.0) / 1000.0);
+            if let Some(wait) = due.checked_sub(started.elapsed()) {
+                std::thread::sleep(wait);
+            }
+            let action = match index {
+                0 => inject::DOWN,
+                i if i == last => inject::UP,
+                _ => inject::MOVE,
+            };
+            let (px, py) = (point.x * window.density, point.y * window.density);
+            let local = (
+                (px - window.left).round() as i32,
+                (py - window.top).round() as i32,
+            );
+            let display = (
+                (window.display_left + px).round() as i32,
+                (window.display_top + py).round() as i32,
+            );
+            inject::touch(window.id, action, local, display).map_err(Error::internal)?;
+            // A tap is down then up: one point gives both.
+            if last == 0 {
+                inject::touch(window.id, inject::UP, local, display).map_err(Error::internal)?;
+            }
+        }
+        Ok(points.len().max(2) as u32)
+    })
+    .await
+    .map_err(|e| Error::internal(format!("gesture worker: {e}")))??;
     Ok(AppGestureResult {
         input: GestureInput::Touch,
-        delivered: GestureDelivery::View,
-        events: 2,
-        duration_ms: last.at_ms,
+        delivered: GestureDelivery::Window,
+        events,
+        duration_ms,
         finger: None,
     })
 }
@@ -258,8 +387,11 @@ impl NativeGesture for Platform {
             )));
         }
         if matches!(request.target, GestureTarget::Window { .. }) {
+            if request.finger.is_some() {
+                return Err(Error::invalid_arg("a window gesture has no held finger"));
+            }
             let points = request.shape.points().map_err(Error::invalid_arg)?;
-            return overlay_tap(&points, request.end);
+            return window_touch(points, request.end).await;
         }
         let driver = driver()?;
         let (app_id, webtag) = page(request.target)?;
@@ -360,10 +492,44 @@ impl NativeGesture for Platform {
             .collect())
     }
 
-    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
-        Err(Error::not_supported(
-            "HarmonyOS does not map page points into a window".to_string(),
-        ))
+    // A page's CSS px are the window's vp; it sits where ArkUI last laid it out.
+    async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
+        let origin = match target {
+            GestureTarget::Window { .. } => [0.0, 0.0],
+            GestureTarget::Page { webtag, .. } => {
+                let answer = ask_shell("gpuPageWindowOrigin", vec![webtag.clone()]).await?;
+                serde_json::from_str::<[f64; 2]>(&answer).map_err(|_| {
+                    Error::not_supported(format!("page {webtag} is not a laid-out GPU page"))
+                })?
+            }
+        };
+        Ok(WindowFrame {
+            window_id: "main".to_string(),
+            origin,
+            scale: [1.0, 1.0],
+        })
+    }
+
+    async fn input_receiver(
+        &self,
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> Result<InputReceiver, Error> {
+        let frame = self.gesture_window_frame(target).await?;
+        let (x, y) = frame.window_point(at[0], at[1]);
+        let answer = ask_shell("inputReceiverAt", vec![x.to_string(), y.to_string()]).await?;
+        let mut reply: serde_json::Value = serde_json::from_str(&answer)
+            .map_err(|e| Error::internal(format!("input receiver: {e}")))?;
+        let point = |value: &serde_json::Value| -> Option<[f64; 2]> {
+            let p = value.as_array()?;
+            Some([p.first()?.as_f64()?, p.get(1)?.as_f64()?])
+        };
+        Ok(InputReceiver {
+            window_point: [x, y],
+            local_point: point(&reply["localPoint"]),
+            receiver: serde_json::from_value(reply["receiver"].take())
+                .map_err(|e| Error::internal(format!("input receiver: {e}")))?,
+        })
     }
 
     // A phone turns with the device: rotate it through the device fixture.

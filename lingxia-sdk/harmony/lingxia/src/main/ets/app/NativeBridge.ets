@@ -36,6 +36,7 @@ import { LxNativeVideoPlayer } from '../lxapp/APIs/media/player/LxNativeVideoPla
 import { updateNativeComponentProps } from '../lxapp/NativeComponents/NativeBridgeInternal';
 import { completeWebFileChooserRequest } from '../lxapp/WebFileChooserBridge';
 import { GpuPages } from '../view/GpuPages';
+import { GpuOverlays } from '../view/GpuOverlays';
 import { HostOverlays } from '../lxapp/HostOverlays';
 import { getCurrentLxapp, getLxappSessionId, onCallback, openAsideBrowserTab, openBrowserTab, type CurrentLxApp } from 'liblingxia.so';
 
@@ -137,6 +138,21 @@ class NativeBridge {
 
     this.register('gpuPageEvent', (token: string, kind: string, payload: string) => {
       return GpuPages.event(token, kind, payload);
+    });
+
+    this.register('gpuPageWindowOrigin', (webTag: string, callbackId: string): void => {
+      const origin = GpuOverlays.pageWindowOrigin(webTag);
+      onCallback(callbackId, origin.length > 0, origin);
+    });
+
+    this.register('inputReceiverAt', (x: string, y: string, callbackId: string): void => {
+      const answer = GpuOverlays.inputReceiverAt(Number(x), Number(y));
+      onCallback(callbackId, answer.length > 0, answer);
+    });
+
+    this.register('inputWindowAt', (x: string, y: string, callbackId: string): void => {
+      const answer = GpuOverlays.inputWindowAt(Number(x), Number(y));
+      onCallback(callbackId, answer.length > 0, answer);
     });
 
     this.register('hostOverlayPress', (key: string) => {

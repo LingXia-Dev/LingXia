@@ -578,6 +578,7 @@ impl NativeFactory for Factory {
     ) -> std::result::Result<(), lingxia_error::Error> {
         let describe = serde_json::json!({
             "appId": page.appid(), "path": page.path(), "webTag": page.webtag().to_string(),
+            "pageInstanceId": page.instance_id_string(),
         })
         .to_string();
         lingxia_view_harmony::post_main(Box::new(move || {

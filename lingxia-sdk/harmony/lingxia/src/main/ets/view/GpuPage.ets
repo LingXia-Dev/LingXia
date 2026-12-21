@@ -1026,6 +1026,11 @@ export struct GpuPage {
       this.rect.y = vp2px(area.globalPosition.y ?? 0);
       this.rect.width = vp2px(area.width);
       this.rect.height = vp2px(area.height);
+      const x = Number(area.globalPosition.x ?? 0);
+      const y = Number(area.globalPosition.y ?? 0);
+      if (this.page.origin[0] !== x || this.page.origin[1] !== y) {
+        this.page.origin = [x, y];
+      }
       this.pageWidth = Number(area.width);
       this.trackOnScreen();
       this.remeasure();

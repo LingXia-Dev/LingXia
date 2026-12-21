@@ -46,6 +46,7 @@ class GpuPageIdentity {
   appId: string = '';
   path: string = '';
   webTag: string = '';
+  pageInstanceId: string = '';
 }
 
 export class GpuRecovery {
@@ -119,6 +120,9 @@ export class GpuPageModel {
   readonly appId: string;
   readonly path: string;
   readonly webTag: string;
+  readonly pageInstanceId: string;
+  /** Where the page's view sits in its window, in vp, as last laid out. */
+  origin: number[] = [0, 0];
   readonly content: NodeContent = new NodeContent();
   mounted: boolean = false;
   loaded: boolean = false;
@@ -165,6 +169,7 @@ export class GpuPageModel {
     this.appId = identity.appId;
     this.path = identity.path;
     this.webTag = identity.webTag;
+    this.pageInstanceId = identity.pageInstanceId;
   }
 }
 
