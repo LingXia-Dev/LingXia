@@ -34,7 +34,7 @@ export function Sizes() {
   );
 }
 
-/** A button narrower than its label, at each size: the label wraps, each line centred, with a one-line button's room above and below. */
+/** A button narrower than its label, at each size: the label wraps, each line centered, with a one-line button's room above and below. */
 export function WrappedLabel() {
   return (
     <Said>

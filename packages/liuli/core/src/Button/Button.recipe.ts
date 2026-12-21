@@ -96,7 +96,7 @@ export const buttonRecipe = {
     size: { sm: 'size-4', md: 'size-4', lg: 'size-5' } satisfies Record<ButtonSize, string>,
   },
   label: {
-    /** As the button places it: a label that wraps fills the button's width, so each line is centred, or starts with its neighbours'. */
+    /** As the button places it: a label that wraps fills the button's width, so each line is centered, or starts with its neighbors'. */
     align: { center: 'text-center', start: 'text-start' },
     /** A link reads as text in a sentence, so it keeps the regular weight. */
     weight: { primary: 'font-medium', secondary: 'font-medium', tonal: 'font-medium', ghost: 'font-medium', link: 'font-normal', destructive: 'font-medium' } satisfies Record<ButtonVariant, string>,

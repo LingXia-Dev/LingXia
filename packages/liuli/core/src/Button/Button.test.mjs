@@ -96,7 +96,7 @@ test('disabled: a neutral fill with muted text for every variant, never a faded 
   assert.equal(enabled.props.borderTopWidth, screen.getByTestId('primary').props.borderTopWidth, 'same box size either way');
 });
 
-test('a content-width button in a column sits at the start, and its label stays centred', async () => {
+test('a content-width button in a column sits at the start, and its label stays centered', async () => {
   const screen = await renderExample('Button/Button', 'DisabledWithReason');
   assert.equal(screen.getByTestId('continue').children[0].props.textAlign, 'center');
   assert.equal(screen.getByTestId('toggle-terms').props.alignSelf, 'start');
@@ -256,9 +256,9 @@ test('id: another element names the button by it, as a plot offers it as an acti
   assert.deepEqual(named.map(node => node.testId), ['reset']);
 });
 
-test('a label that wraps centres each line in a centred button; in a vertical group, where buttons start together, its lines start too', async () => {
+test('a label that wraps centers each line in a centered button; in a vertical group, where buttons start together, its lines start too', async () => {
   // A wrapped label's box is the button's whole content width, so only its own alignment places the lines.
-  // A long button in a column looked ragged with centred lines beside its start-aligned neighbours.
+  // A long button in a column looked ragged with centered lines beside its start-aligned neighbors.
   const screen = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
     import { ButtonGroup } from '@liulidesign/core/ButtonGroup';

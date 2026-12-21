@@ -269,7 +269,7 @@
   },
   "Button.examples.WrappedLabel": {
     "text": "标签比按钮长时换行，每行居中",
-    "source": "0eea1d9b"
+    "source": "1c0fbb4a"
   },
   "Button.examples.StateBusy": {
     "text": "处理中",

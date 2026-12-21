@@ -308,8 +308,8 @@
     "source": "2ebc455d"
   },
   "Button.examples.WrappedLabel": {
-    "text": "A label longer than its button wraps, each line centred",
-    "source": "0eea1d9b"
+    "text": "A label longer than its button wraps, each line centered",
+    "source": "1c0fbb4a"
   },
   "Button.lead": {
     "text": "Use a button to start an action: save, send, delete or open a dialog. Keep one primary button per view.",

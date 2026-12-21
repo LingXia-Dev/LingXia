@@ -2604,7 +2604,7 @@
             },
             {
               "name": "WrappedLabel",
-              "title": "A label longer than its button wraps, each line centred"
+              "title": "A label longer than its button wraps, each line centered"
             }
           ],
           "states": [

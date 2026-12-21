@@ -105,7 +105,7 @@ export const doc: ComponentDoc = {
       ],
       sizes: [
         { name: 'Sizes', title: 'Small, medium and large' },
-        { name: 'WrappedLabel', title: 'A label longer than its button wraps, each line centred' },
+        { name: 'WrappedLabel', title: 'A label longer than its button wraps, each line centered' },
       ],
       states: [
         { name: 'StateDefault', title: 'Default' },

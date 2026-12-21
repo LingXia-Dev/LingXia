@@ -34,7 +34,7 @@ export function Content() {
         <Stage caption={doc("Button.examples.Sizes", "Small, medium and large")}>
           <Sizes />
         </Stage>
-        <Stage caption={doc("Button.examples.WrappedLabel", "A label longer than its button wraps, each line centred")}>
+        <Stage caption={doc("Button.examples.WrappedLabel", "A label longer than its button wraps, each line centered")}>
           <WrappedLabel />
         </Stage>
       </PageSection>
