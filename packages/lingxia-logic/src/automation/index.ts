@@ -706,7 +706,14 @@ export interface PageHitOptions extends PageSelectorOptions {
 /** What a press at a point reaches. */
 export interface PageHit {
   /** The node a finger's down picks there; null over nothing that takes a press. */
-  node: { identity: string; testId?: string; tag: string } | null;
+  node: {
+    /** The node's stable id in the page's tree. */
+    identity: string;
+    /** Its `data-testid`, when it has one. */
+    testId?: string;
+    /** Its element tag. */
+    tag: string;
+  } | null;
   /** The node is the match, or inside it. */
   inside: boolean;
 }
@@ -1616,7 +1623,10 @@ export interface PageDriver {
    * then waits on `settle`.
    * @throws {E_NOT_SUPPORTED} A WebView page.
    */
-  inputSeq(options?: { page?: string }): Promise<number>;
+  inputSeq(options?: {
+    /** The page instance; the current page when absent. */
+    page?: string;
+  }): Promise<number>;
   /**
    * Resolves once the GPU page took a pointer input past `after` and committed what it did,
    * as a semantic act returns.
@@ -4543,15 +4553,24 @@ export interface InputReceiver {
   windowPoint: readonly [number, number];
   /** Who takes it; `label` names it in a refusal. */
   receiver: {
+    /** What kind of view it is. */
     kind: InputReceiverKind;
     /** The app of a page, or the app whose window the feedback layer covers. */
     appId?: string;
     /** The page instance, for `page`. */
     pageInstanceId?: string;
+    /** A name for it a person reads, as a refusal shows it. */
     label: string;
   };
   /** The node a press there picks in a GPU page or the feedback layer. */
-  node?: { identity: string; testId?: string; tag: string };
+  node?: {
+    /** The node's stable id in the page's tree. */
+    identity: string;
+    /** Its `data-testid`, when it has one. */
+    testId?: string;
+    /** Its element tag. */
+    tag: string;
+  };
 }
 
 /** Where a pull-to-refresh is. */
