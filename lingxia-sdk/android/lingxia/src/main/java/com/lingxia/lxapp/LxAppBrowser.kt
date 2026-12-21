@@ -64,6 +64,18 @@ internal object LxAppBrowser {
     // redirects) must not light back/forward.
     private val interactedTabIds = mutableSetOf<String>()
 
+    /** The web UI's start page, shown over the active tab while it is at its start. */
+    private data class StartPage(val appId: String, val sessionId: Long, val pageInstanceId: String)
+    private const val START_VIEW_RETRY_MS = 100L
+    private const val START_VIEW_MAX_WAITS = 15
+    private var startPage: StartPage? = null
+    private var startMounted = false
+    private var startPresented = false
+    /** None is declared, or making one failed: a tab at its start shows its blank WebView. */
+    private var startUnavailable = false
+    private var startViewWaits = 0
+    private var startViewWaitPending = false
+
     /** Chrome colors; the light set is the original design. */
     private data class Palette(
         val dark: Boolean,
@@ -150,11 +162,19 @@ internal object LxAppBrowser {
         closeOverflowMenu()
         closeTabSwitcher()
         startChromeRefreshLoop()
+        // Made before the first New Tab, so it opens drawn.
+        liveStartPage()
         beginAttachActiveTab(activity, initialUrl.trim())
         return true
     }
 
     fun dismiss() {
+        parkStartPage()
+        startPage?.let { page ->
+            NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
+                (view.parent as? ViewGroup)?.removeView(view)
+            }
+        }
         pendingAttachToken += 1
         pendingTabId = null
         stopChromeRefreshLoop()
@@ -458,7 +478,9 @@ internal object LxAppBrowser {
                 }
             }
             setOnFocusChangeListener { _, hasFocus ->
-                if (!hasFocus) {
+                if (hasFocus) {
+                    NativeApi.browserAddressBarFocused()
+                } else {
                     updateAddressBar(activeWebView?.url.orEmpty())
                 }
             }
@@ -600,6 +622,116 @@ internal object LxAppBrowser {
         scheduleChromeRefreshSoon()
     }
 
+    /** The live start page: made on first use, and again once the web UI's session restarted. */
+    private fun liveStartPage(): StartPage? {
+        startPage?.let { page ->
+            if (NativeApi.browserStartPageAlive(page.appId, page.pageInstanceId)) return page
+            NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
+                (view.parent as? ViewGroup)?.removeView(view)
+            }
+            NativeApi.disposePageInstance(page.pageInstanceId, "programmatic")
+            startPage = null
+            startMounted = false
+            startPresented = false
+            startViewWaits = 0
+        }
+        if (startUnavailable) return null
+        val made = NativeApi.createBrowserStartPage()?.let { json ->
+            runCatching {
+                val obj = org.json.JSONObject(json)
+                StartPage(obj.getString("appId"), obj.getLong("sessionId"), obj.getString("pageInstanceId"))
+            }.getOrNull()
+        }
+        if (made == null) {
+            startUnavailable = true
+            Log.i(TAG, "No start page: a tab at its start shows a blank page")
+            return null
+        }
+        startPage = made
+        return made
+    }
+
+    /** Level-triggered: reads whether the active tab is at its start, so a repeat is harmless. */
+    private fun applyStartPresentation() {
+        val tabId = activeTabId
+        val host = contentHost
+        val page = if (tabId != null && host != null && activeWebViewTabId == tabId && !isAsideActive &&
+            NativeApi.browserTabAtStart(tabId)) liveStartPage() else null
+        if (tabId == null || host == null || page == null) {
+            parkStartPage()
+            return
+        }
+        val view = NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)
+        if (view == null) {
+            // Its view comes with its first frame; the blank WebView shows until then.
+            if (startViewWaitPending) return
+            startViewWaits += 1
+            if (startViewWaits > START_VIEW_MAX_WAITS) {
+                // Given up for this instance: said once, until a new instance starts over.
+                if (startViewWaits == START_VIEW_MAX_WAITS + 1) {
+                    Log.e(TAG, "Start page has no view after $START_VIEW_MAX_WAITS tries")
+                }
+                parkStartPage()
+                return
+            }
+            startViewWaitPending = true
+            host.postDelayed({
+                startViewWaitPending = false
+                applyStartPresentation()
+            }, START_VIEW_RETRY_MS)
+            return
+        }
+        startViewWaits = 0
+        val focusWasInWebView = activeWebView?.hasFocus() == true
+        activeWebView?.visibility = View.INVISIBLE
+        if (view.parent !== host) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            host.addView(
+                view,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            )
+            if (!startMounted) {
+                startMounted = true
+                NativeApi.notifyPageInstanceMounted(page.pageInstanceId)
+            }
+        }
+        view.visibility = View.VISIBLE
+        if (!startPresented) {
+            startPresented = true
+            view.resume()
+            NativeApi.notifyPageInstanceVisible(page.pageInstanceId)
+            // What the tab loads from here is the user's own navigation, so Back may return.
+            markActiveTabInteracted()
+            updateAddressBar("")
+        }
+        // A user's New Tab hands it focus; a hidden WebView must not keep it.
+        if (NativeApi.browserTakeStartFocus(tabId) || focusWasInWebView) {
+            view.isFocusableInTouchMode = true
+            view.requestFocus()
+        }
+    }
+
+    private fun parkStartPage() {
+        activeWebView?.visibility = View.VISIBLE
+        val page = startPage ?: return
+        if (!startPresented) return
+        startPresented = false
+        NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
+            // Back to the start finds the field unfocused.
+            view.clearFocus()
+            view.pause()
+            view.visibility = View.GONE
+        }
+        NativeApi.notifyPageInstanceHidden(page.pageInstanceId, "parked")
+    }
+
+    /** A tab at its start is named by the start page. */
+    private fun startPageTitle(tabId: String): String? {
+        val page = startPage ?: return null
+        if (!NativeApi.browserTabAtStart(tabId)) return null
+        return NativeApi.browserStartPageTitle(page.appId, page.pageInstanceId).ifEmpty { null }
+    }
+
     private fun openNewTab(activity: Activity) {
         if (isAsideActive) {
             return
@@ -616,7 +748,7 @@ internal object LxAppBrowser {
             Log.w(TAG, "openNewTab failed: invalid session for appId=$appId")
             return
         }
-        val tabId = NativeApi.openBrowserTab(appId, sessionId, HIDDEN_NEW_TAB_URL)
+        val tabId = NativeApi.openUserNewBrowserTab(appId, sessionId)
         if (tabId.isNullOrBlank()) {
             Log.w(TAG, "openNewTab failed: native open returned empty tab")
             return
@@ -1018,6 +1150,7 @@ internal object LxAppBrowser {
             updateTabsBadge()
             return
         }
+        applyStartPresentation()
         updateAddressBar(activeWebView?.url.orEmpty())
         updateNavigationButtons()
     }
@@ -1142,6 +1275,7 @@ internal object LxAppBrowser {
     }
 
     private fun tabTitle(tabId: String): String {
+        startPageTitle(tabId)?.let { return it }
         val view = findManagedWebView(tabId)
         val title = view?.title?.trim()
         if (!title.isNullOrEmpty()) {

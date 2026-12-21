@@ -291,6 +291,34 @@ internal object NativeApi {
     @JvmStatic
     external fun openBrowserTab(appId: String, sessionId: Long, url: String): String?
 
+    /** The user's New Tab: the start page over it is owed focus. Null on failure. */
+    @JvmStatic
+    external fun openUserNewBrowserTab(appId: String, sessionId: Long): String?
+
+    /** Whether the tab is at its start, where the start page shows over it. */
+    @JvmStatic
+    external fun browserTabAtStart(tabId: String): Boolean
+
+    /** True once after the user's New Tab: the start page takes focus. */
+    @JvmStatic
+    external fun browserTakeStartFocus(tabId: String): Boolean
+
+    /** The address field took focus; a later start-page focus claim is refused. */
+    @JvmStatic
+    external fun browserAddressBarFocused()
+
+    /** A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath}`, or null. */
+    @JvmStatic
+    external fun createBrowserStartPage(): String?
+
+    /** The start page's title; empty once the instance is gone. */
+    @JvmStatic
+    external fun browserStartPageTitle(appId: String, pageInstanceId: String): String
+
+    /** Whether the start page instance still lives; untitled is still alive. */
+    @JvmStatic
+    external fun browserStartPageAlive(appId: String, pageInstanceId: String): Boolean
+
     /** Whether the host bundles the browser's system pages; chrome hides their entries otherwise. */
     @JvmStatic
     external fun browserSystemPagesEnabled(): Boolean
