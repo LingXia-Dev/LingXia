@@ -856,6 +856,8 @@ extension GpuPageView: PullRefreshPage {
     var refreshPath: String? { info.path.toString().nilIfEmpty }
     var refreshWebTag: String? { info.webtag.toString().nilIfEmpty }
     var refreshBackground: NSColor? { chrome?.canvas }
+    @objc var automationAppId: String { info.app_id.toString() }
+    @objc var automationPageInstanceId: String { info.page_instance_id.toString() }
 }
 
 private extension String {

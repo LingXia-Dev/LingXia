@@ -98,6 +98,15 @@ impl NativeGesture for Platform {
     }
 
     #[cfg(target_os = "macos")]
+    async fn input_receiver(
+        &self,
+        target: crate::traits::gesture::GestureTarget,
+        at: [f64; 2],
+    ) -> Result<crate::traits::gesture::InputReceiver, Error> {
+        mac::input_receiver(target, at).await
+    }
+
+    #[cfg(target_os = "macos")]
     async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error> {
         mac::orient_window(landscape).await
     }
@@ -425,6 +434,8 @@ mod mac {
         use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
         let (window, content) = content_view_of(window)?;
         let location = content_point_to_window_point(content, x, y)?;
+        // A child window that takes the mouse there (an overlay that blocks) gets the press.
+        let (window, location) = unsafe { receiving_window(window, location) };
         let kind = match phase {
             Mouse::Down => NSEventType::LeftMouseDown,
             Mouse::Dragged => NSEventType::LeftMouseDragged,
@@ -451,6 +462,197 @@ mod mac {
             let _: () = msg_send![app, postEvent: ptr, atStart: false];
         }
         Ok(())
+    }
+
+    /// The front-most child window of `window` that takes the mouse at window point `location`,
+    /// with the point in it; else `window` and `location`.
+    unsafe fn receiving_window(
+        window: *mut AnyObject,
+        location: objc2_foundation::NSPoint,
+    ) -> (*mut AnyObject, objc2_foundation::NSPoint) {
+        use objc2_foundation::{NSPoint, NSRect};
+        unsafe {
+            let children: *mut AnyObject = msg_send![window, childWindows];
+            if children.is_null() {
+                return (window, location);
+            }
+            let screen: NSPoint = msg_send![window, convertPointToScreen: location];
+            let count: usize = msg_send![children, count];
+            // Children added later are ordered above.
+            for index in (0..count).rev() {
+                let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
+                let visible: bool = msg_send![child, isVisible];
+                let ignores: bool = msg_send![child, ignoresMouseEvents];
+                let frame: NSRect = msg_send![child, frame];
+                let inside = screen.x >= frame.origin.x
+                    && screen.y >= frame.origin.y
+                    && screen.x < frame.origin.x + frame.size.width
+                    && screen.y < frame.origin.y + frame.size.height;
+                if visible && !ignores && inside {
+                    let local: NSPoint = msg_send![child, convertPointFromScreen: screen];
+                    return (child, local);
+                }
+            }
+            (window, location)
+        }
+    }
+
+    fn objc_text(value: *const AnyObject) -> String {
+        if value.is_null() {
+            return String::new();
+        }
+        unsafe { (*(value as *const objc2_foundation::NSString)).to_string() }
+    }
+
+    fn objc_class(object: *mut AnyObject) -> String {
+        unsafe { (*object).class() }
+            .name()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// Who takes a press at `window`'s point `location` (AppKit window coordinates), as a
+    /// real one is dispatched: a sheet or modal window first, then a child window that takes
+    /// the mouse, then the hit view; and the point in the receiver's own points.
+    unsafe fn receiver_at(
+        window: *mut AnyObject,
+        location: objc2_foundation::NSPoint,
+    ) -> (crate::traits::gesture::Receiver, Option<[f64; 2]>) {
+        use crate::traits::gesture::Receiver;
+        use objc2_foundation::{NSPoint, NSRect};
+        unsafe {
+            let sheet: *mut AnyObject = msg_send![window, attachedSheet];
+            if !sheet.is_null() {
+                return (
+                    Receiver::System {
+                        label: objc_class(sheet),
+                    },
+                    None,
+                );
+            }
+            let app: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
+            let modal: *mut AnyObject = msg_send![app, modalWindow];
+            if !modal.is_null() && modal != window {
+                return (
+                    Receiver::System {
+                        label: objc_class(modal),
+                    },
+                    None,
+                );
+            }
+            let (receiving, location) = receiving_window(window, location);
+            let content: *mut AnyObject = msg_send![receiving, contentView];
+            let hit: *mut AnyObject = if content.is_null() {
+                std::ptr::null_mut()
+            } else {
+                // `hitTest:` takes a point in the superview's coordinates.
+                let superview: *mut AnyObject = msg_send![content, superview];
+                let point: NSPoint = if superview.is_null() {
+                    location
+                } else {
+                    msg_send![superview, convertPoint: location, fromView: std::ptr::null::<AnyObject>()]
+                };
+                msg_send![content, hitTest: point]
+            };
+            let overlay = receiving != window;
+            if hit.is_null() {
+                let label = if overlay {
+                    objc_class(receiving)
+                } else {
+                    "nothing takes the press".into()
+                };
+                return (Receiver::Other { label }, None);
+            }
+            let mut view = hit;
+            while !view.is_null() {
+                let name = objc_class(view);
+                if name.ends_with("GpuPageView") {
+                    let local: NSPoint = msg_send![
+                        view,
+                        convertPoint: location,
+                        fromView: std::ptr::null::<AnyObject>()
+                    ];
+                    let flipped: bool = msg_send![view, isFlipped];
+                    let bounds: NSRect = msg_send![view, bounds];
+                    let y = if flipped {
+                        local.y
+                    } else {
+                        bounds.size.height - local.y
+                    };
+                    let local = Some([local.x, y]);
+                    let app_id = objc_text(msg_send![view, automationAppId]);
+                    if overlay || objc_class(receiving).ends_with("GpuOverlayWindow") {
+                        return (
+                            Receiver::Feedback {
+                                app_id: (!app_id.is_empty()).then_some(app_id),
+                                label: "feedback layer".into(),
+                            },
+                            local,
+                        );
+                    }
+                    let page_instance_id = objc_text(msg_send![view, automationPageInstanceId]);
+                    if page_instance_id.is_empty() {
+                        return (
+                            Receiver::Other {
+                                label: "a GPU view of no page".into(),
+                            },
+                            None,
+                        );
+                    }
+                    return (
+                        Receiver::Page {
+                            app_id,
+                            page_instance_id,
+                            label: "GPU page".into(),
+                        },
+                        local,
+                    );
+                }
+                if name.contains("WKWebView") {
+                    return (
+                        Receiver::Other {
+                            label: "WebView page".into(),
+                        },
+                        None,
+                    );
+                }
+                view = msg_send![view, superview];
+            }
+            if overlay {
+                return (
+                    Receiver::Other {
+                        label: objc_class(receiving),
+                    },
+                    None,
+                );
+            }
+            // The rest of the window is the host's: title bar, sidebar, tab strip, toolbar.
+            (
+                Receiver::Chrome {
+                    label: objc_class(hit),
+                },
+                None,
+            )
+        }
+    }
+
+    pub(super) async fn input_receiver(
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> Result<crate::traits::gesture::InputReceiver, Error> {
+        on_main(move || {
+            let (number, origin, _, scale) = resolve(&target)?;
+            let point = (origin.0 + at[0] * scale.0, origin.1 + at[1] * scale.1);
+            let (window, content) = content_view_of(number)?;
+            let location = content_point_to_window_point(content, point.0, point.1)?;
+            let (receiver, local_point) = unsafe { receiver_at(window, location) };
+            Ok(crate::traits::gesture::InputReceiver {
+                window_point: [point.0, point.1],
+                receiver,
+                local_point,
+            })
+        })
+        .await
     }
 
     #[derive(Clone, Copy)]

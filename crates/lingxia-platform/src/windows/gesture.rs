@@ -7,7 +7,7 @@ use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    NativeGesture, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
+    InputReceiver, NativeGesture, PullRefreshIndicator, Receiver, WHEEL_NOTCH, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -317,6 +317,39 @@ impl NativeGesture for Platform {
         })
     }
 
+    async fn input_receiver(
+        &self,
+        target: GestureTarget,
+        at: [f64; 2],
+    ) -> Result<InputReceiver, Error> {
+        let (host, window_point) = match &target {
+            GestureTarget::Window { .. } => (resolve(&target)?.0, (at[0], at[1])),
+            GestureTarget::Page { .. } => {
+                let frame = self.gesture_window_frame(target.clone()).await?;
+                let host = resolve_screenshot_window(Some(&frame.window_id))?.0 as isize;
+                (
+                    host,
+                    (
+                        frame.origin[0] + at[0] * frame.scale[0],
+                        frame.origin[1] + at[1] * frame.scale[1],
+                    ),
+                )
+            }
+        };
+        // The same walk a window press takes, so the answer is where the press lands.
+        let window = GestureTarget::Window {
+            window_id: Some(super::screenshot::window_id_of(host as usize)),
+        };
+        let (base, at_px) = popup_at(host, &window, window_point);
+        let (child, client) = deepest_child_at(base, at_px);
+        let (receiver, local_point) = receiver_of(host, base, child, client);
+        Ok(InputReceiver {
+            window_point: [window_point.0, window_point.1],
+            receiver,
+            local_point,
+        })
+    }
+
     async fn perform_edge_back(
         &self,
         _window_id: Option<String>,
@@ -396,6 +429,96 @@ fn largest_page(window: isize) -> Option<(f64, f64)> {
         );
     }
     found
+}
+
+fn class_of(window: HWND) -> String {
+    let mut name = [0u16; 64];
+    // SAFETY: a buffer of its stated length.
+    let len = unsafe { GetClassNameW(window, &mut name) };
+    String::from_utf16_lossy(&name[..len.max(0) as usize])
+}
+
+/// Who takes a press that reached `child` at its client point `client`, under host window
+/// `host` through `base` (the host, or a popup it owns), and the point in its own points.
+fn receiver_of(
+    host: isize,
+    base: isize,
+    child: HWND,
+    client: POINT,
+) -> (Receiver, Option<[f64; 2]>) {
+    let class = class_of(child);
+    let pixels = (f64::from(client.x), f64::from(client.y));
+    let dpi_scale = || {
+        // SAFETY: reads a window's DPI.
+        let dpi = unsafe { GetDpiForWindow(child) };
+        if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
+    };
+    if class == "LingXiaGpuPage" {
+        let page = lingxia_webview::platform::windows::list_content_webtags()
+            .into_iter()
+            .find_map(|tag| {
+                let handler = lingxia_webview::platform::windows::find_webview_handler(&tag)?;
+                (handler.content_window() == Some(child.0 as isize)).then_some((tag, handler))
+            });
+        if let Some((tag, handler)) = page {
+            let scale = handler.content_scale().unwrap_or_else(dpi_scale);
+            let local = Some([pixels.0 / scale, pixels.1 / scale]);
+            let (app_id, _) = tag.extract_parts();
+            return match tag.page_instance_id() {
+                Some(instance) => (
+                    Receiver::Page {
+                        app_id,
+                        page_instance_id: instance.to_string(),
+                        label: "GPU page".into(),
+                    },
+                    local,
+                ),
+                None => (
+                    Receiver::Other {
+                        label: "a GPU view of no page".into(),
+                    },
+                    None,
+                ),
+            };
+        }
+        // A GPU page in a popup the host owns and no page registers: the feedback layer.
+        if base != host {
+            let scale = dpi_scale();
+            return (
+                Receiver::Feedback {
+                    app_id: None,
+                    label: "feedback layer".into(),
+                },
+                Some([pixels.0 / scale, pixels.1 / scale]),
+            );
+        }
+        return (
+            Receiver::Other {
+                label: "a GPU view of no page".into(),
+            },
+            None,
+        );
+    }
+    if class.starts_with("Chrome_WidgetWin") || class == "LingXiaWebViewSurface" {
+        return (
+            Receiver::Other {
+                label: "WebView page".into(),
+            },
+            None,
+        );
+    }
+    if class == "#32770" || class_of(HWND(base as *mut _)) == "#32770" {
+        return (
+            Receiver::System {
+                label: "system dialog".into(),
+            },
+            None,
+        );
+    }
+    if child.0 as isize == host || base != host || class == "LingXiaWebViewParent" {
+        return (Receiver::Chrome { label: class }, None);
+    }
+    (Receiver::Other { label: class }, None)
 }
 
 fn is_gpu_page(window: HWND) -> bool {
