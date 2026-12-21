@@ -215,14 +215,18 @@ export struct CapsuleButton {
     }
   }
 
-  /** Button `id`'s rect in window vp now: an ancestor moving (a sheet rising) sends no area, and
-   *  the window offset leaves out the standalone capsule's translate. */
+  /** What to add to a window or global x of this capsule's parts: both leave out the
+   *  standalone capsule's translate. Pages and automation read the capsule through it alike. */
+  private shiftX(): number {
+    return this.standalone ? STANDALONE_SHIFT_X : 0;
+  }
+
+  /** Button `id`'s rect in window vp now: an ancestor moving (a sheet rising) sends no area. */
   private measure(id: string): number[] | null {
     try {
       const ui = this.getUIContext();
       const rect = ui.getComponentUtils().getRectangleById(`${this.chromeSource}-${id}`);
-      const shift = this.standalone ? STANDALONE_SHIFT_X : 0;
-      return [ui.px2vp(rect.windowOffset.x) + shift, ui.px2vp(rect.windowOffset.y),
+      return [ui.px2vp(rect.windowOffset.x) + this.shiftX(), ui.px2vp(rect.windowOffset.y),
         ui.px2vp(rect.size.width), ui.px2vp(rect.size.height)];
     } catch (_) {
       return null;
@@ -337,7 +341,7 @@ export struct CapsuleButton {
     })
     .onAreaChange((_, area) => {
       noteCapsuleFrame(
-        Number((area.globalPosition?.x as number) ?? 0),
+        Number((area.globalPosition?.x as number) ?? 0) + this.shiftX(),
         Number((area.globalPosition?.y as number) ?? 0),
         Number(area.width),
         Number(area.height)
