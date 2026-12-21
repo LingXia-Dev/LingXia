@@ -36,7 +36,7 @@ const GROUPS = [
     slug: 'surfaces',
     title: 'Window and host chrome',
     summary: 'Arrange the host window, its panes and its chrome.',
-    members: ['shell'],
+    members: ['control'],
   },
   {
     slug: 'feedback',
