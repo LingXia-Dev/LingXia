@@ -68,7 +68,11 @@ enum DevServiceMarkWindow {
     }
 }
 
-private final class PassThroughWindow: UIWindow {
+/// A window over the app that passes every touch outside its own small control through;
+/// a window overlay never sits in it, or its dialogs could not be pressed.
+protocol TouchThroughWindow: UIWindow {}
+
+private final class PassThroughWindow: UIWindow, TouchThroughWindow {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let vc = rootViewController as? DevServiceMarkViewController,
               vc.isPairingInteractive else {

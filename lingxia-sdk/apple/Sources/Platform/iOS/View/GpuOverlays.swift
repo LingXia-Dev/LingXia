@@ -79,7 +79,7 @@ public enum GpuOverlays {
         // skipped, and so are windows that take no touches, where a dialog could not be pressed.
         let windows = scene.windows.enumerated()
             .filter {
-                !$0.element.isHidden && $0.element.isUserInteractionEnabled
+                !$0.element.isHidden && $0.element.isUserInteractionEnabled && !($0.element is TouchThroughWindow)
                     && $0.element.rootViewController != nil && isAppWindow($0.element)
             }
             .sorted { ($0.element.windowLevel.rawValue, $0.offset) < ($1.element.windowLevel.rawValue, $1.offset) }
