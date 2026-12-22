@@ -69,6 +69,10 @@ fn expand(feature: &str, platform: &str) -> Vec<String> {
         "standard" | "webview" | "browser-shell" | "terminal-runtime" | "webview-input"
     ) {
         out.extend(windows_sdk(feature));
+        // Desktop lxapp tabs live in the sidebar even without a browser or terminal.
+        if feature == "standard" {
+            out.extend(windows_sdk("shell-chrome"));
+        }
         if feature == "browser-shell" {
             out.extend(
                 ["webview", "webview-input", "standard"]
@@ -478,6 +482,7 @@ mod tests {
         assert!(windows.contains(&"lingxia-windows-sdk/webview".to_string()));
 
         let windows_no_webview = cargo_features(&["standard".into()], "windows");
+        assert!(windows_no_webview.contains(&"lingxia-windows-sdk/shell-chrome".to_string()));
         assert!(!windows_no_webview.contains(&"lingxia/webview".to_string()));
         assert!(!windows_no_webview.contains(&"lingxia-windows-sdk/webview".to_string()));
 

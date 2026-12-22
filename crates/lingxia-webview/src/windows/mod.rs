@@ -113,7 +113,13 @@ pub use composition::{
 #[cfg(feature = "webview2")]
 pub use environment::set_windows_context_menu_refresh_provider;
 #[cfg(not(feature = "webview2"))]
-pub fn set_windows_context_menu_refresh_provider(_: Arc<dyn Fn(&WebTag) -> bool + Send + Sync>) {}
+type RefreshMenuLabelFn = Arc<dyn Fn(&WebTag) -> Option<String> + Send + Sync>;
+#[cfg(not(feature = "webview2"))]
+pub fn set_windows_context_menu_refresh_provider(
+    _: RefreshMenuLabelFn,
+    _: Arc<dyn Fn(&WebTag) + Send + Sync>,
+) {
+}
 pub use native_view::{
     CornerOutside, ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsWebViewHandler,
     WindowsWebViewNativeView, WindowsWebViewNativeViewHost, create_native_content_parent,

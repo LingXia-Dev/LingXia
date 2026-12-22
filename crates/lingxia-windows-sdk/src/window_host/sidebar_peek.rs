@@ -110,12 +110,16 @@ fn owner_peek_layout(owner: HWND) -> Option<crate::shell::SidebarPeekLayout> {
     if !is_window_visible(owner) || is_minimized(owner) {
         return None;
     }
+    chrome_renderer_for(owner)?;
     let webtag_key = active_webtag_key_for_window(owner)?;
     let client = owner_client_rect(owner)?;
     crate::shell::sidebar_peek_layout(client, &current_window_layout(&webtag_key))
 }
 
 fn rail_expand_hit_at(owner: HWND, point: (i32, i32)) -> bool {
+    if chrome_renderer_for(owner).is_none() {
+        return false;
+    }
     let Some(webtag_key) = active_webtag_key_for_window(owner) else {
         return false;
     };
