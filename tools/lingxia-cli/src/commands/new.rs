@@ -491,7 +491,7 @@ mod native_main_scaffold_tests {
                 "appId": "app.lingxia.terminal-settings",
                 "appName": "Settings",
                 "version": "0.0.0",
-                "minRuntime": "0.32.0",
+                "minRuntime": "0.40.0",
                 "logic": false
             }"#,
         )

@@ -2,7 +2,7 @@
   "appId": "app.lingxia.browser",
   "appName": "LingXia Browser",
   "version": "2.2.0",
-  "minRuntime": "0.32.0",
+  "minRuntime": "0.40.0",
   "entry": "start",
   "languages": [
     "en-US",

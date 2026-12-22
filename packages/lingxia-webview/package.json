@@ -1,6 +1,6 @@
 {
   "name": "@lingxia/webview",
-  "version": "0.32.0",
+  "version": "0.40.0",
   "description": "WebView pages for LingXia lxapps: the bridge, the page API, React hooks, the View's canvas and the Tailwind role preset",
   "type": "module",
   "main": "./dist/index.js",
@@ -49,7 +49,7 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
-    "@lingxia/logic": "~0.32.0",
+    "@lingxia/logic": "~0.40.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

@@ -5,7 +5,7 @@ Tailwind classes, compiled with your pages and drawn natively on iOS, Android, H
 Windows: the same component is the same pixels and the same accessibility tree everywhere, with no
 browser underneath.
 
-Status: preview. Contracts still change, directly, with every call site in the same commit.
+Status: 0.x. A minor release may change a contract; its notes say so.
 
 ## Packages
 

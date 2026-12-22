@@ -744,7 +744,7 @@ mod tests {
   "appId": "demo",
   "appName": "Demo",
   "version": "1.0.0",
-  "minRuntime": "0.32.0",
+  "minRuntime": "0.40.0",
   "tabBar": {
     "items": [
       { "page": "home", "label": "Home" }
@@ -773,7 +773,7 @@ mod tests {
             Some("home")
         );
         assert!(manifest["tabBar"]["items"][0].get("pagePath").is_none());
-        assert_eq!(manifest["minRuntime"].as_str(), Some("0.32.0"));
+        assert_eq!(manifest["minRuntime"].as_str(), Some("0.40.0"));
         assert!(manifest.get("renderer").is_none(), "WebView is the default");
     }
 
@@ -790,7 +790,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0" }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.40.0" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -815,7 +815,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0" }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.40.0" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -841,7 +841,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "minRuntime": "0.32.0" }"#,
+            r#"{ "appId": "demo", "minRuntime": "0.40.0" }"#,
         );
         write_file(
             temp.path(),
@@ -851,7 +851,7 @@ mod tests {
         write_file(
             temp.path(),
             "node_modules/@lingxia/webview/package.json",
-            r#"{ "name": "@lingxia/webview", "version": "0.33.1" }"#,
+            r#"{ "name": "@lingxia/webview", "version": "0.41.1" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -953,24 +953,24 @@ resources:
         write_file(
             temp.path(),
             "node_modules/@lingxia/view/package.json",
-            r#"{ "name": "@lingxia/view", "version": "0.33.1" }"#,
+            r#"{ "name": "@lingxia/view", "version": "0.41.1" }"#,
         );
         write_file(
             temp.path(),
             "node_modules/@liulidesign/core/package.json",
-            r#"{ "name": "@liulidesign/core", "version": "0.2.0", "peerDependencies": { "@lingxia/view": ">=0.33.0 <0.34.0" } }"#,
+            r#"{ "name": "@liulidesign/core", "version": "0.2.0", "peerDependencies": { "@lingxia/view": ">=0.41.0 <0.42.0" } }"#,
         );
         assert!(liuli_peer_mismatches(temp.path()).is_empty());
 
         write_file(
             temp.path(),
             "node_modules/@liulidesign/charts/package.json",
-            r#"{ "name": "@liulidesign/charts", "version": "0.1.0", "peerDependencies": { "@lingxia/view": ">=0.32.0 <0.33.0" } }"#,
+            r#"{ "name": "@liulidesign/charts", "version": "0.1.0", "peerDependencies": { "@lingxia/view": ">=0.40.0 <0.41.0" } }"#,
         );
         let problems = liuli_peer_mismatches(temp.path());
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
-            problems[0].contains("@liulidesign/charts 0.1.0 needs @lingxia/view >=0.32.0 <0.33.0"),
+            problems[0].contains("@liulidesign/charts 0.1.0 needs @lingxia/view >=0.40.0 <0.41.0"),
             "{}",
             problems[0]
         );
@@ -987,11 +987,11 @@ resources:
             write_root_manifest(&project).map_err(|err| err.to_string())
         };
         build(
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0", "nativeExtensions": { "com.foo.scanner": "1.2" } }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.40.0", "nativeExtensions": { "com.foo.scanner": "1.2" } }"#,
         )
         .unwrap();
         let err = build(
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0", "nativeExtensions": { "com.foo.scanner": "1.2.beta" } }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.40.0", "nativeExtensions": { "com.foo.scanner": "1.2.beta" } }"#,
         )
         .unwrap_err();
         assert!(

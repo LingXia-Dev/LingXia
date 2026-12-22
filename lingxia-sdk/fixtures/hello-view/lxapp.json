@@ -2,6 +2,6 @@
   "appId": "hello-view",
   "appName": "Hello View",
   "version": "0.1.0",
-  "minRuntime": "0.32.0",
+  "minRuntime": "0.40.0",
   "logic": false
 }
