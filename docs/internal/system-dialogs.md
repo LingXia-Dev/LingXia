@@ -11,7 +11,7 @@ reaches a product's local-control socket, and `AppCommand` has no `system`.
   peer allowlist, error codes and their exit slugs) and `system_dialog`
   (kinds, `OperatorDoctor`, `DialogInfo`, `SnapshotNode`).
 - `tools/lingxia-cli/src/commands/dev/operator/`: lifecycle (`mod.rs`), the
-  frame client (`frame.rs`), the Android backend (`android.rs`), primitives
+  frame client (`frame.rs`), the Android and iOS backends, primitives
   and the dismiss loop (`drive.rs`). `operator_relay.rs` answers the wire.
 - `tools/lingxia-cli/src/platform/android/dialog_operator.rs`: the artifact.
 - `lingxia-sdk/android/dialog-operator`: the device process, an R8-minified
@@ -87,7 +87,8 @@ window acted on is the one accessibility window of that package.
 
 Global input (a tap, Back) goes to whatever is on top, so before each the
 bound window must be the focused, active one, and for a tap no higher window
-may cover the point. Permission prompts and share sheets are dismiss-only.
+may cover the point. On Android, permission prompts and share sheets are
+dismiss-only; an iOS permission prompt is click-only (see "iOS").
 `fill` focuses the field, then revalidates the ref whole (record, window,
 generation, fingerprint, path, class, id, bounds), refreshes the node, and
 sets the text only if it is still editable and it and its window are focused.
@@ -148,6 +149,40 @@ is typed: input would overwrite the clipboard.
 - The app's grant cannot unlink, so a verified shown save is removed by the dev
   session at settle, only when it is the one new file of the confirmed name
   seen right after the picker closed and the app's grant names that inode.
+
+## iOS
+
+`operator/ios.rs` answers the app's permission prompts for `lxdev` on an iPhone
+on USB. It takes no test run's hold: `ensure` is `unavailable`.
+
+- The runner (`lingxia-sdk/apple/dialog-operator`, an XCUITest bundle outside
+  the Swift package) is embedded in the CLI as source and built on first use
+  with the team that signed the app under test, cached per sources, team,
+  Xcode and phone, and rebuilt when its profile lapses. It stays installed on
+  the phone and does nothing without a dev session.
+- `xcodebuild test-without-building` runs it in a process group of its own with
+  a 0700 directory; a stop closes the connection, then ends the group and
+  removes the directory. The runner ends when its connection closes, or after
+  30 s without one.
+- The runner listens on the phone's 127.0.0.1 and is reached through `usbmuxd`,
+  never over Wi-Fi. Its environment lands in Xcode's result bundle, so it holds
+  no secret: each start agrees a key by X25519 + HKDF-SHA256. The CLI's public
+  key goes in, the runner prints its own once under the start's nonce, and
+  both keys, port, build and protocol are bound into the frames' key. Two
+  different ready keys, or a key that gives no secret, fail the start. The
+  first authenticated hello closes the listener.
+- iOS never says whose prompt is up. It is the app's only when it is the one
+  alert, the app is in front, and the title quotes the app's name; it is
+  clickable only when its message is also exactly one of the app's own
+  `*UsageDescription` texts, for permissions checked on a phone (`VERIFIED` in
+  `ios/prompt.rs`). A notification prompt has no text of the app's, so it is
+  shown and never clicked.
+- Unlike Android, a click may allow: the prompt is proven the app's, and the
+  developer names the button by ref. The runner taps once, only while the
+  screen still shows exactly the snapshot's prompt. A prompt still up
+  afterwards is `ambiguous`; one that follows needs its own snapshot. An
+  interruption monitor keeps XCTest from answering alerts by itself.
+- `dismiss` and `fill` are `unsupported`. With VoiceOver on, taps are refused.
 
 ## Shown answers (runtime)
 

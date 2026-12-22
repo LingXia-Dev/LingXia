@@ -219,7 +219,8 @@ served only to a connection that came through the session's `adb reverse`
 (loopback), so from the phone the operator drives. An Android session with a USB phone owns one
 operator (`commands/dev/operator/`). It starts on first use, never from
 `doctor`, and never builds inside a verb's wait: the APK builds in the
-background when the session starts.
+background when the session starts. An iOS session has one too, for `lxdev`
+only; its runner builds in the background on the first verb.
 
 - lxdev verbs run one at a time, from admission through the device call to
   publishing their refs. `lxdev host system` holds the operator until 60 s

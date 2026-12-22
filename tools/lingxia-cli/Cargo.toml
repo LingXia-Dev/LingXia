@@ -167,6 +167,9 @@ rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs"
 # dynamic MSVC CRT (/MD), matching Rust's default; do not set +crt-static (/MT) on lingxia-cli.
 [target.'cfg(target_os = "macos")'.dependencies]
 rong = { workspace = true, features = ["jscore"] }
+# The iOS dialog operator's per-start key.
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+hkdf = "0.13"
 
 # JavaScriptCore by its own crate: rong's `jscore` feature would make it the primary engine of
 # every crate in a workspace build, and View's QuickJS isolates on Windows need QuickJS there.

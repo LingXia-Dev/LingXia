@@ -8,6 +8,7 @@ use clap::Subcommand;
 use lingxia_control_protocol::methods::session;
 use lingxia_control_protocol::system_dialog::{KINDS, OperatorDoctor, OperatorState};
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 #[derive(Subcommand, Clone, Debug)]
 pub enum SystemCommand {
@@ -36,7 +37,7 @@ pub enum SystemCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Outline the app's OS dialog on screen with refs (Android and HarmonyOS phones on USB)
+    /// Outline the app's OS dialog on screen with refs (phones on USB; on iOS its permission prompt)
     Snapshot {
         #[arg(long)]
         json: bool,
@@ -57,7 +58,8 @@ pub enum SystemCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Back out of the app's OS dialog on screen; says so when none is up
+    /// Back out of the app's OS dialog on screen; says so when none is up. An iOS prompt has no
+    /// way back: click one of its buttons
     Dismiss {
         #[arg(long)]
         json: bool,
@@ -70,6 +72,13 @@ pub fn execute(context: &AppContext, command: SystemCommand) -> Result<()> {
             .transport
             .request(method, params)?
             .unwrap_or(Value::Null))
+    };
+    let drive = |method: &str, params: Option<Value>| {
+        once_built(
+            BUILD_POLL,
+            || request(method, params.clone()),
+            || request(session::operator::DOCTOR, None),
+        )
     };
     match command {
         SystemCommand::Answer {
@@ -92,7 +101,7 @@ pub fn execute(context: &AppContext, command: SystemCommand) -> Result<()> {
             Ok(())
         }
         SystemCommand::Snapshot { json } => {
-            let data = request(session::operator::SNAPSHOT, None)?;
+            let data = drive(session::operator::SNAPSHOT, None)?;
             if json {
                 return output::print_json(&data, false);
             }
@@ -100,7 +109,7 @@ pub fn execute(context: &AppContext, command: SystemCommand) -> Result<()> {
             Ok(())
         }
         SystemCommand::Click { reference, json } => {
-            let data = request(session::operator::CLICK, Some(json!({ "ref": reference })))?;
+            let data = drive(session::operator::CLICK, Some(json!({ "ref": reference })))?;
             if json {
                 return output::print_json(&data, false);
             }
@@ -115,7 +124,7 @@ pub fn execute(context: &AppContext, command: SystemCommand) -> Result<()> {
             text,
             json,
         } => {
-            let data = request(
+            let data = drive(
                 session::operator::FILL,
                 Some(json!({ "ref": reference, "text": text })),
             )?;
@@ -126,7 +135,7 @@ pub fn execute(context: &AppContext, command: SystemCommand) -> Result<()> {
             Ok(())
         }
         SystemCommand::Dismiss { json } => {
-            let data = request(session::operator::DISMISS, None)?;
+            let data = drive(session::operator::DISMISS, None)?;
             if json {
                 return output::print_json(&data, false);
             }
@@ -138,6 +147,40 @@ pub fn execute(context: &AppContext, command: SystemCommand) -> Result<()> {
             Ok(())
         }
     }
+}
+
+const BUILD_POLL: Duration = Duration::from_secs(1);
+/// The dev session gives a build up before this.
+const BUILD_WITHIN: Duration = Duration::from_secs(360);
+
+/// `verb`, waiting out the operator's first build: a verb refused meanwhile did nothing.
+fn once_built(
+    poll: Duration,
+    verb: impl Fn() -> Result<Value>,
+    doctor: impl Fn() -> Result<Value>,
+) -> Result<Value> {
+    let refused = match verb() {
+        Err(refused) => refused,
+        done => return done,
+    };
+    let building = || {
+        doctor()
+            .ok()
+            .and_then(|doctor| serde_json::from_value::<OperatorDoctor>(doctor).ok())
+            .is_some_and(|doctor| doctor.state == OperatorState::Building)
+    };
+    if !building() {
+        return Err(refused);
+    }
+    eprintln!("building the dialog operator (first use on this checkout)...");
+    let deadline = Instant::now() + BUILD_WITHIN;
+    while building() {
+        if Instant::now() >= deadline {
+            return Err(refused);
+        }
+        std::thread::sleep(poll);
+    }
+    verb()
 }
 
 /// The booked answer for `kind`, refusing a shape the app's dialog would not read.
@@ -271,6 +314,35 @@ pub(crate) fn doctor_row(doctor: &OperatorDoctor) -> String {
 mod tests {
     use super::*;
     use clap::Parser;
+
+    #[test]
+    fn a_verb_waits_out_the_operators_build_and_no_other_refusal() {
+        use std::cell::Cell;
+        let run = |states: &'static [&'static str]| {
+            let (verbs, asked) = (Cell::new(0), Cell::new(0));
+            let result = once_built(
+                Duration::ZERO,
+                || {
+                    verbs.set(verbs.get() + 1);
+                    match verbs.get() {
+                        1 => anyhow::bail!("(unavailable): not now"),
+                        _ => Ok(json!("done")),
+                    }
+                },
+                || {
+                    let state = states[asked.get().min(states.len() - 1)];
+                    asked.set(asked.get() + 1);
+                    Ok(json!({ "platform": "ios", "state": state }))
+                },
+            );
+            (result.ok(), verbs.get())
+        };
+        assert_eq!(
+            run(&["building", "building", "stopped"]),
+            (Some(json!("done")), 2)
+        );
+        assert_eq!(run(&["unavailable"]), (None, 1));
+    }
 
     #[derive(Parser)]
     struct Cli {

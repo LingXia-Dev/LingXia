@@ -15,6 +15,8 @@ pub(crate) mod android;
 pub(crate) mod drive;
 pub(crate) mod frame;
 pub(crate) mod harmony;
+#[cfg(target_os = "macos")]
+pub(crate) mod ios;
 pub(crate) mod present;
 
 use lingxia_control_protocol::methods::session::operator::code;
@@ -224,6 +226,18 @@ pub(crate) trait Backend: Send + Sync {
     /// Why this session cannot run the backend at all. Cheap and silent:
     /// `doctor` asks it.
     fn unavailable(&self) -> Option<String>;
+    /// A verb is about to need the artifact: start preparing it unless that began already.
+    fn prepare(&self) {}
+    /// How long an lxdev verb waits for a start.
+    fn start_wait(&self) -> Duration {
+        LXDEV_START_WAIT
+    }
+    /// A test run may hold it for its shown answers; otherwise it serves lxdev only.
+    fn serves_runs(&self) -> bool {
+        true
+    }
+    /// The session is ending: end whatever a build or a start in flight spawned.
+    fn shutdown(&self) {}
     /// The artifact's state; its build runs on its own, never inside a wait.
     fn preparation(&self) -> Preparation;
     /// `Err` with [`code::BUSY`] when another client holds what the backend needs.
@@ -415,7 +429,7 @@ impl DialogOperator {
             return Some(OperatorError::new(
                 code::UNAVAILABLE,
                 format!(
-                    "no dialog operator drives {} (one exists for Android and HarmonyOS phones on USB)",
+                    "no dialog operator drives {} (one exists for Android and HarmonyOS phones on USB, and for an iPhone on USB this session installed its app on)",
                     self.platform
                 ),
             ));
@@ -641,6 +655,19 @@ impl DialogOperator {
         if let Some(error) = self.unavailable() {
             return Err(error);
         }
+        if self
+            .backend
+            .as_ref()
+            .is_some_and(|backend| !backend.serves_runs())
+        {
+            return Err(OperatorError::new(
+                code::UNAVAILABLE,
+                format!(
+                    "the {} dialog operator answers `lxdev host system` only, not a test run",
+                    self.platform
+                ),
+            ));
+        }
         let deadline = Instant::now() + timeout.min(ENSURE_MAX);
         let ticket = {
             let mut inner = self.lock();
@@ -819,35 +846,35 @@ impl DialogOperator {
         if let Some(error) = self.unavailable() {
             return Err(error);
         }
-        match self.backend.as_ref().map(|backend| backend.preparation()) {
-            Some(Preparation::Building) => {
+        let backend = self.backend.as_ref().expect("checked by unavailable()");
+        backend.prepare();
+        let start_wait = backend.start_wait();
+        match backend.preparation() {
+            Preparation::Building => {
                 return Err(OperatorError::new(
                     code::UNAVAILABLE,
                     "the dialog operator is still building (first use on this checkout); \
                      `lxdev host doctor` shows when it is ready",
                 ));
             }
-            Some(Preparation::Failed(message)) => {
+            Preparation::Failed(message) => {
                 return Err(OperatorError::new(code::START_FAILED, message));
             }
-            _ => {}
+            Preparation::Ready => {}
         }
         let mut book = self
             .verbs
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let not_reserved = |inner: &Inner| !matches!(inner.holder, Holder::Run { .. });
-        let (mut inner, live) = match self.start_locked(
-            self.lock(),
-            Instant::now() + LXDEV_START_WAIT,
-            &not_reserved,
-        ) {
-            Ok(started) => started,
-            Err(error) if error.code == code::TOKEN_STALE => {
-                return Err(self.check_not_reserved().err().unwrap_or(error));
-            }
-            Err(error) => return Err(error),
-        };
+        let (mut inner, live) =
+            match self.start_locked(self.lock(), Instant::now() + start_wait, &not_reserved) {
+                Ok(started) => started,
+                Err(error) if error.code == code::TOKEN_STALE => {
+                    return Err(self.check_not_reserved().err().unwrap_or(error));
+                }
+                Err(error) => return Err(error),
+            };
         inner.holder = Holder::Lxdev(Instant::now());
         inner.in_flight += 1;
         let watch = !std::mem::replace(&mut inner.idle_watch, true);
@@ -1099,6 +1126,12 @@ impl DialogOperator {
         self.lxdev(|connection, book, start| {
             let (dialog, device) = book.resolve(reference, start)?;
             let mut after = drive::Ops(connection).click(&dialog, &device)?;
+            if let Some(Value::String(pressed)) = after
+                .as_object_mut()
+                .and_then(|after| after.remove("pressed"))
+            {
+                println!("  system prompt: clicked {reference}, {pressed}");
+            }
             // Device refs are the drive's; lxdev takes a snapshot of its own.
             if let Some(after) = after.as_object_mut() {
                 after.remove("nodes");
@@ -1140,6 +1173,9 @@ impl DialogOperator {
             inner.holder = Holder::None;
             self.clear_running(&mut inner)
         };
+        if let Some(backend) = &self.backend {
+            backend.shutdown();
+        }
         stop_outside(handle);
     }
 }

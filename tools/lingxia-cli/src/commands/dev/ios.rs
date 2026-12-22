@@ -97,6 +97,16 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
 
         if let Some(installed) = ctx.installed {
             server.expect_installed_host();
+            #[cfg(target_os = "macos")]
+            server.set_operator(super::operator::DialogOperator::new(
+                "ios",
+                Some(std::sync::Arc::new(super::operator::ios::IosBackend::new(
+                    platform.find_app_bundle(&ctx.project_root, None).ok(),
+                    bundle_id.clone(),
+                    ctx.device.clone(),
+                    None,
+                ))),
+            ));
             let _session_registration = log_store::register_session(
                 &ctx.project_root,
                 &session,
@@ -171,7 +181,18 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             application_id: None,
             quiet: false,
         };
-        let installed_bundle_id = platform.install_app(&install_config)?;
+        let installed = platform.install_app(&install_config)?;
+        let installed_bundle_id = installed.bundle_id.clone();
+        #[cfg(target_os = "macos")]
+        server.set_operator(super::operator::DialogOperator::new(
+            "ios",
+            Some(std::sync::Arc::new(super::operator::ios::IosBackend::new(
+                Some(app_path.to_path_buf()),
+                installed.bundle_id,
+                Some(installed.device_identifier),
+                installed.team_id,
+            ))),
+        ));
 
         println!();
 

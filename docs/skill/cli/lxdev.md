@@ -81,6 +81,9 @@ dialogs) and real OS gestures.
   through the clipboard). A ref is never reused; one from an older snapshot is
   `stale`. A permission prompt or share sheet only dismisses; with TalkBack on, taps
   are refused. A locked phone is `unavailable`.
+- On an iPhone on USB they answer the app's camera and microphone prompts: `snapshot`,
+  then `click` the button's ref. Other prompts are answered on the phone. The first use
+  builds the operator with the app's signing team; `host doctor` names a setting to change.
 - On Android these verbs hold the phone's one UiAutomation client until 60 s after the last
   one: `uiautomator dump` fails meanwhile. `host doctor` row `system` shows it.
 

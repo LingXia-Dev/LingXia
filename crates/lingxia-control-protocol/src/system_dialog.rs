@@ -16,6 +16,8 @@ pub const KINDS: &[&str] = &[
     "openExternal",
 ];
 
+/// The protocol the iOS operator speaks; `DialogOperator.swift` holds the same number.
+pub const IOS_OPERATOR_PROTOCOL: u32 = 1;
 /// The protocol the Android operator speaks; `Protocol.kt` holds the same number.
 pub const ANDROID_OPERATOR_PROTOCOL: u32 = 1;
 /// Android API levels a phone has passed the operator's device checks on.
@@ -28,7 +30,7 @@ pub const ANDROID_MIN_API: u32 = 29;
 #[serde(rename_all = "camelCase")]
 pub struct OperatorDoctor {
     pub platform: String,
-    /// `uiautomation`, `uitest`; none where nothing can run.
+    /// `uiautomation`, `uitest`, `xcuitest`; none where nothing can run.
     pub backend: Option<String>,
     pub state: OperatorState,
     /// `run:<runId>` or `lxdev`.
@@ -63,7 +65,7 @@ pub enum OperatorState {
 #[serde(rename_all = "camelCase")]
 pub struct DialogInfo {
     pub class: DialogClass,
-    /// The lx kind, when the class names one.
+    /// The lx kind, when the class names one; for an iOS prompt, the permission asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// The OS package drawing the dialog.
@@ -77,17 +79,11 @@ pub struct DialogInfo {
 pub enum DialogClass {
     SavePicker,
     OpenPicker,
-    /// Dismiss-only.
+    /// Dismiss-only on Android; on iOS a `click` on a ref presses a button of a prompt
+    /// that carries the app's own usage text.
     Permission,
     /// Dismiss-only.
     Share,
-}
-
-impl DialogClass {
-    /// `click` and `fill` refuse a dialog the operator may only dismiss.
-    pub fn dismiss_only(self) -> bool {
-        matches!(self, Self::Permission | Self::Share)
-    }
 }
 
 /// One node of a snapshot, in `lxdev page snapshot`'s vocabulary.

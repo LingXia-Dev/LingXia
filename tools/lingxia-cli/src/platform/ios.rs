@@ -17,13 +17,23 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 
+#[cfg(target_os = "macos")]
+pub(crate) mod dialog_operator;
 mod doctor;
-#[allow(dead_code)]
-pub mod harness;
 pub use doctor::doctor_checks;
 
 /// iOS platform implementation
 pub struct IosPlatform;
+
+/// An app as it was signed and installed.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct InstalledIosApp {
+    pub bundle_id: String,
+    /// The team that signed it.
+    pub team_id: Option<String>,
+    /// The CoreDevice identifier of the phone.
+    pub device_identifier: String,
+}
 
 impl IosPlatform {
     /// Create a new iOS platform instance
@@ -233,7 +243,7 @@ impl IosPlatform {
     /// Searches in the target directory where AppBundler places the .app.
     /// Sign a copy of the app for the device and install it. Returns the
     /// bundle id the device now has, which signing may have changed.
-    pub fn install_app(&self, config: &InstallConfig) -> Result<String> {
+    pub fn install_app(&self, config: &InstallConfig) -> Result<InstalledIosApp> {
         apple::ensure_macos()?;
         apple::devicectl::DeviceCtl::ensure_available()?;
 
@@ -293,10 +303,16 @@ impl IosPlatform {
         }
 
         apple::devicectl::install_app(&app_path, Some(&device_identifier))?;
-        read_bundle_id(&app_path)
+        Ok(InstalledIosApp {
+            bundle_id: read_bundle_id(&app_path)?,
+            team_id: fs::read(app_path.join("embedded.mobileprovision"))
+                .ok()
+                .and_then(|profile| apple::signer::extract_team_id_from_profile(&profile).ok()),
+            device_identifier,
+        })
     }
 
-    fn find_app_bundle(
+    pub(crate) fn find_app_bundle(
         &self,
         project_root: &Path,
         _profile: Option<BuildProfile>,

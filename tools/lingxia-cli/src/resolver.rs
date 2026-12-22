@@ -353,6 +353,29 @@ fn resolve_team_fresh(
     }
 }
 
+/// The team iOS signing would use here, without a login or a question.
+#[cfg(target_os = "macos")]
+pub(crate) fn ios_team() -> Result<String> {
+    let channel = Some(AppleChannel::Ios);
+    let project = detect_project()?;
+    let constraint = team_constraint(project.as_ref(), channel);
+    if let Some(
+        AuthCredentials::AppStoreConnect { team_id, .. } | AuthCredentials::AppleId { team_id, .. },
+    ) = asc_from_env(constraint.as_deref())?
+    {
+        return Ok(team_id);
+    }
+    resolve_team(&ResolveInput {
+        wallet: &Wallet::open()?,
+        bindings: &BindingStore::open()?,
+        binding_key: binding_key(project.as_ref(), channel),
+        constraint: constraint.as_deref(),
+        need: AppleNeed::Auth,
+        allow_login: false,
+        interactive: false,
+    })
+}
+
 /// Resolve an auth credential (ASC preferred, Apple ID accepted). In a TTY a
 /// missing credential triggers the login flow in place; the original command
 /// then continues.
