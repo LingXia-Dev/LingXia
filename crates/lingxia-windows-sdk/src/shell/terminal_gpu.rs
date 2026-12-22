@@ -23,7 +23,7 @@ use text::Fonts;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::DirectComposition::{
     DCompositionCreateDevice2, IDCompositionDesktopDevice, IDCompositionRectangleClip,
-    IDCompositionTarget, IDCompositionVisual2,
+    IDCompositionTarget, IDCompositionVisual, IDCompositionVisual2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, HWND_TOP, PostMessageW,
@@ -87,13 +87,13 @@ pub(super) fn activate_panel(panel_id: &str) {
 
 /// Tear down a panel's surface when the panel closes.
 pub(super) fn drop_panel(panel_id: &str) {
-    let surface = {
-        let mut registry = surface_registry();
-        registry.retire(panel_id)
-    };
+    let surface = surface_registry().retire(panel_id);
     if let Some(surface) = surface {
-        surface.hide();
-        drop(surface);
+        // A window is destroyed only by the thread that created it, and panels close from any.
+        lingxia_windows_contract::post_to_window_thread(
+            surface.parent.0 as isize,
+            Box::new(move || drop(surface)),
+        );
     }
 }
 
@@ -198,7 +198,7 @@ struct CachedImage {
 struct Surface {
     hwnd: HWND,
     composition: IDCompositionDesktopDevice,
-    _target: IDCompositionTarget,
+    target: IDCompositionTarget,
     _visual: IDCompositionVisual2,
     clip: IDCompositionRectangleClip,
     gpu_surface: GpuSurface,
@@ -251,7 +251,7 @@ impl Surface {
             Ok(Self {
                 hwnd,
                 composition,
-                _target: target,
+                target,
                 _visual: visual,
                 clip,
                 gpu_surface,
@@ -729,6 +729,9 @@ impl Drop for Surface {
     fn drop(&mut self) {
         self.hide();
         unsafe {
+            // Detached first: the tree must not outlive the window it is composed into.
+            let _ = self.target.SetRoot(None::<&IDCompositionVisual>);
+            let _ = self.composition.Commit();
             if DestroyWindow(self.hwnd).is_err() {
                 let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
