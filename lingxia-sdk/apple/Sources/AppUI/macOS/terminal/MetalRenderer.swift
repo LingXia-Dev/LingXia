@@ -144,6 +144,8 @@ private struct LingXiaTerminalShapedGlyph {
     let glyph: CGGlyph
     let font: CTFont
     let column: Int
+    /// From the configured face rather than a fallback.
+    let primary: Bool
 }
 
 private final class LingXiaTerminalShaper {
@@ -184,6 +186,7 @@ private final class LingXiaTerminalShaper {
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: text, attributes: attributes)
         )
+        let primaryName = CTFontCopyPostScriptName(font as CTFont) as String
         var shaped: [LingXiaTerminalShapedGlyph] = []
         for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
             let count = CTRunGetGlyphCount(run)
@@ -194,13 +197,15 @@ private final class LingXiaTerminalShaper {
             CTRunGetStringIndices(run, CFRangeMake(0, count), &indices)
             let attributes = CTRunGetAttributes(run) as NSDictionary
             guard let runFont = attributes[kCTFontAttributeName as String] as? NSFont else { continue }
+            let primary = CTFontCopyPostScriptName(runFont as CTFont) as String == primaryName
             for index in 0..<count {
                 let offset = indices[index]
                 let column = offset >= 0 && offset < zeroed.count ? zeroed[offset] : 0
                 shaped.append(LingXiaTerminalShapedGlyph(
                     glyph: glyphs[index],
                     font: runFont as CTFont,
-                    column: column
+                    column: column,
+                    primary: primary
                 ))
             }
         }
@@ -217,7 +222,12 @@ private final class LingXiaTerminalShaper {
     ) -> [LingXiaTerminalShapedGlyph] {
         guard let origin = columns.first, origin != 0 else { return shaped }
         return shaped.map {
-            LingXiaTerminalShapedGlyph(glyph: $0.glyph, font: $0.font, column: $0.column + origin)
+            LingXiaTerminalShapedGlyph(
+                glyph: $0.glyph,
+                font: $0.font,
+                column: $0.column + origin,
+                primary: $0.primary
+            )
         }
     }
 }
@@ -683,8 +693,7 @@ final class LingXiaTerminalMetalRenderer {
                 ligatures: context.ligatures
             ) {
                 guard let sprite = lookupOrRasterizeGlyph(
-                    shaped.glyph,
-                    font: shaped.font,
+                    shaped,
                     context: context
                 ) else { continue }
                 let cell = Self.cellRect(row: row, col: shaped.column, span: 1, context: context)
@@ -797,10 +806,11 @@ final class LingXiaTerminalMetalRenderer {
     }
 
     private func lookupOrRasterizeGlyph(
-        _ glyph: CGGlyph,
-        font: CTFont,
+        _ shaped: LingXiaTerminalShapedGlyph,
         context: LingXiaTerminalRenderContext
     ) -> TerminalGpuSpriteInfo? {
+        let glyph = shaped.glyph
+        let font = shaped.font
         let fontHash = UInt64(CFHash(font))
         let cacheKey = GlyphCacheKey(fontHash: fontHash, glyph: glyph)
         if let local = glyphCache[cacheKey] {
@@ -820,7 +830,8 @@ final class LingXiaTerminalMetalRenderer {
 
         var factor: CGFloat = 1
         let box = CGSize(width: context.cellSize.width * 2, height: context.cellSize.height)
-        if ink.height > box.height || ink.width > box.width {
+        // Only fallbacks are fitted: a ligature in the configured face legitimately inks 3+ cells.
+        if !shaped.primary, ink.height > box.height || ink.width > box.width {
             factor = min(box.height / ink.height, box.width / ink.width)
         }
 
@@ -1028,7 +1039,7 @@ final class LingXiaTerminalMetalRenderer {
         guard !text.isEmpty else { return }
         let columns = Array(repeating: 0, count: text.utf16.count)
         for shaped in shaper.shape(text: text, columns: columns, style: 0, ligatures: false) {
-            guard let sprite = lookupOrRasterizeGlyph(shaped.glyph, font: shaped.font, context: context) else {
+            guard let sprite = lookupOrRasterizeGlyph(shaped, context: context) else {
                 continue
             }
             appendSprite(
