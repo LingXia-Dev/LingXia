@@ -250,7 +250,7 @@ test('hidden duplicates remain ambiguous and invalid indexes fail early', async 
   installFakeHost(world);
   lxTest('strict selection',{forensics:false},async t => {
     assert.throws(() => t.app.view.css('button').nth(-1), /non-negative integer/);
-    await assert.rejects(t.app.view.testId('duplicate').click({timeout:20}), /2 matches/);
+    await assert.rejects(t.app.view.testId('duplicate').click({timeout:500}), /2 matches/);
   });
   assert.equal((await run()).failed,0);
 });

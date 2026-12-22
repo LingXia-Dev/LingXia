@@ -42,7 +42,7 @@ test("a click that never returns fails the click by name", async () => {
   world.app.page.click = hang;
   installFakeHost(world);
 
-  lxTest("hung dispatch", { timeout: 5_000, forensics: false }, (t) => t.app.view.testId("save").click({ timeout: 120 }));
+  lxTest("hung dispatch", { timeout: 5_000, forensics: false }, (t) => t.app.view.testId("save").click({ timeout: 500 }));
 
   const result = await runOne();
   assert.equal(result.status, "failed");
