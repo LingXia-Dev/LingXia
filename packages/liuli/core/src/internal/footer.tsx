@@ -21,8 +21,8 @@ export const SharedRowContext = createContext<SharedRow | null>(null);
 interface Seats { room?: number; rows: Readonly<Record<string, number>>; needs: Readonly<Record<string, number>> }
 
 const isStacked = ({ rows, needs }: Seats) => {
-  const ids = Object.keys(needs);
-  return ids.length > 1 && ids.every(id => rows[id] !== undefined) && ids.some(id => needs[id] > rows[id] + 0.5);
+  const labels = Object.entries(needs);
+  return labels.length > 1 && labels.every(([id]) => rows[id] !== undefined) && labels.some(([id, need]) => need > (rows[id] ?? Infinity) + 0.5);
 };
 
 /** A Dialog's footer. On a phone its actions span the width, side by side or stacked; wider, they keep theirs at the end. */
