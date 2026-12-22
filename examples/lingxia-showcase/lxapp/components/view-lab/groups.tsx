@@ -3,7 +3,8 @@
 import { GroupPage } from './demo';
 import { accessibilityDemos } from './accessibility';
 import { appearanceDemos } from './appearance';
-import { controlDemos, drawingDemos, mediaDemos, webDemos } from './elements';
+import { controlDemos, drawingDemos, mediaDemos } from './elements';
+import { webDemos } from './web';
 import { gestureDemos, pointerDemos } from './gestures';
 import { layoutDemos, pinnedRoom } from './layout';
 import { motionDemos } from './motion';

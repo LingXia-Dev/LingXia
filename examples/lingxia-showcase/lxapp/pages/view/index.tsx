@@ -11,5 +11,5 @@ export function render(view: View) {
   const t = useSay();
   if (data.spec === 'video') return <LabPage title={t('title.view')} data-testid="view-spec-video"><SpecVideo packaged={data.packagedMedia} /></LabPage>;
   const chosen = groups.find(group => group.id === data.group)?.id as GroupId | undefined;
-  return chosen ? <Group id={chosen} view={view} /> : <Index />;
+  return chosen ? <Group id={chosen} view={view} /> : <Index webview={data.webview} />;
 }
