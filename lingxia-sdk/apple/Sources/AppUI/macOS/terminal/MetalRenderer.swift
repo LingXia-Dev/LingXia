@@ -751,47 +751,15 @@ final class LingXiaTerminalMetalRenderer {
                 }
 
                 let cluster = frame.clusterString(cell)
-                if cluster.unicodeScalars.count == 1,
-                   let scalar = cluster.unicodeScalars.first?.value,
-                   terminalGpuSpriteHandles(scalar) {
+                if Self.proceduralScalar(cluster) != nil {
                     flushRun(row: row)
-                    let cols = UInt8(min(max(span, 1), 8))
-                    let spriteKey = SpriteCacheKey(scalar: scalar, columns: cols)
-                    let sprite: TerminalGpuSpriteInfo
-                    if let cached = spriteCache[spriteKey] {
-                        sprite = cached
-                    } else {
-                        let drawn = terminalGpuSprite(
-                            gpuHandle,
-                            scalar,
-                            cols,
-                            Float(context.cellSize.width * context.scale),
-                            Float(context.cellSize.height * context.scale),
-                            Float(context.baselineFromTop * context.scale)
-                        )
-                        if drawn.status == 1 {
-                            spriteCache[spriteKey] = drawn
-                        }
-                        sprite = drawn
+                    let rect = Self.cellRect(row: row, col: col, span: span, context: context)
+                    if appendProcedural(cluster, at: rect, span: span, color: color, context: context) {
+                        continue
                     }
-                    if sprite.status == 1 {
-                        let rect = Self.cellRect(row: row, col: col, span: span, context: context)
-                        appendSprite(
-                            sprite,
-                            penPx: CGPoint(
-                                x: (rect.minX * context.scale).rounded(),
-                                y: ((rect.minY + context.baselineFromTop) * context.scale).rounded()
-                            ),
-                            color: color,
-                            exponent: 0
-                        )
-                    }
-                    continue
                 }
 
-                var style: UInt8 = 0
-                if cell.attrs & LingXiaTerminalAttr.bold != 0 { style |= 1 }
-                if cell.attrs & LingXiaTerminalAttr.italic != 0 { style |= 2 }
+                let style = Self.faceStyle(cell)
                 if runOpen, style != runStyle || color != runColor || background != runBackground {
                     flushRun(row: row)
                 }
@@ -813,6 +781,59 @@ final class LingXiaTerminalMetalRenderer {
             defaultForeground: defaultForeground,
             defaultBackground: defaultBackground
         )
+    }
+
+    private static func faceStyle(_ cell: LingXiaTerminalFrameCell) -> UInt8 {
+        var style: UInt8 = 0
+        if cell.attrs & LingXiaTerminalAttr.bold != 0 { style |= 1 }
+        if cell.attrs & LingXiaTerminalAttr.italic != 0 { style |= 2 }
+        return style
+    }
+
+    /// The scalar of a cluster the shared pipeline draws from the cell's geometry.
+    private static func proceduralScalar(_ cluster: String) -> UInt32? {
+        guard let scalar = cluster.unicodeScalars.first?.value,
+              cluster.unicodeScalars.count == 1,
+              terminalGpuSpriteHandles(scalar) else { return nil }
+        return scalar
+    }
+
+    /// Draw box, block and powerline characters to the cell; `false` leaves them to the font.
+    private func appendProcedural(
+        _ cluster: String,
+        at rect: CGRect,
+        span: Int,
+        color: SIMD4<Float>,
+        context: LingXiaTerminalRenderContext
+    ) -> Bool {
+        guard let scalar = Self.proceduralScalar(cluster) else { return false }
+        let cols = UInt8(min(max(span, 1), 8))
+        let key = SpriteCacheKey(scalar: scalar, columns: cols)
+        let sprite: TerminalGpuSpriteInfo
+        if let cached = spriteCache[key] {
+            sprite = cached
+        } else {
+            sprite = terminalGpuSprite(
+                gpuHandle,
+                scalar,
+                cols,
+                Float(context.cellSize.width * context.scale),
+                Float(context.cellSize.height * context.scale),
+                Float(context.baselineFromTop * context.scale)
+            )
+            guard sprite.status == 1 else { return false }
+            spriteCache[key] = sprite
+        }
+        appendSprite(
+            sprite,
+            penPx: CGPoint(
+                x: (rect.minX * context.scale).rounded(),
+                y: ((rect.minY + context.baselineFromTop) * context.scale).rounded()
+            ),
+            color: color,
+            exponent: 0
+        )
+        return true
     }
 
     private func lookupOrRasterizeGlyph(
@@ -1039,8 +1060,19 @@ final class LingXiaTerminalMetalRenderer {
             quads.append(solid(rect: CGRect(x: rect.maxX - thickness, y: rect.minY, width: thickness, height: rect.height), color: color, scale: context.scale))
         default:
             quads.append(solid(rect: rect, color: color, scale: context.scale))
-            if let cell = frame.cell(row: frame.cursorRow, col: frame.cursorCol), cell.textLen > 0 {
-                appendText(frame.clusterString(cell), at: rect, color: defaultBackground, context: context)
+            if let cell = frame.cell(row: frame.cursorRow, col: frame.cursorCol), cell.textLen > 0,
+               cell.attrs & LingXiaTerminalAttr.hidden == 0, !frame.isImagePlaceholder(cell) {
+                let cluster = frame.clusterString(cell)
+                if !appendProcedural(cluster, at: rect, span: span, color: defaultBackground, context: context) {
+                    appendText(
+                        cluster,
+                        at: rect,
+                        color: defaultBackground,
+                        style: Self.faceStyle(cell),
+                        exponent: Self.coverageExponent(text: defaultBackground, background: color),
+                        context: context
+                    )
+                }
             }
         }
     }
@@ -1049,11 +1081,13 @@ final class LingXiaTerminalMetalRenderer {
         _ text: String,
         at rect: CGRect,
         color: SIMD4<Float>,
+        style: UInt8 = 0,
+        exponent: Float = 0,
         context: LingXiaTerminalRenderContext
     ) {
         guard !text.isEmpty else { return }
         let columns = Array(repeating: 0, count: text.utf16.count)
-        for shaped in shaper.shape(text: text, columns: columns, style: 0, ligatures: false) {
+        for shaped in shaper.shape(text: text, columns: columns, style: style, ligatures: false) {
             guard let sprite = lookupOrRasterizeGlyph(shaped, context: context) else {
                 continue
             }
@@ -1064,7 +1098,7 @@ final class LingXiaTerminalMetalRenderer {
                     y: ((rect.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                 ),
                 color: color,
-                exponent: 0
+                exponent: exponent
             )
         }
     }
