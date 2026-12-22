@@ -33,7 +33,9 @@ pub use kitty::{
     decode_unicode_placeholder, placeholder_diacritic_index,
 };
 pub use links::{DetectedLink, LinkSource as TerminalLinkSource};
-pub use paste::{PasteRisk as TerminalPasteRisk, classify_paste, classify_paste_json};
+pub use paste::{
+    PasteRisk as TerminalPasteRisk, classify_paste, classify_paste_json, paste_payload,
+};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 pub use restore::{
     DEFAULT_RESTORE_SCROLLBACK_LIMIT, TERMINAL_RESTORE_VERSION, TerminalRestoreError,
@@ -1052,6 +1054,15 @@ pub struct TerminalKeyEvent {
     pub alt: bool,
     /// Translated character for character events.
     pub character: Option<char>,
+}
+
+/// Whether the session's application asked for bracketed paste (mode 2004).
+pub fn terminal_bracketed_paste(id: u64) -> bool {
+    session(id).is_some_and(|session| {
+        session
+            .lock()
+            .is_ok_and(|session| session.vt.is_bracketed_paste())
+    })
 }
 
 /// Encode a host key event for a session, honoring its cursor-key mode.

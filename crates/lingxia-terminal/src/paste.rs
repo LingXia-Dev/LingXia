@@ -49,6 +49,20 @@ pub fn classify_paste(text: &str) -> PasteRisk {
     }
 }
 
+/// The bytes a paste sends: line breaks become the carriage return Enter sends. A bracketed
+/// paste is wrapped, and loses the control characters that could end the bracket early.
+pub fn paste_payload(text: &str, bracketed: bool) -> String {
+    let text = text.replace("\r\n", "\r").replace('\n', "\r");
+    if !bracketed {
+        return text;
+    }
+    let text: String = text
+        .chars()
+        .filter(|ch| !ch.is_control() || matches!(ch, '\t' | '\r'))
+        .collect();
+    format!("\x1b[200~{text}\x1b[201~")
+}
+
 /// JSON variant of [`classify_paste`] for FFI hosts.
 pub fn classify_paste_json(text: &str) -> String {
     serde_json::to_string(&classify_paste(text)).unwrap_or_else(|_| "{}".to_string())
@@ -92,6 +106,15 @@ mod tests {
         assert!(classify_paste("a\u{7f}b").control_chars);
         assert!(classify_paste("a\u{85}b").control_chars);
         assert!(!classify_paste("ok").control_chars);
+    }
+
+    #[test]
+    fn a_bracketed_payload_cannot_close_its_own_bracket() {
+        assert_eq!(
+            paste_payload("a\x1b[201~\r\nrm\u{9b}\tb", true),
+            "\x1b[200~a[201~\rrm\tb\x1b[201~"
+        );
+        assert_eq!(paste_payload("a\nb", false), "a\rb");
     }
 
     #[test]

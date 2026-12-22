@@ -32,6 +32,7 @@ terminal:
   title: "终端"
   copy: "复制"
   paste: "粘贴"
+  paste_confirm: "这段文本包含换行或控制字符，粘贴后可能立即执行命令。确定粘贴吗？\n\n{text}"
   search: "搜索…"
   search_case: "区分大小写"
   search_word: "全字匹配"

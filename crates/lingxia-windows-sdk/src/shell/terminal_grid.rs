@@ -344,6 +344,11 @@ pub(super) fn panel_snapshot_text(panel_id: &str) -> Option<String> {
     }
 }
 
+/// The host window `panel_id`'s header was last painted into.
+pub(super) fn panel_window(panel_id: &str) -> Option<isize> {
+    Some(panel_grids().get(panel_id)?.header.as_ref()?.hwnd)
+}
+
 /// The terminal body rect recorded at the last paint of `panel_id` (host
 /// client coordinates), used to hit-test pane focus clicks.
 pub(super) fn panel_body_rect(panel_id: &str) -> Option<RECT> {

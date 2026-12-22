@@ -1112,8 +1112,8 @@ fn clear_panel_selection(panel_id: &str, session_id: u64) {
 }
 
 /// Pastes the clipboard text into the panel's focused session (the context
-/// menu's Paste). CRLF/LF normalize to CR, and the text is wrapped in
-/// bracketed-paste escapes when the session requests it.
+/// menu's Paste). An application that asked for bracketed paste gets it; for
+/// one that did not, text that would run by itself is confirmed first.
 #[cfg_attr(
     not(all(feature = "terminal-runtime", feature = "shell-chrome")),
     allow(dead_code)
@@ -1130,20 +1130,75 @@ pub(super) fn paste_clipboard_into_panel(panel_id: &str) {
         let Some(text) = super::clipboard::clipboard_text() else {
             return;
         };
-        let text = text.replace("\r\n", "\r").replace('\n', "\r");
-        let bracketed = lingxia_terminal::terminal_snapshot_data(session_id)
-            .is_some_and(|snapshot| snapshot.bracketed_paste && snapshot.alternate_screen);
-        let payload = if bracketed {
-            format!("\x1b[200~{text}\x1b[201~")
-        } else {
-            text
-        };
-        if lingxia_terminal::terminal_write(session_id, &payload) {
-            clear_panel_selection(panel_id, session_id);
+        if lingxia_terminal::terminal_bracketed_paste(session_id)
+            || !lingxia_terminal::classify_paste(&text).is_dangerous()
+        {
+            paste_text(panel_id, session_id, &text);
+            return;
         }
+        let Some(hwnd) = super::terminal_grid::panel_window(panel_id) else {
+            return;
+        };
+        let panel_id = panel_id.to_string();
+        // Posted: the dialog runs its own message loop, which must not nest in the key handler.
+        lingxia_windows_contract::post_to_window_thread(
+            hwnd,
+            Box::new(move || {
+                if confirm_paste(hwnd, &text) && !is_panel_read_only(&panel_id) {
+                    paste_text(&panel_id, session_id, &text);
+                }
+            }),
+        );
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     let _ = panel_id;
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn paste_text(panel_id: &str, session_id: u64, text: &str) {
+    // Read again here: the application may have changed the mode while the user was asked.
+    let bracketed = lingxia_terminal::terminal_bracketed_paste(session_id);
+    let payload = lingxia_terminal::paste_payload(text, bracketed);
+    if lingxia_terminal::terminal_write(session_id, &payload) {
+        clear_panel_selection(panel_id, session_id);
+    }
+}
+
+/// Asks before pasting text the shell would run by itself. Runs on `hwnd`'s UI thread.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn confirm_paste(hwnd: isize, text: &str) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        IDOK, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL, MessageBoxW,
+    };
+    use windows::core::HSTRING;
+
+    const PREVIEW_CHARS: usize = 400;
+    // Control characters are drawn: an escape may be the only reason for asking.
+    let mut preview: String = text
+        .chars()
+        .take(PREVIEW_CHARS)
+        .map(|ch| match ch {
+            '\t' | '\r' | '\n' => ch,
+            '\0'..='\x1f' => char::from_u32(0x2400 + ch as u32).unwrap_or('\u{fffd}'),
+            '\x7f' => '\u{2421}',
+            _ if ch.is_control() => '\u{fffd}',
+            _ => ch,
+        })
+        .collect();
+    if text.chars().count() > PREVIEW_CHARS {
+        preview.push('…');
+    }
+    let message = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalPasteConfirm)
+        .replace("{text}", &preview);
+    let title = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalPaste);
+    unsafe {
+        MessageBoxW(
+            Some(windows::Win32::Foundation::HWND(hwnd as *mut _)),
+            &HSTRING::from(message),
+            &HSTRING::from(title),
+            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+        ) == IDOK
+    }
 }
 
 /// Rename commit: a non-empty text becomes the tab's custom title; empty

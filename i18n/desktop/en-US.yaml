@@ -34,6 +34,8 @@ terminal:
   title: "Terminal"
   copy: "Copy"
   paste: "Paste"
+  # Asked before pasting text a shell would run at once. {text} is a short preview.
+  paste_confirm: "This text contains line breaks or control characters, so pasting it can run commands immediately. Paste it?\n\n{text}"
   search: "Search…"
   search_case: "Match Case"
   search_word: "Match Whole Word"
