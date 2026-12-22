@@ -13462,6 +13462,32 @@ fn invoke_window_close_handler(hwnd: HWND) -> bool {
         .any(|key| invoke_close_handler(&key))
 }
 
+enum Utf16Unit {
+    Character(char),
+    Pending,
+    Invalid,
+}
+
+/// Decodes one `WM_CHAR` unit. A character outside the BMP arrives as two messages.
+fn utf16_character(unit: u16) -> Utf16Unit {
+    thread_local! {
+        static HIGH_SURROGATE: std::cell::Cell<Option<u16>> = const { std::cell::Cell::new(None) };
+    }
+    let high = HIGH_SURROGATE.take();
+    if (0xD800..0xDC00).contains(&unit) {
+        HIGH_SURROGATE.set(Some(unit));
+        return Utf16Unit::Pending;
+    }
+    char::decode_utf16(
+        high.into_iter()
+            .filter(|_| (0xDC00..0xE000).contains(&unit))
+            .chain([unit]),
+    )
+    .next()
+    .and_then(Result::ok)
+    .map_or(Utf16Unit::Invalid, Utf16Unit::Character)
+}
+
 fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
     let Some(panel_id) = focused_input_host_panel() else {
         return false;
@@ -13473,7 +13499,12 @@ fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
         msg,
         WindowsAndMessaging::WM_CHAR | WindowsAndMessaging::WM_SYSCHAR
     ) {
-        char::from_u32(wparam.0 as u32)
+        match utf16_character(wparam.0 as u16) {
+            Utf16Unit::Character(character) => Some(character),
+            // The pair completes with the next message.
+            Utf16Unit::Pending => return true,
+            Utf16Unit::Invalid => None,
+        }
     } else {
         None
     };
