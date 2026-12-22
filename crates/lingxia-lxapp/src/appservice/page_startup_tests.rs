@@ -389,7 +389,7 @@ fn page_startup_headless_failed_reload_retains_service_and_pin() {
 
 #[test]
 fn page_startup_relaunch_builds_exactly_one_page() {
-    let _host = crate::headless_webviews();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     // Waits for an HTML load past `loads`, then drains the Logic queue behind it.
     let settle = |loads: usize| {
@@ -542,7 +542,7 @@ fn page_startup_a_navigation_the_platform_refuses_still_fails() {
 
 #[test]
 fn page_startup_same_page_replace_creates_fresh_instance_and_unloads_old() {
-    let _host = crate::headless_webviews();
+    let _host = crate::headless_views();
     let f = Fixture::with_script(format!(
         "globalThis.__seq = 0; \
          globalThis.__testLog = []; \
@@ -663,7 +663,7 @@ fn page_startup_same_page_replace_creates_fresh_instance_and_unloads_old() {
 
 #[test]
 fn page_startup_same_page_replace_respects_nav_queue_order() {
-    let _host = crate::headless_webviews();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     let first = f.app.create_page_for_entry(PATH);
     f.app.push_to_page_stack(&first).unwrap();
@@ -724,7 +724,7 @@ fn page_startup_same_page_replace_respects_nav_queue_order() {
 /// through `svc.actions`; a product build has none of them.
 #[test]
 fn page_test_hooks_exist_only_in_dev_builds() {
-    let _host = crate::headless_webviews();
+    let _host = crate::headless_views();
     let f = Fixture::with_script(format!(
         "globalThis.__testLog = []; \
          __registerPage({PATH:?}, {{ \

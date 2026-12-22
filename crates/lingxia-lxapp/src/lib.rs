@@ -40,24 +40,40 @@ pub mod terminal_automation;
 #[cfg(feature = "test-utils")]
 mod test_authority_harness;
 
-/// Page WebViews stay requested with no native UI on this thread until the guard drops; the
-/// fake platform answers the rest of a lifecycle test.
+/// Page views stay requested with no native UI on this thread until the guard drops, a GPU
+/// page's as a WebView's; the fake platform answers the rest of a lifecycle test.
 #[cfg(test)]
-pub(crate) fn headless_webviews() -> impl Sized {
-    #[cfg(not(any(
-        target_os = "android",
-        target_os = "ios",
-        target_os = "macos",
-        target_env = "ohos"
-    )))]
-    return lingxia_webview::headless_creation();
-    #[cfg(any(
-        target_os = "android",
-        target_os = "ios",
-        target_os = "macos",
-        target_env = "ohos"
-    ))]
-    {}
+pub(crate) fn headless_views() -> impl Sized {
+    struct Held<W> {
+        _webviews: W,
+    }
+    impl<W> Drop for Held<W> {
+        fn drop(&mut self) {
+            GPU_VIEWS_HELD.set(false);
+        }
+    }
+    GPU_VIEWS_HELD.set(true);
+    Held {
+        #[cfg(not(any(
+            target_os = "android",
+            target_os = "ios",
+            target_os = "macos",
+            target_env = "ohos"
+        )))]
+        _webviews: lingxia_webview::headless_creation(),
+        #[cfg(any(
+            target_os = "android",
+            target_os = "ios",
+            target_os = "macos",
+            target_env = "ohos"
+        ))]
+        _webviews: (),
+    }
+}
+#[cfg(test)]
+thread_local! {
+    /// Whether [`headless_views`] holds this thread's GPU views, which fail at once without a factory.
+    pub(crate) static GPU_VIEWS_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;

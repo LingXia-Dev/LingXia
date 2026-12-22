@@ -935,6 +935,10 @@ impl PageInstance {
         Fut: Future<Output = Result<(), String>> + Send + 'static,
     {
         if self.renderer() == PageRenderer::Gpu {
+            #[cfg(test)]
+            if crate::GPU_VIEWS_HELD.get() {
+                return;
+            }
             let page = self.clone();
             let factory = view::gpu_factory();
             std::mem::drop(crate::executor::spawn(async move {

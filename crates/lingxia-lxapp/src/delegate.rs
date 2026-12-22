@@ -894,7 +894,7 @@ mod back_press_tests {
 
     #[test]
     fn on_the_home_root_only_a_back_handler_takes_back() {
-        let _host = crate::headless_webviews();
+        let _host = crate::headless_views();
         let root = tempfile::tempdir().unwrap();
         let platform = Arc::new(
             lingxia_platform::Platform::new(
@@ -947,7 +947,7 @@ mod back_press_tests {
 
     #[test]
     fn back_is_offered_over_a_page_below_and_taken_only_from_the_top() {
-        let _host = crate::headless_webviews();
+        let _host = crate::headless_views();
         let root = tempfile::tempdir().unwrap();
         let platform = Arc::new(
             lingxia_platform::Platform::new(
@@ -1029,7 +1029,7 @@ mod back_press_tests {
             app.bind_arc();
             Self {
                 app,
-                _webviews: Box::new(crate::headless_webviews()),
+                _webviews: Box::new(crate::headless_views()),
                 _root: root,
             }
         }
