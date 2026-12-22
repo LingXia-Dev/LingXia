@@ -381,6 +381,20 @@ fn windows_terminal_panels() -> std::sync::MutexGuard<'static, HashMap<String, W
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Whether `panel_id` is a terminal this module opened. Each workspace has its own id.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn is_terminal_panel(panel_id: &str) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        windows_terminal_panels().contains_key(panel_id)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = panel_id;
+        false
+    }
+}
+
 pub(super) fn open_windows_terminal_panel(
     panel_id: &str,
     title: &str,

@@ -10305,7 +10305,7 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
     let wheel_delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
     #[cfg(feature = "shell-chrome")]
     if let Some(WindowsChromeHit::Focusable { id, .. }) = chrome_hit_for_window(hwnd, client_point)
-        && id == "terminal"
+        && crate::shell::is_terminal_panel(&id)
     {
         if wheel_delta != 0 {
             let _ = crate::shell::scroll_pane_at(
@@ -10448,7 +10448,9 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                 return true;
             }
             #[cfg(feature = "shell-chrome")]
-            if id == "terminal" && crate::shell::begin_terminal_selection(&id, point.0, point.1) {
+            if crate::shell::is_terminal_panel(&id)
+                && crate::shell::begin_terminal_selection(&id, point.0, point.1)
+            {
                 #[cfg(feature = "terminal-runtime")]
                 let pressed_image = crate::shell::terminal_image_hit_at(&id, point.0, point.1);
                 TERMINAL_SELECTION_DRAGS
@@ -13539,7 +13541,8 @@ fn key_is_down(vk: i32) -> bool {
 /// from which it could infer these coordinates.
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
 fn sync_terminal_ime_position(hwnd: HWND) -> bool {
-    let Some(panel_id) = focused_input_host_panel().filter(|panel_id| panel_id == "terminal")
+    let Some(panel_id) =
+        focused_input_host_panel().filter(|panel_id| crate::shell::is_terminal_panel(panel_id))
     else {
         return false;
     };
