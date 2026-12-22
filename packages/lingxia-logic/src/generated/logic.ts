@@ -5557,6 +5557,8 @@ export interface LxFeatureMap {
   'pick.camera': true;
   /** `lx.pick.directory` has a system folder picker: desktop and iOS. */
   'pick.directory': true;
+  /** The host supports WebView pages and the View `<webview>` element. */
+  'webview': true;
 }
 
 /** A key `lx.supports` answers. */

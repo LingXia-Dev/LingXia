@@ -6,7 +6,7 @@ use super::renderer::{Renderer, lxapp_renderer, page_views, resolve_relative};
 use anyhow::Result;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ExportAllDeclaration, ExportFromDeclaration, Expression, ImportDeclaration,
+    CallExpression, ExportAllDeclaration, ExportFromDeclaration, Expression, ImportDeclaration,
     ImportDeclarationSpecifier, ImportExpression, JSXElementName, JSXOpeningElement,
     ModuleExportName,
 };
@@ -25,6 +25,17 @@ pub(crate) fn webview_use(root: &Path) -> Result<Option<String>> {
         return Ok(Some("its pages are WebView pages".to_string()));
     }
     let mut pending = page_views(root);
+    // Logic can make a View page's embedded documents optional. Only exempt
+    // that page: an unguarded page importing the same component still needs it.
+    pending.retain(|view| {
+        let logic = view.with_extension("ts");
+        let logic = if logic.is_file() {
+            logic
+        } else {
+            view.with_extension("js")
+        };
+        !scan(&logic).checks_webview
+    });
     pending.reverse();
     let mut seen = BTreeSet::new();
     while let Some(path) = pending.pop() {
@@ -70,6 +81,7 @@ fn normalize(path: &Path) -> PathBuf {
 
 #[derive(Default)]
 struct Scan {
+    checks_webview: bool,
     /// The 1-based line of the file's first WebView use.
     line: Option<usize>,
     /// Its relative module specifiers, in source order.
@@ -94,12 +106,14 @@ fn scan(path: &Path) -> Scan {
                 .count()
                 + 1
         }),
+        checks_webview: finder.checks_webview,
         imports: finder.imports,
     }
 }
 
 #[derive(Default)]
 struct Finder {
+    checks_webview: bool,
     offset: Option<u32>,
     imports: Vec<String>,
 }
@@ -117,6 +131,20 @@ impl Finder {
 }
 
 impl<'a> Visit<'a> for Finder {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if let Expression::StaticMemberExpression(member) = &call.callee
+            && let Expression::Identifier(object) = &member.object
+            && object.name == "lx"
+            && member.property.name == "supports"
+            && call.arguments.len() == 1
+            && let Some(Expression::StringLiteral(key)) = call.arguments[0].as_expression()
+            && key.value == "webview"
+        {
+            self.checks_webview = true;
+        }
+        walk::walk_call_expression(self, call);
+    }
+
     fn visit_jsx_opening_element(&mut self, it: &JSXOpeningElement<'a>) {
         if let JSXElementName::Identifier(name) = &it.name
             && name.name == "webview"
@@ -210,6 +238,7 @@ mod tests {
     fn a_webview_lxapp_needs_webview() {
         let dir = lxapp(&[
             MANIFEST,
+            ("pages/home/index.ts", "lx.supports('webview')"),
             (
                 "pages/home/index.tsx",
                 "export default function Page() { return <div/>; }",
@@ -219,6 +248,49 @@ mod tests {
             webview_use(dir.path()).unwrap().as_deref(),
             Some("its pages are WebView pages")
         );
+    }
+
+    #[test]
+    fn optional_embeds_are_scoped_to_the_page_that_checks_support() {
+        let dir = lxapp(&[
+            MANIFEST,
+            (
+                "pages/home/index.tsx",
+                "export function render() { return <webview/>; }",
+            ),
+            (
+                "pages/home/index.ts",
+                "const canShow = lx.supports('webview');",
+            ),
+        ]);
+        assert_eq!(webview_use(dir.path()).unwrap(), None);
+        fs::write(
+            dir.path().join("pages/home/index.ts"),
+            "// lx.supports('webview')",
+        )
+        .unwrap();
+        assert!(webview_use(dir.path()).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_check_on_one_page_does_not_exempt_a_shared_embed_on_another() {
+        let dir = lxapp(&[
+            (
+                "lxapp.json",
+                r#"{"appId":"demo","pages":[{"name":"home","path":"home.tsx"},{"name":"other","path":"other.tsx"}]}"#,
+            ),
+            ("home.ts", "lx.supports('webview')"),
+            (
+                "home.tsx",
+                "import './card'; export function render() { return <page/>; }",
+            ),
+            (
+                "other.tsx",
+                "import './card'; export function render() { return <page/>; }",
+            ),
+            ("card.tsx", "export const Card = () => <webview/>;"),
+        ]);
+        assert!(webview_use(dir.path()).unwrap().is_some());
     }
 
     #[test]

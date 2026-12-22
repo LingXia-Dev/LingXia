@@ -192,7 +192,8 @@ permission when called and need no entry here.
   and, on iOS/Harmony, push tokens. Declaring never prompts.
 - `webview` — WebView pages and the View `<webview>`; off, the app carries no WebView
   backend on any platform (including `webview2-com` and the NSIS WebView2 Runtime bootstrapper
-  on Windows) and a build whose lxapps use either fails. Required by `browser`.
+  on Windows). WebView pages require it. For an optional embed, check `lx.supports('webview')`
+  in the page's Logic file and only mount the element when supported. Required by `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
   [`terminal`](#terminal). Setting `macos.gpu: false` or `windows.gpu: false` disables the

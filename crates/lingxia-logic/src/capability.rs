@@ -24,6 +24,7 @@ enum Predicate {
     Autostart,
     Notifications,
     Banner,
+    WebView,
     Browser,
     Proxy,
     SelfUpdate,
@@ -157,6 +158,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
             }
             Predicate::Notifications => lingxia_host_config::capability::notifications(),
             Predicate::Banner => desktop.is_some_and(|d| d.banner),
+            Predicate::WebView => lingxia_host_config::capability::webview(),
             Predicate::Browser => lingxia_host_config::capability::browser(),
             Predicate::Proxy => lingxia_host_config::capability::proxy(),
             Predicate::SelfUpdate => lingxia_host_config::update::self_update_allowed(
@@ -409,6 +411,10 @@ mod tests {
             resolve(entries, |predicate| predicate != Predicate::Browser).unwrap();
         assert!(!without_browser.contains("host.browser"));
         assert!(!without_browser.contains("nav.tab"));
+        assert!(without_browser.contains("webview"));
+        let without_webview =
+            resolve(entries, |predicate| predicate != Predicate::WebView).unwrap();
+        assert!(!without_webview.contains("webview"));
     }
 
     #[test]
