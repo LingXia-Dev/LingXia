@@ -1548,6 +1548,35 @@ fn fill_opaque(dc: HDC, rect: &RECT, color: u32) {
     }
 }
 
+#[test]
+fn cpu_frame_commits_before_host_reveal() {
+    use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
+
+    // SAFETY: both windows belong to this thread. Destroying the parent frees the child.
+    unsafe {
+        let host = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            None,
+            WS_POPUP,
+            0,
+            0,
+            64,
+            64,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let child = create(host.0 as isize).unwrap();
+        let committed = repaint(child, true);
+        DestroyWindow(host).unwrap();
+        assert!(committed);
+        assert!(!repaint(0, true));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{draw, fill_color};
