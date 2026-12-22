@@ -112,8 +112,12 @@ pub fn set_pad(pad: bool) {
 mod tests {
     use super::*;
 
+    /// Both tests write the process's one override.
+    static OVERRIDDEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn override_replaces_the_build_target_both_ways() {
+        let _alone = OVERRIDDEN.lock().unwrap_or_else(|e| e.into_inner());
         set_host_class(HostClass::Mobile);
         assert_eq!(host_class(), HostClass::Mobile);
         set_host_class(HostClass::Desktop);
@@ -129,6 +133,7 @@ mod tests {
 
     #[test]
     fn pad_is_orthogonal_to_host_class() {
+        let _alone = OVERRIDDEN.lock().unwrap_or_else(|e| e.into_inner());
         set_host_class(HostClass::Mobile);
         set_pad(true);
         assert_eq!(host_class(), HostClass::Mobile);
