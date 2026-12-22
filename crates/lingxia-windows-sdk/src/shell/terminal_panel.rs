@@ -304,6 +304,9 @@ struct TerminalTab {
     root: PaneNode,
     /// Session id of the focused pane (receives input and pane actions).
     focused: u64,
+    /// The focused pane fills the tab; the others keep running behind it.
+    #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+    zoomed: bool,
     custom_title: Option<String>,
     auto_title: String,
 }
@@ -316,6 +319,7 @@ impl TerminalTab {
             id: NEXT_TAB_ID.fetch_add(1, Ordering::Relaxed),
             root: PaneNode::Leaf(session_id),
             focused: session_id,
+            zoomed: false,
             custom_title: None,
             auto_title: String::new(),
         }
@@ -325,6 +329,22 @@ impl TerminalTab {
         let mut out = Vec::new();
         self.root.collect(&mut out);
         out
+    }
+
+    #[cfg(feature = "shell-chrome")]
+    fn zoomed_pane(&self) -> Option<u64> {
+        (self.zoomed && matches!(self.root, PaneNode::Split { .. })).then_some(self.focused)
+    }
+
+    /// The panes on screen and where each is drawn within `body`.
+    #[cfg(feature = "shell-chrome")]
+    fn layout(&self, body: RECT) -> Vec<(u64, RECT)> {
+        if let Some(session_id) = self.zoomed_pane() {
+            return vec![(session_id, body)];
+        }
+        let mut frames = Vec::new();
+        layout_node(&self.root, body, &mut frames);
+        frames
     }
 
     fn display_title(&self) -> String {
@@ -558,6 +578,7 @@ pub(super) fn split_focused_pane(panel_id: &str, dir: SplitDir) -> bool {
             let target = tab.focused;
             if tab.root.split(target, session_id, dir) {
                 tab.focused = session_id;
+                tab.zoomed = false;
                 true
             } else {
                 false
@@ -623,8 +644,7 @@ pub(super) fn focus_pane_at(panel_id: &str, client_x: i32, client_y: i32) {
             let Some(tab) = panel.active_tab_mut() else {
                 return;
             };
-            let mut frames = Vec::new();
-            layout_node(&tab.root, body, &mut frames);
+            let frames = tab.layout(body);
             let hit = frames.iter().find(|(_, rect)| {
                 client_x >= rect.left
                     && client_x < rect.right
@@ -1237,6 +1257,11 @@ pub(super) fn show_terminal_context_menu(
         items.push(String::new());
         items.push(t(I18nKey::TerminalNewTab));
         if multi_pane {
+            items.push(t(if is_pane_zoomed(panel_id) {
+                I18nKey::TerminalShowAllPanes
+            } else {
+                I18nKey::TerminalZoomPane
+            }));
             items.push(t(I18nKey::TerminalClosePane));
         }
         items.push(t(I18nKey::TerminalChangeTitle));
@@ -1245,11 +1270,26 @@ pub(super) fn show_terminal_context_menu(
         items.push(t(I18nKey::TerminalReadOnly));
         let mut checked = vec![false; items.len()];
         checked[read_only_index] = is_panel_read_only(panel_id);
-        super::context_menu::show_context_menu_checked(
+        let can_copy = active_session_id(panel_id).is_some_and(super::terminal_grid::has_selection);
+        let entries = items
+            .iter()
+            .zip(checked)
+            .enumerate()
+            .map(
+                |(index, (label, checked))| super::context_menu::ContextMenuEntry {
+                    separator: label.is_empty(),
+                    label: label.clone(),
+                    enabled: index != 0 || can_copy,
+                    checked,
+                    icon: None,
+                    icon_svg: None,
+                },
+            )
+            .collect();
+        super::context_menu::show_context_menu_entries(
             window,
             (screen_x, screen_y),
-            items.clone(),
-            checked,
+            entries,
             Arc::new(move |index| {
                 // Map back through the same label list so the indices stay
                 // in sync with the (locale-dependent) items above.
@@ -1290,6 +1330,8 @@ fn handle_context_menu_choice(panel_id: &str, items: &[String], index: usize) {
         split_focused_pane(panel_id, SplitDir::Up);
     } else if label == t(I18nKey::TerminalNewTab) {
         open_terminal_tab(panel_id);
+    } else if label == t(I18nKey::TerminalZoomPane) || label == t(I18nKey::TerminalShowAllPanes) {
+        toggle_pane_zoom(panel_id);
     } else if label == t(I18nKey::TerminalClosePane) {
         close_focused_pane(panel_id);
     } else if label == t(I18nKey::TerminalChangeTitle) {
@@ -1299,6 +1341,26 @@ fn handle_context_menu_choice(panel_id: &str, items: &[String], index: usize) {
     } else if label == t(I18nKey::TerminalReadOnly) {
         toggle_read_only(panel_id);
     }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn is_pane_zoomed(panel_id: &str) -> bool {
+    windows_terminal_panels()
+        .get(panel_id)
+        .and_then(|panel| panel.active_tab())
+        .is_some_and(|tab| tab.zoomed_pane().is_some())
+}
+
+/// Gives the focused pane its tab's whole space, or puts the panes back side by side.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn toggle_pane_zoom(panel_id: &str) {
+    if let Some(tab) = windows_terminal_panels()
+        .get_mut(panel_id)
+        .and_then(|panel| panel.active_tab_mut())
+    {
+        tab.zoomed = !tab.zoomed && tab.sessions().len() > 1;
+    }
+    invalidate_panel(panel_id);
 }
 
 /// Whether the panel currently drops keyboard input (read-only).
@@ -2811,6 +2873,7 @@ fn close_pane_session(panel_id: &str, session_id: u64) -> bool {
             Some(new_root) => {
                 if tab.focused == session_id {
                     tab.focused = new_root.first_leaf();
+                    tab.zoomed = false;
                 }
                 tab.root = new_root;
                 CloseOutcome::Pane
@@ -2922,9 +2985,7 @@ pub(super) fn active_pane_frames(panel_id: &str, body: RECT) -> Vec<PaneFrame> {
     let Some(tab) = panels.get(panel_id).and_then(|panel| panel.active_tab()) else {
         return Vec::new();
     };
-    let mut frames = Vec::new();
-    layout_node(&tab.root, body, &mut frames);
-    frames
+    tab.layout(body)
         .into_iter()
         .map(|(session_id, rect)| PaneFrame {
             session_id,
@@ -3342,6 +3403,9 @@ fn divider_under(panel_id: &str, x: i32, y: i32) -> Option<(bool, RECT, Vec<bool
     let body = super::terminal_grid::panel_body_rect(panel_id)?;
     let panels = windows_terminal_panels();
     let tab = panels.get(panel_id).and_then(|panel| panel.active_tab())?;
+    if tab.zoomed_pane().is_some() {
+        return None;
+    }
     let mut dividers = Vec::new();
     collect_dividers(&tab.root, body, &mut Vec::new(), &mut dividers);
     dividers

@@ -55,6 +55,8 @@ terminal:
   rename_hint: "Double-click to rename"
   zoom: "Zoom Terminal to Full Window"
   restore_size: "Restore Terminal Size"
+  zoom_pane: "Zoom Pane"
+  show_all_panes: "Show All Panes"
 
 sidebar:
   expand: "Expand sidebar"

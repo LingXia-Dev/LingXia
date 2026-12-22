@@ -52,6 +52,8 @@ terminal:
   rename_hint: "双击重命名"
   zoom: "终端铺满窗口"
   restore_size: "还原终端大小"
+  zoom_pane: "放大窗格"
+  show_all_panes: "显示所有窗格"
 
 sidebar:
   expand: "展开侧栏"
