@@ -821,7 +821,9 @@ final class LingXiaTerminalMetalRenderer {
     ) -> TerminalGpuSpriteInfo? {
         let glyph = shaped.glyph
         let font = shaped.font
-        let fontHash = UInt64(CFHash(font))
+        // The slant of a synthesized italic is not reliably part of the font's hash.
+        let slant = Double(CTFontGetMatrix(font).c).bitPattern
+        let fontHash = UInt64(CFHash(font)) ^ slant
         let cacheKey = GlyphCacheKey(fontHash: fontHash, glyph: glyph)
         if let local = glyphCache[cacheKey] {
             switch local {

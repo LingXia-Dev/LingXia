@@ -227,45 +227,18 @@ enum LingXiaTerminalFont {
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
     }
 
-    static func bold(size: CGFloat = defaultSize) -> NSFont {
-        withCascade(NSFont(name: "JetBrainsMono-Bold", size: size)
-            ?? NSFont(name: "Menlo-Bold", size: size)
-            ?? NSFont(name: "SFMono-Semibold", size: size)
-            ?? NSFont.monospacedSystemFont(ofSize: size, weight: .semibold))
-    }
-
-    static func italic(size: CGFloat = defaultSize) -> NSFont {
-        withCascade(NSFont(name: "JetBrainsMono-Italic", size: size)
-            ?? NSFont(name: "Menlo-Italic", size: size)
-            ?? NSFontManager.shared.convert(regular(size: size), toHaveTrait: .italicFontMask))
-    }
-
-    static func boldItalic(size: CGFloat = defaultSize) -> NSFont {
-        withCascade(NSFont(name: "JetBrainsMono-BoldItalic", size: size)
-            ?? NSFont(name: "Menlo-BoldItalic", size: size)
-            ?? NSFontManager.shared.convert(bold(size: size), toHaveTrait: .italicFontMask))
-    }
-
-    static func make(size: CGFloat = defaultSize, bold: Bool, italic: Bool) -> NSFont {
-        switch (bold, italic) {
-        case (true, true): return boldItalic(size: size)
-        case (true, false): return self.bold(size: size)
-        case (false, true): return self.italic(size: size)
-        case (false, false): return regular(size: size)
-        }
-    }
-
+    /// A bold/italic face of the same family. A missing weight stays regular and a missing
+    /// italic is slanted: switching family mid-line would change metrics and look.
     static func variant(of base: NSFont, traits: NSFontTraitMask) -> NSFont {
-        if traits.isEmpty { return withCascade(base) }
-        let converted = NSFontManager.shared.convert(base, toHaveTrait: traits)
-        if converted.fontName != base.fontName {
-            return withCascade(converted)
+        var face = base
+        if traits.contains(.boldFontMask) {
+            face = NSFontManager.shared.convert(face, toHaveTrait: .boldFontMask)
         }
-        return make(
-            size: base.pointSize,
-            bold: traits.contains(.boldFontMask),
-            italic: traits.contains(.italicFontMask)
-        )
+        guard traits.contains(.italicFontMask) else { return withCascade(face) }
+        let italic = NSFontManager.shared.convert(face, toHaveTrait: .italicFontMask)
+        if italic.fontName != face.fontName { return withCascade(italic) }
+        var slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
+        return CTFontCreateCopyWithAttributes(withCascade(face) as CTFont, face.pointSize, &slant, nil) as NSFont
     }
 
     static func bestFont(for text: String, base: NSFont) -> NSFont {
