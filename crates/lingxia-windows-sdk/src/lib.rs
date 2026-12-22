@@ -80,6 +80,8 @@ mod shell;
 #[cfg(feature = "shell-chrome")]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod static_settings;
+#[cfg(all(target_os = "windows", feature = "components"))]
+mod system_appearance;
 #[cfg(all(target_os = "windows", feature = "terminal-runtime"))]
 mod terminal_fonts;
 #[cfg(all(target_os = "windows", feature = "runtime"))]
@@ -371,6 +373,7 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
     lxapp::set_relaunch_observer(window_host::cover_relaunch);
     #[cfg(all(feature = "browser-runtime", feature = "shell-chrome"))]
     shell::install_start_page();
+    system_appearance::refresh();
     let platform = app.platform()?;
     // Before any window exists: stamp the process's per-app taskbar identity
     // (AppUserModelID) so two apps hosted by the same exe — e.g. two dev

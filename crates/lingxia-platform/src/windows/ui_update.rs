@@ -1,22 +1,48 @@
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 use super::Platform;
 use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 
-static WINDOWS_HOST_APPEARANCE_DARK: AtomicBool = AtomicBool::new(false);
-/// 0 = follow the OS cache, 1 = light, 2 = dark. The Runner pins this the
+/// The system's scheme for apps: 0 = not read yet, 1 = light, 2 = dark.
+static WINDOWS_SYSTEM_APPEARANCE: AtomicU8 = AtomicU8::new(0);
+/// 0 = follow the system, 1 = light, 2 = dark. The Runner pins this the
 /// way macOS pins `NSApp.appearance`, so `lx.appearance` Auto tracks the
 /// simulated screen rather than the host OS.
 static WINDOWS_HOST_APPEARANCE_OVERRIDE: AtomicU8 = AtomicU8::new(0);
 
-pub fn set_windows_host_appearance_dark(dark: bool) {
-    WINDOWS_HOST_APPEARANCE_DARK.store(dark, Ordering::Release);
+fn read_system_dark() -> bool {
+    super::registry::read_dword(
+        HKEY_CURRENT_USER,
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "AppsUseLightTheme",
+    ) == Some(0)
+}
+
+/// Whether the known scheme moved; the first reading is no move.
+fn store_system_dark(dark: bool) -> bool {
+    let next = if dark { 2 } else { 1 };
+    let previous = WINDOWS_SYSTEM_APPEARANCE.swap(next, Ordering::AcqRel);
+    previous != 0 && previous != next
+}
+
+/// Reads the system's scheme again after a settings broadcast. True when it changed.
+pub fn refresh_windows_system_appearance() -> bool {
+    store_system_dark(read_system_dark())
+}
+
+/// Whether the system shows apps dark, whatever the product or a simulation pins.
+pub fn windows_system_is_dark() -> bool {
+    if WINDOWS_SYSTEM_APPEARANCE.load(Ordering::Acquire) == 0 {
+        store_system_dark(read_system_dark());
+    }
+    WINDOWS_SYSTEM_APPEARANCE.load(Ordering::Acquire) == 2
 }
 
 /// Pin (`Some`) or release (`None`) the value `lx.appearance` Auto resolves
-/// against. `None` follows the OS cache written by
-/// [`set_windows_host_appearance_dark`].
+/// against. `None` follows the system.
 pub fn set_windows_host_appearance_override(dark: Option<bool>) {
     WINDOWS_HOST_APPEARANCE_OVERRIDE.store(
         match dark {
@@ -32,7 +58,7 @@ pub(crate) fn windows_host_appearance_is_dark() -> bool {
     match WINDOWS_HOST_APPEARANCE_OVERRIDE.load(Ordering::Acquire) {
         1 => false,
         2 => true,
-        _ => WINDOWS_HOST_APPEARANCE_DARK.load(Ordering::Acquire),
+        _ => windows_system_is_dark(),
     }
 }
 
@@ -51,9 +77,6 @@ impl Appearance for Platform {
     fn host_appearance_dark(&self) -> bool {
         // The system's answer. What the product renders in resolves the user's
         // preference against this, and the shell reads that, not this.
-        //
-        // Standard-tier hosts do not wire shell appearance notifications;
-        // appearance:auto therefore remains light until shell chrome is enabled.
         windows_host_appearance_is_dark()
     }
 
@@ -157,23 +180,44 @@ mod tests {
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
-    #[test]
-    fn override_wins_over_the_os_cache() {
+    fn with_appearance(run: impl FnOnce()) {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-        let previous_override = WINDOWS_HOST_APPEARANCE_OVERRIDE.load(Ordering::Acquire);
-        let previous_os = WINDOWS_HOST_APPEARANCE_DARK.load(Ordering::Acquire);
-        set_windows_host_appearance_dark(false);
-        set_windows_host_appearance_override(Some(true));
-        assert!(windows_host_appearance_is_dark());
-        set_windows_host_appearance_override(Some(false));
-        assert!(!windows_host_appearance_is_dark());
-        set_windows_host_appearance_override(None);
-        set_windows_host_appearance_dark(true);
-        assert!(windows_host_appearance_is_dark());
-        set_windows_host_appearance_override(None);
-        set_windows_host_appearance_dark(false);
-        assert!(!windows_host_appearance_is_dark());
-        WINDOWS_HOST_APPEARANCE_OVERRIDE.store(previous_override, Ordering::Release);
-        WINDOWS_HOST_APPEARANCE_DARK.store(previous_os, Ordering::Release);
+        let pinned = WINDOWS_HOST_APPEARANCE_OVERRIDE.swap(0, Ordering::AcqRel);
+        let system = WINDOWS_SYSTEM_APPEARANCE.swap(0, Ordering::AcqRel);
+        run();
+        WINDOWS_HOST_APPEARANCE_OVERRIDE.store(pinned, Ordering::Release);
+        WINDOWS_SYSTEM_APPEARANCE.store(system, Ordering::Release);
+    }
+
+    #[test]
+    fn the_first_question_reads_the_system() {
+        with_appearance(|| {
+            assert_eq!(windows_host_appearance_is_dark(), read_system_dark());
+            assert_ne!(WINDOWS_SYSTEM_APPEARANCE.load(Ordering::Acquire), 0);
+        });
+    }
+
+    #[test]
+    fn only_a_scheme_that_moved_counts_as_a_change() {
+        with_appearance(|| {
+            assert!(!store_system_dark(true), "the first reading");
+            assert!(!store_system_dark(true));
+            assert!(store_system_dark(false));
+            assert!(store_system_dark(true));
+        });
+    }
+
+    #[test]
+    fn override_wins_over_the_system() {
+        with_appearance(|| {
+            store_system_dark(false);
+            set_windows_host_appearance_override(Some(true));
+            assert!(windows_host_appearance_is_dark());
+            store_system_dark(true);
+            set_windows_host_appearance_override(Some(false));
+            assert!(!windows_host_appearance_is_dark());
+            set_windows_host_appearance_override(None);
+            assert!(windows_host_appearance_is_dark());
+        });
     }
 }

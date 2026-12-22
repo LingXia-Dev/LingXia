@@ -14,10 +14,6 @@ use windows::Win32::Graphics::Gdi::{
     COLOR_3DFACE, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-};
 use windows::core::{PCWSTR, w};
 
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
@@ -39,19 +35,13 @@ pub(super) struct SystemColors {
     pub control: u32,
 }
 
-/// Re-read the system theme into the cache. Safe to call from the UI thread on
-/// a settings/colorization change. Returns `true` when the cached values
-/// actually changed (or were uninitialized), so callers only repaint on a real
-/// theme change rather than on every unrelated `WM_SETTINGCHANGE` broadcast.
+/// Re-read the system theme into the cache, after [`crate::system_appearance::refresh`]. Safe to
+/// call from the UI thread on a settings/colorization change. Returns `true` when the cached
+/// values actually changed (or were uninitialized), so callers only repaint on a real theme
+/// change rather than on every unrelated `WM_SETTINGCHANGE` broadcast.
 pub(super) fn refresh() -> bool {
-    let dark = read_dword(
-        w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-        w!("AppsUseLightTheme"),
-    )
-    .map(|apps_use_light| apps_use_light == 0)
-    .unwrap_or(false);
-    let high_contrast = read_high_contrast();
-    lingxia_platform::windows::set_windows_host_appearance_dark(dark);
+    let dark = lingxia_platform::windows::windows_system_is_dark();
+    let high_contrast = crate::system_appearance::high_contrast();
     let colors = read_system_colors();
     let accent = read_dword(w!("Software\\Microsoft\\Windows\\DWM"), w!("AccentColor"))
         .map(accent_abgr_to_rgb)
@@ -59,7 +49,6 @@ pub(super) fn refresh() -> bool {
     let prev_dark = IS_DARK.swap(dark, Ordering::Relaxed);
     let prev_accent = ACCENT_RGB.swap(accent, Ordering::Relaxed);
     let prev_high_contrast = IS_HIGH_CONTRAST.swap(high_contrast, Ordering::Relaxed);
-    lxapp::set_system_high_contrast(high_contrast);
     let window_changed = SYSTEM_WINDOW_RGB.swap(colors.window, Ordering::Relaxed) != colors.window;
     let window_text_changed =
         SYSTEM_WINDOW_TEXT_RGB.swap(colors.window_text, Ordering::Relaxed) != colors.window_text;
@@ -75,9 +64,8 @@ pub(super) fn refresh() -> bool {
         || highlight_changed
         || control_changed;
     let was_initialized = INITIALIZED.swap(true, Ordering::Relaxed);
+    #[cfg(feature = "terminal-runtime")]
     if was_initialized && prev_dark != dark {
-        lxapp::refresh_auto_appearances();
-        #[cfg(feature = "terminal-runtime")]
         lingxia::terminal::refresh_appearance_for_app(lxapp::host_appearance_dark());
     }
     !was_initialized
@@ -139,23 +127,6 @@ fn accent_abgr_to_rgb(value: u32) -> u32 {
     let g = (value >> 8) & 0xff;
     let b = (value >> 16) & 0xff;
     (r << 16) | (g << 8) | b
-}
-
-fn read_high_contrast() -> bool {
-    let mut high_contrast = HIGHCONTRASTW {
-        cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
-        ..Default::default()
-    };
-    unsafe {
-        SystemParametersInfoW(
-            SPI_GETHIGHCONTRAST,
-            high_contrast.cbSize,
-            Some(&mut high_contrast as *mut _ as *mut c_void),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-        .is_ok()
-            && high_contrast.dwFlags.contains(HCF_HIGHCONTRASTON)
-    }
 }
 
 fn read_system_colors() -> SystemColors {

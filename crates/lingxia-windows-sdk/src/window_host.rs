@@ -6789,6 +6789,13 @@ pub(crate) fn repaint_all_host_chrome() {
     }
 }
 
+#[cfg(all(feature = "components", not(feature = "shell-chrome")))]
+pub(crate) fn repaint_all_host_chrome() {
+    for host in registered_host_windows() {
+        apply_native_window_dressing(host);
+    }
+}
+
 fn registered_host_windows() -> Vec<HWND> {
     let Some(handles) = WEBTAG_WINDOWS.get().and_then(|handles| handles.lock().ok()) else {
         return Vec::new();
@@ -7832,7 +7839,24 @@ fn apply_native_window_dressing(hwnd: HWND) {
     }
 }
 
-#[cfg(not(feature = "shell-chrome"))]
+/// Without a shell the caption keeps the system's own colours, in the product's scheme.
+#[cfg(all(feature = "components", not(feature = "shell-chrome")))]
+fn apply_native_window_dressing(hwnd: HWND) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+
+    let dark = u32::from(lxapp::host_appearance_dark());
+    // SAFETY: the attribute is one BOOL, read during the call.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark as *const _ as *const c_void,
+            std::mem::size_of_val(&dark) as u32,
+        );
+    }
+}
+
+#[cfg(not(feature = "components"))]
 fn apply_native_window_dressing(_hwnd: HWND) {}
 
 /// True when `hwnd` presents a fixed-size simulated device frame. Such a window
@@ -12035,6 +12059,14 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                         lingxia::windows::broadcast_gpu_time_changed();
                     }
                 }
+                #[cfg(feature = "components")]
+                {
+                    let _scheme_changed = crate::system_appearance::refresh();
+                    #[cfg(not(feature = "shell-chrome"))]
+                    if _scheme_changed {
+                        repaint_all_host_chrome();
+                    }
+                }
                 // refresh_system_theme() reports the change exactly once per
                 // process, and the broadcast may reach a hidden parked parent
                 // window first — so the winner refreshes EVERY registered
@@ -12502,8 +12534,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // Give DWM the final non-client shape while the HWND is still
                 // hidden. WebView2 may attach its composition target before
                 // the presentation path gets a chance to apply this frame.
-                if windows_chrome_renderer().is_some() && !assign_tray_popover {
-                    prepare_shell_window_for_presentation(hwnd)?;
+                if !assign_tray_popover {
+                    if windows_chrome_renderer().is_some() {
+                        prepare_shell_window_for_presentation(hwnd)?;
+                    } else {
+                        apply_native_window_dressing(hwnd);
+                    }
                 }
                 register_window_handle(webtag.key(), hwnd);
                 invoke_host_window_created_handler(hwnd);

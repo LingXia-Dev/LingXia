@@ -169,8 +169,7 @@ pub use windows::{NativeExtensionModule, NativeExtensionReply, register_native_e
 pub use windows::{
     WindowsTrayChange, WindowsUrlSurfaceWebTag, apply_staged_windows_update,
     install_windows_aside_panel_bridge, install_windows_runtime_events, install_windows_shell,
-    remove_toast_registration, replay_windows_exclusive_update_ready,
-    set_windows_host_appearance_dark, sync_windows_ui,
+    remove_toast_registration, replay_windows_exclusive_update_ready, sync_windows_ui,
 };
 
 /// A fake platform registers nothing with the OS.

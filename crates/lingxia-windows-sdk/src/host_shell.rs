@@ -177,6 +177,8 @@ impl WindowsShell for SdkShell {
         if self.chrome() {
             crate::shell::apply_windows_host_color_mode();
         }
+        #[cfg(not(feature = "shell-chrome"))]
+        crate::window_host::repaint_all_host_chrome();
     }
 
     fn lift_launch_face(&self) {
