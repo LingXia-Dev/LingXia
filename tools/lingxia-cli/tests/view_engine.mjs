@@ -14,6 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const [cliArg] = process.argv.slice(2);
 assert(cliArg, 'Expected the CLI path');
 const cli = path.resolve(cliArg);
+// The CLI's own line, which it always builds for.
+const minRuntime = /\d+\.\d+\.\d+/.exec(spawnSync(cli, ['--version'], { encoding: 'utf8' }).stdout ?? '')?.[0];
+assert(minRuntime, 'The CLI reports no version');
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxia-view-engine-'));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -48,7 +51,7 @@ fs.mkdirSync(app);
 fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'engine-app', version: '1.0.0', private: true, type: 'module' }));
 // The scaffold's root tsconfig, which the generated .lingxia configs extend.
 fs.writeFileSync(path.join(app, 'tsconfig.json'), JSON.stringify({ files: [], references: [{ path: './.lingxia/tsconfig.view.json' }] }));
-fs.writeFileSync(path.join(app, 'lxapp.json'), JSON.stringify({ appId: 'engine-app', appName: 'Engine', version: '1.0.0', minRuntime: '0.32.0', logic: false }));
+fs.writeFileSync(path.join(app, 'lxapp.json'), JSON.stringify({ appId: 'engine-app', appName: 'Engine', version: '1.0.0', minRuntime, logic: false }));
 page('home', `import { useLocal } from '@lingxia/view';
 export function render() {
   const count = useLocal(0);
