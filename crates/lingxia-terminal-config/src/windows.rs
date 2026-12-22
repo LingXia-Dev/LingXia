@@ -2,11 +2,14 @@
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
@@ -258,12 +261,32 @@ fn sha256(path: &Path) -> Result<String, std::io::Error> {
     Ok(output)
 }
 
+/// `sha256` remembered per file identity: status is asked for often and the runtime is large.
+fn cached_sha256(path: &Path) -> Result<String, std::io::Error> {
+    type Entry = (u64, SystemTime, String);
+    static CACHE: Mutex<BTreeMap<PathBuf, Entry>> = Mutex::new(BTreeMap::new());
+
+    let metadata = fs::metadata(path)?;
+    let (length, modified) = (metadata.len(), metadata.modified()?);
+    let mut cache = CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((known_length, known_modified, hash)) = cache.get(path)
+        && (*known_length, *known_modified) == (length, modified)
+    {
+        return Ok(hash.clone());
+    }
+    let hash = sha256(path)?;
+    cache.insert(path.to_path_buf(), (length, modified, hash.clone()));
+    Ok(hash)
+}
+
 fn installed(app_data_dir: &Path, architecture: &Architecture) -> bool {
     let directory = install_dir(app_data_dir, architecture);
     let dll = directory.join("conpty.dll");
     let host = directory.join("OpenConsole.exe");
-    sha256(&dll).is_ok_and(|value| value == architecture.dll_sha256)
-        && sha256(&host).is_ok_and(|value| value == architecture.host_sha256)
+    cached_sha256(&dll).is_ok_and(|value| value == architecture.dll_sha256)
+        && cached_sha256(&host).is_ok_and(|value| value == architecture.host_sha256)
 }
 
 pub fn status(app_data_dir: &Path) -> WindowsInlineImageStatus {
@@ -330,6 +353,10 @@ pub fn install(
     }
 
     let architecture = architecture()?;
+    // This version is already in place; Windows locks the files while a terminal uses them.
+    if installed(app_data_dir, &architecture) {
+        return set_enabled(app_data_dir, true);
+    }
     let mut archive = zip::ZipArchive::new(File::open(package_path)?)?;
     let dll = read_archive_entry(
         &mut archive,
