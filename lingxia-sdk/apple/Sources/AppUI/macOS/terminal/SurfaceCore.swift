@@ -1998,9 +1998,9 @@ private final class LingXiaTerminalCanvasView: NSView {
         let sample = "W" as NSString
         let measured = sample.size(withAttributes: [.font: font])
         charSize = NSSize(
-            // CoreText keeps the font's fractional advance when drawing a run.
-            // Rounding the grid width accumulates visible drift on long boxes.
-            width: max(1, measured.width),
+            // Whole device pixels: glyphs are placed per cell, and one cached box or block
+            // sprite must fit every cell exactly.
+            width: max(1 / backingScale, (measured.width * backingScale).rounded() / backingScale),
             height: max(1, pixelCeil((font.ascender - font.descender + max(2, font.leading)) * lineHeightScale))
         )
         let nextCols = max(20, Int((bounds.width - 2 * Self.gridInset) / charSize.width))
