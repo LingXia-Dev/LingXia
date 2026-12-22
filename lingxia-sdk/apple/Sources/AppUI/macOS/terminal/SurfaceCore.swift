@@ -2036,68 +2036,6 @@ private final class LingXiaTerminalCanvasView: NSView {
         let centeredTopPadding = max(0, (charSize.height - glyphHeight) / 2)
         return pixelFloor(centeredTopPadding - font.descender)
     }
-
-    private func appendRoundedCorner(
-        _ scalar: UInt32,
-        to path: NSBezierPath,
-        left: CGFloat,
-        right: CGFloat,
-        bottom: CGFloat,
-        top: CGFloat,
-        centerX: CGFloat,
-        centerY: CGFloat
-    ) {
-        let radius = min(2, (right - left) / 2, (top - bottom) / 2)
-        switch scalar {
-        case 0x256D: // ╭
-            path.move(to: NSPoint(x: right, y: centerY))
-            path.line(to: NSPoint(x: centerX + radius, y: centerY))
-            path.appendArc(
-                withCenter: NSPoint(x: centerX + radius, y: centerY - radius),
-                radius: radius,
-                startAngle: 90,
-                endAngle: 180,
-                clockwise: false
-            )
-            path.line(to: NSPoint(x: centerX, y: bottom))
-        case 0x256E: // ╮
-            path.move(to: NSPoint(x: left, y: centerY))
-            path.line(to: NSPoint(x: centerX - radius, y: centerY))
-            path.appendArc(
-                withCenter: NSPoint(x: centerX - radius, y: centerY - radius),
-                radius: radius,
-                startAngle: 90,
-                endAngle: 0,
-                clockwise: true
-            )
-            path.line(to: NSPoint(x: centerX, y: bottom))
-        case 0x256F: // ╯
-            path.move(to: NSPoint(x: left, y: centerY))
-            path.line(to: NSPoint(x: centerX - radius, y: centerY))
-            path.appendArc(
-                withCenter: NSPoint(x: centerX - radius, y: centerY + radius),
-                radius: radius,
-                startAngle: -90,
-                endAngle: 0,
-                clockwise: false
-            )
-            path.line(to: NSPoint(x: centerX, y: top))
-        case 0x2570: // ╰
-            path.move(to: NSPoint(x: right, y: centerY))
-            path.line(to: NSPoint(x: centerX + radius, y: centerY))
-            path.appendArc(
-                withCenter: NSPoint(x: centerX + radius, y: centerY + radius),
-                radius: radius,
-                startAngle: -90,
-                endAngle: -180,
-                clockwise: true
-            )
-            path.line(to: NSPoint(x: centerX, y: top))
-        default:
-            break
-        }
-    }
-
 }
 
 #if compiler(>=6.2)

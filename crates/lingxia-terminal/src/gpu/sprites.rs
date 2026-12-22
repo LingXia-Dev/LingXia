@@ -121,6 +121,21 @@ impl Canvas {
         }
     }
 
+    /// Cover each pixel by its centre's distance from a stroke's centre line. Matches `fill` on
+    /// axis-aligned strokes, so curves join straight lines without a step.
+    fn stroke(&mut self, thickness: f32, distance: impl Fn(f32, f32) -> Option<f32>) {
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let Some(distance) = distance(x as f32 + 0.5, y as f32 + 0.5) else {
+                    continue;
+                };
+                let cover = (thickness / 2.0 + 0.5 - distance.abs()).clamp(0.0, 1.0);
+                let index = (y * self.width + x) as usize;
+                self.pixels[index] = self.pixels[index].max((cover * 255.0).round() as u8);
+            }
+        }
+    }
+
     /// As a premultiplied-BGRA sprite: coverage in alpha, color at draw time.
     fn finish(self, left: i32, top: i32) -> RasterizedGlyph {
         let mut pixels = vec![0u8; (self.width * self.height * 4) as usize];
@@ -158,6 +173,9 @@ pub fn draw(
     let light = (line_height / 12.0).round().max(1.0);
 
     match scalar {
+        0x2504..=0x250B | 0x254C..=0x254F => draw_dashes(&mut canvas, scalar, w, h, light),
+        0x256D..=0x2570 => draw_corner(&mut canvas, scalar, w, h, light),
+        0x2571..=0x2573 => draw_diagonals(&mut canvas, scalar, w, h, light),
         0x2500..=0x257F => draw_box(&mut canvas, arms(scalar)?, w, h, light),
         0x2580..=0x259F => draw_block(&mut canvas, scalar, w, h)?,
         0xE0B0..=0xE0B3 => draw_powerline(&mut canvas, scalar, w, h),
@@ -203,6 +221,67 @@ fn draw_box(canvas: &mut Canvas, arms: Arms, w: f32, h: f32, light: f32) {
     arm(arms.left, true, false);
     arm(arms.down, false, true);
     arm(arms.up, false, false);
+}
+
+fn draw_dashes(canvas: &mut Canvas, scalar: u32, w: f32, h: f32, light: f32) {
+    let (count, vertical) = match scalar {
+        0x2504 | 0x2505 => (3, false),
+        0x2506 | 0x2507 => (3, true),
+        0x2508 | 0x2509 => (4, false),
+        0x250A | 0x250B => (4, true),
+        0x254C | 0x254D => (2, false),
+        _ => (2, true),
+    };
+    let weight = if scalar.is_multiple_of(2) {
+        Weight::Light
+    } else {
+        Weight::Heavy
+    };
+    let half = weight.thickness(light) / 2.0;
+    let pitch = if vertical { h } else { w } / count as f32;
+    let gap = (pitch / 3.0).round().max(1.0);
+    for index in 0..count {
+        // The gap trails each dash, so neighbouring cells continue the pattern.
+        let start = (index as f32 * pitch).round();
+        let end = (((index + 1) as f32 * pitch).round() - gap).max(start + 1.0);
+        if vertical {
+            canvas.fill(w / 2.0 - half, start, w / 2.0 + half, end);
+        } else {
+            canvas.fill(start, h / 2.0 - half, end, h / 2.0 + half);
+        }
+    }
+}
+
+fn draw_corner(canvas: &mut Canvas, scalar: u32, w: f32, h: f32, light: f32) {
+    // Which way the two legs leave: right/left, down/up.
+    let (sx, sy) = match scalar {
+        0x256D => (1.0, 1.0),
+        0x256E => (-1.0, 1.0),
+        0x256F => (-1.0, -1.0),
+        _ => (1.0, -1.0),
+    };
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    let radius = cx.min(cy);
+    let (ox, oy) = (cx + sx * radius, cy + sy * radius);
+    canvas.stroke(light, |x, y| {
+        let (dx, dy) = ((x - ox) * sx, (y - oy) * sy);
+        match (dx <= 0.0, dy <= 0.0) {
+            (true, true) => Some(dx.hypot(dy) - radius),
+            (false, true) => Some(y - cy),
+            (true, false) => Some(x - cx),
+            (false, false) => None,
+        }
+    });
+}
+
+fn draw_diagonals(canvas: &mut Canvas, scalar: u32, w: f32, h: f32, light: f32) {
+    let length = w.hypot(h);
+    if scalar != 0x2572 {
+        canvas.stroke(light, |x, y| Some((h * x + w * y - w * h) / length));
+    }
+    if scalar != 0x2571 {
+        canvas.stroke(light, |x, y| Some((h * x - w * y) / length));
+    }
 }
 
 fn draw_block(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) -> Option<()> {
@@ -360,22 +439,6 @@ fn arms(scalar: u32) -> Option<Arms> {
         0x2550 => both(Double, true),
         0x2551 => both(Double, false),
         0x2552..=0x256C => double_joint(scalar)?,
-        0x2504..=0x250B => both(
-            if scalar.is_multiple_of(2) {
-                Light
-            } else {
-                Heavy
-            },
-            scalar < 0x2508,
-        ),
-        0x254C..=0x254F => both(
-            if scalar.is_multiple_of(2) {
-                Light
-            } else {
-                Heavy
-            },
-            scalar < 0x254E,
-        ),
         0x2574 => Arms {
             left: Some(Light),
             ..Default::default()
@@ -406,6 +469,26 @@ fn arms(scalar: u32) -> Option<Arms> {
         },
         0x257B => Arms {
             down: Some(Heavy),
+            ..Default::default()
+        },
+        0x257C => Arms {
+            left: Some(Light),
+            right: Some(Heavy),
+            ..Default::default()
+        },
+        0x257D => Arms {
+            up: Some(Light),
+            down: Some(Heavy),
+            ..Default::default()
+        },
+        0x257E => Arms {
+            left: Some(Heavy),
+            right: Some(Light),
+            ..Default::default()
+        },
+        0x257F => Arms {
+            up: Some(Heavy),
+            down: Some(Light),
             ..Default::default()
         },
         _ => return None,
@@ -582,6 +665,40 @@ mod tests {
                 "{scalar:X}: the back edge stays open"
             );
             assert!(alpha(tip, middle) > 0, "{scalar:X}: the tip is drawn");
+        }
+    }
+
+    fn covered(glyph: &RasterizedGlyph, x: u32, y: u32) -> bool {
+        glyph.pixels[((y * glyph.width + x) * 4 + 3) as usize] > 0
+    }
+
+    #[test]
+    fn every_claimed_codepoint_draws_something() {
+        for scalar in (0x2500..=0x259F).chain(0xE0B0..=0xE0B3) {
+            assert!(handles(scalar));
+            let glyph = draw(scalar, 1, 8.0, 16.0, 12.0)
+                .unwrap_or_else(|| panic!("{scalar:X} is claimed but not drawn"));
+            assert!(
+                glyph.pixels.iter().any(|value| *value > 0),
+                "{scalar:X} is blank"
+            );
+        }
+    }
+
+    #[test]
+    fn rounded_corners_reach_only_their_two_edges() {
+        // (codepoint, left, right, top, bottom)
+        for (scalar, left, right, top, bottom) in [
+            (0x256D, false, true, false, true),
+            (0x256E, true, false, false, true),
+            (0x256F, true, false, true, false),
+            (0x2570, false, true, true, false),
+        ] {
+            let glyph = draw(scalar, 1, 9.0, 17.0, 13.0).expect("corner");
+            assert_eq!(covered(&glyph, 0, 8), left, "{scalar:X} left");
+            assert_eq!(covered(&glyph, 8, 8), right, "{scalar:X} right");
+            assert_eq!(covered(&glyph, 4, 0), top, "{scalar:X} top");
+            assert_eq!(covered(&glyph, 4, 16), bottom, "{scalar:X} bottom");
         }
     }
 
