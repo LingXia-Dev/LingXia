@@ -553,13 +553,17 @@ enum Side {
 
 fn tee(index: u32, stem: Side) -> Arms {
     use Weight::{Heavy, Light};
-    let stem_weight = if index >= 4 { Heavy } else { Light };
-    let first = if index % 4 == 1 || index % 4 == 3 {
-        Heavy
-    } else {
-        Light
+    let heavy = |set: bool| if set { Heavy } else { Light };
+    // Unicode orders vertical tees and horizontal tees differently.
+    let (stem_heavy, first, second) = match stem {
+        Side::Right | Side::Left => (
+            matches!(index, 1 | 5 | 6 | 7),
+            matches!(index, 2 | 4 | 5 | 7),
+            matches!(index, 3 | 4 | 6 | 7),
+        ),
+        Side::Up | Side::Down => (index >= 4, index % 2 == 1, index % 4 >= 2),
     };
-    let second = if index % 4 >= 2 { Heavy } else { Light };
+    let (stem_weight, first, second) = (heavy(stem_heavy), heavy(first), heavy(second));
     let mut arms = Arms::default();
     match stem {
         Side::Right => {
@@ -587,14 +591,18 @@ fn tee(index: u32, stem: Side) -> Arms {
 }
 
 fn cross(index: u32) -> Arms {
-    use Weight::{Heavy, Light};
-    let horizontal = if index % 2 == 1 { Heavy } else { Light };
-    let vertical = if index >= 8 { Heavy } else { Light };
+    let heavy = |set: &[u32]| {
+        Some(if set.contains(&index) {
+            Weight::Heavy
+        } else {
+            Weight::Light
+        })
+    };
     Arms {
-        up: Some(vertical),
-        down: Some(vertical),
-        left: Some(horizontal),
-        right: Some(horizontal),
+        up: heavy(&[4, 6, 7, 8, 11, 13, 14, 15]),
+        down: heavy(&[5, 6, 9, 10, 12, 13, 14, 15]),
+        left: heavy(&[1, 3, 7, 9, 11, 12, 13, 15]),
+        right: heavy(&[2, 3, 8, 10, 11, 12, 14, 15]),
     }
 }
 
@@ -769,6 +777,22 @@ mod tests {
         assert!(!covered(&mixed, 8, 8));
         assert!(covered(&mixed, 4, 16));
         assert!(!covered(&mixed, 3, 16) && !covered(&mixed, 5, 16));
+    }
+
+    #[test]
+    fn mixed_weight_joints_follow_their_names() {
+        let weights = |scalar| {
+            let arms = arms(scalar).expect("a joint");
+            [arms.up, arms.down, arms.left, arms.right].map(|arm| arm == Some(Weight::Heavy))
+        };
+        // [up, down, left, right]
+        assert_eq!(weights(0x251D), [false, false, false, true]); // ┝
+        assert_eq!(weights(0x2520), [true, true, false, false]); // ┠
+        assert_eq!(weights(0x2529), [true, false, true, false]); // ┩
+        assert_eq!(weights(0x252D), [false, false, true, false]); // ┭
+        assert_eq!(weights(0x253F), [false, false, true, true]); // ┿
+        assert_eq!(weights(0x2542), [true, true, false, false]); // ╂
+        assert_eq!(weights(0x2547), [true, false, true, true]); // ╇
     }
 
     #[test]
