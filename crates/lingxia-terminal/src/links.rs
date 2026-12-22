@@ -132,18 +132,8 @@ fn classify_path(
     cwd: Option<&Path>,
 ) -> Option<DetectedLink> {
     let raw: String = chars[start..end].iter().collect();
-    let trimmed = raw.trim_end_matches(['.', ',', ';', '!', '?']);
+    let trimmed = raw.trim_end_matches(['.', ',', ';', ':', '!', '?']);
     let consumed = trimmed.chars().count();
-    if is_windows_path(trimmed) {
-        return Some(DetectedLink {
-            target: trimmed.to_string(),
-            start,
-            end: start + consumed,
-            source: LinkSource::Heuristic,
-            line: None,
-            column: None,
-        });
-    }
     let (path_text, line, column) = match split_line_col(trimmed) {
         Some((base, line, column)) => (base, line, column),
         None => (trimmed, None, None),
@@ -153,7 +143,7 @@ fn classify_path(
         PathKind::Absolute => normalize_path(Path::new(path_text)),
         PathKind::Home => {
             let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-            normalize_path(&Path::new(&home).join(path_text.trim_start_matches("~/")))
+            normalize_path(&Path::new(&home).join(&path_text[2..]))
         }
         PathKind::Relative => normalize_path(&cwd?.join(path_text)),
     };
@@ -185,25 +175,38 @@ fn path_kind(text: &str) -> Option<PathKind> {
     if text.len() < 2 {
         return None;
     }
-    if text.starts_with('/') {
+    if is_windows_path(text) || text.starts_with('/') || (cfg!(windows) && text.starts_with(r"\\"))
+    {
         return Some(PathKind::Absolute);
     }
-    if text.starts_with("~/") {
+    // A backslash separates only where the platform says so: elsewhere it escapes.
+    let separator = |ch: char| ch == '/' || (cfg!(windows) && ch == '\\');
+    if text
+        .strip_prefix('~')
+        .is_some_and(|rest| rest.starts_with(separator))
+    {
         return Some(PathKind::Home);
     }
-    if (text.starts_with("./") || text.starts_with("../")) && text.len() > 3 {
+    let dotted = ["..", "."].iter().any(|dots| {
+        text.strip_prefix(dots)
+            .is_some_and(|rest| rest.starts_with(separator))
+    });
+    if dotted && text.len() > 3 {
         return Some(PathKind::Relative);
     }
     // Bare "a/b" relative paths: at least two non-empty segments, no
     // leading separator or drive colon.
-    if !text.contains(':') && text.split('/').filter(|s| !s.is_empty()).count() >= 2 {
+    if !text.contains(':')
+        && !text.starts_with(separator)
+        && text.split(separator).filter(|s| !s.is_empty()).count() >= 2
+    {
         return Some(PathKind::Relative);
     }
     None
 }
 
-/// Split a trailing `:line[:column]` off a path token. Windows drive
-/// colons are filtered out by the caller beforehand.
+/// Split a trailing `:line[:column]` off a path token. A drive colon is
+/// followed by a separator, never a bare number, so it stays in the path.
 fn split_line_col(token: &str) -> Option<(&str, Option<u32>, Option<u32>)> {
     let (head, tail) = token.rsplit_once(':')?;
     let last = tail.parse::<u32>().ok()?;
@@ -324,6 +327,28 @@ mod tests {
         let links = detect_links("src/main.rs:42 failed", Some(cwd));
         assert_eq!(links[0].line, Some(42));
         assert_eq!(links[0].column, None);
+    }
+
+    #[test]
+    fn splits_line_and_column_from_drive_paths() {
+        let links = detect_links(r"C:\repo\src\main.rs:42:10: error", None);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].target, r"C:\repo\src\main.rs");
+        assert_eq!((links[0].line, links[0].column), (Some(42), Some(10)));
+        assert_eq!(targets(r"C:\repo\a.rs", None), vec![r"C:\repo\a.rs"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn resolves_backslash_relative_paths() {
+        let cwd = Path::new(r"C:\repo");
+        for (text, expected) in [
+            (r".\src\main.rs", r"C:\repo\src\main.rs"),
+            (r"..\Cargo.toml", r"C:\Cargo.toml"),
+            (r"crates\a\lib.rs", r"C:\repo\crates\a\lib.rs"),
+        ] {
+            assert_eq!(targets(text, Some(cwd)), vec![expected]);
+        }
     }
 
     #[test]
