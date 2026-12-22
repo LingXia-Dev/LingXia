@@ -171,8 +171,16 @@ private struct LingXiaTerminalShapedGlyph {
     let column: Int
     /// Points from the column's pen position, y up: where CoreText put a combining mark.
     let offset: CGPoint
+    /// Advance of the column's first glyph, in points.
+    let advance: CGFloat
     /// From the configured face rather than a fallback.
     let primary: Bool
+
+    /// A fallback's wide glyph is narrower than its two cells; center it in them.
+    func centering(in cell: CGRect, span: Int) -> CGFloat {
+        guard span > 1, advance > 0 else { return 0 }
+        return max(0, (cell.width - advance) / 2)
+    }
 }
 
 private final class LingXiaTerminalShaper {
@@ -215,14 +223,16 @@ private final class LingXiaTerminalShaper {
         )
         let primaryName = CTFontCopyPostScriptName(font as CTFont) as String
         var shaped: [LingXiaTerminalShapedGlyph] = []
-        var columnOrigins: [Int: CGFloat] = [:]
+        var columnOrigins: [Int: (x: CGFloat, advance: CGFloat)] = [:]
         for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
             let count = CTRunGetGlyphCount(run)
             guard count > 0 else { continue }
             var glyphs = [CGGlyph](repeating: 0, count: count)
             var indices = [CFIndex](repeating: 0, count: count)
             var positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
             CTRunGetPositions(run, CFRangeMake(0, count), &positions)
+            CTRunGetAdvances(run, CFRangeMake(0, count), &advances)
             CTRunGetGlyphs(run, CFRangeMake(0, count), &glyphs)
             CTRunGetStringIndices(run, CFRangeMake(0, count), &indices)
             let attributes = CTRunGetAttributes(run) as NSDictionary
@@ -232,13 +242,14 @@ private final class LingXiaTerminalShaper {
                 let offset = indices[index]
                 let column = offset >= 0 && offset < zeroed.count ? zeroed[offset] : 0
                 let position = positions[index]
-                let origin = columnOrigins[column] ?? position.x
+                let origin = columnOrigins[column] ?? (position.x, advances[index].width)
                 columnOrigins[column] = origin
                 shaped.append(LingXiaTerminalShapedGlyph(
                     glyph: glyphs[index],
                     font: runFont as CTFont,
                     column: column,
-                    offset: CGPoint(x: position.x - origin, y: position.y),
+                    offset: CGPoint(x: position.x - origin.x, y: position.y),
+                    advance: origin.advance,
                     primary: primary
                 ))
             }
@@ -261,6 +272,7 @@ private final class LingXiaTerminalShaper {
                 font: $0.font,
                 column: $0.column + origin,
                 offset: $0.offset,
+                advance: $0.advance,
                 primary: $0.primary
             )
         }
@@ -734,11 +746,13 @@ final class LingXiaTerminalMetalRenderer {
                     shaped,
                     context: context
                 ) else { continue }
-                let cell = Self.cellRect(row: row, col: shaped.column, span: 1, context: context)
+                let span = max(Int(frame.cell(row: row, col: shaped.column)?.columns ?? 1), 1)
+                let cell = Self.cellRect(row: row, col: shaped.column, span: span, context: context)
+                let inset = shaped.centering(in: cell, span: span)
                 appendSprite(
                     sprite,
                     penPx: CGPoint(
-                        x: ((cell.minX + shaped.offset.x) * context.scale).rounded(),
+                        x: ((cell.minX + inset + shaped.offset.x) * context.scale).rounded(),
                         y: ((cell.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                     ),
                     color: runColor,
@@ -1135,10 +1149,11 @@ final class LingXiaTerminalMetalRenderer {
             guard let sprite = lookupOrRasterizeGlyph(shaped, context: context) else {
                 continue
             }
+            let inset = shaped.centering(in: rect, span: Int((rect.width / context.cellSize.width).rounded()))
             appendSprite(
                 sprite,
                 penPx: CGPoint(
-                    x: ((rect.minX + shaped.offset.x) * context.scale).rounded(),
+                    x: ((rect.minX + inset + shaped.offset.x) * context.scale).rounded(),
                     y: ((rect.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                 ),
                 color: color,
