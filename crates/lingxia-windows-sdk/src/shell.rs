@@ -73,8 +73,8 @@ pub mod text_input;
 mod theme;
 
 pub use chrome::{
-    WindowsShellAddressAction, WindowsShellAddressBarLayout, WindowsShellAuxiliaryItemLayout,
-    WindowsShellAuxiliaryTabs, WindowsShellFooterActionLayout, WindowsShellHeaderActionLayout,
+    WindowsShellAddressBarLayout, WindowsShellAuxiliaryItemLayout, WindowsShellAuxiliaryTabs,
+    WindowsShellFooterActionLayout, WindowsShellHeaderActionLayout,
     WindowsShellNavigationBarLayout, WindowsShellSidebarActionSource, WindowsShellTabBarItemLayout,
     WindowsShellTabBarLayout, WindowsShellTabBarPosition, WindowsShellWindowLayout,
 };

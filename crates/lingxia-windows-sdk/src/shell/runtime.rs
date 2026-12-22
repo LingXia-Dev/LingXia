@@ -2501,7 +2501,7 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     let actions = match tab.current_url.as_deref() {
         Some(url) if web && !aside => lingxia_browser_shell::address_bar_actions(&presented, url)
             .into_iter()
-            .map(|action| super::WindowsShellAddressAction {
+            .map(|action| super::chrome::WindowsShellAddressAction {
                 id: action.id,
                 icon_path: action.icon,
                 label: action.label,

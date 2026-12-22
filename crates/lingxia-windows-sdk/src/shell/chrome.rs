@@ -4791,7 +4791,7 @@ mod scroll_tests {
             bottom: shell_top_bar_height(),
             ..client
         };
-        let action = |id: &str| crate::shell::WindowsShellAddressAction {
+        let action = |id: &str| super::WindowsShellAddressAction {
             id: id.to_string(),
             icon_path: String::new(),
             label: id.to_string(),
