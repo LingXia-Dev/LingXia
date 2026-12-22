@@ -61,7 +61,8 @@ pub use surface::{
     restore_windows_lxapp_aside, windows_aside_browser_tab_id,
 };
 pub use ui_update::{
-    set_windows_host_appearance_dark, set_windows_host_appearance_override, sync_windows_ui,
+    refresh_windows_system_appearance, set_windows_host_appearance_override, sync_windows_ui,
+    windows_system_is_dark,
 };
 pub use update::apply_staged_windows_update;
 pub use update_card::{

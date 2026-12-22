@@ -1,6 +1,8 @@
 //! Shared readers over `RegGetValueW` (size probe, then data).
 
-use windows::Win32::System::Registry::{HKEY, REG_ROUTINE_FLAGS, RRF_RT_REG_SZ, RegGetValueW};
+use windows::Win32::System::Registry::{
+    HKEY, REG_ROUTINE_FLAGS, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+};
 use windows::core::HSTRING;
 
 pub(super) fn read_value(
@@ -33,6 +35,11 @@ pub(super) fn read_value(
     }
     data.truncate(size as usize);
     Some(data)
+}
+
+pub(super) fn read_dword(root: HKEY, subkey: &str, value: &str) -> Option<u32> {
+    let data = read_value(root, subkey, value, RRF_RT_REG_DWORD)?;
+    Some(u32::from_le_bytes(data.try_into().ok()?))
 }
 
 /// A `REG_SZ` value as a Rust string, NUL-terminated tail dropped. Whitespace
