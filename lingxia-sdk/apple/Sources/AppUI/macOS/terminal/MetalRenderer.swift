@@ -651,11 +651,11 @@ final class LingXiaTerminalMetalRenderer {
         guard !context.selection.isEmpty else { return }
         let color = Self.linearColor(context.selectionColor)
         for span in context.selection where span.endCol > span.startCol {
-            let rect = CGRect(
-                x: CGFloat(span.startCol) * context.cellSize.width,
-                y: CGFloat(span.row) * context.cellSize.height,
-                width: CGFloat(span.endCol - span.startCol) * context.cellSize.width,
-                height: context.cellSize.height
+            let rect = Self.cellRect(
+                row: span.row,
+                col: span.startCol,
+                span: span.endCol - span.startCol,
+                context: context
             )
             quads.append(solid(rect: rect, color: color, scale: context.scale))
         }
@@ -665,11 +665,11 @@ final class LingXiaTerminalMetalRenderer {
         for span in context.searchHighlights where span.endCol > span.startCol {
             let base = span.active ? NSColor.systemOrange : NSColor.systemYellow
             let color = Self.linearColor(base.withAlphaComponent(span.active ? 0.52 : 0.25))
-            let rect = CGRect(
-                x: CGFloat(span.startCol) * context.cellSize.width,
-                y: CGFloat(span.row) * context.cellSize.height,
-                width: CGFloat(span.endCol - span.startCol) * context.cellSize.width,
-                height: context.cellSize.height
+            let rect = Self.cellRect(
+                row: span.row,
+                col: span.startCol,
+                span: span.endCol - span.startCol,
+                context: context
             )
             quads.append(solid(rect: rect, color: color, scale: context.scale))
         }
