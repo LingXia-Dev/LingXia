@@ -66,7 +66,8 @@ private final class AudioBackend {
     private var sounds: [UInt64: SoundBank] = [:]
     private let session = Session()
 
-    /// Commands sent while the audio system loads, applied in order once it has.
+    /// Commands sent while the audio system loads or the session activates, applied in order
+    /// after: nothing plays before its session.
     private var held: [String]?
 
     func attach(_ id: UInt64) {
@@ -86,6 +87,10 @@ private final class AudioBackend {
 
     private func loaded() {
         session.observeRoutes()
+        resume()
+    }
+
+    private func resume() {
         let queued = held ?? []
         held = nil
         queued.forEach(handle)
@@ -148,13 +153,17 @@ private final class AudioBackend {
         case "sound.stop": sounds[id]?.stop(voice: number("voice")?.uint64Value ?? 0)
         case "sound.dispose": sounds.removeValue(forKey: id)?.release()
         case "session":
+            let active = command["active"] as? Bool ?? false
+            #if os(iOS)
+            if active { held = [] }
+            #endif
             session.apply(
-                active: command["active"] as? Bool ?? false,
+                active: active,
                 focus: command["focus"] as? String,
                 obeySilentSwitch: command["obeySilentSwitch"] as? Bool ?? false,
                 earpiece: (command["output"] as? String) == "earpiece",
                 proximity: command["proximity"] as? Bool ?? false
-            )
+            ) { AudioBackend.shared.resume() }
         default:
             _ = LXLog.warn("unknown audio op \(op)", category: "Audio")
         }
@@ -723,7 +732,6 @@ private final class SoundBank {
 
 @MainActor
 private final class Session {
-    private var activated = false
     private var earpiece = false
     private var observing = false
     private var lastRoute = ""
@@ -734,46 +742,51 @@ private final class Session {
         AudioBackend.shared.emit(event)
     }
 
-    func apply(active: Bool, focus: String?, obeySilentSwitch: Bool, earpiece wantsEarpiece: Bool, proximity: Bool) {
+    /// `activated` runs on the main thread once the session answered an activation, refused or not.
+    func apply(
+        active: Bool, focus: String?, obeySilentSwitch: Bool, earpiece wantsEarpiece: Bool, proximity: Bool,
+        activated done: @escaping @MainActor @Sendable () -> Void
+    ) {
         #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        let routeEarpiece = active && wantsEarpiece
-        if active {
-            let category: AVAudioSession.Category
-            var options: AVAudioSession.CategoryOptions = []
-            if routeEarpiece {
-                // `.playAndRecord` routes to the receiver unless told otherwise.
-                category = .playAndRecord
-                options = [.allowBluetoothA2DP]
-                if focus == "duck" { options.insert(.duckOthers) }
-                if focus == "mix" { options.insert(.mixWithOthers) }
-            } else if obeySilentSwitch {
-                category = focus == "exclusive" ? .soloAmbient : .ambient
-            } else {
-                category = .playback
-                if focus == "duck" { options = [.duckOthers] }
-                if focus == "mix" { options = [.mixWithOthers] }
+        guard active else {
+            let left = earpiece
+            earpiece = false
+            LxAudioSession.owner.release(.audio, reset: left) {
+                onMain { [weak self] in
+                    if left { self?.emitRoute(reason: "override", lost: false, force: true) }
+                }
             }
-            do {
-                try session.setCategory(category, mode: .default, options: options)
-                if routeEarpiece { try session.overrideOutputAudioPort(.none) }
-                try session.setActive(true)
-                activated = true
-            } catch {
-                _ = LXLog.warn("audio session update failed", category: "Audio", error: error)
-            }
-        } else if activated {
-            activated = false
-            if earpiece {
-                try? session.setCategory(.ambient, mode: .default, options: [])
-            }
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            setProximity(false)
+            return
         }
-        if routeEarpiece != earpiece {
-            earpiece = routeEarpiece
-            emitRoute(reason: "override", lost: false, force: true)
+        var setup: AudioSessionSetup
+        if wantsEarpiece {
+            // `.playAndRecord` routes to the receiver unless told otherwise.
+            setup = AudioSessionSetup(category: .playAndRecord, options: [.allowBluetoothA2DP], clearsOverride: true)
+            if focus == "duck" { setup.options.insert(.duckOthers) }
+            if focus == "mix" { setup.options.insert(.mixWithOthers) }
+        } else if obeySilentSwitch {
+            setup = AudioSessionSetup(category: focus == "exclusive" ? .soloAmbient : .ambient)
+        } else {
+            setup = AudioSessionSetup(category: .playback)
+            if focus == "duck" { setup.options = [.duckOthers] }
+            if focus == "mix" { setup.options = [.mixWithOthers] }
         }
-        setProximity(active && proximity)
+        LxAudioSession.owner.claim(.audio, setup) { result in
+            onMain { [weak self] in
+                if case .failure(let error) = result {
+                    _ = LXLog.warn("audio session update failed", category: "Audio", error: error)
+                }
+                if let self {
+                    if wantsEarpiece != self.earpiece {
+                        self.earpiece = wantsEarpiece
+                        self.emitRoute(reason: "override", lost: false, force: true)
+                    }
+                    self.setProximity(proximity)
+                }
+                done()
+            }
+        }
         #endif
     }
 

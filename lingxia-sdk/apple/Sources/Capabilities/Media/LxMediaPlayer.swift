@@ -154,26 +154,26 @@ final class LxMediaPlayer: NSObject {
     /// `.playback` is OSStatus -50 on some devices. `.moviePlayback` can also
     /// be rejected — fall back to `.default` rather than log an error and
     /// leave the session untouched.
-    private static func activatePlaybackAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        let attempts: [(AVAudioSession.Mode, AVAudioSession.CategoryOptions)] = [
-            (.moviePlayback, []),
-            (.default, []),
-        ]
-        var lastError: Error?
-        for (mode, options) in attempts {
-            do {
-                try session.setCategory(.playback, mode: mode, options: options)
-                try session.setActive(true)
-                return
-            } catch {
-                lastError = error
+    private func activatePlaybackAudioSession(_ mode: AVAudioSession.Mode = .moviePlayback) {
+        LxAudioSession.owner.claim(nil, AudioSessionSetup(category: .playback, mode: mode)) { result in
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if case .failure(let error) = result {
+                    if mode != .default { return self.activatePlaybackAudioSession(.default) }
+                    LXLog.warn("MediaPlayer failed to set audio session", category: "Media", error: error)
+                }
+                self.sessionAnswered = true
+                if self.playWhenSessionAnswers {
+                    self.playWhenSessionAnswers = false
+                    self.startPlaybackNow()
+                }
             }
         }
-        if let lastError {
-            LXLog.warn("MediaPlayer failed to set audio session", category: "Media", error: lastError)
-        }
     }
+
+    /// Playback starts only once the audio session answered.
+    private var sessionAnswered = false
+    private var playWhenSessionAnswers = false
 
     let view: UIView
     var onScrubStateChanged: ((Bool) -> Void)?
@@ -253,7 +253,7 @@ final class LxMediaPlayer: NSObject {
         self.eventHandler = eventHandler
         super.init()
 
-        Self.activatePlaybackAudioSession()
+        activatePlaybackAudioSession()
 
         view.backgroundColor = .black
         view.clipsToBounds = true
@@ -879,6 +879,10 @@ final class LxMediaPlayer: NSObject {
     private func startPlaybackNow() {
         guard let player = player else { return }
         desiredPlayWhenReady = false
+        guard sessionAnswered else {
+            playWhenSessionAnswers = true
+            return
+        }
         if #available(iOS 15.0, *) {
             player.currentItem?.audioTimePitchAlgorithm = .timeDomain
         } else {
@@ -941,6 +945,7 @@ final class LxMediaPlayer: NSObject {
         // Cancel pending play event if pause is called before video started
         pendingPlayEvent = false
         desiredPlayWhenReady = false
+        playWhenSessionAnswers = false
         // Always stop loading indicator when user explicitly pauses
         loadingIndicator.stopAnimating()
         send(.pause)
@@ -956,6 +961,7 @@ final class LxMediaPlayer: NSObject {
         // Cancel pending play event on stop
         pendingPlayEvent = false
         desiredPlayWhenReady = false
+        playWhenSessionAnswers = false
         send(.stop)
         updatePlayPauseUI(isPlaying: false)
         showControlsTemporarily()
