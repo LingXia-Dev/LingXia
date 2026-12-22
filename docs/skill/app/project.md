@@ -195,7 +195,8 @@ permission when called and need no entry here.
   on Windows) and a build whose lxapps use either fails. Required by `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
-  [`terminal`](#terminal).
+  [`terminal`](#terminal). Setting `macos.gpu: false` or `windows.gpu: false` disables the
+  terminal, its surfaces and settings on that target. Provide a non-terminal root there.
 - `proxy` — the in-app browser's HTTP proxy (desktop); requires `browser`.
 - `autostart` — `lx.control.autostart` (macOS/Windows, Control app). Declaring
   never registers the app.

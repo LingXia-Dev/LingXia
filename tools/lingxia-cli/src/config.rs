@@ -2124,13 +2124,21 @@ impl LingXiaConfig {
             .unwrap_or(false)
     }
 
+    fn desktop_gpu_enabled(&self, platform: &str) -> bool {
+        match platform {
+            "macos" => self.macos.as_ref().and_then(|c| c.gpu).unwrap_or(true),
+            "windows" => self.windows.as_ref().and_then(|c| c.gpu).unwrap_or(true),
+            _ => false,
+        }
+    }
+
     pub fn terminal_enabled(&self, platform: &str) -> bool {
         let terminal_requested = self
             .capabilities
             .as_ref()
             .map(|capabilities| capabilities.terminal)
             .unwrap_or(false);
-        terminal_requested && matches!(platform, "macos" | "windows")
+        terminal_requested && self.desktop_gpu_enabled(platform)
     }
 
     pub fn proxy_enabled(&self, platform: &str) -> bool {
@@ -2263,13 +2271,7 @@ impl LingXiaConfig {
         {
             features.push("jscore-interrupt".to_string());
         }
-        if platform == "ios"
-            && self
-                .ios
-                .as_ref()
-                .and_then(|ios| ios.gpu)
-                .unwrap_or(true)
-        {
+        if platform == "ios" && self.ios.as_ref().and_then(|ios| ios.gpu).unwrap_or(true) {
             features.push("ios-gpu".to_string());
         }
         if platform == "harmony"
@@ -2281,13 +2283,7 @@ impl LingXiaConfig {
         {
             features.push("harmony-gpu".to_string());
         }
-        if platform == "macos"
-            && self
-                .macos
-                .as_ref()
-                .and_then(|macos| macos.gpu)
-                .unwrap_or(true)
-        {
+        if platform == "macos" && self.desktop_gpu_enabled(platform) {
             features.push("macos-gpu".to_string());
         }
         if platform == "windows"
@@ -2298,13 +2294,7 @@ impl LingXiaConfig {
         {
             features.push("windows-jscore".to_string());
         }
-        if platform == "windows"
-            && self
-                .windows
-                .as_ref()
-                .and_then(|windows| windows.gpu)
-                .unwrap_or(true)
-        {
+        if platform == "windows" && self.desktop_gpu_enabled(platform) {
             features.push("windows-gpu".to_string());
         }
         features
@@ -2317,6 +2307,9 @@ impl LingXiaConfig {
     ) -> Vec<String> {
         let mut features = self.native_features_for_platform(platform);
         append_native_features(&mut features, extra_features);
+        if matches!(platform, "macos" | "windows") && !self.desktop_gpu_enabled(platform) {
+            features.retain(|feature| feature != "terminal-runtime");
+        }
         features
     }
 
@@ -2430,23 +2423,10 @@ impl LingXiaConfig {
             .ok_or_else(|| anyhow!("surfaces requires app.platforms"))?;
         let app_platforms = validate_app_platforms(app)?;
         validate_surface_platforms(surfaces, &app_platforms)?;
-        let terminal_enabled = self
-            .capabilities
-            .as_ref()
-            .map(|capabilities| capabilities.terminal)
-            .unwrap_or(false);
-        let home_app_id = app.home_app_id.as_deref().unwrap_or_default().trim();
         let first_platform = app_platforms
             .first()
             .ok_or_else(|| anyhow!("app.platforms must not be empty"))?;
-        let browser_enabled = self.browser_enabled_for(first_platform);
-        self.generated_ui = Some(surfaces_to_ui_for_target(
-            surfaces,
-            terminal_enabled,
-            browser_enabled,
-            first_platform,
-            home_app_id,
-        )?);
+        self.generated_ui = self.resolved_ui_for_platform(first_platform)?;
         Ok(())
     }
 
@@ -2458,6 +2438,25 @@ impl LingXiaConfig {
             .app
             .as_ref()
             .ok_or_else(|| anyhow!("surfaces requires app.platforms"))?;
+        // Terminal surfaces require wgpu even when the page renderer does not.
+        let mut filtered;
+        let surfaces = if matches!(platform, "macos" | "windows")
+            && !self.desktop_gpu_enabled(platform)
+        {
+            filtered = surfaces.clone();
+            filtered.retain(|s| s.native.as_deref().map(str::trim) != Some("terminal"));
+            if !filtered
+                .iter()
+                .any(|s| surface_available_for_target(s, platform))
+            {
+                return Err(anyhow!(
+                    "{platform}.gpu: false disables terminal; provide a non-terminal root surface"
+                ));
+            }
+            &filtered
+        } else {
+            surfaces
+        };
         surfaces_to_ui_for_target(
             surfaces,
             self.terminal_enabled(platform),

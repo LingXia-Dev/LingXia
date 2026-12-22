@@ -191,7 +191,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         value["theme"]["written"] = serde_json::to_value(&theme.written)?;
         app_json = serde_json::to_string_pretty(&value)?;
     }
-    let app_json_hash = sha256_hex(app_json.as_bytes());
+
     let mut common_bundles = home_bundle.into_iter().collect::<Vec<_>>();
     common_bundles.extend(prepare_resource_bundles(
         project_root,
@@ -249,6 +249,19 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
     let host_assets = config.assets.as_ref().map(|dir| project_root.join(dir));
 
     for platform in platforms {
+        let terminal = config.terminal_enabled(platform.as_str());
+        let mut app_json = app_json.clone();
+        if !terminal && config.capabilities.as_ref().is_some_and(|c| c.terminal) {
+            let mut value: serde_json::Value = serde_json::from_str(&app_json)?;
+            value["capabilities"]["terminal"] = false.into();
+            app_json = serde_json::to_string_pretty(&value)?;
+        }
+        let app_json_hash = sha256_hex(app_json.as_bytes());
+        let common_bundles = common_bundles
+            .iter()
+            .filter(|bundle| terminal || bundle.asset_name != TERMINAL_SETTINGS.app_id)
+            .cloned()
+            .collect::<Vec<_>>();
         match platform {
             platform::detector::PlatformType::Android => {
                 let ui_json =

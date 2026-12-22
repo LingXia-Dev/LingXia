@@ -797,29 +797,88 @@ fn platform_gpu_defaults_on_and_can_be_disabled_per_platform() {
     let ios_features = config.native_features_for_platform("ios");
     assert!(!ios_features.contains(&ios_gpu));
     assert!(ios_features.contains(&"webview".to_string()));
-    assert!(config.native_features_for_platform("harmony").contains(&harmony_gpu));
-    assert!(config.native_features_for_platform("macos").contains(&macos_gpu));
+    assert!(
+        config
+            .native_features_for_platform("harmony")
+            .contains(&harmony_gpu)
+    );
+    assert!(
+        config
+            .native_features_for_platform("macos")
+            .contains(&macos_gpu)
+    );
 
     config.ios = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
     config.harmony = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
     let harmony_features = config.native_features_for_platform("harmony");
     assert!(!harmony_features.contains(&harmony_gpu));
     assert!(harmony_features.contains(&"webview".to_string()));
-    assert!(config.native_features_for_platform("ios").contains(&ios_gpu));
+    assert!(
+        config
+            .native_features_for_platform("ios")
+            .contains(&ios_gpu)
+    );
 
     config.harmony = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
     config.macos = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
     let macos_features = config.native_features_for_platform("macos");
     assert!(!macos_features.contains(&macos_gpu));
     assert!(macos_features.contains(&"webview".to_string()));
-    assert!(config.native_features_for_platform("windows").contains(&windows_gpu));
+    assert!(
+        config
+            .native_features_for_platform("windows")
+            .contains(&windows_gpu)
+    );
 
     config.macos = Some(serde_yaml_ng::from_str("gpu: true").unwrap());
     config.windows = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
     let windows_features = config.native_features_for_platform("windows");
     assert!(!windows_features.contains(&windows_gpu));
     assert!(windows_features.contains(&"webview".to_string()));
-    assert!(config.native_features_for_platform("macos").contains(&macos_gpu));
+    assert!(
+        config
+            .native_features_for_platform("macos")
+            .contains(&macos_gpu)
+    );
+}
+
+#[test]
+fn cpu_desktops_drop_terminal_surfaces_and_features_independently() {
+    let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+    config.capabilities.as_mut().unwrap().terminal = true;
+    config.surfaces = Some(serde_yaml_ng::from_str(
+        "- {lxapp: my-app, role: main, launch: true}\n- {native: terminal, role: aside, edge: bottom}"
+    ).unwrap());
+    for (mac, win) in [(false, true), (true, false), (false, false)] {
+        config.macos = Some(serde_yaml_ng::from_str(&format!("gpu: {mac}")).unwrap());
+        config.windows = Some(serde_yaml_ng::from_str(&format!("gpu: {win}")).unwrap());
+        for (target, enabled) in [("macos", mac), ("windows", win)] {
+            let features = config
+                .native_features_for_platform_with_extra(target, &["terminal-runtime".into()]);
+            assert_eq!(features.iter().any(|f| f == "terminal-runtime"), enabled);
+            let ui = config.resolved_ui_for_platform(target).unwrap().unwrap();
+            assert_eq!(
+                ui["surfaces"].as_array().unwrap().len(),
+                if enabled { 2 } else { 1 }
+            );
+        }
+    }
+}
+
+#[test]
+fn cpu_terminal_only_host_needs_an_alternative_root() {
+    let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "demo");
+    config.capabilities.as_mut().unwrap().terminal = true;
+    config.macos = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    config.surfaces =
+        Some(serde_yaml_ng::from_str("- {native: terminal, role: main, launch: true}").unwrap());
+    assert!(
+        config
+            .resolved_ui_for_platform("macos")
+            .unwrap_err()
+            .to_string()
+            .contains("non-terminal root")
+    );
 }
 
 #[test]

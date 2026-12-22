@@ -1,5 +1,5 @@
 use crate::cargo::resolve_build_profile;
-use crate::config::{LingXiaConfig, append_native_features};
+use crate::config::LingXiaConfig;
 use crate::host_assets::{
     prepare_configured_host_assets_with_pairing, prepare_windows_design_icon_assets,
 };
@@ -66,8 +66,7 @@ fn dev_native_features(
     platform: &str,
     extra_features: &[String],
 ) -> Vec<String> {
-    let mut features = config.native_features_for_platform(platform);
-    append_native_features(&mut features, extra_features);
+    let mut features = config.native_features_for_platform_with_extra(platform, extra_features);
     if !features.iter().any(|feature| feature == "devtools") {
         features.push("devtools".to_string());
     }
