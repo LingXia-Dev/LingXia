@@ -10,6 +10,7 @@ mod kitty;
 mod links;
 mod osc;
 mod paste;
+mod places;
 #[cfg(windows)]
 mod process_windows;
 mod restore;
@@ -18,6 +19,7 @@ mod shell_integration;
 mod theme;
 
 use alacritty_vt::{CursorVisualStyle, PtyWriteCallback, ThemeColors, VtScreen};
+use places::Foreground;
 // A renderer reads `FrameCell::attrs`, so the bits are part of the contract.
 pub use alacritty_vt::{
     ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, ATTR_UNDERLINE,
@@ -499,7 +501,7 @@ pub fn terminal_frame_view(id: u64, since_generation: u64) -> Option<TerminalFra
 pub fn terminal_title_state_data(id: u64) -> Option<TerminalTitleView> {
     let session = session(id)?;
     let mut session = session.lock().ok()?;
-    let foreground_pid = session.foreground_process_pid();
+    let foreground_pid = session.note_foreground();
     let alternate_screen = session.vt.is_alternate_screen();
     Some(TerminalTitleView {
         process_title: session.title_state.title(foreground_pid, alternate_screen),
@@ -529,7 +531,7 @@ pub fn terminal_title_state_json(id: u64) -> String {
     let Ok(mut session) = session.lock() else {
         return "{}".to_string();
     };
-    let foreground_pid = session.foreground_process_pid();
+    let foreground_pid = session.note_foreground();
     let alternate_screen = session.vt.is_alternate_screen();
     let process_title = session.title_state.title(foreground_pid, alternate_screen);
     let state = TerminalTitleStateJson {
@@ -1911,6 +1913,24 @@ impl TerminalSession {
         }
     }
 
+    /// Tells the screen what runs in the foreground, and returns its process. Output is parsed
+    /// first, so that what is learned applies to the row the cursor is really on.
+    fn note_foreground(&mut self) -> Option<u32> {
+        let bytes = self.drain_bytes();
+        if !bytes.is_empty() {
+            self.vt.feed(&bytes);
+        }
+        let pid = self.foreground_process_pid();
+        let shell_pid = self.title_state.shell_pid;
+        let foreground = pid
+            .filter(|pid| Some(*pid) != shell_pid)
+            .and_then(process_group_name)
+            .map_or(Foreground::Local, |name| Foreground::of(&name));
+        self.vt
+            .note_foreground(foreground, || shell_pid.and_then(process_cwd));
+        pid
+    }
+
     fn foreground_process_pid(&self) -> Option<u32> {
         #[cfg(unix)]
         {
@@ -2163,6 +2183,17 @@ fn command_available(command: &str) -> bool {
             candidate.is_file()
         })
     })
+}
+
+/// The command the user ran. Its children do not count: `git push` is not `ssh`.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn process_group_name(process_group_id: u32) -> Option<String> {
+    apple_process_name(process_group_id)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn process_group_name(pid: u32) -> Option<String> {
+    process_name(pid)
 }
 
 fn process_name_from_path(path: &str) -> String {

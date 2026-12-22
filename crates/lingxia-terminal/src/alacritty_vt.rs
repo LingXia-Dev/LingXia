@@ -29,6 +29,7 @@ use serde::Serialize;
 
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
 use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
+use crate::places::{Foreground, Place, PlaceLog};
 use crate::search::SearchRow;
 
 // Attr bits packed into `Cell.attrs` (bit 0 = bold, 1 = italic, 2 =
@@ -43,6 +44,13 @@ pub const ATTR_DIM: u8 = 1 << 5;
 pub const ATTR_HIDDEN: u8 = 1 << 6;
 
 const SCROLLBACK_LINES: usize = 10_000;
+
+/// Rows the grid may hold past its limit for a moment. The emulator drops the oldest row without
+/// a word, so the limit is enforced here, where the rows dropped can be counted.
+const HISTORY_SLACK: usize = 512;
+
+/// Bytes parsed between two such counts, too few to fill the slack with wrapped text.
+const HISTORY_CHECK_BYTES: usize = 4096;
 
 /// Cursor shape names shared with the platform renderers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -560,6 +568,15 @@ pub struct VtScreen {
     inner: Mutex<VtInner>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum HiddenResize {
+    None,
+    /// Rows moved between screen and history, but kept their order and number.
+    Rows,
+    /// Text wrapped anew.
+    Reflow,
+}
+
 struct VtInner {
     term: Term<ListenerHandle>,
     parser: Processor<StdSyncHandler>,
@@ -590,6 +607,20 @@ struct VtInner {
     last_frame_generation: u64,
     /// Image generation safe to publish outside a DEC 2026 transaction.
     published_image_generation: u64,
+    /// Rows kept above the screen.
+    history_limit: usize,
+    /// Rows above the main screen when last counted.
+    history: usize,
+    /// Rows that have left the top of the history. Added to a grid line, it gives the row a number
+    /// that stays the same for as long as the row exists.
+    evicted: i64,
+    /// What a resize did to the main screen while the alternate one was up.
+    hidden_resize: HiddenResize,
+    places: PlaceLog,
+    place: Place,
+    foreground: Foreground,
+    /// The shell reports its own directory, which beats looking at its process.
+    reports_cwd: bool,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -803,8 +834,9 @@ impl VtScreen {
             bells: AtomicU64::new(0),
             notifications: AtomicU64::new(0),
         });
+        let history_limit = scrollback_limit.unwrap_or(SCROLLBACK_LINES);
         let config = Config {
-            scrolling_history: scrollback_limit.unwrap_or(SCROLLBACK_LINES),
+            scrolling_history: history_limit + HISTORY_SLACK,
             ..Config::default()
         };
         let size = GridSize {
@@ -837,6 +869,14 @@ impl VtScreen {
                 },
                 last_frame_generation: 0,
                 published_image_generation: 0,
+                history_limit,
+                history: 0,
+                evicted: 0,
+                hidden_resize: HiddenResize::None,
+                places: PlaceLog::default(),
+                place: Place::Unknown,
+                foreground: Foreground::Local,
+                reports_cwd: false,
             }),
         }
     }
@@ -862,7 +902,8 @@ impl VtScreen {
             let (start, end) = match &control {
                 TappedControl::Osc(osc) => (osc.start, osc.end),
                 TappedControl::KittyGraphics { start, end, .. } => (*start, *end),
-                TappedControl::ClearScreen { start, end, .. } => (*start, *end),
+                TappedControl::ClearScreen { start, end, .. }
+                | TappedControl::Reset { start, end } => (*start, *end),
             };
             if start < last {
                 // The sequence started in an earlier feed call and its
@@ -874,6 +915,7 @@ impl VtScreen {
             let synchronized = inner.parser.sync_timeout().sync_timeout().is_some();
             if synchronized {
                 inner.parser.stop_sync(&mut inner.term);
+                inner.settle_history();
             }
             inner.advance_grid(&bytes[start..end], &linefeeds, start);
             inner.record_control(control);
@@ -914,6 +956,27 @@ impl VtScreen {
     /// The last working directory reported via OSC 7.
     pub fn cwd(&self) -> Option<std::path::PathBuf> {
         self.inner.lock().cwd.clone()
+    }
+
+    /// Notes what runs in the foreground, and the shell process's directory for a shell that does
+    /// not report its own.
+    pub fn note_foreground(
+        &self,
+        foreground: Foreground,
+        shell_cwd: impl FnOnce() -> Option<std::path::PathBuf>,
+    ) {
+        let mut inner = self.inner.lock();
+        let returned = std::mem::replace(&mut inner.foreground, foreground) != Foreground::Local;
+        let place = match foreground {
+            Foreground::Remote => Place::Elsewhere,
+            Foreground::Multiplexer => Place::Unknown,
+            // Back from a remote shell, whose reports were not about this machine.
+            Foreground::Local if returned || !inner.reports_cwd => {
+                shell_cwd().map_or(Place::Unknown, Place::Here)
+            }
+            Foreground::Local => return,
+        };
+        inner.observe_place(place, false);
     }
 
     /// Replace the palette cell colors resolve against. Cheap by
@@ -1100,10 +1163,45 @@ impl VtScreen {
             inner.graphics.clear_physical_placements();
             inner.published_image_generation = inner.graphics.generation();
         }
+        let reflowed = inner.term.columns() != cols as usize;
+        let hidden = inner.term.mode().contains(TermMode::ALT_SCREEN);
+        let mut lines = std::collections::HashMap::new();
+        if reflowed && !hidden {
+            let first = inner.evicted;
+            let mut places = std::mem::take(&mut inner.places);
+            // Rows already gone stay before everything else.
+            places.renumber(|row| {
+                if row > first {
+                    lines.insert(row, inner.lines_above_cursor(row));
+                }
+                row
+            });
+            inner.places = places;
+        }
         inner.term.resize(GridSize {
             columns: cols as usize,
             screen_lines: rows as usize,
         });
+        if hidden {
+            let change = if reflowed {
+                HiddenResize::Reflow
+            } else {
+                HiddenResize::Rows
+            };
+            inner.hidden_resize = inner.hidden_resize.max(change);
+        } else {
+            if reflowed {
+                let mut places = std::mem::take(&mut inner.places);
+                places.renumber(|row| {
+                    lines
+                        .get(&row)
+                        .map_or(row, |&lines| inner.row_above_cursor(lines))
+                });
+                inner.places = places;
+            }
+            // Rows were numbered again from the cursor, so none lost at the top matter.
+            inner.trim_history();
+        }
         inner.cell_width_px = cell_width_px.clamp(1, u16::MAX as u32) as u16;
         inner.cell_height_px = cell_height_px.clamp(1, u16::MAX as u32) as u16;
         inner.damage.mark_full();
@@ -1436,17 +1534,115 @@ impl VtInner {
             .filter(|index| *index >= offset && *index < offset + bytes.len())
             .map(|index| index - offset)
         {
-            self.parser.advance(&mut self.term, &bytes[start..index]);
+            self.advance_counted(&bytes[start..index]);
             let at_bottom = self.term.mode().intersects(TermMode::ALT_SCREEN)
                 && self.term.grid().cursor.point.line.0
                     >= self.term.screen_lines().saturating_sub(1) as i32;
-            self.parser.advance(&mut self.term, &bytes[index..=index]);
+            self.advance_counted(&bytes[index..=index]);
             if at_bottom {
                 self.graphics.scroll_alternate_screen(1);
             }
             start = index + 1;
         }
-        self.parser.advance(&mut self.term, &bytes[start..]);
+        self.advance_counted(&bytes[start..]);
+    }
+
+    fn advance_counted(&mut self, bytes: &[u8]) {
+        for piece in bytes.chunks(HISTORY_CHECK_BYTES) {
+            self.parser.advance(&mut self.term, piece);
+            self.settle_history();
+        }
+    }
+
+    /// Enforces the history limit and accounts for the rows that left.
+    fn settle_history(&mut self) {
+        // The alternate screen has no history, and the main one is out of reach behind it.
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let size = self.term.grid().history_size();
+        match std::mem::replace(&mut self.hidden_resize, HiddenResize::None) {
+            HiddenResize::None => {
+                if size < self.history {
+                    // Erased (`clear`), which moves the rest up by as much.
+                    self.evicted += (self.history - size) as i64;
+                    self.places.forget_before(self.evicted);
+                }
+            }
+            HiddenResize::Rows => {}
+            HiddenResize::Reflow => self.restart_places(),
+        }
+        if self.trim_history() {
+            self.restart_places();
+        }
+    }
+
+    /// Cuts the main screen's history to its limit. Returns whether it was so far over that rows
+    /// may have left uncounted.
+    fn trim_history(&mut self) -> bool {
+        let size = self.term.grid().history_size();
+        let full = self.history_limit + HISTORY_SLACK;
+        if size > self.history_limit {
+            let grid = self.term.grid_mut();
+            grid.update_history(self.history_limit);
+            grid.update_history(full);
+            self.evicted += (size - self.history_limit) as i64;
+            self.places.forget_before(self.evicted);
+        }
+        self.history = size.min(self.history_limit);
+        size >= full
+    }
+
+    /// The number of the main-screen row the cursor is on.
+    fn cursor_row_number(&self) -> i64 {
+        let grid = self.term.grid();
+        self.evicted + grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
+    }
+
+    fn restart_places(&mut self) {
+        let line = self.cursor_row_number();
+        self.places.restart(line);
+    }
+
+    fn observe_place(&mut self, place: Place, at_prompt: bool) {
+        self.place = place.clone();
+        if !self.term.mode().contains(TermMode::ALT_SCREEN) {
+            let line = self.cursor_row_number();
+            self.places.observe(line, place, at_prompt);
+        }
+    }
+
+    /// Rows whose text ends there, from `first` up to the one the cursor is on. Unlike the number
+    /// of rows, this survives a change of width.
+    fn lines_above_cursor(&self, first: i64) -> usize {
+        let cursor = self.cursor_row_number();
+        (first.max(self.evicted)..cursor)
+            .filter(|&row| !self.row_wraps(row))
+            .count()
+    }
+
+    /// The first row of the text that ends `lines` line ends above the cursor's row.
+    fn row_above_cursor(&self, lines: usize) -> i64 {
+        let mut row = self.cursor_row_number();
+        let mut left = lines;
+        while row > self.evicted {
+            if !self.row_wraps(row - 1) {
+                if left == 0 {
+                    break;
+                }
+                left -= 1;
+            }
+            row -= 1;
+        }
+        row
+    }
+
+    fn row_wraps(&self, row: i64) -> bool {
+        let grid = self.term.grid();
+        let line = row - self.evicted - grid.history_size() as i64;
+        grid[Line(line as i32)]
+            .last()
+            .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
     }
 
     fn record_control(&mut self, control: TappedControl) {
@@ -1463,7 +1659,19 @@ impl VtInner {
                 {
                     self.graphics.clear_physical_placements();
                 }
+                if !self.term.mode().contains(TermMode::ALT_SCREEN) {
+                    let line = self.cursor_row_number();
+                    match mode {
+                        0 => self
+                            .places
+                            .erase_from(line + i64::from(cursor.column.0 > 0)),
+                        // What was on the screen is in the history now.
+                        2 => self.places.erase_from(line - i64::from(cursor.line.0)),
+                        _ => {}
+                    }
+                }
             }
+            TappedControl::Reset { .. } => self.restart_places(),
         }
     }
 
@@ -1505,6 +1713,13 @@ impl VtInner {
         let kind = match semantic {
             OscSemantic::Cwd { path, here } => {
                 self.cwd = here.then(|| std::path::PathBuf::from(&path));
+                self.reports_cwd = true;
+                let place = match (&self.cwd, self.foreground) {
+                    (_, Foreground::Multiplexer) => Place::Unknown,
+                    (Some(cwd), Foreground::Local) => Place::Here(cwd.clone()),
+                    _ => Place::Elsewhere,
+                };
+                self.observe_place(place, true);
                 TerminalEventKind::Cwd { path }
             }
             OscSemantic::Progress(progress) => {
@@ -1579,6 +1794,7 @@ impl VtInner {
             && Instant::now() >= deadline
         {
             self.parser.stop_sync(&mut self.term);
+            self.settle_history();
             self.answer_pending_replies();
             self.publish_update();
         }
@@ -2005,6 +2221,132 @@ mod tests {
         screen.feed(b"one\r\nabcdefg\r\nlast");
         assert_eq!(screen.text_in_range((0, 1), (3, 2)), "ne\r\nabcdefg\r\nla");
         assert_eq!(screen.text_in_range((3, 1), (3, 3)), "as");
+    }
+
+    fn places_of(screen: &VtScreen, text: &str) -> Vec<Place> {
+        let inner = screen.inner.lock();
+        let grid = inner.term.grid();
+        let history = grid.history_size() as i64;
+        let line = (0..history + grid.screen_lines() as i64)
+            .find(|line| {
+                row_search_text(&grid[Line((line - history) as i32)], *line)
+                    .text
+                    .contains(text)
+            })
+            .unwrap_or_else(|| panic!("{text} is on the grid"));
+        inner.places.at(inner.evicted + line)
+    }
+
+    fn report(path: &str) -> Vec<u8> {
+        let root = if cfg!(windows) { "/C:" } else { "" };
+        format!("\x1b]7;file://localhost{root}{path}\x07$ ").into_bytes()
+    }
+
+    fn here(path: &str) -> [Place; 1] {
+        let root = if cfg!(windows) { "C:" } else { "" };
+        [Place::Here(format!("{root}{path}").into())]
+    }
+
+    #[test]
+    fn rows_remember_their_directory_past_the_history_limit() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, Some(30));
+        screen.feed(&report("/a"));
+        screen.feed(b"ls\r\nfrom-a\r\n");
+        screen.feed(&report("/a"));
+        screen.feed(b"cd b\r\n");
+        screen.feed(&report("/b"));
+        screen.feed(b"ls\r\n");
+        for row in 0..26 {
+            screen.feed(format!("b{row:02}\r\n").as_bytes());
+        }
+        assert_eq!(places_of(&screen, "from-a"), here("/a"));
+        assert_eq!(places_of(&screen, "b00"), here("/b"));
+
+        screen.feed(&report("/b"));
+        screen.feed(b"cd c\r\n");
+        screen.feed(&report("/c"));
+        screen.feed(b"ls\r\n");
+        for row in 0..12 {
+            screen.feed(format!("c{row:02}\r\n").as_bytes());
+        }
+        let history = screen.inner.lock().term.grid().history_size();
+        assert_eq!(history, 30, "the limit still holds");
+        assert_eq!(places_of(&screen, "b20"), here("/b"));
+        assert_eq!(places_of(&screen, "c00"), here("/c"));
+    }
+
+    #[test]
+    fn rows_remember_their_directory_through_clear_and_reflow() {
+        let screen = VtScreen::new_with_options(20, 6, None, None, Some(100));
+        for _ in 0..20 {
+            screen.feed(b"filler\r\n");
+        }
+        screen.feed(&report("/a"));
+        screen.feed(b"cd b\r\n");
+        screen.feed(b"\x1b[3J\x1b[H\x1b[2J");
+        screen.feed(&report("/b"));
+        screen.feed(b"a-line-longer-than-ten-columns\r\nfrom-b\r\n");
+        screen.feed(&report("/b"));
+        screen.feed(b"cd c\r\n");
+        screen.feed(&report("/c"));
+        screen.feed(b"from-c\r\n");
+        assert_eq!(places_of(&screen, "from-b"), here("/b"));
+        screen.resize(10, 6, 1, 1).unwrap();
+        assert_eq!(places_of(&screen, "from-b"), here("/b"));
+        assert_eq!(places_of(&screen, "from-c"), here("/c"));
+        screen.resize(40, 6, 1, 1).unwrap();
+        assert_eq!(places_of(&screen, "from-b"), here("/b"));
+        assert_eq!(places_of(&screen, "from-c"), here("/c"));
+    }
+
+    #[test]
+    fn clearing_the_terminal_keeps_rows_and_directories_together() {
+        // `clear` on macOS, Ctrl+L in zsh and bash, and `reset`, each in one piece.
+        for clear in [
+            "\x1b[3J\x1b[H\x1b[2J",
+            "\x1b[H\x1b[2J",
+            "\x1b[H\x1b[J",
+            "\x1bc",
+        ] {
+            let screen = VtScreen::new_with_options(20, 6, None, None, None);
+            let [Place::Here(a)] = here("/a") else {
+                unreachable!()
+            };
+            let [Place::Here(b)] = here("/b") else {
+                unreachable!()
+            };
+            // No reports: only the shell's process says where it is.
+            screen.note_foreground(Foreground::Local, || Some(a.clone()));
+            screen.feed("filler\r\n".repeat(20).as_bytes());
+            screen.note_foreground(Foreground::Local, || Some(a.clone()));
+            screen.feed(b"$ cd b\r\n$ ");
+            screen.note_foreground(Foreground::Local, || Some(b.clone()));
+            screen.feed(format!("ls\r\nold-b\r\n{clear}$ ls\r\nnew-b\r\n").as_bytes());
+            screen.note_foreground(Foreground::Local, || Some(b.clone()));
+            assert_eq!(places_of(&screen, "new-b"), here("/b"), "{clear:?}");
+            if clear.contains("2J") {
+                assert_eq!(places_of(&screen, "old-b"), here("/b"), "{clear:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_remote_shell_is_elsewhere_until_it_ends() {
+        let screen = VtScreen::new_with_options(40, 10, None, None, None);
+        screen.feed(&report("/a"));
+        screen.feed(b"ssh host\r\n");
+        screen.note_foreground(Foreground::Remote, || None);
+        screen.feed(b"motd\r\n");
+        // The far shell may claim to be local too.
+        screen.feed(&report("/far"));
+        screen.feed(b"from-far\r\n");
+        assert_eq!(places_of(&screen, "from-far"), [Place::Elsewhere]);
+        let [Place::Here(home)] = here("/a") else {
+            unreachable!()
+        };
+        screen.note_foreground(Foreground::Local, || Some(home));
+        screen.feed(b"from-home\r\n");
+        assert_eq!(places_of(&screen, "from-home"), here("/a"));
     }
 
     #[test]

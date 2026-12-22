@@ -31,10 +31,15 @@ pub enum TappedControl {
     ClearScreen {
         start: usize,
         end: usize,
-        /// ED parameter (`0`, `2`, or the ConPTY clear-buffer marker `3`).
+        /// ED parameter (`0`, `2`, or `3`, which is also ConPTY's clear-buffer marker).
         mode: u8,
         /// Full lines erased immediately before ConPTY's ED 3 marker.
         erased_lines: usize,
+    },
+    /// RIS: the screen and its history are gone.
+    Reset {
+        start: usize,
+        end: usize,
     },
 }
 
@@ -80,7 +85,9 @@ impl OscTap {
             .into_iter()
             .filter_map(|control| match control {
                 TappedControl::Osc(osc) => Some(osc),
-                TappedControl::KittyGraphics { .. } | TappedControl::ClearScreen { .. } => None,
+                TappedControl::KittyGraphics { .. }
+                | TappedControl::ClearScreen { .. }
+                | TappedControl::Reset { .. } => None,
             })
             .collect()
     }
@@ -138,6 +145,11 @@ impl OscTap {
                             TapState::Apc
                         }
                         b'P' | b'X' | b'^' => TapState::String,
+                        b'c' => {
+                            let end = index + 1;
+                            tapped.push(TappedControl::Reset { start, end });
+                            TapState::Ground
+                        }
                         0x1b => TapState::Esc,
                         _ => TapState::Ground,
                     };
@@ -158,9 +170,7 @@ impl OscTap {
                         };
                         if byte == b'K' && mode == 0 {
                             self.erased_lines = self.erased_lines.saturating_add(1);
-                        } else if byte == b'J'
-                            && (mode == 0 || mode == 2 || (mode == 3 && self.erased_lines > 0))
-                        {
+                        } else if byte == b'J' && matches!(mode, 0 | 2 | 3) {
                             tapped.push(TappedControl::ClearScreen {
                                 start,
                                 end: index + 1,
@@ -686,7 +696,7 @@ mod tests {
     }
 
     #[test]
-    fn taps_erase_to_end_and_ignores_other_modes() {
+    fn taps_erase_to_end_and_history_and_ignores_other_modes() {
         let mut tap = OscTap::default();
         assert_eq!(
             tap.feed_controls(b"\x1b[J\x1b[0J\x1b[1J\x1b[3J\x1b[2K"),
@@ -701,6 +711,12 @@ mod tests {
                     start: 3,
                     end: 7,
                     mode: 0,
+                    erased_lines: 0,
+                },
+                TappedControl::ClearScreen {
+                    start: 11,
+                    end: 15,
+                    mode: 3,
                     erased_lines: 0,
                 },
             ]
