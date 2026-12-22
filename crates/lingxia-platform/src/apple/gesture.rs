@@ -2143,8 +2143,44 @@ mod ios {
             .is_some_and(|host| unsafe { msg_send![host, sheetIsMoving] })
     }
 
+    /// What a window press found under its point.
+    enum Pressed {
+        /// The host ran the press itself.
+        Done,
+        /// A control held down, retained until its [`release`].
+        Control(usize),
+        Page(usize, (f64, f64)),
+    }
+
+    /// Sends `control` its touch-down and keeps it alive until its [`release`]; main thread only.
+    unsafe fn press_down(control: *mut AnyObject) -> usize {
+        unsafe {
+            let held: *mut AnyObject = msg_send![control, retain];
+            // UIControlEventTouchDown
+            let _: () = msg_send![held, sendActionsForControlEvents: 1usize];
+            held as usize
+        }
+    }
+
+    /// Lifts the finger off a pressed control; one that left the window meanwhile is cancelled,
+    /// as UIKit does. Main thread only.
+    fn release(control: usize) {
+        let control = control as *mut AnyObject;
+        unsafe {
+            let window: *mut AnyObject = msg_send![control, window];
+            // UIControlEventTouchCancel, UIControlEventTouchUpInside
+            let event = if window.is_null() {
+                1usize << 8
+            } else {
+                1 << 6
+            };
+            let _: () = msg_send![control, sendActionsForControlEvents: event];
+            let _: () = msg_send![control, release];
+        }
+    }
+
     /// A window tap: iOS has no public touch injection into a window, so the host control
-    /// under the point is pressed as a completed touch (`touchUpInside`), and GPU content
+    /// under the point gets its touch-down and, after the press's length, its touch-up; GPU content
     /// takes it as a page touch.
     async fn press_control(
         points: &[GesturePoint],
@@ -2167,7 +2203,7 @@ mod ios {
         while on_main(|| Ok(sheet_is_moving())).await? && Instant::now() < settle_by {
             tokio::time::sleep(Duration::from_millis(16)).await;
         }
-        let on_page = on_main(move || unsafe {
+        let pressed = on_main(move || unsafe {
             let window = key_window().ok_or("no key window")?;
             let point = CGPoint { x, y };
             if sheet_is_moving() {
@@ -2179,7 +2215,7 @@ mod ios {
                 Some(Pressable::Probe(probe)) => {
                     let pressed: bool = msg_send![probe, press];
                     return if pressed {
-                        Ok(None)
+                        Ok(Pressed::Done)
                     } else {
                         Err("the control under the tap presses nothing".to_string())
                     };
@@ -2190,7 +2226,7 @@ mod ios {
                     let title = objc2_foundation::NSString::from_str(&title);
                     let pressed: bool = msg_send![host, pressAlertAction: &*title];
                     return if pressed {
-                        Ok(None)
+                        Ok(Pressed::Done)
                     } else {
                         Err(format!("no alert action {title} on screen"))
                     };
@@ -2200,7 +2236,7 @@ mod ios {
                         .ok_or("the host registers no sheet presses")?;
                     let pressed: bool = msg_send![host, pressOutsideSheet];
                     return if pressed {
-                        Ok(None)
+                        Ok(Pressed::Done)
                     } else {
                         Err("no app sheet is settled over the dimmed area".to_string())
                     };
@@ -2210,9 +2246,7 @@ mod ios {
                     if !enabled {
                         return Err("the control under the tap is disabled".to_string());
                     }
-                    // UIControlEventTouchUpInside
-                    let _: () = msg_send![control, sendActionsForControlEvents: 1usize << 6];
-                    return Ok(None);
+                    return Ok(Pressed::Control(press_down(control)));
                 }
                 None => {}
             }
@@ -2226,35 +2260,44 @@ mod ios {
                     if !enabled {
                         return Err("the control under the tap is disabled".to_string());
                     }
-                    // UIControlEventTouchUpInside
-                    let _: () = msg_send![view, sendActionsForControlEvents: 1usize << 6];
-                    return Ok(None);
+                    return Ok(Pressed::Control(press_down(view)));
                 }
                 if is_gpu_page(view) {
                     // The GPU page the window's hit-test found takes the tap as a finger's, so
                     // a layer that cannot take touches fails here as it does for the user.
                     let local: CGPoint = msg_send![view, convertPoint: point, fromView: window];
-                    return Ok(Some((view as usize, (local.x, local.y))));
+                    return Ok(Pressed::Page(view as usize, (local.x, local.y)));
                 }
                 view = msg_send![view, superview];
             }
             Err(format!("no host control at {x:.0},{y:.0}"))
         })
         .await?;
-        let mut delivered = GestureDelivery::Window;
-        let mut events = 1;
-        if let Some((page, at)) = on_page {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            for phase in [DOWN, UP] {
-                if !on_main(move || touch(page, id, phase, at)).await? {
-                    return Err(Error::internal(
-                        "the page is not taking input (behind a dialog or leaving)",
-                    ));
-                }
+        let (delivered, events) = match pressed {
+            Pressed::Done => (GestureDelivery::Window, 1),
+            Pressed::Control(control) => {
+                // A press-and-hold control acts on how long the finger stays down.
+                tokio::time::sleep(Duration::from_secs_f64((last.at_ms - first.at_ms) / 1000.0))
+                    .await;
+                on_main(move || {
+                    release(control);
+                    Ok(())
+                })
+                .await?;
+                (GestureDelivery::Window, 2)
             }
-            delivered = GestureDelivery::View;
-            events = 2;
-        }
+            Pressed::Page(page, at) => {
+                let id = NEXT.fetch_add(1, Ordering::Relaxed);
+                for phase in [DOWN, UP] {
+                    if !on_main(move || touch(page, id, phase, at)).await? {
+                        return Err(Error::internal(
+                            "the page is not taking input (behind a dialog or leaving)",
+                        ));
+                    }
+                }
+                (GestureDelivery::View, 2)
+            }
+        };
         Ok(AppGestureResult {
             input: GestureInput::Touch,
             delivered,
