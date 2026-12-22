@@ -59,8 +59,12 @@ enum PermissionManager {
                 completion(false)
                 return
             }
-            audioSession.requestRecordPermission { granted in
+            let reply = MainActorReply((finish, completion))
+            // Answered off the main thread, and not imported as `@Sendable`: without the mark the
+            // closure is main-actor bound and traps.
+            audioSession.requestRecordPermission { @Sendable granted in
                 Task { @MainActor in
+                    let (finish, completion) = reply.value
                     finish(granted ? .granted : .deniedPermanently)
                     completion(granted)
                 }
