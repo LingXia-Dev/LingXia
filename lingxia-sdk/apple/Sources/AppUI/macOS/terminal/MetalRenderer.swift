@@ -847,9 +847,13 @@ final class LingXiaTerminalMetalRenderer {
 
         let scale = context.scale
         let padPixels = (2.0 * scale).rounded()
-        let padPoints = padPixels / scale
-        let pixelWidth = Int((ink.width * factor * scale).rounded(.up) + padPixels * 2)
-        let pixelHeight = Int((ink.height * factor * scale).rounded(.up) + padPixels * 2)
+        let unit = factor * scale
+        // The pen sits on a whole pixel of the bitmap, so every glyph lands on the same baseline;
+        // hanging it from the ink's own edge would shift each one by its rounding remainder.
+        let penX = (padPixels - ink.minX * unit).rounded(.up)
+        let penY = (padPixels - ink.minY * unit).rounded(.up)
+        let pixelWidth = Int(penX + (ink.maxX * unit).rounded(.up) + padPixels)
+        let pixelHeight = Int(penY + (ink.maxY * unit).rounded(.up) + padPixels)
         guard pixelWidth > 0, pixelHeight > 0 else {
             glyphCache[cacheKey] = .empty
             return nil
@@ -868,9 +872,8 @@ final class LingXiaTerminalMetalRenderer {
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue
             ) else { return false }
-            cg.scaleBy(x: scale, y: scale)
-            cg.translateBy(x: padPoints, y: padPoints)
-            cg.scaleBy(x: factor, y: factor)
+            cg.translateBy(x: penX, y: penY)
+            cg.scaleBy(x: unit, y: unit)
             cg.setAllowsAntialiasing(true)
             cg.setShouldAntialias(true)
             cg.setShouldSmoothFonts(false)
@@ -878,14 +881,14 @@ final class LingXiaTerminalMetalRenderer {
             cg.setShouldSubpixelPositionFonts(false)
             cg.setShouldSubpixelQuantizeFonts(true)
             cg.setFillColor(CGColor(gray: 1, alpha: 1))
-            var position = CGPoint(x: -ink.minX, y: -ink.minY)
+            var position = CGPoint.zero
             CTFontDrawGlyphs(font, &subject, &position, 1, cg)
             return true
         }
         guard drawn else { return nil }
 
-        let leftPx = Int32(((ink.minX * factor - padPoints) * scale).rounded())
-        let topPx = Int32((-(ink.maxY * factor + padPoints) * scale).rounded())
+        let leftPx = -Int32(penX)
+        let topPx = Int32(penY) - Int32(pixelHeight)
         let isColor = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
         let inserted = pixels.withUnsafeBufferPointer { buf in
             terminalGpuInsertGlyph(
