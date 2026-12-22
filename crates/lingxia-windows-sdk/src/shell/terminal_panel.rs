@@ -1236,6 +1236,7 @@ fn create_panel_session(panel_id: &str, inherit_from: Option<u64>) -> u64 {
         rows,
         lingxia_terminal::TerminalSessionSpec {
             cwd,
+            shell_integration: true,
             ..lingxia_terminal::TerminalSessionSpec::default()
         },
     )
