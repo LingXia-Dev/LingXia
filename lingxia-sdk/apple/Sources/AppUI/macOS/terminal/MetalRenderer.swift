@@ -1025,7 +1025,7 @@ final class LingXiaTerminalMetalRenderer {
                     ))
                 }
                 if cell.attrs & LingXiaTerminalAttr.strike != 0 {
-                    let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
+                    let thickness = context.stroke(14)
                     quads.append(solid(
                         rect: CGRect(
                             x: rect.minX,
@@ -1047,7 +1047,7 @@ final class LingXiaTerminalMetalRenderer {
         context: LingXiaTerminalRenderContext,
         color: SIMD4<Float>
     ) -> [LingXiaTerminalQuad] {
-        let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
+        let thickness = context.stroke(14)
         let y = rect.minY + context.baselineFromTop + thickness
         switch style {
         case 2:
@@ -1056,7 +1056,17 @@ final class LingXiaTerminalMetalRenderer {
                 solid(rect: CGRect(x: rect.minX, y: y + thickness * 2, width: rect.width, height: thickness), color: color, scale: context.scale),
             ]
         case 3:
-            return [solid(rect: CGRect(x: rect.minX, y: y, width: rect.width, height: thickness * 2), color: color, scale: context.scale)]
+            // One wave per column, a quad per pixel column, so it joins up across cells.
+            let pixel = 1 / context.scale
+            let middle = min(y + thickness, rect.maxY - thickness * 2)
+            return stride(from: rect.minX, to: rect.maxX - pixel / 2, by: pixel).map { x in
+                let phase = (x + pixel / 2) / context.cellSize.width * 2 * .pi
+                return solid(
+                    rect: CGRect(x: x, y: middle + sin(phase) * thickness, width: pixel, height: thickness),
+                    color: color,
+                    scale: context.scale
+                )
+            }
         case 4, 5:
             let step = style == 4 ? thickness * 2 : thickness * 4
             var dashes: [LingXiaTerminalQuad] = []
@@ -1081,7 +1091,7 @@ final class LingXiaTerminalMetalRenderer {
         let span = max(Int(frame.cell(row: frame.cursorRow, col: frame.cursorCol)?.columns ?? 1), 1)
         let rect = Self.cellRect(row: frame.cursorRow, col: frame.cursorCol, span: span, context: context)
         let color = Self.linearColor(context.cursorColor)
-        let thickness = max(1 / context.scale, (context.cellSize.height / 12).rounded())
+        let thickness = context.stroke(12)
         switch frame.cursorStyle {
         case 1:
             quads.append(solid(rect: CGRect(x: rect.minX, y: rect.minY, width: thickness, height: rect.height), color: color, scale: context.scale))
@@ -1143,7 +1153,7 @@ final class LingXiaTerminalMetalRenderer {
         let bg = Self.linearColor(context.markedTextBackground)
         var col = context.markedTextOrigin.col
         let row = context.markedTextOrigin.row
-        let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
+        let thickness = context.stroke(14)
         for character in marked {
             let cluster = String(character)
             let columns = LingXiaTerminalCellWidth.columns(of: character)
@@ -1267,5 +1277,10 @@ final class LingXiaTerminalMetalRenderer {
 
 extension LingXiaTerminalRenderContext {
     var baselineFromTop: CGFloat { cellSize.height - baseline }
+
+    /// A line `1/divisor` of the cell high, in whole device pixels.
+    func stroke(_ divisor: CGFloat) -> CGFloat {
+        max(1, (cellSize.height * scale / divisor).rounded()) / scale
+    }
 }
 #endif
