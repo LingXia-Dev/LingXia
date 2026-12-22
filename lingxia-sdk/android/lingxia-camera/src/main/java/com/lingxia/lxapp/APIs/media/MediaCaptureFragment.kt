@@ -297,6 +297,9 @@ internal class MediaCaptureFragment : Fragment() {
 
         captureButton = ShutterButtonView(context).also { button ->
             button.isEnabled = false
+            button.contentDescription = getString(
+                if (isVideoMode()) R.string.lx_camera_record_video else R.string.lx_camera_tap_to_capture
+            )
             button.setOnClickListener { onCapturePressed() }
             button.setOnTouchListener { _, event -> handleCaptureTouch(event) }
             val captureSize = button.diameterPx

@@ -177,6 +177,8 @@ final class LxMediaPlayer: NSObject {
 
     let view: UIView
     var onScrubStateChanged: ((Bool) -> Void)?
+    /// Tells a host that draws its own controls over the player when to show them.
+    var onControlsVisibleChanged: ((Bool) -> Void)?
     private let container: PlayerContainerView
 
     private let playerLayer = AVPlayerLayer()
@@ -203,7 +205,11 @@ final class LxMediaPlayer: NSObject {
     private var loadingSequence: UInt64 = 0 // Sequence number to identify stale callbacks
 
     // UI state
-    private var controlsVisible = false
+    private var controlsVisible = false {
+        didSet {
+            if controlsVisible != oldValue { onControlsVisibleChanged?(controlsVisible) }
+        }
+    }
     private var controlsHideWorkItem: DispatchWorkItem?
     // Note: tapRecognizer removed - using tapCatcher button instead
     private var wasPlayingBeforeBackground = false

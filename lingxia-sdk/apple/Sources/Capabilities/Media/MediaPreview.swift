@@ -322,13 +322,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
         return label
     }()
 
-    private lazy var previewTapGesture: UITapGestureRecognizer = {
-        let gesture = UITapGestureRecognizer(target: self, action: #selector(handlePreviewTap))
-        gesture.delegate = self
-        gesture.cancelsTouchesInView = false
-        return gesture
-    }()
-
     private lazy var previousEdgePanGesture: UIScreenEdgePanGestureRecognizer = {
         let gesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgePan(_:)))
         gesture.edges = .left
@@ -433,6 +426,7 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
             closeButton.setTitleColor(.white, for: .normal)
             closeButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         }
+        closeButton.accessibilityLabel = "lx_common_close".localized
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         view.addSubview(closeButton)
         NSLayoutConstraint.activate([
@@ -442,7 +436,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
             closeButton.heightAnchor.constraint(equalToConstant: 36)
         ])
 
-        view.addGestureRecognizer(previewTapGesture)
         view.addGestureRecognizer(previousEdgePanGesture)
         view.addGestureRecognizer(nextEdgePanGesture)
 
@@ -459,13 +452,9 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
         currentController?.view.frame = contentContainer.bounds
     }
 
-    @objc private func handlePreviewTap() {
-        guard items.indices.contains(currentIndex) else { return }
-        let currentItem = items[currentIndex]
-        if currentItem.type == .video {
-            UIView.animate(withDuration: 0.3) {
-                self.closeButton.alpha = self.closeButton.alpha > 0 ? 0 : 1
-            }
+    private func setCloseButtonVisible(_ visible: Bool) {
+        UIView.animate(withDuration: 0.3) {
+            self.closeButton.alpha = visible ? 1 : 0
         }
     }
 
@@ -497,6 +486,10 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
                 scrubStateChanged: { [weak self] scrubbing in
                     guard let self, self.currentIndex == index else { return }
                     self.handleVideoScrubStateChanged(scrubbing)
+                },
+                controlsVisibleChanged: { [weak self] visible in
+                    guard let self, self.currentIndex == index else { return }
+                    self.setCloseButtonVisible(visible)
                 }
             )
         case .image, .unknown:
@@ -824,14 +817,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if gestureRecognizer === previewTapGesture {
-            // Only suppress the gesture for taps that originate inside the
-            // preview's own close button — letting it fire for taps on the
-            // video page (including the player's tap-catcher UIButton, which
-            // shows the player's controls overlay) is what makes our custom
-            // close button toggle visible together with playback controls.
-            return !touchOriginatesFromCloseButton(touch.view)
-        }
         if gestureRecognizer === previousEdgePanGesture || gestureRecognizer === nextEdgePanGesture {
             guard !isTransitioning, items.indices.contains(currentIndex), items.count > 1 else { return false }
             if items[currentIndex].type != .video && isCurrentImageZoomed {
@@ -843,17 +828,6 @@ private final class MediaPreviewViewController: UIViewController, UIGestureRecog
             return true
         }
         return true
-    }
-
-    private func touchOriginatesFromCloseButton(_ view: UIView?) -> Bool {
-        var current = view
-        while let candidate = current {
-            if candidate === closeButton {
-                return true
-            }
-            current = candidate.superview
-        }
-        return false
     }
 
     @objc private func closeTapped() {
@@ -1028,6 +1002,7 @@ private final class MediaPreviewVideoController: UIViewController, IndexedPrevie
     private let endedHandler: () -> Void
     private let errorHandler: () -> Void
     private let scrubStateChanged: (Bool) -> Void
+    private let controlsVisibleChanged: (Bool) -> Void
 
     private var player: LxMediaPlayer?
     private let firstFrameImageView = UIImageView()
@@ -1047,7 +1022,8 @@ private final class MediaPreviewVideoController: UIViewController, IndexedPrevie
         visualReadyHandler: @escaping (Int) -> Void,
         endedHandler: @escaping () -> Void,
         errorHandler: @escaping () -> Void,
-        scrubStateChanged: @escaping (Bool) -> Void
+        scrubStateChanged: @escaping (Bool) -> Void,
+        controlsVisibleChanged: @escaping (Bool) -> Void
     ) {
         self.item = item
         self.index = index
@@ -1057,6 +1033,7 @@ private final class MediaPreviewVideoController: UIViewController, IndexedPrevie
         self.endedHandler = endedHandler
         self.errorHandler = errorHandler
         self.scrubStateChanged = scrubStateChanged
+        self.controlsVisibleChanged = controlsVisibleChanged
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -1194,6 +1171,7 @@ private final class MediaPreviewVideoController: UIViewController, IndexedPrevie
         })
 
         player.update(config: config)
+        player.onControlsVisibleChanged = controlsVisibleChanged
         player.onScrubStateChanged = { [weak self] scrubbing in
             self?.isScrubbing = scrubbing
             self?.scrubStateChanged(scrubbing)

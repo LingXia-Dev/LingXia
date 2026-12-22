@@ -413,7 +413,7 @@ internal class MediaPreviewFragment : Fragment() {
             imageTintList = ColorStateList.valueOf(Color.WHITE)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
-            contentDescription = context.getString(android.R.string.cancel)
+            contentDescription = context.getString(R.string.lx_common_close)
             // Default hidden; `updateCloseButtonVisibility()` shows it on
             // video pages once the page selection settles. Avoids a brief
             // flash on image-first previews.
