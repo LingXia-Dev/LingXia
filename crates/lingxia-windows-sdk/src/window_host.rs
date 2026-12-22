@@ -88,7 +88,7 @@ use windows::Win32::UI::Input::Ime::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetAsyncKeyState, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture,
     SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_ESCAPE,
-    VK_LBUTTON, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT,
+    VK_F4, VK_F10, VK_LBUTTON, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
@@ -13136,6 +13136,16 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 if is_first_alt_left(wparam, lparam) && !host_panel_keeps_back() && go_back(hwnd) {
                     return LRESULT(0);
                 }
+                // Alt+F4 stays the system's. F10 alone opens the window menu, so a terminal that
+                // took it ends here; any other Alt chord still reaches DefWindowProc, which
+                // otherwise takes the release of Alt for a lone press and opens the menu.
+                let vk = wparam.0;
+                if vk != usize::from(VK_F4.0)
+                    && handle_host_panel_key_message(msg, wparam)
+                    && vk == usize::from(VK_F10.0)
+                {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WM_LINGXIA_RUN_CALLBACK => {
@@ -13468,7 +13478,10 @@ fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
         None
     };
     let event = WindowsHostPanelKeyEvent {
-        vk: if msg == WindowsAndMessaging::WM_KEYDOWN {
+        vk: if matches!(
+            msg,
+            WindowsAndMessaging::WM_KEYDOWN | WindowsAndMessaging::WM_SYSKEYDOWN
+        ) {
             wparam.0 as u32
         } else {
             0

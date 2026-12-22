@@ -1282,13 +1282,16 @@ fn open_windows_terminal_session_panel(
             let Some(session_id) = active_session_id(&input_panel_key) else {
                 return false;
             };
-            let encoded = lingxia_terminal::encode_key_event(lingxia_terminal::TerminalKeyEvent {
-                vk: event.vk,
-                ctrl: event.ctrl,
-                shift: event.shift,
-                alt: event.alt,
-                character: event.character,
-            });
+            let encoded = lingxia_terminal::terminal_encode_key(
+                session_id,
+                lingxia_terminal::TerminalKeyEvent {
+                    vk: event.vk,
+                    ctrl: event.ctrl,
+                    shift: event.shift,
+                    alt: event.alt,
+                    character: event.character,
+                },
+            );
             match encoded {
                 Some(input) => {
                     if lingxia_terminal::terminal_write(session_id, &input) {

@@ -1054,20 +1054,36 @@ pub struct TerminalKeyEvent {
     pub character: Option<char>,
 }
 
+/// Encode a host key event for a session, honoring its cursor-key mode.
+/// `None` when the session is gone or the event has no terminal encoding.
+pub fn terminal_encode_key(id: u64, event: TerminalKeyEvent) -> Option<String> {
+    let application_cursor = {
+        let session = session(id)?;
+        let session = session.lock().ok()?;
+        session.vt.is_decckm()
+    };
+    encode_key_event(event, application_cursor)
+}
+
 /// Encodes a host key event into the string to write to a terminal PTY.
 ///
 /// Character input maps backspace to DEL and passes printable characters
-/// through; key-down input maps arrow/delete keys to ANSI escape sequences.
+/// through; key-down input maps navigation, editing and function keys to
+/// xterm sequences, modifiers included. `application_cursor` is DECCKM.
 /// Returns `None` when the event has no terminal encoding (the caller
 /// should leave the originating window message unhandled).
-pub fn encode_key_event(event: TerminalKeyEvent) -> Option<String> {
+pub fn encode_key_event(event: TerminalKeyEvent, application_cursor: bool) -> Option<String> {
     if let Some(character) = event.character {
         let mut encoded = match character as u32 {
             0x08 => Some("\u{7f}".to_string()),
+            0x09 if event.shift => Some("\u{1b}[Z".to_string()),
             0x09 => Some("\t".to_string()),
+            // Windows translates Ctrl+Backspace to DEL and Ctrl+Space to a space.
+            0x7f => Some("\u{8}".to_string()),
+            0x20 if event.ctrl && !event.alt => Some("\0".to_string()),
             0x0d => Some("\r".to_string()),
             0x1b => Some("\u{1b}".to_string()),
-            0x01..=0x09 | 0x0b..=0x1a => Some(character.to_string()),
+            0x01..=0x09 | 0x0b..=0x1a | 0x1c..=0x1f => Some(character.to_string()),
             _ if !character.is_control() => Some(character.to_string()),
             _ => None,
         }?;
@@ -1079,15 +1095,42 @@ pub fn encode_key_event(event: TerminalKeyEvent) -> Option<String> {
         return Some(encoded);
     }
 
-    let sequence = match event.vk {
-        0x25 => "\u{1b}[D",  // VK_LEFT
-        0x26 => "\u{1b}[A",  // VK_UP
-        0x27 => "\u{1b}[C",  // VK_RIGHT
-        0x28 => "\u{1b}[B",  // VK_DOWN
-        0x2e => "\u{1b}[3~", // VK_DELETE
-        _ => return None,
+    let modifiers = 1 + u8::from(event.shift) + 2 * u8::from(event.alt) + 4 * u8::from(event.ctrl);
+    // Cursor-style keys end in a letter, the rest in `~` after a number.
+    let letter = |last: char, ss3: bool| match (modifiers, ss3) {
+        (1, true) => format!("\u{1b}O{last}"),
+        (1, false) => format!("\u{1b}[{last}"),
+        _ => format!("\u{1b}[1;{modifiers}{last}"),
     };
-    Some(sequence.to_string())
+    let number = |code: u8| match modifiers {
+        1 => format!("\u{1b}[{code}~"),
+        _ => format!("\u{1b}[{code};{modifiers}~"),
+    };
+    Some(match event.vk {
+        0x21 => number(5),                       // VK_PRIOR
+        0x22 => number(6),                       // VK_NEXT
+        0x23 => letter('F', application_cursor), // VK_END
+        0x24 => letter('H', application_cursor), // VK_HOME
+        0x25 => letter('D', application_cursor), // VK_LEFT
+        0x26 => letter('A', application_cursor), // VK_UP
+        0x27 => letter('C', application_cursor), // VK_RIGHT
+        0x28 => letter('B', application_cursor), // VK_DOWN
+        0x2d => number(2),                       // VK_INSERT
+        0x2e => number(3),                       // VK_DELETE
+        0x70 => letter('P', true),               // VK_F1
+        0x71 => letter('Q', true),
+        0x72 => letter('R', true),
+        0x73 => letter('S', true),
+        0x74 => number(15), // VK_F5
+        0x75 => number(17),
+        0x76 => number(18),
+        0x77 => number(19),
+        0x78 => number(20),
+        0x79 => number(21),
+        0x7a => number(23),
+        0x7b => number(24), // VK_F12
+        _ => return None,
+    })
 }
 
 struct TerminalSession {
@@ -2303,33 +2346,51 @@ mod tests {
 
     #[test]
     fn encodes_printable_characters_verbatim() {
-        assert_eq!(encode_key_event(char_event('a')).as_deref(), Some("a"));
-        assert_eq!(encode_key_event(char_event('Z')).as_deref(), Some("Z"));
-        assert_eq!(encode_key_event(char_event('~')).as_deref(), Some("~"));
-        assert_eq!(encode_key_event(char_event('中')).as_deref(), Some("中"));
+        assert_eq!(
+            encode_key_event(char_event('a'), false).as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            encode_key_event(char_event('Z'), false).as_deref(),
+            Some("Z")
+        );
+        assert_eq!(
+            encode_key_event(char_event('~'), false).as_deref(),
+            Some("~")
+        );
+        assert_eq!(
+            encode_key_event(char_event('中'), false).as_deref(),
+            Some("中")
+        );
     }
 
     #[test]
     fn encodes_alt_character_as_meta_and_preserves_altgr_text() {
         let mut alt = char_event('v');
         alt.alt = true;
-        assert_eq!(encode_key_event(alt).as_deref(), Some("\x1bv"));
+        assert_eq!(encode_key_event(alt, false).as_deref(), Some("\x1bv"));
 
         alt.ctrl = true;
-        assert_eq!(encode_key_event(alt).as_deref(), Some("v"));
+        assert_eq!(encode_key_event(alt, false).as_deref(), Some("v"));
     }
 
     #[test]
     fn encodes_special_characters() {
         assert_eq!(
-            encode_key_event(char_event('\u{8}')).as_deref(),
+            encode_key_event(char_event('\u{8}'), false).as_deref(),
             Some("\u{7f}"),
             "backspace becomes DEL"
         );
-        assert_eq!(encode_key_event(char_event('\t')).as_deref(), Some("\t"));
-        assert_eq!(encode_key_event(char_event('\r')).as_deref(), Some("\r"));
         assert_eq!(
-            encode_key_event(char_event('\u{1b}')).as_deref(),
+            encode_key_event(char_event('\t'), false).as_deref(),
+            Some("\t")
+        );
+        assert_eq!(
+            encode_key_event(char_event('\r'), false).as_deref(),
+            Some("\r")
+        );
+        assert_eq!(
+            encode_key_event(char_event('\u{1b}'), false).as_deref(),
             Some("\u{1b}")
         );
     }
@@ -2337,46 +2398,102 @@ mod tests {
     #[test]
     fn encodes_supported_control_characters() {
         assert_eq!(
-            encode_key_event(char_event('\u{3}')).as_deref(),
+            encode_key_event(char_event('\u{3}'), false).as_deref(),
             Some("\u{3}")
         );
     }
 
     #[test]
     fn rejects_unsupported_control_characters() {
-        assert_eq!(encode_key_event(char_event('\n')), None);
-        assert_eq!(encode_key_event(char_event('\u{7f}')), None);
+        assert_eq!(encode_key_event(char_event('\n'), false), None);
     }
 
     #[test]
     fn encodes_navigation_virtual_keys() {
         assert_eq!(
-            encode_key_event(keydown_event(0x25)).as_deref(),
+            encode_key_event(keydown_event(0x25), false).as_deref(),
             Some("\u{1b}[D")
         );
         assert_eq!(
-            encode_key_event(keydown_event(0x26)).as_deref(),
+            encode_key_event(keydown_event(0x26), false).as_deref(),
             Some("\u{1b}[A")
         );
         assert_eq!(
-            encode_key_event(keydown_event(0x27)).as_deref(),
+            encode_key_event(keydown_event(0x27), false).as_deref(),
             Some("\u{1b}[C")
         );
         assert_eq!(
-            encode_key_event(keydown_event(0x28)).as_deref(),
+            encode_key_event(keydown_event(0x28), false).as_deref(),
             Some("\u{1b}[B")
         );
         assert_eq!(
-            encode_key_event(keydown_event(0x2e)).as_deref(),
+            encode_key_event(keydown_event(0x2e), false).as_deref(),
             Some("\u{1b}[3~")
         );
     }
 
     #[test]
+    fn encodes_cursor_mode_modifiers_and_function_keys() {
+        let plain = keydown_event(0x24);
+        assert_eq!(encode_key_event(plain, false).as_deref(), Some("\x1b[H"));
+        assert_eq!(encode_key_event(plain, true).as_deref(), Some("\x1bOH"));
+        let ctrl_left = TerminalKeyEvent {
+            ctrl: true,
+            ..keydown_event(0x25)
+        };
+        assert_eq!(
+            encode_key_event(ctrl_left, true).as_deref(),
+            Some("\x1b[1;5D")
+        );
+        let shift_delete = TerminalKeyEvent {
+            shift: true,
+            ..keydown_event(0x2e)
+        };
+        assert_eq!(
+            encode_key_event(shift_delete, false).as_deref(),
+            Some("\x1b[3;2~")
+        );
+        assert_eq!(
+            encode_key_event(keydown_event(0x70), false).as_deref(),
+            Some("\x1bOP")
+        );
+        assert_eq!(
+            encode_key_event(keydown_event(0x79), false).as_deref(),
+            Some("\x1b[21~")
+        );
+        let backtab = TerminalKeyEvent {
+            shift: true,
+            ..char_event('\t')
+        };
+        assert_eq!(encode_key_event(backtab, false).as_deref(), Some("\x1b[Z"));
+        let ctrl_space = TerminalKeyEvent {
+            ctrl: true,
+            ..char_event(' ')
+        };
+        assert_eq!(encode_key_event(ctrl_space, false).as_deref(), Some("\0"));
+        assert_eq!(
+            encode_key_event(char_event('\u{1d}'), false).as_deref(),
+            Some("\u{1d}")
+        );
+        assert_eq!(
+            encode_key_event(char_event('\u{7f}'), false).as_deref(),
+            Some("\u{8}")
+        );
+    }
+
+    #[test]
     fn rejects_unmapped_virtual_keys() {
-        assert_eq!(encode_key_event(keydown_event(0x41)), None, "plain VK_A");
-        assert_eq!(encode_key_event(keydown_event(0x10)), None, "VK_SHIFT");
-        assert_eq!(encode_key_event(TerminalKeyEvent::default()), None);
+        assert_eq!(
+            encode_key_event(keydown_event(0x41), false),
+            None,
+            "plain VK_A"
+        );
+        assert_eq!(
+            encode_key_event(keydown_event(0x10), false),
+            None,
+            "VK_SHIFT"
+        );
+        assert_eq!(encode_key_event(TerminalKeyEvent::default(), false), None);
     }
 
     #[test]
