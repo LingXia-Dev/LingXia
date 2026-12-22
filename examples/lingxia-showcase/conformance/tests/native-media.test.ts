@@ -39,7 +39,8 @@ async function clock(t: Fixture): Promise<string> {
   if (shown) return shown;
   const { left, top, width, height } = await t.app.chrome.viewport();
   await t.app.gesture.tap([left + width / 2, top + height / 2]);
-  return eventually(read, (text) => text !== '', { describe: 'the player controls', timeoutMs: 3_000 });
+  // A tap before the player is up is lost: give up on it soon, so the caller's next one still meets a short clip playing.
+  return eventually(read, (text) => text !== '', { describe: 'the player controls', timeoutMs: 1_500 });
 }
 
 /** Opens `path` in the full-screen preview and waits until its picture runs. */
@@ -83,15 +84,15 @@ test('a video recorded in the host recorder has sound, and plays at once', {
   // The recorder takes a press once the camera runs.
   await pause(1_000);
   const at: [number, number] = [button.bounds[0] + button.bounds[2] / 2, button.bounds[1] + button.bounds[3] / 2];
-  await t.app.gesture.swipe({ from: at, to: at, durationMs: 100, hold: 4_000 });
+  await t.app.gesture.swipe({ from: at, to: at, durationMs: 100, hold: 6_000 });
   await control(t, 'Done');
   await t.app.chrome.tap({ label: 'Done', scope: 'window' });
   const picked = await settled<{ status: string; file?: { path: string } }>(t, 'recordDone');
   expect(picked.status).toBe('ok');
   const info = await t.app.logic.eval(({ lx }, path) => lx.media.videoInfo(path), picked.file!.path);
   expect(info.size).toBeGreaterThan(10_000);
-  expect(info.durationMs).toBeGreaterThan(2_000);
-  expect(info.durationMs).toBeLessThan(6_000);
+  expect(info.durationMs).toBeGreaterThan(4_000);
+  expect(info.durationMs).toBeLessThan(8_000);
   expect(info.hasAudio, 'the recording has an audio track').toBe(true);
   // The recorder has just let the audio session go: playback takes it back.
   await previewPlays(t, picked.file!.path);
