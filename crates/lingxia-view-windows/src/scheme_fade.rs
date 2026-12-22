@@ -93,6 +93,22 @@ pub(crate) fn shown(page: isize) {
     }
 }
 
+/// Page window `page` is going: its pictures go with it. One left behind outlives the page's
+/// thread, and its last messages would reach `proc` after this thread's `PICTURES` is gone.
+pub(crate) fn close(page: isize) {
+    let pictures: Vec<isize> = PICTURES.with(|p| {
+        p.borrow()
+            .iter()
+            .filter(|(_, picture)| picture.page == page)
+            .map(|(window, _)| *window)
+            .collect()
+    });
+    for picture in pictures {
+        // SAFETY: this thread's window; `WM_DESTROY` takes it out of `PICTURES`.
+        let _ = unsafe { DestroyWindow(HWND(picture as *mut _)) };
+    }
+}
+
 /// Opaque BGRA rows for a GDI bitmap from straight RGBA ones.
 fn bgra(rgba: &[u8]) -> Vec<u8> {
     rgba.as_chunks::<4>()
@@ -299,8 +315,13 @@ unsafe extern "system" fn proc(
 
 #[cfg(test)]
 mod tests {
-    use super::{bgra, fade_alpha};
+    use super::{begin, bgra, close, end, fade_alpha, picture_of};
     use std::time::Duration;
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetWindowRect, IsWindow, WINDOW_EX_STYLE, WS_POPUP,
+    };
+    use windows::core::w;
 
     #[test]
     fn frame_rows_become_opaque_bgra() {
@@ -316,5 +337,58 @@ mod tests {
         let half = fade_alpha(Duration::from_millis(100)).unwrap();
         assert!(half < 128, "ease-out is past halfway at half time: {half}");
         assert_eq!(fade_alpha(Duration::from_millis(200)), None);
+    }
+
+    /// A page closed while its picture waits or fades takes the picture along: a picture still
+    /// standing when the page's thread ends aborts the process.
+    #[test]
+    fn a_closing_page_takes_its_picture_along() {
+        for fading in [false, true] {
+            let picture = std::thread::spawn(move || {
+                // SAFETY: a plain window of this thread, destroyed below.
+                let page = unsafe {
+                    CreateWindowExW(
+                        WINDOW_EX_STYLE(0),
+                        w!("STATIC"),
+                        None,
+                        WS_POPUP,
+                        0,
+                        0,
+                        8,
+                        8,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                }
+                .unwrap();
+                let mut rect = RECT::default();
+                // SAFETY: a query on the window just made.
+                unsafe { GetWindowRect(page, &mut rect) }.unwrap();
+                let size = (
+                    (rect.right - rect.left) as u32,
+                    (rect.bottom - rect.top) as u32,
+                );
+                let key = page.0 as isize;
+                let frame = (size.0, size.1, vec![255; (size.0 * size.1 * 4) as usize]);
+                assert!(begin(key, frame));
+                let picture = picture_of(key).unwrap();
+                if fading {
+                    end(HWND(picture as *mut _), false);
+                }
+                close(key);
+                // SAFETY: a query, then this thread's window destroyed once.
+                unsafe {
+                    assert!(!IsWindow(Some(HWND(picture as *mut _))).as_bool());
+                    DestroyWindow(page).unwrap();
+                }
+                picture
+            })
+            .join()
+            .unwrap();
+            // SAFETY: a query on a handle that may be gone.
+            assert!(!unsafe { IsWindow(Some(HWND(picture as *mut _))) }.as_bool());
+        }
     }
 }
