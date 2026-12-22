@@ -386,8 +386,16 @@ fn cwd_from_file_url(url: &str) -> Option<String> {
     // Skip the authority component; an empty or localhost authority is
     // the common case, anything else is a remote path we keep verbatim.
     let path_start = rest.find('/')?;
-    let path = &rest[path_start..];
-    percent_decode(path.as_bytes())
+    let path = percent_decode(&rest.as_bytes()[path_start..])?;
+    // `/C:/work` names a drive path; its URL slash is not part of it.
+    match path.as_bytes() {
+        [b'/', drive, b':', b'/' | b'\\', ..] | [b'/', drive, b':']
+            if drive.is_ascii_alphabetic() =>
+        {
+            Some(path[1..].to_string())
+        }
+        _ => Some(path),
+    }
 }
 
 pub fn percent_decode(bytes: &[u8]) -> Option<String> {
@@ -482,7 +490,11 @@ mod tests {
         );
         assert_eq!(
             parse_osc(b"7;file:///C:/work"),
-            Some(OscSemantic::Cwd("/C:/work".to_string()))
+            Some(OscSemantic::Cwd("C:/work".to_string()))
+        );
+        assert_eq!(
+            parse_osc(b"7;file://localhost/C%3A%5CUsers%5Cdev"),
+            Some(OscSemantic::Cwd("C:\\Users\\dev".to_string()))
         );
         assert_eq!(parse_osc(b"7;https://nope"), None);
     }

@@ -77,7 +77,7 @@ function global:prompt {
         [Environment]::CurrentDirectory = $cwd
     } catch {}
     $esc = [char]27
-    $encodedCwd = [uri]::EscapeDataString($cwd)
+    $encodedCwd = (($cwd -replace '\\', '/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     $marks = "$esc]133;D;$exitCode$esc\$esc]7;file://localhost/$encodedCwd$esc\$esc]133;A$esc\"
     if ($global:__LingXiaOriginalPrompt) {
         $marks + (& $global:__LingXiaOriginalPrompt)
