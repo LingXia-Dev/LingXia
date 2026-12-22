@@ -308,14 +308,24 @@ where
     task::spawn_or_defer(future);
 }
 
-/// Terminal backend status and integration helpers.
-#[cfg(feature = "terminal-runtime")]
+mod terminal_links;
+
+/// Terminal links, and backend status and integration helpers.
+///
+/// The link types are there in every build, so a host for several platforms registers its links
+/// without a `cfg`.
 pub mod terminal {
+    #[cfg(feature = "terminal-runtime")]
     pub use crate::terminal_config_impl::{
         app_data_dir, apply_theme, current_json as config_json, generation as config_generation,
         installed_fonts, load as load_config, load_for_app, refresh_appearance_for_app,
         set_installed_fonts, visual_generation,
     };
+    pub use crate::terminal_links::{DirectoryLink, FileLink, Links, UrlLink};
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_links::{has_links, is_link, open_link};
+    #[cfg(feature = "terminal-runtime")]
     pub use lingxia_terminal::{
         BackendStatus, FrameCell, RowDamage, TerminalBackend, TerminalCell, TerminalFrame,
         TerminalFrameView, TerminalSessionSpec, TerminalSnapshot, TerminalTheme, backend_available,
@@ -326,6 +336,7 @@ pub mod terminal {
         terminal_set_theme, terminal_set_theme_all, terminal_snapshot, terminal_snapshot_data,
         terminal_title_state_json, terminal_write,
     };
+    #[cfg(feature = "terminal-runtime")]
     pub use lingxia_terminal_config::{
         FontConfig, InstalledFont, ResolvedFont, TerminalConfig, ThemeConfig, ThemeDetails,
         ThemeStore, resolve_font,

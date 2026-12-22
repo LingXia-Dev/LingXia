@@ -51,6 +51,7 @@ Every hook has a default; implement only what the product needs:
 | `configure_static_settings_targets` | before any lxapp or WebView exists | declaring Settings targets, e.g. a `nativeAction` id |
 | `install_native_settings_actions` | after the targets are checked; sealed before runtime start | the callback for each declared `nativeAction` id |
 | `install_navigation_routes` | sealed before runtime start | `{ kind: 'route' }` targets (native screens) a notification, menu item, or tray may name |
+| `install_terminal_links` | sealed before runtime start (never without the terminal) | what a click on terminal text opens ([Terminal links](#terminal-links)) |
 | `install_logic_extensions` | before Logic starts | JS extensions for Logic |
 | `install_host_apis` | before requests are served | native host APIs, control namespaces |
 | `issue_app_resource_grants` | once per new session | privileged grants; decide from `authority` alone: never prompt, block, or open/close an lxapp ([Permissions](./permissions.md)) |
@@ -62,6 +63,32 @@ Every hook has a default; implement only what the product needs:
 
 Type what a Logic extension adds to `lx` in a `.d.ts` that imports the package; without the import the block replaces `@lingxia/logic`:
 `import type {} from '@lingxia/logic'; declare module '@lingxia/logic' { interface Lx { readonly acme: AcmeApi } }`.
+
+## Terminal links
+
+Cmd+Click (Ctrl+Click on Windows) in the built-in terminal opens only what the
+host registers; everything else is plain text, so with no registration nothing
+is clickable, `https` included.
+
+```rust
+fn install_terminal_links(&self, links: &mut lingxia::terminal::Links) -> Result<(), String> {
+    links.scheme(["https", "http"], |link| {
+        lingxia::spawn(async move {
+            let _ = lingxia::app::open_url(link.url).await;
+        });
+    })?;
+    links.file_type(["md", "markdown"], |link| open_markdown(link.path, link.line))?;
+    links.directory(|link| open_folder(link.path))
+}
+```
+
+- `file_type` takes extensions without the dot and matches existing local files
+  by bare name (`ls` output), path, `path:line:column` or local `file://` URL.
+  Files without an extension cannot be registered.
+- Registering a scheme, type or `directory` twice, in one addon or two, fails
+  startup.
+- Openers run on their own thread and may block. A program chose the text:
+  never execute a target.
 
 ## Native routes
 

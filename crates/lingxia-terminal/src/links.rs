@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::osc::local_file_url_path;
 use crate::places::Place;
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -208,6 +208,33 @@ impl LinkProbe {
 }
 
 impl TerminalLinkTarget {
+    /// What to show before a click: the text of a link may name something else. Characters that
+    /// draw nothing or reorder the rest are spelled out.
+    pub fn label(&self) -> String {
+        let text = match self {
+            Self::Url { url, .. } => url.clone(),
+            Self::File {
+                path, line, column, ..
+            } => {
+                let mut text = path.display().to_string();
+                for number in [line, column].into_iter().flatten() {
+                    text.push_str(&format!(":{number}"));
+                }
+                text
+            }
+            Self::Directory { path } => path.display().to_string(),
+        };
+        let mut label = String::with_capacity(text.len());
+        for ch in text.chars() {
+            if ch.is_control() || is_invisible(ch) {
+                label.extend(ch.escape_unicode());
+            } else {
+                label.push(ch);
+            }
+        }
+        label
+    }
+
     fn path(&self) -> Option<&Path> {
         match self {
             Self::Url { .. } => None,
@@ -263,6 +290,19 @@ fn is_device_name(name: &str) -> bool {
             .is_some_and(|rest| rest.chars().count() == 1 && rest != "0")
     });
     numbered || ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str())
+}
+
+/// Zero-width characters and those that set the direction of the text around them.
+fn is_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00ad}'
+            | '\u{061c}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{feff}'
+    )
 }
 
 fn is_separator(ch: char) -> bool {
@@ -646,6 +686,30 @@ mod tests {
             declared: None,
             places: places.to_vec(),
         }
+    }
+
+    #[test]
+    fn a_label_cannot_hide_where_a_link_goes() {
+        let label = |url: &str| {
+            TerminalLinkTarget::Url {
+                scheme: "https".to_string(),
+                url: url.to_string(),
+            }
+            .label()
+        };
+        assert_eq!(label("https://例え.jp/a%20b"), "https://例え.jp/a%20b");
+        assert_eq!(
+            label("https://a/\u{202e}cod.exe"),
+            "https://a/\\u{202e}cod.exe"
+        );
+        assert_eq!(label("https://a\u{200b}b"), "https://a\\u{200b}b");
+        let file = TerminalLinkTarget::File {
+            path: "/src/说明.md".into(),
+            extension: Some("md".to_string()),
+            line: Some(12),
+            column: Some(3),
+        };
+        assert_eq!(file.label(), "/src/说明.md:12:3");
     }
 
     fn url(text: &str, at: &str) -> Option<String> {

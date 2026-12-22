@@ -50,6 +50,10 @@ flowchart LR
     drop history by itself: `trim_history` enforces the limit within `HISTORY_SLACK`.
   - On Windows only drive paths are touched. A UNC path from terminal output would sign in to the
     server it names.
+  - The host decides what is a link: `lingxia::terminal::Links`, sealed at bootstrap. The macOS and
+    Windows surfaces show and open only what `is_link` accepts and have no default of their own.
+    They look only while Cmd/Ctrl is held, show the target's `label()` before the click, and look
+    again when the text under a resting pointer changes.
 - **Process inspection & title polling**:
   - Unix inspects foreground process group and cwd via OS process APIs; Windows reads the child
     PEB `CurrentDirectory` via `NtQueryInformationProcess` + `ReadProcessMemory` (assuming matching
