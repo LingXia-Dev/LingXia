@@ -11,6 +11,9 @@ import { createHash } from 'node:crypto';
 const [cliArg, modernArg] = process.argv.slice(2);
 assert(cliArg, 'Expected the CLI path');
 const cli = path.resolve(cliArg);
+// The CLI's own line, which it always builds for.
+const minRuntime = /\d+\.\d+\.\d+/.exec(spawnSync(cli, ['--version'], { encoding: 'utf8' }).stdout ?? '')?.[0];
+assert(minRuntime, 'The CLI reports no version');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxia-view-build-'));
 const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}` };
 function tooling(name, supplied, dependencies) {
@@ -32,7 +35,7 @@ function fixture(name, tooling, config) {
   fs.mkdirSync(path.join(dir, 'pages/home'), { recursive: true });
   fs.symlinkSync(tooling, path.join(dir, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', lingxia: { framework: 'html' } }));
-  fs.writeFileSync(path.join(dir, 'lxapp.json'), JSON.stringify({ appId: name, appName: name, version: '1.0.0', minRuntime: '0.32.0', logic: false }));
+  fs.writeFileSync(path.join(dir, 'lxapp.json'), JSON.stringify({ appId: name, appName: name, version: '1.0.0', minRuntime, logic: false }));
   fs.writeFileSync(path.join(dir, 'pages/home/index.html'), '<!doctype html><html><head><link rel="stylesheet" href="./index.css"></head><body><div id="result"></div><script type="module" src="./entry.js"></script></body></html>');
   fs.writeFileSync(path.join(dir, 'pages/home/index.css'), '#result{color:#135723}');
   fs.writeFileSync(path.join(dir, 'pages/home/entry.js'), `window.runFixture = async function (value) { value ||= 3; const lazy = await import('./lazy.js'); document.querySelector('#result').textContent = (value?.name ?? lazy.default); }; window.runFixture();`);
