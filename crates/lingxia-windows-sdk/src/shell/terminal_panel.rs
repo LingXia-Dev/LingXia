@@ -1195,13 +1195,17 @@ fn create_panel_session(panel_id: &str, inherit_from: Option<u64>) -> u64 {
 /// changes arrive through the settings API and bump the shared generation.
 #[cfg(feature = "terminal-runtime")]
 pub(super) fn ensure_configuration_loaded() {
-    use std::sync::OnceLock;
-    static LOADED: OnceLock<()> = OnceLock::new();
-    if LOADED.set(()).is_err() {
+    // Held across the load: a second session must not spawn before the ConPTY runtime is
+    // selected. Not latched until the app's data directory exists.
+    static LOADED: Mutex<bool> = Mutex::new(false);
+    let mut loaded = LOADED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *loaded {
         return;
     }
     lingxia::terminal::set_installed_fonts(crate::terminal_fonts::installed_fonts());
-    let _ = lingxia::terminal::load_for_app(system_prefers_dark());
+    *loaded = lingxia::terminal::load_for_app(system_prefers_dark()).is_some();
 }
 
 /// The product's light/dark scheme, as the shell chrome already reads it.
