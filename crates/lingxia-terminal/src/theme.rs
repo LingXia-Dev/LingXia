@@ -144,7 +144,8 @@ impl TerminalTheme {
     }
 
     /// Selection colors as `(background, foreground)`, falling back to
-    /// the scheme's inverted defaults.
+    /// the scheme's inverted defaults. A scheme with only a background means its text to stay
+    /// readable on it.
     pub fn selection_rgb(&self) -> Result<([u8; 3], [u8; 3]), TerminalThemeError> {
         let background = match self.selection_background.as_deref() {
             Some(value) => parse_field("selectionBackground", value)?,
@@ -152,6 +153,9 @@ impl TerminalTheme {
         };
         let foreground = match self.selection_foreground.as_deref() {
             Some(value) => parse_field("selectionForeground", value)?,
+            None if self.selection_background.is_some() => {
+                parse_field("foreground", &self.foreground)?
+            }
             None => parse_field("background", &self.background)?,
         };
         Ok((background, foreground))
@@ -210,7 +214,9 @@ mod tests {
         // The 16 base colors expand into the xterm cube and gray ramp.
         assert_eq!(colors.palette[196], [0xff, 0x00, 0x00]);
         assert_eq!(theme.cursor_rgb().unwrap(), [0xff, 0xff, 0xff]);
-        assert_eq!(theme.selection_rgb().unwrap().0, [0x47, 0x4b, 0x52]);
+        let (background, foreground) = theme.selection_rgb().unwrap();
+        assert_eq!(background, [0x47, 0x4b, 0x52]);
+        assert_eq!(foreground, [0xdc, 0xdf, 0xe4], "the scheme's text color");
     }
 
     #[test]
