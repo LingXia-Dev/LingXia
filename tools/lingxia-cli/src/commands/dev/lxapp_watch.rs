@@ -1292,8 +1292,9 @@ fn reload_one(
         }
         Ok(RestartOutcome::Failed(message)) => {
             eprintln!(
-                "  {} rebuilt {app_id}, restart failed: {message}",
-                "✗".red()
+                "  {} rebuilt {app_id}, restart failed: {message}; {}",
+                "✗".red(),
+                super::server::RELOAD_OWED
             );
         }
         Err(err) if err.is::<super::server::AppInBackground>() => {

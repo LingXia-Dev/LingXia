@@ -25,8 +25,7 @@ enum PortForwardCleanup {
 impl DevPortForward {
     /// The app dials `ports.device` on the phone; the rule carries it to `ports.host` here.
     pub(super) fn android(device: Option<&str>, ports: Ports) -> Result<Self> {
-        let _ = run_adb_reverse_remove(device, ports.device);
-        run_adb_reverse(device, ports)?;
+        add_android_rule(ports, |args| run_adb(device, args))?;
         println!(
             "  {} adb reverse tcp:{} -> tcp:{}",
             "✓".green(),
@@ -63,7 +62,7 @@ impl Drop for DevPortForward {
     fn drop(&mut self) {
         match self.cleanup.take() {
             Some(PortForwardCleanup::Android { device, ports }) => {
-                let _ = run_adb_reverse_remove(device.as_deref(), ports.device);
+                let _ = remove_android_rule(ports, |args| run_adb(device.as_deref(), args));
             }
             Some(PortForwardCleanup::Harmony { device, ports }) => {
                 let _ = run_hdc_reverse_remove(device.as_deref(), ports);
@@ -73,34 +72,47 @@ impl Drop for DevPortForward {
     }
 }
 
-fn adb_command(device: Option<&str>) -> Command {
+/// Point the device port here, whichever session held it.
+fn add_android_rule(ports: Ports, adb: impl Fn(&[&str]) -> Result<String>) -> Result<()> {
+    let device = format!("tcp:{}", ports.device);
+    let _ = adb(&["reverse", "--remove", &device]);
+    adb(&["reverse", &device, &format!("tcp:{}", ports.host)])?;
+    Ok(())
+}
+
+/// Every session of one app shares its device port: a rule a newer session has since taken
+/// over stays, or that session's app would reach nothing it dials next.
+fn remove_android_rule(ports: Ports, adb: impl Fn(&[&str]) -> Result<String>) -> Result<()> {
+    let (device, host) = (
+        format!("tcp:{}", ports.device),
+        format!("tcp:{}", ports.host),
+    );
+    let ours = adb(&["reverse", "--list"])?.lines().any(|line| {
+        let mut ports = line
+            .split_whitespace()
+            .filter(|word| word.starts_with("tcp:"));
+        ports.next() == Some(device.as_str()) && ports.next() == Some(host.as_str())
+    });
+    if ours {
+        adb(&["reverse", "--remove", &device])?;
+    }
+    Ok(())
+}
+
+/// Bounded: a removal runs on the way out, where a wedged adb must not hold the session.
+fn run_adb(device: Option<&str>, args: &[&str]) -> Result<String> {
     let mut command = Command::new("adb");
     if let Some(device) = device {
         command.arg("-s").arg(device);
     }
-    command
-}
-
-fn run_adb_reverse(device: Option<&str>, ports: Ports) -> Result<()> {
-    let output = adb_command(device)
-        .args([
-            "reverse",
-            &format!("tcp:{}", ports.device),
-            &format!("tcp:{}", ports.host),
-        ])
-        .output()
-        .context("Failed to execute adb reverse")?;
-    ensure_command_success(output, "adb reverse")
-}
-
-/// Bounded: it runs on the way out, where a wedged adb must not hold the session.
-fn run_adb_reverse_remove(device: Option<&str>, port: u16) -> Result<()> {
     let output = crate::platform::android::dialog_operator::output_within(
-        adb_command(device).args(["reverse", "--remove", &format!("tcp:{port}")]),
+        command.args(args),
         super::operator::android::STOP_WITHIN,
     )
-    .context("Failed to execute adb reverse --remove")?;
-    ensure_command_success(output, "adb reverse --remove")
+    .with_context(|| format!("Failed to execute adb {}", args.join(" ")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    ensure_command_success(output, "adb reverse")?;
+    Ok(stdout)
 }
 
 fn hdc_command(device: Option<&str>) -> Command {
@@ -163,6 +175,63 @@ fn run_hdc_reverse_remove(device: Option<&str>, ports: Ports) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::{Ports, add_android_rule, remove_android_rule};
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    /// A phone's reverse table behind the `adb reverse` commands a session runs.
+    #[derive(Default)]
+    struct Phone(RefCell<BTreeMap<String, String>>);
+
+    impl Phone {
+        fn adb(&self, args: &[&str]) -> anyhow::Result<String> {
+            let mut rules = self.0.borrow_mut();
+            match args {
+                ["reverse", "--list"] => {
+                    return Ok(rules
+                        .iter()
+                        .map(|(device, host)| format!("UsbFfs {device} {host}\n"))
+                        .collect());
+                }
+                ["reverse", "--remove", device] => {
+                    rules
+                        .remove(*device)
+                        .ok_or_else(|| anyhow::anyhow!("listener '{device}' not found"))?;
+                }
+                ["reverse", device, host] => {
+                    rules.insert(device.to_string(), host.to_string());
+                }
+                _ => anyhow::bail!("unexpected adb {args:?}"),
+            }
+            Ok(String::new())
+        }
+    }
+
+    #[test]
+    fn a_stopping_android_session_leaves_the_rule_a_newer_one_took_over() {
+        let phone = Phone::default();
+        let old = Ports {
+            device: 39955,
+            host: 50001,
+        };
+        let new = Ports {
+            device: 39955,
+            host: 50002,
+        };
+        add_android_rule(old, |args| phone.adb(args)).unwrap();
+        add_android_rule(new, |args| phone.adb(args)).unwrap();
+
+        remove_android_rule(old, |args| phone.adb(args)).unwrap();
+        assert_eq!(
+            phone.0.borrow().get("tcp:39955").map(String::as_str),
+            Some("tcp:50002"),
+            "the newer session's app still reaches it"
+        );
+
+        remove_android_rule(new, |args| phone.adb(args)).unwrap();
+        assert!(phone.0.borrow().is_empty(), "its own rule goes with it");
+    }
+
     #[test]
     fn stale_reverse_rules_on_a_device_port_are_found_whatever_their_host_port() {
         let listing = "4ABV    tcp:39189 tcp:39453    [Reverse]\n\

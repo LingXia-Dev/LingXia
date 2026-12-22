@@ -1890,10 +1890,10 @@ impl DevServerState {
         // What the runtime did not restart, a reconnect restarts.
         let mut stale = self.lock_stale();
         match &outcome {
-            Ok(RestartOutcome::Restarted | RestartOutcome::NotOpen | RestartOutcome::Failed(_)) => {
+            Ok(RestartOutcome::Restarted | RestartOutcome::NotOpen) => {
                 stale.remove(appid);
             }
-            Ok(RestartOutcome::NotConnected) | Err(_) => {
+            Ok(RestartOutcome::NotConnected | RestartOutcome::Failed(_)) | Err(_) => {
                 stale.insert(appid.to_string());
             }
             Ok(RestartOutcome::Deferred) => {}
@@ -2177,9 +2177,9 @@ impl DevServerState {
                 Ok(RestartOutcome::NotOpen) => {
                     self.lock_stale().remove(&app_id);
                 }
+                // Still owed: it may run the bundle it had, so the next connect tries again.
                 Ok(RestartOutcome::Failed(message)) => {
-                    self.lock_stale().remove(&app_id);
-                    eprintln!("  ✗ reload {app_id} failed: {message}");
+                    eprintln!("  ✗ reload {app_id} failed: {message}; {RELOAD_OWED}");
                 }
                 Ok(RestartOutcome::NotConnected | RestartOutcome::Deferred) | Err(_) => {}
             }
@@ -2344,11 +2344,16 @@ fn handle_watch_request(
     }
 }
 
+/// What a failed reload leaves behind, for the developer.
+pub(crate) const RELOAD_OWED: &str =
+    "the app may still run its old bundle (retried when it reconnects or a test run ends)";
+
 /// What [`DevServerState::restart_lxapp`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RestartOutcome {
     Restarted,
-    /// The runtime answered with an error; retrying would get the same one.
+    /// The runtime answered with an error: its bundle download failed, or the app did not
+    /// come back.
     Failed(String),
     /// The app does not have it open; the build loads on its next open.
     NotOpen,
@@ -5793,6 +5798,20 @@ mod tests {
     fn restarting_runtime(
         state: &Arc<DevServerState>,
     ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
+        answering_runtime(state, None)
+    }
+
+    /// One whose bundle download fails.
+    fn refusing_runtime(
+        state: &Arc<DevServerState>,
+    ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
+        answering_runtime(state, Some("Connection refused"))
+    }
+
+    fn answering_runtime(
+        state: &Arc<DevServerState>,
+        refusal: Option<&'static str>,
+    ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
         let (tx, rx) = mpsc::channel::<DevSessionMessage>();
         let (seen_tx, seen) = mpsc::channel();
         let state = state.clone();
@@ -5804,13 +5823,12 @@ mod tests {
                     .to_owned();
                 let _ = seen_tx.send(format!("{} {appid}", request.method));
                 if let Some(pending) = state.take_pending_result(&request.id) {
-                    let _ = pending.send(DevSessionMessage::Response(
-                        lingxia_control_protocol::ControlResponse {
-                            id: request.id,
-                            result: Some(serde_json::json!({})),
-                            error: None,
-                        },
-                    ));
+                    let _ = pending.send(match refusal {
+                        Some(message) => {
+                            DevSessionMessage::error(request.id, "restart_failed", message)
+                        }
+                        None => DevSessionMessage::success(request.id, Some(serde_json::json!({}))),
+                    });
                 }
             }
         });
@@ -5841,6 +5859,31 @@ mod tests {
         build(&state, "demo", &[("pages/index.js", "rebuilt")]);
         assert!(state.reload_rebuilt("demo").is_none());
         assert!(seen.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_reload_the_app_failed_is_still_owed() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+
+        let (seen, tx) = refusing_runtime(&state);
+        state.claim_runtime_sender(tx);
+        assert!(matches!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Failed(_)
+        ));
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+        // A failed catch-up owes it too.
+        state.catch_up_current();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.catch_up_current();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+        assert!(state.lock_stale().is_empty(), "the reload landed");
     }
 
     #[test]
