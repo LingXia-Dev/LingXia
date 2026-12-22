@@ -1801,7 +1801,10 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
     let mut last_visual = lingxia_terminal_config::runtime::visual_generation();
     let mut pending_automation = None;
     #[cfg(feature = "shell-chrome")]
-    let mut pending_resize: HashMap<u64, (u16, u16)> = HashMap::new();
+    let mut pending_resize: HashMap<u64, super::terminal_grid::SessionGridSize> = HashMap::new();
+    // A cell-size change alone leaves the grid as it was, so what was sent is remembered.
+    #[cfg(feature = "shell-chrome")]
+    let mut applied_size: HashMap<u64, super::terminal_grid::SessionGridSize> = HashMap::new();
     loop {
         if stop.load(Ordering::Acquire) || !terminal_panel_poll_is_current(panel_key, stop) {
             break;
@@ -1896,16 +1899,24 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
                 if switched {
                     pending_resize.remove(&session_id);
                 }
-                let desired = super::terminal_grid::desired_session_grid_size(session_id)
-                    .filter(|&size| Some(size) != grid_size);
+                let desired =
+                    super::terminal_grid::desired_session_grid_size(session_id).filter(|size| {
+                        Some((size.cols, size.rows)) != grid_size
+                            || applied_size.get(&session_id) != Some(size)
+                    });
                 // Resize the PTY only once the desired grid held for two
                 // consecutive ticks, so divider/grow drags don't cause
                 // resize storms (converges within two ticks).
                 match desired {
-                    Some((cols, rows))
-                        if pending_resize.get(&session_id) == Some(&(cols, rows)) =>
-                    {
-                        lingxia_terminal::terminal_resize(session_id, cols, rows);
+                    Some(target) if pending_resize.get(&session_id) == Some(&target) => {
+                        lingxia_terminal::terminal_resize_pixels(
+                            session_id,
+                            target.cols,
+                            target.rows,
+                            target.cell_width,
+                            target.cell_height,
+                        );
+                        applied_size.insert(session_id, target);
                         pending_resize.remove(&session_id);
                     }
                     Some(target) => {

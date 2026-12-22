@@ -793,12 +793,28 @@ pub fn begin_tab_rename(
     )
 }
 
-/// Grid size `(cols, rows)` that fits one pane session's painted rect, or
-/// `None` before that pane was first painted.
-pub fn desired_session_grid_size(session_id: u64) -> Option<(u16, u16)> {
+/// The PTY size a painted pane asks for: its grid, and the cell applications that draw
+/// images measure themselves by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionGridSize {
+    pub cols: u16,
+    pub rows: u16,
+    pub cell_width: u16,
+    pub cell_height: u16,
+}
+
+/// The size that fits one pane session's painted rect, or `None` before that
+/// pane was first painted.
+pub fn desired_session_grid_size(session_id: u64) -> Option<SessionGridSize> {
     let grids = session_grids();
     let geometry = grids.get(&session_id)?.geometry?;
-    grid_size_from_geometry(geometry)
+    let (cols, rows) = grid_size_from_geometry(geometry)?;
+    Some(SessionGridSize {
+        cols,
+        rows,
+        cell_width: u16::try_from(geometry.cell_width).unwrap_or(u16::MAX),
+        cell_height: u16::try_from(geometry.line_height).unwrap_or(u16::MAX),
+    })
 }
 
 /// Grid size `(cols, rows)` for the whole panel body (a sensible default
