@@ -28,6 +28,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
+use crate::links::{LinkProbe, ProbeChar};
 use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
 use crate::places::{Foreground, Place, PlaceLog};
 use crate::search::SearchRow;
@@ -1001,46 +1002,100 @@ impl VtScreen {
         }
     }
 
-    /// Text of the live screen rows only (the tail of [`Self::grid_text`]).
-    pub fn screen_text(&self) -> Vec<SearchRow> {
-        let rows = self.grid_text();
-        let screen_lines = self.inner.lock().term.grid().screen_lines();
-        let skip = rows.len().saturating_sub(screen_lines);
-        rows.into_iter().skip(skip).collect()
-    }
+    /// The text around a cell, for finding a link there. `line` is absolute, wherever the viewport
+    /// is.
+    pub fn link_probe(&self, line: i64, col: u16) -> Option<LinkProbe> {
+        /// Rows followed either way: one line of a minified file can fill the scrollback.
+        const MAX_ROWS: i64 = 32;
 
-    /// OSC 8 hyperlink ranges on the live screen: (absolute line,
-    /// start column, end column exclusive, URI).
-    pub fn screen_hyperlinks(&self) -> Vec<(i64, u16, u16, String)> {
         let inner = self.inner.lock();
         let grid = inner.term.grid();
         let history = grid.history_size() as i64;
-        let screen_lines = grid.screen_lines() as i64;
-        let mut links = Vec::new();
-        for offset in 0..screen_lines {
-            let row = &grid[Line(offset as i32)];
-            let mut active: Option<(u16, String)> = None;
-            for col in 0..row.len() {
-                let cell = &row[Column(col)];
-                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+        let total_lines = history + grid.screen_lines() as i64;
+        if !(0..total_lines).contains(&line) || usize::from(col) >= grid.columns() {
+            return None;
+        }
+        let row_at = |line: i64| &grid[Line((line - history) as i32)];
+        let wraps = |line: i64| {
+            row_at(line)
+                .last()
+                .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
+        };
+        let mut first = line;
+        while first > 0 && line - first < MAX_ROWS && wraps(first - 1) {
+            first -= 1;
+        }
+        let mut last = line;
+        while last + 1 < total_lines && last - line < MAX_ROWS && wraps(last) {
+            last += 1;
+        }
+
+        let link = row_at(line)[Column(usize::from(col))].hyperlink();
+        let mut text: Vec<ProbeChar> = Vec::new();
+        let mut linked: Vec<bool> = Vec::new();
+        let mut at = None;
+        for row_line in first..=last {
+            let row = row_at(row_line);
+            let mut occupied = text.len();
+            for index in 0..row.len() {
+                let cell = &row[Column(index)];
+                if cell
+                    .flags
+                    .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+                {
                     continue;
                 }
-                let uri = cell.hyperlink().map(|link| link.uri().to_owned());
-                match (&active, uri) {
-                    (Some((_, active_uri)), Some(uri)) if uri == *active_uri => {}
-                    (Some(_), uri) => {
-                        let (start, active_uri) = active.take().expect("matched Some");
-                        links.push((history + offset, start, col as u16, active_uri));
-                        active = uri.map(|uri| (col as u16, uri));
-                    }
-                    (None, uri) => active = uri.map(|uri| (col as u16, uri)),
+                let width = if cell.flags.contains(Flags::WIDE_CHAR) {
+                    2
+                } else {
+                    1
+                };
+                let start = index as u16;
+                if row_line == line && (start..start + u16::from(width)).contains(&col) {
+                    at = Some(text.len());
+                }
+                let in_link = link.is_some() && cell.hyperlink() == link;
+                for ch in
+                    std::iter::once(cell.c).chain(cell.zerowidth().into_iter().flatten().copied())
+                {
+                    text.push(ProbeChar {
+                        ch,
+                        line: row_line,
+                        col: start,
+                        width,
+                    });
+                    linked.push(in_link);
+                }
+                if cell.c != ' ' || in_link {
+                    occupied = text.len();
                 }
             }
-            if let Some((start, uri)) = active {
-                links.push((history + offset, start, row.len() as u16, uri));
+            if row_line == last {
+                text.truncate(occupied);
+                linked.truncate(occupied);
             }
         }
-        links
+        let at = at.filter(|&at| at < text.len())?;
+        let declared = link.map(|link| {
+            let before = linked[..at]
+                .iter()
+                .rev()
+                .take_while(|linked| **linked)
+                .count();
+            let after = linked[at..].iter().take_while(|linked| **linked).count();
+            (link.uri().to_owned(), at - before..at + after)
+        });
+        let places = if inner.term.mode().contains(TermMode::ALT_SCREEN) {
+            vec![inner.place.clone()]
+        } else {
+            inner.places.at(inner.evicted + line)
+        };
+        Some(LinkProbe {
+            text,
+            at,
+            declared,
+            places,
+        })
     }
 
     /// Copy the full scrollback + screen text for searching/export.
@@ -2942,11 +2997,40 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         assert_eq!(linked.len(), 9, "'link text' cells carry the URI");
         assert_eq!(linked[0].hyperlink.as_deref(), Some("https://example.com"));
 
-        let ranges = screen.screen_hyperlinks();
-        assert_eq!(ranges.len(), 1);
-        assert_eq!(ranges[0].0, 0, "screen row 0 as absolute line");
-        assert_eq!((ranges[0].1, ranges[0].2), (0, 9));
-        assert_eq!(ranges[0].3, "https://example.com");
+        let probe = screen.link_probe(0, 5).expect("a cell with text");
+        assert_eq!(
+            probe.declared,
+            Some(("https://example.com".to_string(), 0..9))
+        );
+        let probe = screen.link_probe(0, 12).expect("a cell with text");
+        assert_eq!(probe.declared, None);
+    }
+
+    #[test]
+    fn a_link_probe_joins_wrapped_rows_in_scrollback() {
+        let screen = VtScreen::new_with_options(10, 2, None, None, None);
+        screen.feed("中 https://example.com/long  \r\nnext\r\nlast".as_bytes());
+        // The URL runs over rows 0 to 2, two of them above the screen.
+        for (line, col) in [(0, 5), (1, 0), (2, 2)] {
+            let link = screen.link_probe(line, col).unwrap().resolve().unwrap();
+            assert_eq!(
+                link.target,
+                crate::TerminalLinkTarget::Url {
+                    scheme: "https".to_string(),
+                    url: "https://example.com/long".to_string(),
+                }
+            );
+            let spans: Vec<_> = link
+                .spans
+                .iter()
+                .map(|span| (span.line, span.start_col, span.end_col))
+                .collect();
+            assert_eq!(spans, [(0, 3, 10), (1, 0, 10), (2, 0, 7)]);
+        }
+        // Both halves of a wide character are that character; blanks past the text are nothing.
+        assert_eq!(screen.link_probe(0, 1).unwrap().at, 0);
+        assert!(screen.link_probe(3, 8).is_none());
+        assert!(screen.link_probe(9, 0).is_none());
     }
 
     #[test]

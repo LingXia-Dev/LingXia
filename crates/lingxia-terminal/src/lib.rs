@@ -34,8 +34,7 @@ pub use kitty::{
     TerminalImage, TerminalImagePlacement, TerminalImageSnapshot, UnicodePlaceholder,
     decode_unicode_placeholder, placeholder_diacritic_index,
 };
-pub use links::{DetectedLink, LinkSource as TerminalLinkSource};
-pub use osc::local_file_url_path;
+pub use links::{TerminalLink, TerminalLinkSpan, TerminalLinkTarget};
 pub use paste::{
     PasteRisk as TerminalPasteRisk, classify_paste, classify_paste_json, paste_payload,
 };
@@ -805,98 +804,79 @@ pub fn terminal_image_snapshot(id: u64, since_generation: u64) -> String {
         .unwrap_or_else(|_| "{}".to_string())
 }
 
-/// A clickable link on the live screen: explicit OSC 8 hyperlinks and
-/// heuristic URL/path detections with cwd-resolved targets.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalLink {
-    /// Absolute line (oldest scrollback line = 0).
-    pub line: i64,
-    pub start_col: u16,
-    /// Exclusive end cell column.
-    pub end_col: u16,
-    /// URL verbatim or the cwd-resolved normalized path.
-    pub target: String,
-    pub source: TerminalLinkSource,
-    /// `:line[:column]` suffix parsed from a path target, when present.
-    pub target_line: Option<u32>,
-    pub target_column: Option<u32>,
-}
-
-/// Links visible on the session's live screen as JSON.
-pub fn terminal_links(id: u64) -> String {
-    terminal_links_data(id)
-        .map(|links| serde_json::to_string(&links).unwrap_or_else(|_| "[]".to_string()))
-        .unwrap_or_else(|| "[]".to_string())
-}
-
-/// Structured variant of [`terminal_links`].
+/// The link in a cell, if any. `line` is absolute (oldest scrollback line = 0).
 ///
-/// Heuristic path targets resolve against the OSC 7-reported cwd,
-/// falling back to the foreground process directory. OSC 8 ranges are
-/// authoritative: heuristic matches overlapping them are dropped.
-pub fn terminal_links_data(id: u64) -> Option<Vec<TerminalLink>> {
-    let session = session(id)?;
-    let mut session = session.lock().ok()?;
-    let bytes = session.drain_bytes();
-    if !bytes.is_empty() {
-        session.vt.feed(&bytes);
-    }
-    let cwd = session
-        .vt
-        .cwd()
-        .or_else(|| session.foreground_process_pid().and_then(process_cwd))
-        .or_else(|| session.title_state.shell_pid.and_then(process_cwd));
+/// Reads the filesystem, which can block for long: never call this from a UI thread, but
+/// [`terminal_find_link`].
+pub fn terminal_link_at(id: u64, line: i64, col: u16) -> Option<TerminalLink> {
+    let probe = {
+        let session = session(id)?;
+        let mut session = session.lock().ok()?;
+        session.note_foreground();
+        session.vt.link_probe(line, col)?
+    };
+    probe.resolve()
+}
 
-    let mut result: Vec<TerminalLink> = Vec::new();
-    for row in session.vt.screen_text() {
-        for detected in links::detect_links(&row.text, cwd.as_deref()) {
-            let start_col = row
-                .cells
-                .get(detected.start)
-                .map(|&(col, _)| col)
-                .unwrap_or(0);
-            let end_col = if detected.end > detected.start {
-                row.cells
-                    .get(detected.end - 1)
-                    .map(|&(col, width)| col.saturating_add(u16::from(width)))
-                    .unwrap_or(start_col)
-            } else {
-                start_col
-            };
-            result.push(TerminalLink {
-                line: row.line,
-                start_col,
-                end_col,
-                target: detected.target,
-                source: TerminalLinkSource::Heuristic,
-                target_line: detected.line,
-                target_column: detected.column,
-            });
+/// Receives the answer of [`terminal_find_link`], on a thread of its own.
+pub type TerminalLinkCallback = Box<dyn FnOnce(Option<TerminalLink>) + Send>;
+
+struct LinkRequest {
+    line: i64,
+    col: u16,
+    done: TerminalLinkCallback,
+}
+
+/// [`terminal_link_at`] without waiting, for a pointer that moves on.
+///
+/// A session looks for one link at a time. Asking again meanwhile replaces a request that has not
+/// started, whose `done` is then dropped without being called.
+pub fn terminal_find_link(id: u64, line: i64, col: u16, done: TerminalLinkCallback) {
+    /// Sessions with a search running, and what to look for next.
+    static SEARCHES: LazyLock<Mutex<HashMap<u64, Option<LinkRequest>>>> =
+        LazyLock::new(Mutex::default);
+    let searches = || {
+        SEARCHES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+
+    let request = LinkRequest { line, col, done };
+    let replaced = match searches().entry(id) {
+        std::collections::hash_map::Entry::Occupied(mut running) => {
+            Some(running.get_mut().replace(request))
         }
+        std::collections::hash_map::Entry::Vacant(idle) => {
+            idle.insert(Some(request));
+            None
+        }
+    };
+    if replaced.is_some() {
+        return;
     }
-
-    let mut osc8_ranges: Vec<(i64, u16, u16)> = Vec::new();
-    for (line, start_col, end_col, uri) in session.vt.screen_hyperlinks() {
-        osc8_ranges.push((line, start_col, end_col));
-        result.push(TerminalLink {
-            line,
-            start_col,
-            end_col,
-            target: uri,
-            source: TerminalLinkSource::Osc8,
-            target_line: None,
-            target_column: None,
+    let spawned = thread::Builder::new()
+        .name("lingxia-terminal-link".to_string())
+        .spawn(move || {
+            loop {
+                let next = {
+                    let mut searches = searches();
+                    let next = searches.get_mut(&id).and_then(Option::take);
+                    if next.is_none() {
+                        searches.remove(&id);
+                    }
+                    next
+                };
+                let Some(LinkRequest { line, col, done }) = next else {
+                    break;
+                };
+                done(terminal_link_at(id, line, col));
+            }
         });
+    if let Err(error) = spawned {
+        log::warn!("could not look for a link: {error}");
+        let abandoned = searches().remove(&id);
+        drop(abandoned);
     }
-    result.retain(|link| {
-        link.source == TerminalLinkSource::Osc8
-            || !osc8_ranges.iter().any(|&(line, start, end)| {
-                line == link.line && start < link.end_col && link.start_col < end
-            })
-    });
-    result.sort_by_key(|link| (link.line, link.start_col));
-    Some(result)
 }
 
 /// Export the session's restorable state: cwd, title, a host-supplied
@@ -3189,45 +3169,83 @@ mod tests {
         ));
     }
 
+    /// The answer for the first cell showing `text`, once the session shows it.
+    #[cfg(unix)]
+    fn link_on(id: u64, text: &str) -> Option<TerminalLink> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let _ = terminal_title_state_data(id);
+            let rows = session(id)?.lock().ok()?.vt.grid_text();
+            let cell = rows.iter().find_map(|row| {
+                let byte = row.text.find(text)?;
+                let index = row.text[..byte].chars().count();
+                Some((row.line, row.cells[index].0))
+            });
+            if let Some((line, col)) = cell {
+                let (tx, rx) = mpsc::channel();
+                terminal_find_link(
+                    id,
+                    line,
+                    col,
+                    Box::new(move |link| {
+                        let _ = tx.send(link);
+                    }),
+                );
+                return rx.recv_timeout(Duration::from_secs(5)).expect("an answer");
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("{text} never appeared");
+    }
+
     #[test]
     #[cfg(unix)]
-    fn session_links_detect_urls_and_resolve_paths() {
-        let cwd = std::env::temp_dir().canonicalize().unwrap();
+    fn session_links_follow_the_directory_of_their_output() {
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("lx-session-links-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("README.md"), "").unwrap();
+        std::fs::write(root.join("sub/inner.md"), "").unwrap();
         let id = terminal_create_with_spec(
             80,
             24,
             TerminalSessionSpec {
-                cwd: Some(cwd.clone()),
+                cwd: Some(root.clone()),
                 program: Some("/bin/sh".to_string()),
                 args: Some(vec![
                     "-c".to_string(),
-                    "echo 'see https://example.com/docs'; echo 'edit src/main.rs:3'; sleep 30"
+                    "report() { printf '\\033]7;file://localhost%s\\a' \"$PWD\"; }; \
+                     report; ls; cd sub; report; ls; echo https://example.com/docs; sleep 30"
                         .to_string(),
                 ]),
                 ..TerminalSessionSpec::default()
             },
         );
         assert_ne!(id, 0);
-
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut found = Vec::new();
-        while Instant::now() < deadline {
-            found = terminal_links_data(id).unwrap_or_default();
-            if found.len() >= 2 {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        // The last line first: by then the shell has moved on.
+        let url = link_on(id, "https://");
+        let outer = link_on(id, "README.md");
+        let inner = link_on(id, "inner.md");
         terminal_close(id);
+        let _ = std::fs::remove_dir_all(&root);
 
-        let url = found
-            .iter()
-            .find(|link| link.target == "https://example.com/docs");
-        assert!(url.is_some(), "url detected: {found:?}");
-        let path = found.iter().find(|link| link.target_line == Some(3));
-        let path = path.expect("path with line suffix detected");
-        let expected = cwd.join("src/main.rs");
-        assert_eq!(path.target, expected.to_string_lossy());
+        let file = |path: &str| TerminalLinkTarget::File {
+            path: root.join(path),
+            extension: Some("md".to_string()),
+            line: None,
+            column: None,
+        };
+        assert_eq!(outer.map(|link| link.target), Some(file("README.md")));
+        assert_eq!(inner.map(|link| link.target), Some(file("sub/inner.md")));
+        assert_eq!(
+            url.map(|link| link.target),
+            Some(TerminalLinkTarget::Url {
+                scheme: "https".to_string(),
+                url: "https://example.com/docs".to_string(),
+            })
+        );
     }
 
     #[test]

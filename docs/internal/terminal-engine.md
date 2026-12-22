@@ -40,6 +40,16 @@ flowchart LR
     processes.
 - **Shell integration**: injected only when the caller supplies no explicit shell args; scripts
   are staged in a per-process temp directory and never mutate user rc files.
+- **Links**: the engine finds the link in a cell and says what it is (`Url` by scheme, `File` by
+  extension, `Directory`); what opens it is not its business. `terminal_find_link` reads the
+  filesystem on its own thread: never resolve one on a UI thread or under the session lock.
+  - A bare name counts only if it exists in the directory its row was printed from. `PlaceLog`
+    keeps that per row, from OSC 7 or else the shell process's directory. A row that may belong to
+    two directories links only a name one of them has; rows from a remote shell link no paths.
+  - Rows are numbered from the session's start (`evicted` + grid line), so the emulator must not
+    drop history by itself: `trim_history` enforces the limit within `HISTORY_SLACK`.
+  - On Windows only drive paths are touched. A UNC path from terminal output would sign in to the
+    server it names.
 - **Process inspection & title polling**:
   - Unix inspects foreground process group and cwd via OS process APIs; Windows reads the child
     PEB `CurrentDirectory` via `NtQueryInformationProcess` + `ReadProcessMemory` (assuming matching
