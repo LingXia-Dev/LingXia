@@ -50,7 +50,7 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   DRY_RUN=1
 fi
 
-ALL_TARGETS=("logic" "view" "test" "webview")
+ALL_TARGETS=("logic" "test" "view" "webview")
 
 case "$PACKAGE_SET" in
   webview) targets=("webview") ;;
@@ -247,12 +247,13 @@ NODE
 verify_package_inventory
 verify_workflow_inventory
 
+if [[ "$PACKAGE_SET" == "all" ]]; then
+  verify_publish_order
+fi
+
 if [[ "$VERIFY_ONLY" -eq 1 ]]; then
   echo "npm release inventory is in sync"
   exit 0
-fi
-if [[ "$PACKAGE_SET" == "all" ]]; then
-  verify_publish_order
 fi
 
 # Install the packages/ workspace before building any member. Members carry no

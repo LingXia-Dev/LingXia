@@ -97,6 +97,7 @@ jobs:
             case "$tag" in
               lingxia-logic-v*) package="lingxia-logic"; version="${tag#lingxia-logic-v}" ;;
               lingxia-test-v*) package="lingxia-test"; version="${tag#lingxia-test-v}" ;;
+              lingxia-view-v*) package="lingxia-view"; version="${tag#lingxia-view-v}" ;;
               lingxia-webview-v*) package="lingxia-webview"; version="${tag#lingxia-webview-v}" ;;
               *) echo "Unknown tag format: $tag" >&2; exit 1 ;;
             esac
@@ -108,7 +109,7 @@ jobs:
               directory="packages"
               package_set="all"
               ;;
-            lingxia-logic|lingxia-test|lingxia-webview)
+            lingxia-logic|lingxia-test|lingxia-view|lingxia-webview)
               directory="packages/$package"
               package_set="${package#lingxia-}"
               ;;
