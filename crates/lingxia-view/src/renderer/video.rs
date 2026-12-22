@@ -188,6 +188,10 @@ fn tune_lead(url: &str, factor: f64) {
 /// The new quality starts this far before the playing one reaches it, covering its start-up.
 #[cfg(any(test, feature = "gpu"))]
 const SWITCH_START: f64 = 0.12;
+/// A page refreshing slower than [`SWITCH_START`] starts it one refresh ahead, up to this many
+/// seconds: with a narrower window the playing one steps over it each time.
+#[cfg(any(test, feature = "gpu"))]
+const SWITCH_START_MAX: f64 = 1.0;
 
 /// Opens the player for a source URL.
 pub type Opener = fn(&str) -> Result<Box<dyn Player>, String>;
@@ -1184,6 +1188,7 @@ fn start_switch(
         player: None,
         target: 0.0,
         started: false,
+        seen: None,
         settings: Settings::default(),
     });
     let sent = OPENER
@@ -1270,6 +1275,9 @@ struct Switch {
     target: f64,
     /// The next player was told to play.
     started: bool,
+    /// The refresh that last looked at it.
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+    seen: Option<Instant>,
     /// The sound and rate the next player has; it follows the playing one's.
     settings: Settings,
 }
@@ -2073,13 +2081,14 @@ enum Step {
 }
 
 #[cfg(any(test, feature = "gpu"))]
-fn step(now: &Status, target: f64, started: bool, looped: bool) -> Step {
+fn step(now: &Status, target: f64, started: bool, looped: bool, refresh: f64) -> Step {
+    let start = refresh.clamp(SWITCH_START, SWITCH_START_MAX);
     let ahead = until(now.current_time, target, now.duration, looped);
     if started {
         if ahead > 0.0 { Step::Wait } else { Step::Bind }
     } else if ahead < -0.05 {
         Step::Repark
-    } else if ahead > SWITCH_START * f64::from(now.playback_rate) {
+    } else if ahead > start * f64::from(now.playback_rate) {
         Step::Wait
     } else {
         Step::Start
@@ -2115,6 +2124,10 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
     let Some(next) = &mut switch.player else {
         return;
     };
+    let refresh = switch
+        .seen
+        .replace(Instant::now())
+        .map_or(0.0, |seen| seen.elapsed().as_secs_f64());
     let follow = Settings {
         muted: now.muted,
         rate: now.playback_rate,
@@ -2132,7 +2145,7 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
             return;
         }
     } else {
-        match step(&now, switch.target, switch.started, looped) {
+        match step(&now, switch.target, switch.started, looped, refresh) {
             Step::Wait => return,
             Step::Repark => {
                 // The playing one passed the parked position before it was ready: park further on.
@@ -4463,11 +4476,28 @@ mod switch_tests {
     #[test]
     fn a_looping_player_past_the_seam_reaches_its_parked_switch() {
         // Parked at 7.95 s of an 8 s loop, the playing one looped to 0.3 s: it passed the park.
-        assert_eq!(step(&playing(0.3), 7.95, false, true), Step::Repark);
-        assert_eq!(step(&playing(0.3), 7.95, true, true), Step::Bind);
+        assert_eq!(step(&playing(0.3), 7.95, false, true, 0.016), Step::Repark);
+        assert_eq!(step(&playing(0.3), 7.95, true, true, 0.016), Step::Bind);
         // Not looping, 0.3 s is still before 7.95 s.
-        assert_eq!(step(&playing(0.3), 7.95, true, false), Step::Wait);
-        assert_eq!(step(&playing(7.9), 7.95, false, true), Step::Start);
+        assert_eq!(step(&playing(0.3), 7.95, true, false, 0.016), Step::Wait);
+        assert_eq!(step(&playing(7.9), 7.95, false, true, 0.016), Step::Start);
+    }
+
+    #[test]
+    fn a_slow_page_reaches_its_parked_switch_wherever_its_refreshes_fall() {
+        for (refresh, phase) in (1..=9).flat_map(|r| (0..20).map(move |p| (r, p))) {
+            let refresh = f64::from(refresh) / 10.0;
+            let mut at = f64::from(phase) / 20.0 * refresh;
+            let reached = loop {
+                match step(&playing(at), 3.0, false, false, refresh) {
+                    Step::Wait => at += refresh,
+                    other => break other,
+                }
+            };
+            assert_eq!(reached, Step::Start, "a refresh each {refresh} s, at {at}");
+        }
+        // A quick page still starts it just before the position arrives.
+        assert_eq!(step(&playing(2.8), 3.0, false, false, 0.016), Step::Wait);
     }
 
     #[test]
