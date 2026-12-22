@@ -413,6 +413,11 @@ Control-app APIs ([Control app](./control-app.md)).
 
 ### Terminal and browser mains
 
+Text in a terminal is clickable only for the URL schemes, file types and
+directories the host registers in Rust
+([Terminal links](../native/development.md#terminal-links)); `lingxia new --main
+terminal` registers `https` and `http`.
+
 A terminal main is the default workspace; open or reuse a named one with
 `lx.control.terminal.open({ key: 'project-a', placement: 'main' })`. Equal
 keys reuse one workspace; `lx.control.workspace.get({ declared: 'terminal', key: 'project-a' })`

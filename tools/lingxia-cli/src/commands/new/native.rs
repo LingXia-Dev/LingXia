@@ -5,7 +5,7 @@ use super::ios;
 use super::locate_templates_dir;
 use super::macos;
 use super::template::process_template_dir;
-use super::types::{Platform, ProjectConfig};
+use super::types::{MainSurface, Platform, ProjectConfig};
 use super::windows;
 use crate::versions::LingXiaVersions;
 use anyhow::{Result, anyhow};
@@ -132,10 +132,7 @@ fn create_root_gitignore(config: &ProjectConfig) -> Result<()> {
     super::target::write_gitignore(&config.target_dir, &content)
 }
 
-pub(super) fn create_rust_library(
-    config: &ProjectConfig,
-    _versions: &LingXiaVersions,
-) -> Result<()> {
+pub(super) fn create_rust_library(config: &ProjectConfig, main: MainSurface) -> Result<()> {
     let project_root = &config.target_dir;
     // Directory and Cargo package name are both `native`: named by layer, not
     // the project, and symmetric with the lxapp side (folder == appId). A
@@ -180,12 +177,46 @@ pub(super) fn create_rust_library(
 
     // Process all template files into the native/ directory
     process_template_dir(&template_dir, &lib_dir, &vars)?;
+    if main == MainSurface::Terminal {
+        let path = lib_dir.join("src/lib.rs");
+        let source = with_terminal_links(&fs::read_to_string(&path)?)?;
+        fs::write(&path, source)?;
+    }
 
     create_cargo_workspace(config)?;
 
     println!("  Created Rust library: {lib_dir_name}/ (package {package_name})");
 
     Ok(())
+}
+
+/// Nothing in a terminal can be clicked until the host registers it, so a terminal product starts
+/// with web links.
+fn with_terminal_links(source: &str) -> Result<String> {
+    const EMPTY: &str = "impl lingxia::HostAddon for AppHostAddon {}\n";
+    const LINKS: &str = r#"impl lingxia::HostAddon for AppHostAddon {
+    /// What Cmd+Click (Ctrl+Click on Windows) opens in the terminal. Only what is registered
+    /// here is a link; add `links.file_type(["md"], ..)` or `links.directory(..)` the same way.
+    fn install_terminal_links(
+        &self,
+        links: &mut lingxia::terminal::Links,
+    ) -> Result<(), String> {
+        links.scheme(["https", "http"], |link| {
+            lingxia::spawn(async move {
+                if let Err(error) = lingxia::app::open_url(&link.url).await {
+                    lingxia::log::warn!("could not open {}: {error}", link.url);
+                }
+            });
+        })
+    }
+}
+"#;
+    if !source.contains(EMPTY) {
+        return Err(anyhow!(
+            "the native template has no empty HostAddon to fill"
+        ));
+    }
+    Ok(source.replace(EMPTY, LINKS))
 }
 
 fn create_cargo_workspace(config: &ProjectConfig) -> Result<()> {
@@ -432,6 +463,14 @@ cloud = []
             );
         }
         assert!(!source.contains("cfg(feature"));
+    }
+
+    #[test]
+    fn a_terminal_main_starts_with_web_links() {
+        let source = include_str!("../../../templates/native/src/lib.rs");
+        let with_links = with_terminal_links(source).unwrap();
+        assert!(with_links.contains("links.scheme([\"https\", \"http\"]"));
+        assert!(!source.contains("install_terminal_links"));
     }
 
     #[test]
