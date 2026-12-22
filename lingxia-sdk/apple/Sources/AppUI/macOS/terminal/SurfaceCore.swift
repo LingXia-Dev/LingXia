@@ -1922,8 +1922,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         guard hasMarkedText() else { return 0 }
         let text = markedText.string as NSString
         let location = min(markedTextSelection.location, text.length)
-        let prefix = text.substring(to: location) as NSString
-        return prefix.size(withAttributes: [.font: font]).width
+        return CGFloat(LingXiaTerminalCellWidth.columns(of: text.substring(to: location))) * charSize.width
     }
 
     private func gridPoint(for point: NSPoint) -> LingXiaTerminalGridPoint {

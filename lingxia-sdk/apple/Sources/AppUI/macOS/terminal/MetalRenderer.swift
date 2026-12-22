@@ -138,6 +138,31 @@ enum LingXiaTerminalFrameSource {
     }
 }
 
+// MARK: - Composition width
+
+/// Columns a composed character takes before the engine has seen it.
+enum LingXiaTerminalCellWidth {
+    /// East Asian Wide and Fullwidth blocks.
+    private static let wide: [ClosedRange<UInt32>] = [
+        0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF,
+        0xA000...0xA4CF, 0xA960...0xA97F, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE10...0xFE19,
+        0xFE30...0xFE6F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x17000...0x18DFF, 0x1B000...0x1B2FF,
+        0x20000...0x3FFFD,
+    ]
+
+    static func columns(of character: Character) -> Int {
+        character.unicodeScalars.contains { scalar in
+            scalar.properties.isEmojiPresentation
+                || scalar.value == 0xFE0F
+                || wide.contains { $0.contains(scalar.value) }
+        } ? 2 : 1
+    }
+
+    static func columns(of text: String) -> Int {
+        text.reduce(0) { $0 + columns(of: $1) }
+    }
+}
+
 // MARK: - CoreText shaper
 
 private struct LingXiaTerminalShapedGlyph {
@@ -1112,8 +1137,8 @@ final class LingXiaTerminalMetalRenderer {
         let thickness = max(1 / context.scale, (context.cellSize.height / 14).rounded())
         for character in marked {
             let cluster = String(character)
-            let columns: UInt8 = cluster.unicodeScalars.contains { $0.value >= 0x1100 } ? 2 : 1
-            let rect = Self.cellRect(row: row, col: col, span: Int(columns), context: context)
+            let columns = LingXiaTerminalCellWidth.columns(of: character)
+            let rect = Self.cellRect(row: row, col: col, span: columns, context: context)
             quads.append(solid(rect: rect, color: bg, scale: context.scale))
             appendText(cluster, at: rect, color: color, context: context)
             quads.append(solid(
@@ -1121,7 +1146,7 @@ final class LingXiaTerminalMetalRenderer {
                 color: color,
                 scale: context.scale
             ))
-            col += Int(columns)
+            col += columns
         }
     }
 
