@@ -19,7 +19,7 @@ Platform toolchains — install only the ones you target:
 | Android | Android SDK + NDK (command-line tools), JDK |
 | iOS / macOS | Xcode on a macOS host |
 | Harmony | Harmony command-line tools SDK |
-| Windows native host app | Rust + MSVC Build Tools / Visual Studio on Windows |
+| Windows native host app | Rust + MSVC Build Tools / Visual Studio, and LLVM (`winget install LLVM.LLVM`), on Windows |
 
 If you'll write Rust native code (custom host APIs, native-only host), also install a **Rust** toolchain via [rustup](https://rustup.rs).
 
