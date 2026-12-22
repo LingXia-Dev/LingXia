@@ -1036,6 +1036,55 @@ pub fn terminal_scroll(
     session.scroll(delta_rows, col, row, allow_application_input)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalMouseButton {
+    Left,
+    Middle,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalMouseAction {
+    Press(TerminalMouseButton),
+    Release(TerminalMouseButton),
+    /// Movement to another cell, with the button held if any.
+    Move(Option<TerminalMouseButton>),
+}
+
+/// A mouse event at a zero-based viewport cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalMouseEvent {
+    pub action: TerminalMouseAction,
+    pub col: u16,
+    pub row: u16,
+    pub shift: bool,
+    pub alt: bool,
+    pub ctrl: bool,
+}
+
+/// Report a mouse event to an application that tracks the mouse. Returns whether it does; when
+/// not, the event is the host's to use. Movement the application did not ask for is dropped.
+pub fn terminal_mouse_event(id: u64, event: TerminalMouseEvent) -> bool {
+    let Some(session) = session(id) else {
+        return false;
+    };
+    let Ok(session) = session.lock() else {
+        return false;
+    };
+    if !session.vt.mouse_tracking_active() {
+        return false;
+    }
+    if let TerminalMouseAction::Move(button) = event.action
+        && !session.vt.reports_mouse_motion(button.is_some())
+    {
+        return true;
+    }
+    session
+        .writer
+        .enqueue(&encode_mouse_event(session.vt.is_sgr_mouse(), event));
+    true
+}
+
 pub fn terminal_close(id: u64) {
     if let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&id);
@@ -1885,6 +1934,39 @@ impl TerminalSession {
     }
 }
 
+/// Encode a button or movement report, in the same two forms as [`encode_mouse_wheel`].
+fn encode_mouse_event(sgr: bool, event: TerminalMouseEvent) -> Vec<u8> {
+    const NO_BUTTON: u8 = 3;
+    const MOTION: u8 = 32;
+
+    let number = |button| match button {
+        TerminalMouseButton::Left => 0_u8,
+        TerminalMouseButton::Middle => 1,
+        TerminalMouseButton::Right => 2,
+    };
+    let (button, released) = match event.action {
+        TerminalMouseAction::Press(button) => (number(button), false),
+        TerminalMouseAction::Release(button) => (number(button), true),
+        TerminalMouseAction::Move(button) => (MOTION + button.map_or(NO_BUTTON, number), false),
+    };
+    let modifiers = 4 * u8::from(event.shift) + 8 * u8::from(event.alt) + 16 * u8::from(event.ctrl);
+    if sgr {
+        return format!(
+            "\x1b[<{};{};{}{}",
+            button + modifiers,
+            u32::from(event.col) + 1,
+            u32::from(event.row) + 1,
+            if released { 'm' } else { 'M' }
+        )
+        .into_bytes();
+    }
+    // The older form cannot say which button was released.
+    let button = if released { NO_BUTTON } else { button };
+    let x = event.col.saturating_add(1).min(223) as u8;
+    let y = event.row.saturating_add(1).min(223) as u8;
+    vec![0x1b, b'[', b'M', button + modifiers + 32, x + 32, y + 32]
+}
+
 /// Encode one vertical wheel step at a zero-based viewport cell.
 ///
 /// Modern applications use SGR mouse reporting. The legacy X10 form is kept
@@ -2551,6 +2633,34 @@ mod tests {
             encode_key_event(char_event('\u{7f}'), false).as_deref(),
             Some("\u{8}")
         );
+    }
+
+    #[test]
+    fn encodes_mouse_buttons_movement_and_modifiers() {
+        let event = |action| TerminalMouseEvent {
+            action,
+            col: 4,
+            row: 9,
+            shift: false,
+            alt: false,
+            ctrl: false,
+        };
+        let left = TerminalMouseButton::Left;
+        let press = event(TerminalMouseAction::Press(left));
+        let release = event(TerminalMouseAction::Release(left));
+        assert_eq!(encode_mouse_event(true, press), b"\x1b[<0;5;10M");
+        assert_eq!(encode_mouse_event(true, release), b"\x1b[<0;5;10m");
+        assert_eq!(encode_mouse_event(false, press), b"\x1b[M %*");
+        assert_eq!(encode_mouse_event(false, release), b"\x1b[M#%*");
+        assert_eq!(
+            encode_mouse_event(true, event(TerminalMouseAction::Move(Some(left)))),
+            b"\x1b[<32;5;10M"
+        );
+        let ctrl_right = TerminalMouseEvent {
+            ctrl: true,
+            ..event(TerminalMouseAction::Press(TerminalMouseButton::Right))
+        };
+        assert_eq!(encode_mouse_event(true, ctrl_right), b"\x1b[<18;5;10M");
     }
 
     #[test]

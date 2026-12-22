@@ -480,16 +480,25 @@ fn selection_point(
     let grid = inset_rect(frame.rect, grid_padding(), grid_padding());
     let grids = session_grids();
     let painted = grids.get(&frame.session_id)?.frame.as_ref()?;
-    let relative_x = (client_x - grid.left).clamp(0, rect_width(&grid).max(0));
-    let relative_y = (client_y - grid.top).clamp(0, rect_height(&grid).saturating_sub(1));
-    Some((
-        frame.session_id,
-        GridPoint {
-            row: (relative_y / line_height).clamp(0, i32::from(painted.rows.saturating_sub(1)))
-                as u16,
-            col: (relative_x / cell_width).clamp(0, i32::from(painted.cols)) as u16,
-        },
-    ))
+    let size = (painted.cols, painted.rows);
+    let point = grid_point(&grid, (cell_width, line_height), size, (client_x, client_y));
+    Some((frame.session_id, point))
+}
+
+/// The cell nearest `point`, also in a pane with no room for one.
+#[cfg(feature = "shell-chrome")]
+fn grid_point(
+    grid: &RECT,
+    (cell_width, line_height): (i32, i32),
+    (cols, rows): (u16, u16),
+    point: (i32, i32),
+) -> GridPoint {
+    let x = (point.0 - grid.left).clamp(0, rect_width(grid).max(0));
+    let y = (point.1 - grid.top).clamp(0, (rect_height(grid) - 1).max(0));
+    GridPoint {
+        row: (y / line_height).min(i32::from(rows.saturating_sub(1))) as u16,
+        col: (x / cell_width).min(i32::from(cols)) as u16,
+    }
 }
 
 /// Session and zero-based grid cell under a host-client point.
@@ -499,8 +508,28 @@ pub(super) fn session_cell_at(
     client_x: i32,
     client_y: i32,
 ) -> Option<(u64, u16, u16)> {
-    selection_point(panel_id, None, client_x, client_y)
-        .map(|(session_id, point)| (session_id, point.col, point.row))
+    let (session_id, point) = selection_point(panel_id, None, client_x, client_y)?;
+    let col = last_column(session_id, point.col)?;
+    Some((session_id, col, point.row))
+}
+
+/// The cell of one session nearest a host-client point, inside the pane or not.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn cell_in_session(
+    panel_id: &str,
+    session_id: u64,
+    client_x: i32,
+    client_y: i32,
+) -> Option<(u16, u16)> {
+    let (_, point) = selection_point(panel_id, Some(session_id), client_x, client_y)?;
+    Some((last_column(session_id, point.col)?, point.row))
+}
+
+/// Keeps a selection column, which may lie past the last cell, on the grid.
+#[cfg(feature = "shell-chrome")]
+fn last_column(session_id: u64, col: u16) -> Option<u16> {
+    let cols = session_grids().get(&session_id)?.frame.as_ref()?.cols;
+    Some(col.min(cols.saturating_sub(1)))
 }
 
 /// Session, absolute line (oldest scrollback line = 0) and column under a host-client point.
@@ -896,6 +925,27 @@ mod tests {
             text,
             ..TerminalFrame::default()
         }
+    }
+
+    #[test]
+    #[cfg(feature = "shell-chrome")]
+    fn a_pane_without_room_for_a_cell_still_has_a_nearest_one() {
+        let at = |bottom, y| {
+            let grid = RECT {
+                left: 10,
+                top: 20,
+                right: 110,
+                bottom,
+            };
+            let point = grid_point(&grid, (10, 20), (10, 3), (35, y));
+            (point.col, point.row)
+        };
+        assert_eq!(at(20, 24), (2, 0));
+        assert_eq!(at(12, 24), (2, 0));
+        assert_eq!(
+            (at(80, 20), at(80, 79), at(200, 190)),
+            ((2, 0), (2, 2), (2, 2))
+        );
     }
 
     #[test]

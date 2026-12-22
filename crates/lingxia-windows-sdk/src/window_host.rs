@@ -10165,6 +10165,10 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
         return true;
     }
     #[cfg(feature = "shell-chrome")]
+    if crate::shell::update_terminal_mouse(point.0, point.1) {
+        return true;
+    }
+    #[cfg(feature = "shell-chrome")]
     if let Some(drag) = TERMINAL_SELECTION_DRAGS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -10237,6 +10241,11 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
             clear_chrome_hover(hwnd);
             set_divider_cursor(vertical);
             return true;
+        }
+        if let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
+            && crate::shell::is_terminal_panel(id)
+        {
+            crate::shell::hover_terminal_mouse(id, point.0, point.1);
         }
         if key_is_down(VK_CONTROL.0 as i32)
             && let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
@@ -10480,6 +10489,17 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
             }
             #[cfg(feature = "shell-chrome")]
             if crate::shell::is_terminal_panel(&id)
+                && crate::shell::begin_terminal_mouse(
+                    &id,
+                    point.0,
+                    point.1,
+                    crate::shell::MouseButton::Left,
+                )
+            {
+                unsafe {
+                    let _ = SetCapture(hwnd);
+                }
+            } else if crate::shell::is_terminal_panel(&id)
                 && crate::shell::begin_terminal_selection(&id, point.0, point.1)
             {
                 #[cfg(feature = "terminal-runtime")]
@@ -10576,6 +10596,10 @@ fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
         return true;
     }
     #[cfg(feature = "shell-chrome")]
+    if handle_terminal_button_up(crate::shell::MouseButton::Left) {
+        return true;
+    }
+    #[cfg(feature = "shell-chrome")]
     if finish_terminal_selection_drag(hwnd, Some(point)) {
         unsafe {
             let _ = ReleaseCapture();
@@ -10649,6 +10673,11 @@ fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
 }
 
 fn handle_chrome_left_double_click(hwnd: HWND, point: (i32, i32)) -> bool {
+    // Windows sends the second press of a pair as a double click; a program counts its own.
+    #[cfg(feature = "shell-chrome")]
+    if handle_terminal_button_down(hwnd, point, crate::shell::MouseButton::Left) {
+        return true;
+    }
     let Some(webtag_key) = active_webtag_key_for_window(hwnd) else {
         return false;
     };
@@ -10678,6 +10707,49 @@ fn handle_chrome_left_double_click(hwnd: HWND, point: (i32, i32)) -> bool {
         ) => true,
         None => false,
     }
+}
+
+/// A middle or right press, which only a terminal program can want.
+#[cfg(feature = "shell-chrome")]
+fn handle_terminal_button_down(
+    hwnd: HWND,
+    point: (i32, i32),
+    button: crate::shell::MouseButton,
+) -> bool {
+    let Some(WindowsChromeHit::Focusable {
+        id, click_command, ..
+    }) = chrome_hit_for_window(hwnd, point)
+    else {
+        return false;
+    };
+    if !crate::shell::is_terminal_panel(&id)
+        || !crate::shell::begin_terminal_mouse(&id, point.0, point.1, button)
+    {
+        return false;
+    }
+    unsafe {
+        let _ = SetCapture(hwnd);
+    }
+    focus_host_panel(&id);
+    focus_host_window(hwnd);
+    if let (Some(command), Some(webtag_key)) = (click_command, active_webtag_key_for_window(hwnd)) {
+        invoke_chrome_command(&webtag_key, hwnd, point, command);
+    }
+    true
+}
+
+#[cfg(feature = "shell-chrome")]
+fn handle_terminal_button_up(button: crate::shell::MouseButton) -> bool {
+    if !crate::shell::end_terminal_mouse(Some(button)) {
+        return false;
+    }
+    // Losing capture ends the gesture, so it is kept while another button is down.
+    if !crate::shell::terminal_mouse_held() {
+        unsafe {
+            let _ = ReleaseCapture();
+        }
+    }
+    true
 }
 
 fn handle_chrome_right_up(hwnd: HWND, point: (i32, i32)) -> bool {
@@ -12880,6 +12952,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 let _ = end_window_resize_drag(hwnd, false);
                 #[cfg(feature = "shell-chrome")]
                 {
+                    let _ = crate::shell::end_terminal_mouse(None);
                     let _ = finish_terminal_selection_drag(hwnd, None);
                     let _ = cancel_pane_drag(hwnd, false);
                     let _ = finish_aside_tab_drag(hwnd, None);
@@ -12961,6 +13034,37 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_RBUTTONDOWN
+            | WindowsAndMessaging::WM_RBUTTONDBLCLK
+            | WindowsAndMessaging::WM_MBUTTONDOWN
+            | WindowsAndMessaging::WM_MBUTTONDBLCLK => {
+                let button = match msg {
+                    WindowsAndMessaging::WM_RBUTTONDOWN | WindowsAndMessaging::WM_RBUTTONDBLCLK => {
+                        crate::shell::MouseButton::Right
+                    }
+                    _ => crate::shell::MouseButton::Middle,
+                };
+                if windows_chrome_renderer().is_some()
+                    && !is_native_framed_window(hwnd)
+                    && handle_terminal_button_down(hwnd, lparam_client_point(lparam), button)
+                {
+                    return LRESULT(0);
+                }
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_MBUTTONUP
+                if handle_terminal_button_up(crate::shell::MouseButton::Middle) =>
+            {
+                LRESULT(0)
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_RBUTTONUP
+                if handle_terminal_button_up(crate::shell::MouseButton::Right) =>
+            {
+                LRESULT(0)
             }
             WindowsAndMessaging::WM_RBUTTONUP => {
                 if chrome_renderer_for(hwnd).is_some()

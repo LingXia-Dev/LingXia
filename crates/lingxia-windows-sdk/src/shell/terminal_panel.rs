@@ -712,6 +712,234 @@ pub(crate) fn scroll_pane_at(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "terminal-runtime"), allow(dead_code))]
+pub(crate) enum MouseButton {
+    Left,
+    Middle,
+    Right,
+}
+
+/// Buttons held over a terminal whose program tracks the mouse. Events go to that pane until the
+/// last release, wherever the pointer is.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+#[derive(Clone)]
+struct MouseCapture {
+    panel_id: String,
+    session_id: u64,
+    /// In the order pressed; never empty.
+    held: Vec<MouseButton>,
+    cell: (u16, u16),
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn mouse_capture() -> std::sync::MutexGuard<'static, Option<MouseCapture>> {
+    static CAPTURE: Mutex<Option<MouseCapture>> = Mutex::new(None);
+    CAPTURE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn send_mouse(
+    session_id: u64,
+    action: lingxia_terminal::TerminalMouseAction,
+    (col, row): (u16, u16),
+) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+    let down = |key: u16| unsafe { GetKeyState(i32::from(key)) < 0 };
+    lingxia_terminal::terminal_mouse_event(
+        session_id,
+        lingxia_terminal::TerminalMouseEvent {
+            action,
+            col,
+            row,
+            shift: down(VK_SHIFT.0),
+            alt: down(VK_MENU.0),
+            ctrl: down(VK_CONTROL.0),
+        },
+    )
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn engine_button(button: MouseButton) -> lingxia_terminal::TerminalMouseButton {
+    match button {
+        MouseButton::Left => lingxia_terminal::TerminalMouseButton::Left,
+        MouseButton::Middle => lingxia_terminal::TerminalMouseButton::Middle,
+        MouseButton::Right => lingxia_terminal::TerminalMouseButton::Right,
+    }
+}
+
+/// Gives a press to the program under the pointer if it tracks the mouse. With Shift held the
+/// press stays the shell's, for selecting text and the context menu.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn begin_terminal_mouse(panel_id: &str, x: i32, y: i32, button: MouseButton) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
+        let action = lingxia_terminal::TerminalMouseAction::Press(engine_button(button));
+        // Another button while one is held is part of the same gesture.
+        let joined = mouse_capture().as_mut().map(|capture| {
+            if !capture.held.contains(&button) {
+                capture.held.push(button);
+            }
+            (capture.session_id, capture.cell)
+        });
+        if let Some((session_id, cell)) = joined {
+            send_mouse(session_id, action, cell);
+            return true;
+        }
+        if is_panel_read_only(panel_id) || unsafe { GetKeyState(i32::from(VK_SHIFT.0)) < 0 } {
+            return false;
+        }
+        let Some((session_id, col, row)) = super::terminal_grid::session_cell_at(panel_id, x, y)
+        else {
+            return false;
+        };
+        if !send_mouse(session_id, action, (col, row)) {
+            return false;
+        }
+        *mouse_capture() = Some(MouseCapture {
+            panel_id: panel_id.to_string(),
+            session_id,
+            held: vec![button],
+            cell: (col, row),
+        });
+        clear_panel_selection(panel_id, session_id);
+        true
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (panel_id, x, y, button);
+        false
+    }
+}
+
+/// Reports movement of a held button. Returns whether a program holds the mouse.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn update_terminal_mouse(x: i32, y: i32) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        let Some(capture) = mouse_capture().clone() else {
+            return false;
+        };
+        if let Some(cell) =
+            super::terminal_grid::cell_in_session(&capture.panel_id, capture.session_id, x, y)
+            && cell != capture.cell
+        {
+            if let Some(active) = mouse_capture().as_mut() {
+                active.cell = cell;
+            }
+            let button = capture.held.first().copied().map(engine_button);
+            send_mouse(
+                capture.session_id,
+                lingxia_terminal::TerminalMouseAction::Move(button),
+                cell,
+            );
+        }
+        true
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (x, y);
+        false
+    }
+}
+
+/// Reports movement with no button held, for programs that follow the pointer.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn hover_terminal_mouse(panel_id: &str, x: i32, y: i32) {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        static LAST: Mutex<Option<(u64, u16, u16)>> = Mutex::new(None);
+        if is_panel_read_only(panel_id) {
+            return;
+        }
+        let Some(cell) = super::terminal_grid::session_cell_at(panel_id, x, y) else {
+            return;
+        };
+        let previous = LAST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .replace(cell);
+        if previous != Some(cell) {
+            let (session_id, col, row) = cell;
+            send_mouse(
+                session_id,
+                lingxia_terminal::TerminalMouseAction::Move(None),
+                (col, row),
+            );
+        }
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    let _ = (panel_id, x, y);
+}
+
+/// Whether a program still holds the mouse.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn terminal_mouse_held() -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        mouse_capture().is_some()
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        false
+    }
+}
+
+/// Reports the release of `button`, or of every held one when capture was lost. Returns whether
+/// a program held the mouse with it.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn end_terminal_mouse(button: Option<MouseButton>) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        let (session_id, cell, released) = {
+            let mut active = mouse_capture();
+            let Some(capture) = active.as_mut() else {
+                return false;
+            };
+            let released: Vec<MouseButton> = capture
+                .held
+                .iter()
+                .copied()
+                .filter(|held| button.is_none_or(|button| *held == button))
+                .collect();
+            capture.held.retain(|held| !released.contains(held));
+            let (session_id, cell) = (capture.session_id, capture.cell);
+            if capture.held.is_empty() {
+                *active = None;
+            }
+            (session_id, cell, released)
+        };
+        for &button in &released {
+            let action = lingxia_terminal::TerminalMouseAction::Release(engine_button(button));
+            send_mouse(session_id, action, cell);
+        }
+        !released.is_empty()
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = button;
+        false
+    }
+}
+
 pub(crate) fn begin_terminal_selection(panel_id: &str, client_x: i32, client_y: i32) -> bool {
     #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
     {

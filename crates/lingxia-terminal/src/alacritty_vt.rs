@@ -1269,6 +1269,15 @@ impl VtScreen {
         self.mode_active(TermMode::MOUSE_MODE)
     }
 
+    /// Whether movement is reported: with a button held (1002, 1003), or without one (1003).
+    pub fn reports_mouse_motion(&self, button_held: bool) -> bool {
+        self.mode_active(if button_held {
+            TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION
+        } else {
+            TermMode::MOUSE_MOTION
+        })
+    }
+
     /// SGR (1006) mouse format is the extended coord encoding.
     pub fn is_sgr_mouse(&self) -> bool {
         self.mode_active(TermMode::SGR_MOUSE)
