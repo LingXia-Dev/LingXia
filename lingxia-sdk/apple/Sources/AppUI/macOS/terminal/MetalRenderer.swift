@@ -144,6 +144,8 @@ private struct LingXiaTerminalShapedGlyph {
     let glyph: CGGlyph
     let font: CTFont
     let column: Int
+    /// Points from the column's pen position, y up: where CoreText put a combining mark.
+    let offset: CGPoint
     /// From the configured face rather than a fallback.
     let primary: Bool
 }
@@ -188,11 +190,14 @@ private final class LingXiaTerminalShaper {
         )
         let primaryName = CTFontCopyPostScriptName(font as CTFont) as String
         var shaped: [LingXiaTerminalShapedGlyph] = []
+        var columnOrigins: [Int: CGFloat] = [:]
         for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
             let count = CTRunGetGlyphCount(run)
             guard count > 0 else { continue }
             var glyphs = [CGGlyph](repeating: 0, count: count)
             var indices = [CFIndex](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            CTRunGetPositions(run, CFRangeMake(0, count), &positions)
             CTRunGetGlyphs(run, CFRangeMake(0, count), &glyphs)
             CTRunGetStringIndices(run, CFRangeMake(0, count), &indices)
             let attributes = CTRunGetAttributes(run) as NSDictionary
@@ -201,10 +206,14 @@ private final class LingXiaTerminalShaper {
             for index in 0..<count {
                 let offset = indices[index]
                 let column = offset >= 0 && offset < zeroed.count ? zeroed[offset] : 0
+                let position = positions[index]
+                let origin = columnOrigins[column] ?? position.x
+                columnOrigins[column] = origin
                 shaped.append(LingXiaTerminalShapedGlyph(
                     glyph: glyphs[index],
                     font: runFont as CTFont,
                     column: column,
+                    offset: CGPoint(x: position.x - origin, y: position.y),
                     primary: primary
                 ))
             }
@@ -226,6 +235,7 @@ private final class LingXiaTerminalShaper {
                 glyph: $0.glyph,
                 font: $0.font,
                 column: $0.column + origin,
+                offset: $0.offset,
                 primary: $0.primary
             )
         }
@@ -700,8 +710,8 @@ final class LingXiaTerminalMetalRenderer {
                 appendSprite(
                     sprite,
                     penPx: CGPoint(
-                        x: (cell.minX * context.scale).rounded(),
-                        y: ((cell.minY + context.baselineFromTop) * context.scale).rounded()
+                        x: ((cell.minX + shaped.offset.x) * context.scale).rounded(),
+                        y: ((cell.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                     ),
                     color: runColor,
                     exponent: exponent
@@ -1045,8 +1055,8 @@ final class LingXiaTerminalMetalRenderer {
             appendSprite(
                 sprite,
                 penPx: CGPoint(
-                    x: (rect.minX * context.scale).rounded(),
-                    y: ((rect.minY + context.baselineFromTop) * context.scale).rounded()
+                    x: ((rect.minX + shaped.offset.x) * context.scale).rounded(),
+                    y: ((rect.minY + context.baselineFromTop - shaped.offset.y) * context.scale).rounded()
                 ),
                 color: color,
                 exponent: 0
