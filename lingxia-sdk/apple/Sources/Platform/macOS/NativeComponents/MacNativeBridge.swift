@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(macOS)
 import Foundation
 import WebKit
@@ -455,4 +456,5 @@ private final class MacNativeComponentOverlayHost: NSView {
     }
 }
 
+#endif
 #endif

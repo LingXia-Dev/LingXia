@@ -37,6 +37,16 @@ use std::process::Command;
 /// hidden `@_cdecl` functions the Rust library calls become local and the link fails.
 pub(crate) const SWIFT_BUILD_SYSTEM: [&str; 2] = ["--build-system", "native"];
 
+/// `LINGXIA_WEBVIEW` for the SDK's Package.swift, which then leaves the same code out as the Rust
+/// library built with `native_features`.
+pub(crate) fn swift_webview(native_features: &[String]) -> &'static str {
+    if native_features.iter().any(|feature| feature == "webview") {
+        "1"
+    } else {
+        "0"
+    }
+}
+
 /// Get a shared HTTP agent with native root certificates (using rustls)
 pub fn http_agent() -> &'static ureq::Agent {
     crate::http_client::shared_native_roots_agent()

@@ -171,6 +171,10 @@ impl MacosPlatform {
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
+            .env(
+                "LINGXIA_WEBVIEW",
+                super::apple::swift_webview(native_features),
+            )
             .env("RUNNER_TARGET_TRIPLE", &triple)
             .args(["build", "--disable-sandbox", "--triple", &triple])
             .args(super::apple::SWIFT_BUILD_SYSTEM)
@@ -194,6 +198,10 @@ impl MacosPlatform {
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
+            .env(
+                "LINGXIA_WEBVIEW",
+                super::apple::swift_webview(native_features),
+            )
             .env("RUNNER_TARGET_TRIPLE", &triple)
             .args(["build", "--disable-sandbox", "--show-bin-path"])
             .args(super::apple::SWIFT_BUILD_SYSTEM);

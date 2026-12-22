@@ -97,7 +97,14 @@ final class GpuPageView: UIView {
     /// Static-text selection handles and the one a finger holds (end, grab offset).
     var handleLayer: CAShapeLayer?
     var handleGrab: (which: Int32, dx: CGFloat, dy: CGFloat)?
+    #if !LINGXIA_NO_WEBVIEW
     let webContainer: GpuWebViewContainer
+    private var hasWebViews: Bool { webContainer.hasActiveMounts }
+    private var accessibleWebViews: [Any] { webContainer.accessibleWebViews }
+    #else
+    private var hasWebViews: Bool { false }
+    private var accessibleWebViews: [Any] { [] }
+    #endif
     let metalView = GpuMetalSurfaceView()
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// Set when a hidden overlay clears its CPU surfaces so re-showing forces a redraw.
@@ -120,7 +127,7 @@ final class GpuPageView: UIView {
             isOpaque = !seeThrough
             backgroundColor = seeThrough ? .clear : nil
             layer.backgroundColor = seeThrough ? nil : hostChrome?.canvas.cgColor
-            syncOpacity(hasWeb: webContainer.hasActiveMounts)
+            syncOpacity(hasWeb: hasWebViews)
         }
     }
 
@@ -131,7 +138,7 @@ final class GpuPageView: UIView {
 
     override var accessibilityElements: [Any]? {
         get {
-            let base = semantics.list + webContainer.accessibleWebViews
+            let base = semantics.list + accessibleWebViews
             guard let panel = recoveryPanel else { return base }
             return recoveryCovers ? [panel] : base + [panel]
         }
@@ -144,10 +151,14 @@ final class GpuPageView: UIView {
 
     init(token: Int64) {
         self.token = token
+        #if !LINGXIA_NO_WEBVIEW
         self.webContainer = GpuWebViewContainer(token: token)
+        #endif
         super.init(frame: .zero)
         isOpaque = true
+        #if !LINGXIA_NO_WEBVIEW
         addSubview(webContainer)
+        #endif
         addSubview(metalView)
         addSubview(textInput)
         let center = NotificationCenter.default
@@ -182,7 +193,8 @@ final class GpuPageView: UIView {
 
     /// The web view under `point` that would hand a drag of `translation` to the page.
     fileprivate func handsOff(at point: CGPoint, translation: CGPoint) -> Bool {
-        guard webContainer.hasActiveMounts, !gpuPageInputBlocked(token) else { return false }
+        #if !LINGXIA_NO_WEBVIEW
+        guard hasWebViews, !gpuPageInputBlocked(token) else { return false }
         let webId = gpuPageWebViewAt(token, Float(point.x), Float(point.y)).toString()
         guard !webId.isEmpty, !webContainer.handlesDrags(webId),
               let scroll = webContainer.webView(for: webId)?.scrollView else { return false }
@@ -201,6 +213,9 @@ final class GpuPageView: UIView {
             ? offset.x > -inset.left + 0.5
             : offset.x + bounds.width < size.width + inset.right - 0.5
         return !scrolls
+        #else
+        return false
+        #endif
     }
 
     @objc private func webHandedOff(_ pan: UIPanGestureRecognizer) {
@@ -379,7 +394,9 @@ final class GpuPageView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        #if !LINGXIA_NO_WEBVIEW
         webContainer.frame = bounds
+        #endif
         metalView.frame = bounds
         cover?.frame = metalView.layer.bounds
         report()
@@ -395,18 +412,24 @@ final class GpuPageView: UIView {
            let hit = panel.hitTest(convert(point, to: panel), with: event) {
             return hit
         }
-        if webContainer.hasActiveMounts, !gpuPageInputBlocked(token) {
+        #if !LINGXIA_NO_WEBVIEW
+        if hasWebViews, !gpuPageInputBlocked(token) {
             let webId = gpuPageWebViewAt(token, Float(point.x), Float(point.y)).toString()
             if !webId.isEmpty, let wv = webContainer.webView(for: webId) {
                 let local = convert(point, to: wv)
                 return wv.hitTest(local, with: event) ?? wv
             }
         }
+        #endif
         return self
     }
 
     func syncWebViews(_ json: String) {
+        #if !LINGXIA_NO_WEBVIEW
         let hasWeb = webContainer.sync(json: json)
+        #else
+        let hasWeb = false
+        #endif
         syncOpacity(hasWeb: hasWeb)
         // A frame with web views presents in the main thread's transaction, with their moves.
         (metalView.layer as? CAMetalLayer)?.presentsWithTransaction = hasWeb
@@ -1654,14 +1677,18 @@ public enum GpuPages {
         let ids = (try? JSONDecoder().decode([String].self, from: Data(web_ids.toString().utf8))) ?? []
         MainActor.assumeIsolated {
             guard let view = views[token] else { return }
+            #if !LINGXIA_NO_WEBVIEW
             view.webContainer.picture(ids, scale: CGFloat(scale), backing: view.window?.screen.scale ?? UIScreen.main.scale)
+            #endif
         }
     }
 
     static func dispose(token: Int64) {
         MainActor.assumeIsolated {
             guard let view = views.removeValue(forKey: token) else { return }
+            #if !LINGXIA_NO_WEBVIEW
             view.webContainer.clearAll()
+            #endif
             view.pullToRefresh = nil
             view.removeFromSuperview()
             view.releaseSurface()

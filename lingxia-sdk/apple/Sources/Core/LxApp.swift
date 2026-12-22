@@ -1,6 +1,8 @@
 import Foundation
 import OSLog
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import CLingXiaRustAPI
 import CLingXiaSwiftAPI
 import Darwin
@@ -80,8 +82,10 @@ final class LxAppCore {
     private static var currentPath: String = ""
     private static var appSessions: [String: UInt64] = [:]
 
+    #if !LINGXIA_NO_WEBVIEW
     /// Current WebView - cached to avoid frequent findWebView calls
     private static var currentWebView: WKWebView?
+    #endif
     private static var currentPageInstanceId: String?
 
     private init() {}
@@ -242,9 +246,11 @@ final class LxAppCore {
             return
         }
 
+        #if !LINGXIA_NO_WEBVIEW
         if isWebViewSupported() {
             WebViewManager.registerRuntimeClasses()
         }
+        #endif
 
         // Discover and invoke native host registration once before initialization.
         if !nativeRegistrationPerformed {
@@ -296,9 +302,11 @@ final class LxAppCore {
             let homeAppId = rawHomeAppId.isEmpty ? nil : rawHomeAppId
             homeLxAppId = homeAppId
             capabilities = getAppCapabilities()
+            #if !LINGXIA_NO_WEBVIEW
             if isWebViewSupported() && shouldEnableWebViewDebugging() {
                 enableWebViewDebugging()
             }
+            #endif
             os_log("LxApp initialized successfully with home app: %{public}@", log: log, type: .info, homeAppId ?? "none")
 
             // Auto-open home lxapp after initialization (unless skipped by external tools)
@@ -385,6 +393,7 @@ final class LxAppCore {
         currentPath = path
         currentPageInstanceId = pageInstanceId
 
+        #if !LINGXIA_NO_WEBVIEW
         // Update WebView cache when app/path changes
         if let sessionId = appSessions[appId], sessionId > 0 {
             currentWebView = WebViewManager.pageWebView(
@@ -395,6 +404,7 @@ final class LxAppCore {
         } else {
             currentWebView = nil
         }
+        #endif
     }
 
     /// Get current path for active app - always returns definitive value, never nil
@@ -410,6 +420,7 @@ final class LxAppCore {
         currentPath = path
         currentPageInstanceId = pageInstanceId
 
+        #if !LINGXIA_NO_WEBVIEW
         // Update WebView cache when path changes
         if let sessionId = appSessions[appId], sessionId > 0 {
             currentWebView = WebViewManager.pageWebView(
@@ -420,16 +431,21 @@ final class LxAppCore {
         } else {
             currentWebView = nil
         }
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// Get current WebView - cached for efficiency
     static func getCurrentWebView() -> WKWebView? {
         return currentWebView
     }
+    #endif
 
     /// The current page's content view: its WebView, or its GPU view for a View page.
     static func getCurrentPageView() -> PlatformView? {
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = currentWebView { return webView }
+        #endif
         guard let appId = currentAppId, let sessionId = appSessions[appId], sessionId > 0 else {
             return nil
         }

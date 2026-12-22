@@ -1,6 +1,8 @@
 #if os(macOS)
 import AppKit
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import OSLog
 import CLingXiaRustAPI
 
@@ -47,7 +49,12 @@ final class DockedBrowser: NSObject {
         var title: String = ""
         /// The resolved favicon; nil while the globe placeholder shows.
         var favicon: NSImage?
+        #if !LINGXIA_NO_WEBVIEW
         var webView: WKWebView?
+        var currentURL: String { webView?.url?.absoluteString ?? url }
+        #else
+        var currentURL: String { url }
+        #endif
         /// Chrome-style history intervention: until the user interacts with
         /// the page, auto-created history (SPA pushState redirects) must not
         /// light up back/forward.
@@ -313,7 +320,7 @@ final class DockedBrowser: NSObject {
     ) -> (browserTabId: String, url: String)? {
         guard let tab = tabs.first(where: { $0.surfaceId == surfaceId }) else { return nil }
         tab.released = true
-        let handed = (tab.browserTabId, tab.webView?.url?.absoluteString ?? tab.url)
+        let handed = (tab.browserTabId, tab.currentURL)
         removeTab(surfaceId: surfaceId)
         return handed
     }
@@ -331,11 +338,15 @@ final class DockedBrowser: NSObject {
     /// responder in place (native input prep) — never relocates it out of the
     /// aside. Returns false until the webview has attached.
     func focusForInput(browserTabId: String) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
         guard let tab = tabs.first(where: { $0.browserTabId == browserTabId }) else { return false }
         if tab.surfaceId != activeSurfaceId { activate(tab.surfaceId) }
         guard let webView = tab.webView, let window = webView.window else { return false }
         window.makeFirstResponder(webView)
         return true
+        #else
+        return false
+        #endif
     }
 
     private func activeTab() -> Tab? {
@@ -346,6 +357,7 @@ final class DockedBrowser: NSObject {
     private func activate(_ surfaceId: String) {
         guard let tab = tabs.first(where: { $0.surfaceId == surfaceId }) else { return }
         activeSurfaceId = surfaceId
+        #if !LINGXIA_NO_WEBVIEW
         // Show only the active tab's webview.
         for other in tabs where other.surfaceId != surfaceId {
             other.webView?.leaveScreen()
@@ -358,16 +370,19 @@ final class DockedBrowser: NSObject {
             }
             webView.window?.makeFirstResponder(webView)
         }
+        #endif
         updateBackForward()
         updateTabStripSelection()
     }
 
     private func teardownTab(_ tab: Tab) {
         tab.invalidate()
+        #if !LINGXIA_NO_WEBVIEW
         if !tab.released { tab.webView?.stopLoading() }
         tab.webView?.leaveScreen()
         tab.webView?.removeFromSuperview()
         tab.webView = nil
+        #endif
         // removeArrangedSubview FIRST: removeFromSuperview already detaches
         // the view from the arranged list, and removing a no-longer-arranged
         // view raises an NSStackView assertion.
@@ -379,6 +394,7 @@ final class DockedBrowser: NSObject {
     // MARK: - WebView wiring
 
     private func attachWhenReady(tab: Tab, attempt: Int) {
+        #if !LINGXIA_NO_WEBVIEW
         guard !torn, tabs.contains(where: { $0 === tab }) else { return }
         if let webView = resolveWebView(browserTabId: tab.browserTabId) {
             attach(webView, to: tab)
@@ -393,8 +409,10 @@ final class DockedBrowser: NSObject {
             guard let self, let tab else { return }
             self.attachWhenReady(tab: tab, attempt: attempt + 1)
         }
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func resolveWebView(browserTabId: String) -> WKWebView? {
         WebViewManager.browserTabWebView(tabId: browserTabId)
     }
@@ -456,9 +474,11 @@ final class DockedBrowser: NSObject {
             self.onTabsChanged?()
         }
     }
+    #endif
 
     /// The error page has another page before it than WebKit says; see `WKWebView.goBack(inTab:)`.
     func updateBackForward() {
+        #if !LINGXIA_NO_WEBVIEW
         let tab = activeTab()
         // Pre-interaction history is auto-created (redirects/pushState) and
         // must not light the affordances.
@@ -467,14 +487,20 @@ final class DockedBrowser: NSObject {
         NavButtonState.apply(forwardButton, enabled: (tab?.webView?.canGoForward ?? false) && interacted)
         if let tab { tab.webView?.swipesBetweenPages(true, inTab: tab.browserTabId) }
         refreshCompactBrowserBar()
+        #endif
     }
 
     private var hasPageBefore: Bool {
+        #if !LINGXIA_NO_WEBVIEW
         guard let tab = activeTab(), let webView = tab.webView else { return false }
         return webView.canGoBack(inTab: tab.browserTabId)
+        #else
+        return false
+        #endif
     }
 
     private func refreshCompactBrowserBar() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let compactBrowserBar else { return }
         let webView = activeTab()?.webView
         let interacted = activeTab()?.userInteracted ?? false
@@ -491,6 +517,7 @@ final class DockedBrowser: NSObject {
                 )
             }
         )
+        #endif
     }
 
     // MARK: - Chrome
@@ -758,18 +785,24 @@ final class DockedBrowser: NSObject {
     // MARK: - Actions
 
     @objc private func backClicked() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let tab = activeTab() else { return }
         tab.webView?.goBack(inTab: tab.browserTabId)
+        #endif
     }
 
     @objc private func forwardClicked() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let webView = activeTab()?.webView, webView.canGoForward else { return }
         webView.goForward()
+        #endif
     }
 
     @objc private func refreshClicked() {
+        #if !LINGXIA_NO_WEBVIEW
         guard let tab = activeTab(), tab.webView != nil else { return }
         _ = browserTabReload(tab.browserTabId)
+        #endif
     }
 
     func setMaximized(_ maximized: Bool) {
@@ -797,7 +830,7 @@ final class DockedBrowser: NSObject {
 
     private func pageMenuContext(for tab: Tab) -> BrowserPageMenu.Context {
         BrowserPageMenu.Context(
-            url: tab.webView?.url?.absoluteString ?? tab.url,
+            url: tab.currentURL,
             title: tab.title,
             toastHost: webContainer,
             onOpenBookmarks: nil,

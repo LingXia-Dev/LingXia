@@ -2,7 +2,9 @@
 import Foundation
 import UIKit
 import SwiftUI
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import os.log
 import CLingXiaRustAPI
 import UserNotifications
@@ -284,6 +286,7 @@ class iOSLxApp {
         )
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// The WebView of a page of the app: the instance named, or its current page.
     internal static func pageWebView(
         appId: String,
@@ -296,6 +299,7 @@ class iOSLxApp {
             pageInstanceId: pageInstanceId
         )
     }
+    #endif
 
     private func openLxAppInManager(
         appId: String,

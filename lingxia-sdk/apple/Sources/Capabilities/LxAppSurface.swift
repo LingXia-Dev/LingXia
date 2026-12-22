@@ -1,4 +1,12 @@
 import Foundation
+#if LINGXIA_NO_WEBVIEW
+private typealias SurfaceWebView = PlatformView
+private typealias SurfaceNavigationDelegate = AnyObject
+#else
+import WebKit
+private typealias SurfaceWebView = WKWebView
+private typealias SurfaceNavigationDelegate = WKNavigationDelegate
+#endif
 import CLingXiaRustAPI
 import CLingXiaSwiftAPI
 
@@ -38,7 +46,6 @@ enum LxAppSurfaceContent {
 
 #if os(macOS)
 import AppKit
-import WebKit
 
 @MainActor
 enum LxAppSurface {
@@ -66,30 +73,36 @@ enum LxAppSurface {
     private static let transientCornerRadius: CGFloat = 12
     private static var entries: [String: Entry] = [:]
     private static var runnerUserAgentOverride: String?
+    #if !LINGXIA_NO_WEBVIEW
     private static let runnerWebSurfaces = NSHashTable<WKWebView>.weakObjects()
+    #endif
 
     static func configureRunnerUserAgentOverride(_ userAgent: String?, reloadExisting: Bool) {
         runnerUserAgentOverride = userAgent
+        #if !LINGXIA_NO_WEBVIEW
         for webView in runnerWebSurfaces.allObjects {
             webView.customUserAgent = userAgent
             if reloadExisting {
                 webView.reload()
             }
         }
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private static func prepareRunnerWebSurface(_ webView: WKWebView) {
         webView.customUserAgent = runnerUserAgentOverride
         runnerWebSurfaces.add(webView)
     }
+    #endif
 
     private final class Entry {
         let id: String
         let appId: String
         let pageInstanceId: String
         let hostView: LxAppHostView?
-        var webView: WKWebView?
-        let navigationDelegate: WKNavigationDelegate?
+        var webView: SurfaceWebView?
+        let navigationDelegate: SurfaceNavigationDelegate?
         let browserTabId: String?
         let window: NSWindow?
         weak var parentWindow: NSWindow?
@@ -137,8 +150,8 @@ enum LxAppSurface {
             appId: String,
             pageInstanceId: String,
             hostView: LxAppHostView?,
-            webView: WKWebView?,
-            navigationDelegate: WKNavigationDelegate?,
+            webView: SurfaceWebView?,
+            navigationDelegate: SurfaceNavigationDelegate?,
             window: NSWindow?,
             parentWindow: NSWindow?,
             delegate: WindowDelegate,
@@ -471,8 +484,8 @@ enum LxAppSurface {
 
         let pageInstanceId: String
         let hostView: LxAppHostView?
-        let webView: WKWebView?
-        let navigationDelegate: WKNavigationDelegate?
+        let webView: SurfaceWebView?
+        let navigationDelegate: SurfaceNavigationDelegate?
         var browserTabId: String?
 
         switch content {
@@ -508,7 +521,11 @@ enum LxAppSurface {
             Task { @MainActor in
                 do {
                     try await lxHostView.mount(session, notifyVisibleOnMount: true)
+                    #if LINGXIA_NO_WEBVIEW
+                    let isWebPage = false
+                    #else
                     let isWebPage = card != nil && lxHostView.webView != nil
+                    #endif
                     if isWebPage { card?.showsPage = false }
                     if comesIn || isWebPage { lxHostView.whenPageDraws { pageDrew(id) } }
                     if let entry = entries[id], entry.isAsleep { tellPage(entry, asleep: true) }
@@ -539,6 +556,7 @@ enum LxAppSurface {
                 navigationDelegate = nil
             } else {
                 browserTabId = nil
+                #if !LINGXIA_NO_WEBVIEW
                 let wkWebView = InputReportingWebView(
                     frame: contentHost.bounds,
                     configuration: WKWebViewConfiguration())
@@ -554,6 +572,9 @@ enum LxAppSurface {
                 if kind == kindPopup {
                     DispatchQueue.main.async { whenWebPageDraws(id, wkWebView) }
                 }
+                #else
+                return false
+                #endif
             }
         }
 
@@ -748,6 +769,7 @@ enum LxAppSurface {
             )
             attachManagedBrowserTab(id: id, tabId: tabId, to: container, attempt: 0)
         } else {
+            #if !LINGXIA_NO_WEBVIEW
             let webView = InputReportingWebView(
                 frame: container.bounds,
                 configuration: WKWebViewConfiguration())
@@ -770,6 +792,9 @@ enum LxAppSurface {
                 delegate: delegate,
                 inAside: true
             )
+            #else
+            return false
+            #endif
         }
         adoptInPhoneAside(id: id, appId: appId, container: container, url: url, screen: screen)
         return true
@@ -791,9 +816,11 @@ enum LxAppSurface {
             on: screen,
             isURL: true,
             title: {
+                #if !LINGXIA_NO_WEBVIEW
                 if let title = entries[id]?.webView?.title, !title.isEmpty, !title.hasPrefix("http") {
                     return title
                 }
+                #endif
                 return host ?? id
             },
             close: { reason in _ = close(id: id, appId: appId, reason: reason) }
@@ -869,7 +896,11 @@ enum LxAppSurface {
             .sorted { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
         for entry in moving {
             guard let tabId = entry.browserTabId else { continue }
+            #if !LINGXIA_NO_WEBVIEW
             let url = entry.webView?.url?.absoluteString ?? ""
+            #else
+            let url = ""
+            #endif
             LxAppPhoneAsideRegion.shared.release(id: entry.id)
             entry.webView?.removeFromSuperview()
             _ = dockBrowserAside(
@@ -1161,6 +1192,7 @@ enum LxAppSurface {
         attempt: Int
     ) {
         guard let entry = entries[id], entry.browserTabId == tabId else { return }
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = WebViewManager.browserTabWebView(tabId: tabId) {
             WebViewManager.configureWebViewTransparency(webView, transparent: false)
             WebViewManager.attachWebViewToContainer(webView, container: container)
@@ -1173,6 +1205,7 @@ enum LxAppSurface {
             if entry.isFloat { whenWebPageDraws(id, webView) }
             return
         }
+        #endif
         guard attempt < 40 else {
             _ = close(id: id, appId: entry.appId, reason: "failed")
             return
@@ -1264,9 +1297,11 @@ enum LxAppSurface {
             entry.webView?.removeFromSuperview()
             _ = browserTabClose(tabId)
         } else {
+            #if !LINGXIA_NO_WEBVIEW
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
             (entry.navigationDelegate as? WebNavigationDelegate)?.dismissDialogs()
+            #endif
         }
         // Multi-tab browser aside: a tab close removes just that tab. When the
         // closed node is the anchor (dockedContainer set) and other tabs
@@ -1350,9 +1385,11 @@ enum LxAppSurface {
         if entry.inAside || entry.isFloat { return true }
         if entry.dockedPosition != nil {
             LxAppActiveHost.activeShell?.showPanel(id: id)
+            #if !LINGXIA_NO_WEBVIEW
             if let webView = entry.hostView?.webView {
                 MacNativeBridge.notifyPageActive(for: webView)
             }
+            #endif
             if !entry.pageInstanceId.isEmpty {
                 _ = notifyPageInstanceVisible(entry.pageInstanceId)
             }
@@ -1378,9 +1415,11 @@ enum LxAppSurface {
         if entry.inAside { return true }
         if entry.dockedPosition != nil {
             LxAppActiveHost.activeShell?.hidePanel(id: id)
+            #if !LINGXIA_NO_WEBVIEW
             if let webView = entry.hostView?.webView {
                 MacNativeBridge.notifyPageInactive(for: webView)
             }
+            #endif
             if !entry.pageInstanceId.isEmpty {
                 _ = notifyPageInstanceHidden(entry.pageInstanceId, "hidden")
             }
@@ -1412,6 +1451,7 @@ enum LxAppSurface {
     /// NativeComponentManager records playback intent, so what was playing goes on.
     private static func tellPage(_ entry: Entry, asleep: Bool) {
         entry.isAsleep = asleep
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = entry.hostView?.webView {
             if asleep {
                 MacNativeBridge.notifyPageInactive(for: webView)
@@ -1419,6 +1459,7 @@ enum LxAppSurface {
                 MacNativeBridge.notifyPageActive(for: webView)
             }
         }
+        #endif
         guard !entry.pageInstanceId.isEmpty else { return }
         if asleep {
             _ = notifyPageInstanceHidden(entry.pageInstanceId, "hidden")
@@ -1593,6 +1634,7 @@ enum LxAppSurface {
         }
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// Asked of the page itself: how far a load has come says nothing about a slow page whose
     /// upper part is there, and WebKit can hold a page back that has its layout.
     private static let webPageShows = """
@@ -1607,6 +1649,7 @@ enum LxAppSurface {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { whenWebPageDraws(id, webView) }
         }
     }
+    #endif
 
     /// From `value` to where `view` is laid out; at once for who asked for less motion.
     private static func come(_ view: NSView?, _ keyPath: String, from value: CGFloat) {
@@ -2019,7 +2062,6 @@ enum LxAppSurface {
 
 #elseif os(iOS)
 import UIKit
-import WebKit
 
 @MainActor
 enum LxAppSurface {
@@ -2051,8 +2093,8 @@ enum LxAppSurface {
         let isFloat: Bool
         let hostView: LxAppHostView?
         var mountTask: Task<Void, Never>?
-        var webView: WKWebView?
-        let navigationDelegate: WKNavigationDelegate?
+        var webView: SurfaceWebView?
+        let navigationDelegate: SurfaceNavigationDelegate?
         let browserTabId: String?
         /// Nil for a side panel child, which the region shows and hides.
         let window: UIWindow?
@@ -2065,8 +2107,8 @@ enum LxAppSurface {
             isFullScreenSurface: Bool,
             isFloat: Bool,
             hostView: LxAppHostView?,
-            webView: WKWebView?,
-            navigationDelegate: WKNavigationDelegate?,
+            webView: SurfaceWebView?,
+            navigationDelegate: SurfaceNavigationDelegate?,
             browserTabId: String? = nil,
             window: UIWindow?,
             inAside: Bool = false
@@ -2397,8 +2439,8 @@ enum LxAppSurface {
         window.rootViewController = controller
 
         let pageInstanceId: String
-        let webView: WKWebView?
-        let navigationDelegate: WKNavigationDelegate?
+        let webView: SurfaceWebView?
+        let navigationDelegate: SurfaceNavigationDelegate?
         var browserTabId: String?
         var mountTask: Task<Void, Never>?
 
@@ -2477,7 +2519,7 @@ enum LxAppSurface {
         sessionId: UInt64,
         urlString: String,
         in container: UIView
-    ) -> (browserTabId: String?, webView: WKWebView?, delegate: WKNavigationDelegate?)? {
+    ) -> (browserTabId: String?, webView: SurfaceWebView?, delegate: SurfaceNavigationDelegate?)? {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url) else {
             LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: LXLog.loggableURL(urlString))
             return nil
@@ -2491,6 +2533,7 @@ enum LxAppSurface {
             container.overrideUserInterfaceStyle = dark ? .dark : .light
             return (tabId, nil, nil)
         }
+        #if !LINGXIA_NO_WEBVIEW
         let wkWebView = InputReportingWebView(
             frame: container.bounds,
             configuration: WKWebViewConfiguration())
@@ -2509,8 +2552,12 @@ enum LxAppSurface {
         layOnWhiteOncePainted(wkWebView)
         loadWebSurfaceURL(url, in: wkWebView)
         return (nil, wkWebView, delegate)
+        #else
+        return nil
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// The card's ground shows until the first document has painted, so that a dark one does not
     /// flash. From then on what a document leaves unpainted is white, or WebKit's dark canvas where
     /// it declares `color-scheme: dark`: both only in an opaque view.
@@ -2519,6 +2566,7 @@ enum LxAppSurface {
             WebViewManager.configureWebViewTransparency($0, transparent: false)
         }
     }
+    #endif
 
     private static func presentInAside(
         region: LxAppAsideRegion,
@@ -2560,9 +2608,11 @@ enum LxAppSurface {
             view: container,
             isURL: true,
             title: {
+                #if !LINGXIA_NO_WEBVIEW
                 if let title = entries[id]?.webView?.title, !title.isEmpty, !title.hasPrefix("http") {
                     return title
                 }
+                #endif
                 return host ?? id
             },
             close: { reason in _ = close(id: id, appId: appId, reason: reason) }
@@ -2595,6 +2645,7 @@ enum LxAppSurface {
         attempt: Int
     ) {
         guard let entry = entries[id], entry.browserTabId == tabId else { return }
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = WebViewManager.browserTabWebView(tabId: tabId) {
             // Preserve the pre-managed URL-surface presentation: the document
             // extends through the sheet safe area without an opaque WebKit band.
@@ -2608,6 +2659,7 @@ enum LxAppSurface {
             entry.webView = webView
             return
         }
+        #endif
         guard attempt < 40 else {
             _ = close(id: id, appId: entry.appId, reason: "failed")
             return
@@ -2633,9 +2685,11 @@ enum LxAppSurface {
             entry.webView?.removeFromSuperview()
             _ = browserTabClose(tabId)
         } else {
+            #if !LINGXIA_NO_WEBVIEW
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
             (entry.navigationDelegate as? WebNavigationDelegate)?.dismissDialogs()
+            #endif
         }
         if entry.inAside {
             entry.webView?.removeFromSuperview()
@@ -2665,9 +2719,11 @@ enum LxAppSurface {
         // media swiper, ...) — their views were hidden and playback paused
         // when hide() ran; this routes the active lifecycle so they re-show
         // and components that were playing auto-resume.
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = entry.hostView?.webView {
             NativeBridge.notifyPageActive(for: webView)
         }
+        #endif
         // Fire the page-side onShow lifecycle so JS observes the visibility
         // transition. Skipped for URL surfaces (no page instance).
         if !entry.pageInstanceId.isEmpty {
@@ -2689,9 +2745,11 @@ enum LxAppSurface {
         // an inactive page lifecycle to NativeBridge so video / swiper / etc.
         // overlay components pause and hide their views.
         window.isHidden = true
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = entry.hostView?.webView {
             NativeBridge.notifyPageInactive(for: webView)
         }
+        #endif
         if !entry.pageInstanceId.isEmpty {
             _ = notifyPageInstanceHidden(entry.pageInstanceId, "hidden")
         }
@@ -2778,9 +2836,9 @@ enum LxAppSurface {
 #endif
 
 #if os(macOS) || os(iOS)
-import WebKit
 
 extension LxAppSurface {
+    #if !LINGXIA_NO_WEBVIEW
     /// The delegate of a URL surface's own web view. The runtime answers for every navigation,
     /// including links that target a new window.
     final class WebNavigationDelegate: NSObject, WKNavigationDelegate, PersonActDelegate {
@@ -2857,12 +2915,18 @@ extension LxAppSurface {
             LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
         }
     }
+    #endif
 
     static func supportsWebSurfaceURL(_ url: URL) -> Bool {
+        #if LINGXIA_NO_WEBVIEW
+        return false
+        #else
         guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "https" || scheme == "http" || scheme == "file"
+        #endif
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     static func loadWebSurfaceURL(_ url: URL, in webView: WKWebView) {
         if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -2882,5 +2946,6 @@ extension LxAppSurface {
         // re-navigate without a policy carve-out for about:/data:.
         webView.loadHTMLString(html, baseURL: failingURL)
     }
+    #endif
 }
 #endif

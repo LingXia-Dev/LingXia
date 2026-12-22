@@ -1,5 +1,7 @@
 import Foundation
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import OSLog
 
 #if os(iOS)
@@ -38,6 +40,7 @@ public final class LxAppHostView: LxAppPlatformView {
         }
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private final class NavigationDelegateProxy: NSObject, WKNavigationDelegate {
         nonisolated(unsafe) weak var hostView: LxAppHostView?
         nonisolated(unsafe) weak var forwardedDelegate: (NSObjectProtocol & WKNavigationDelegate)?
@@ -74,6 +77,7 @@ public final class LxAppHostView: LxAppPlatformView {
             forwardedDelegate?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
         }
     }
+    #endif
 
     private nonisolated(unsafe) static var registry: [LxAppHostViewID: WeakHostViewBox] = [:]
 
@@ -85,8 +89,10 @@ public final class LxAppHostView: LxAppPlatformView {
     /// Controller driving the sessions rendered by this host view.
     public let controller: LxAppController
 
+    #if !LINGXIA_NO_WEBVIEW
     /// The underlying WKWebView. Exposed read-only for advanced use cases.
     public private(set) var webView: WKWebView?
+    #endif
 
     /// The session currently mounted in this host view.
     public private(set) var mountedSession: LxAppSession?
@@ -105,10 +111,12 @@ public final class LxAppHostView: LxAppPlatformView {
     private static let log = OSLog(subsystem: "LingXia", category: "LxAppHostView")
     private static let mountRetryDelayNs: UInt64 = 50_000_000
     private static let mountRetryCount = 40
+    #if !LINGXIA_NO_WEBVIEW
     private var titleObservation: NSKeyValueObservation?
     private var canGoBackObservation: NSKeyValueObservation?
     private var loadingObservation: NSKeyValueObservation?
     private let navigationDelegateProxy = NavigationDelegateProxy()
+    #endif
     private var controllerEventsTask: Task<Void, Never>?
 
     // MARK: - Events
@@ -137,7 +145,9 @@ public final class LxAppHostView: LxAppPlatformView {
         self.controller = controller
         super.init(frame: frame)
         Self.registry[id] = WeakHostViewBox(self)
+        #if !LINGXIA_NO_WEBVIEW
         navigationDelegateProxy.hostView = self
+        #endif
         observeControllerEvents()
     }
 
@@ -154,16 +164,19 @@ public final class LxAppHostView: LxAppPlatformView {
 
     deinit {
         let hostViewId = id
+        #if !LINGXIA_NO_WEBVIEW
         nonisolated(unsafe) let titleObservation = titleObservation
         nonisolated(unsafe) let canGoBackObservation = canGoBackObservation
         nonisolated(unsafe) let loadingObservation = loadingObservation
         nonisolated(unsafe) let hostedWebView = webView
         nonisolated(unsafe) let delegateProxy = navigationDelegateProxy
+        #endif
         let eventsTask = controllerEventsTask
 
         let cleanup = { @Sendable in
             MainActor.assumeIsolated {
                 Self.registry.removeValue(forKey: hostViewId)
+                #if !LINGXIA_NO_WEBVIEW
                 titleObservation?.invalidate()
                 canGoBackObservation?.invalidate()
                 loadingObservation?.invalidate()
@@ -173,6 +186,7 @@ public final class LxAppHostView: LxAppPlatformView {
                 }
                 delegateProxy.forwardedDelegate = nil
                 delegateProxy.hostView = nil
+                #endif
                 eventsTask?.cancel()
             }
         }
@@ -192,6 +206,7 @@ public final class LxAppHostView: LxAppPlatformView {
 
     // MARK: - Attach
 
+    #if !LINGXIA_NO_WEBVIEW
     /// Attach an existing WKWebView to this host view.
     ///
     /// The host view takes ownership of layout. The WKWebView is added
@@ -232,12 +247,15 @@ public final class LxAppHostView: LxAppPlatformView {
             emit(.didStartLoading)
         }
     }
+    #endif
 
     /// A GPU page renders natively: host its view where a WebView would go.
     private func attachGpu(token: Int64, appId: String, path: String, reportsPageShow: Bool) {
+        #if !LINGXIA_NO_WEBVIEW
         clearEventObservers()
         webView?.removeFromSuperview()
         webView = nil
+        #endif
         gpuView?.removeFromSuperview()
         let view = GpuPages.view(for: token)
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -259,6 +277,9 @@ public final class LxAppHostView: LxAppPlatformView {
     /// Runs `then` once the mounted page has something to show.
     func whenPageDraws(_ then: @escaping @MainActor () -> Void) {
         if let page = gpuView as? GpuPageView { return page.reveal(orBlank: false, then: then) }
+        #if LINGXIA_NO_WEBVIEW
+        then()
+        #else
         guard let webView, webView.isLoading || webView.url == nil else { return then() }
         let events = events
         Task { @MainActor in
@@ -269,6 +290,7 @@ public final class LxAppHostView: LxAppPlatformView {
                 }
             }
         }
+        #endif
     }
     #endif
 
@@ -278,13 +300,16 @@ public final class LxAppHostView: LxAppPlatformView {
         session: LxAppSession,
         reportsPageShow: Bool
     ) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
         if let webView = WebViewManager.findWebView(pageInstanceId: pageInstanceId) {
             attach(webView, appId: session.appId, path: session.path, reportsPageShow: reportsPageShow)
-        } else {
-            let token = GpuPages.token(appId: session.appId, sessionId: session.id.rawValue, pageInstanceId: pageInstanceId)
-            guard token != 0 else { return false }
-            attachGpu(token: token, appId: session.appId, path: session.path, reportsPageShow: reportsPageShow)
+            mountedSession = session
+            return true
         }
+        #endif
+        let token = GpuPages.token(appId: session.appId, sessionId: session.id.rawValue, pageInstanceId: pageInstanceId)
+        guard token != 0 else { return false }
+        attachGpu(token: token, appId: session.appId, path: session.path, reportsPageShow: reportsPageShow)
         mountedSession = session
         return true
     }
@@ -376,9 +401,11 @@ public final class LxAppHostView: LxAppPlatformView {
                 _ = notifyPageInstanceHidden(pageInstanceId, reason)
             }
         }
+        #if !LINGXIA_NO_WEBVIEW
         clearEventObservers()
         webView?.removeFromSuperview()
         webView = nil
+        #endif
         mountedSession = nil
         appId = nil
         currentPath = nil
@@ -387,9 +414,18 @@ public final class LxAppHostView: LxAppPlatformView {
 
     // MARK: - Commands
 
+    func hasMountedPage(_ id: String) -> Bool {
+        #if !LINGXIA_NO_WEBVIEW
+        if WebViewManager.findWebView(pageInstanceId: id) != nil { return true }
+        #endif
+        guard let session = mountedSession, gpuView != nil else { return false }
+        return GpuPages.token(appId: session.appId, sessionId: session.id.rawValue, pageInstanceId: id) != 0
+    }
+
     /// Dispatch a command to this host view.
     public func dispatch(_ command: LxAppHostViewCommand) {
         switch command {
+        #if !LINGXIA_NO_WEBVIEW
         case .reload:
             webView?.reload()
         case .goBack:
@@ -400,6 +436,9 @@ public final class LxAppHostView: LxAppPlatformView {
             #elseif os(macOS)
             webView?.evaluateJavaScript("window.scrollTo(0,0)", completionHandler: nil)
             #endif
+        #else
+        case .reload, .goBack, .scrollToTop: break
+        #endif
         case .triggerCapsuleAction(let action):
             guard let appId else { return }
             let _ = onLxappEvent(appId, LxAppEvent.capsuleClick, action.rawValue)
@@ -441,6 +480,7 @@ public final class LxAppHostView: LxAppPlatformView {
         }
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     private func setupEventObservers(for webView: WKWebView) {
         titleObservation = webView.observe(\.title, options: [.new]) { [weak self] webView, _ in
             Task { @MainActor [weak self] in
@@ -490,9 +530,11 @@ public final class LxAppHostView: LxAppPlatformView {
         }
         navigationDelegateProxy.forwardedDelegate = nil
     }
+    #endif
 
     // MARK: - Layout
 
+    #if !LINGXIA_NO_WEBVIEW
     #if os(macOS)
     public override func layout() {
         super.layout()
@@ -503,6 +545,7 @@ public final class LxAppHostView: LxAppPlatformView {
         super.layoutSubviews()
         webView?.frame = bounds
     }
+    #endif
     #endif
 }
 

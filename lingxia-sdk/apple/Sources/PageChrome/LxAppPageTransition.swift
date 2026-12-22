@@ -1,7 +1,9 @@
 #if os(macOS)
 import AppKit
 import QuartzCore
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 
 /// The page-swap animation, owned in one place for every macOS host.
 ///
@@ -71,6 +73,7 @@ public final class LxAppPageTransition {
         endsAt = CACurrentMediaTime() + Self.duration
     }
 
+    #if !LINGXIA_NO_WEBVIEW
     /// Whether this navigation should wait before it slides.
     ///
     /// A page that has not painted shows its content settling — a framework
@@ -113,6 +116,7 @@ public final class LxAppPageTransition {
             self?.commitPendingWait()
         }
     }
+    #endif
 
     /// Drop a pending wait, for a host tearing down or superseding it outright.
     public func cancelPendingWait() {

@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(macOS)
 import AppKit
 import OSLog
@@ -642,4 +643,5 @@ final class BrowserContextMenuWebView: InputReportingWebView {
         }
     }
 }
+#endif
 #endif

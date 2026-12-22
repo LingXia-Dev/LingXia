@@ -1,3 +1,4 @@
+#if !LINGXIA_NO_WEBVIEW
 #if os(macOS) || os(iOS)
 import WebKit
 #if os(iOS)
@@ -104,4 +105,5 @@ class InputReportingWebView: WKWebView {
     }
     #endif
 }
+#endif
 #endif

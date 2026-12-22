@@ -241,7 +241,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
     let _archives = bundles::stage_locked_plugins(project_root, &mut common_bundles)?;
     let prepared_app_ui_icons = prepare_app_ui_icons(project_root, config)?;
 
-    let prepared_runtime = prepare_runtime_asset();
+    let prepared_runtime = config.webview_enabled().then(prepare_runtime_asset);
 
     // Deduplicate resource destinations (iOS/macOS can share the same Swift package dir).
     let mut prepared_resource_roots: HashSet<PathBuf> = HashSet::new();
@@ -275,7 +275,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;
@@ -304,7 +304,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut prepared_resource_roots,
                     &mut cache,
                 )?;
@@ -334,7 +334,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut prepared_resource_roots,
                     &mut cache,
                 )?;
@@ -354,7 +354,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut cache,
                 )?;
                 sync_host_assets(&rawfile_root, host_assets.as_deref())?;
@@ -376,7 +376,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
                     windows_ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    Some(&prepared_runtime),
+                    prepared_runtime.as_ref(),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;

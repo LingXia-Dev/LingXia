@@ -4,7 +4,9 @@ import CoreLocation
 import Darwin
 import OSLog
 import Photos
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import CLingXiaRustAPI
 import CLingXiaSwiftAPI
 
@@ -1223,7 +1225,11 @@ extension LxApp {
         #if os(macOS)
         return executeOnMain { macOSLxApp.presentInternalBrowserTab(tabId: tabId) }
         #elseif os(iOS)
+        #if !LINGXIA_NO_WEBVIEW
         return executeOnMain { LxAppBrowser.show(tabId: tabId) }
+        #else
+        return false
+        #endif
         #else
         return false
         #endif
@@ -1278,7 +1284,11 @@ extension LxApp {
         let tabId = tab_id.toString()
         guard !tabId.isEmpty else { return false }
         #if os(iOS)
+        #if !LINGXIA_NO_WEBVIEW
         return executeOnMain { LxAppBrowser.closeTab(tabId: tabId) }
+        #else
+        return false
+        #endif
         #else
         return executeOnMain { browserTabClose(tabId) }
         #endif
@@ -1290,7 +1300,11 @@ extension LxApp {
         #if os(macOS)
         return executeOnMain { macOSLxApp.presentInternalBrowserTab(tabId: tabId) }
         #elseif os(iOS)
+        #if !LINGXIA_NO_WEBVIEW
         return executeOnMain { LxAppBrowser.show(tabId: tabId) }
+        #else
+        return false
+        #endif
         #else
         return false
         #endif
@@ -1304,7 +1318,11 @@ extension LxApp {
         #elseif os(iOS)
         // A runtime-opened tab (e.g. a link that opens a new tab) must switch to
         // and display the new tab, same as a directly opened one.
+        #if !LINGXIA_NO_WEBVIEW
         return executeOnMain { LxAppBrowser.show(tabId: tabId) }
+        #else
+        return false
+        #endif
         #else
         _ = tabId
         return false
@@ -1342,7 +1360,7 @@ extension LxApp {
         DispatchQueue.main.async {
             macOSLxApp.browserTabsChanged()
         }
-        #elseif os(iOS)
+        #elseif os(iOS) && !LINGXIA_NO_WEBVIEW
         DispatchQueue.main.async {
             LxAppBrowser.tabsChanged()
         }

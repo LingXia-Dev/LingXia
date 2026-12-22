@@ -1,7 +1,9 @@
 import Foundation
 #if os(macOS)
 import AppKit
+#if !LINGXIA_NO_WEBVIEW
 import WebKit
+#endif
 import QuartzCore
 import CLingXiaRustAPI
 
@@ -84,7 +86,14 @@ final class GpuPageView: NSView {
     /// Recovery chrome after a failure, and whether it hides the page entirely.
     var recoveryPanel: NSView?
     var recoveryCovers = false
+    #if !LINGXIA_NO_WEBVIEW
     let webContainer: GpuWebViewContainer
+    private var hasWebViews: Bool { webContainer.hasActiveMounts }
+    private var accessibleWebViews: [Any] { webContainer.accessibleWebViews }
+    #else
+    private var hasWebViews: Bool { false }
+    private var accessibleWebViews: [Any] { [] }
+    #endif
     let metalView = GpuMetalSurfaceView()
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// Set when a hidden overlay releases its CPU surfaces so re-showing forces a redraw.
@@ -158,7 +167,7 @@ final class GpuPageView: NSView {
     override func isAccessibilityElement() -> Bool { false }
 
     override func accessibilityChildren() -> [Any]? {
-        let base = semantics.list + webContainer.accessibleWebViews
+        let base = semantics.list + accessibleWebViews
         guard let panel = recoveryPanel else { return base }
         return recoveryCovers ? [panel] : base + [panel]
     }
@@ -181,7 +190,7 @@ final class GpuPageView: NSView {
         if let panel = recoveryPanel, !panel.isHidden, recoveryCovers {
             return panel.accessibilityHitTest(point)
         }
-        for case let web as NSView in webContainer.accessibleWebViews.reversed() {
+        for case let web as NSView in accessibleWebViews.reversed() {
             if web.accessibilityFrame().contains(point) { return web.accessibilityHitTest(point) }
         }
         let hit = semantics.list
@@ -204,12 +213,16 @@ final class GpuPageView: NSView {
 
     init(token: Int64) {
         self.token = token
+        #if !LINGXIA_NO_WEBVIEW
         self.webContainer = GpuWebViewContainer(token: token)
+        #endif
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         layer?.isOpaque = true
+        #if !LINGXIA_NO_WEBVIEW
         addSubview(webContainer)
+        #endif
         addSubview(metalView)
         registerFileDrops()
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -229,7 +242,9 @@ final class GpuPageView: NSView {
     override func layout() {
         super.layout()
         applyViewport()
+        #if !LINGXIA_NO_WEBVIEW
         webContainer.frame = bounds
+        #endif
         metalView.frame = bounds
         if let cover, let surface = metalView.layer { cover.frame = surface.bounds }
         layoutRecovery()
@@ -245,18 +260,24 @@ final class GpuPageView: NSView {
            let hit = panel.hitTest(convert(local, to: panel.superview)) {
             return hit
         }
-        if webContainer.hasActiveMounts, !gpuPageInputBlocked(token) {
+        #if !LINGXIA_NO_WEBVIEW
+        if hasWebViews, !gpuPageInputBlocked(token) {
             let webId = gpuPageWebViewAt(token, Float(local.x), Float(local.y)).toString()
             if !webId.isEmpty, let wv = webContainer.webView(for: webId) {
                 let wvSuper = convert(local, to: wv.superview)
                 return wv.hitTest(wvSuper) ?? wv
             }
         }
+        #endif
         return self
     }
 
     func syncWebViews(_ json: String) {
+        #if !LINGXIA_NO_WEBVIEW
         let hasWeb = webContainer.sync(json: json)
+        #else
+        let hasWeb = false
+        #endif
         let opaque = !hasWeb && !seeThrough
         if metalView.layer?.isOpaque != opaque {
             metalView.layer?.isOpaque = opaque
@@ -267,7 +288,7 @@ final class GpuPageView: NSView {
     /// The surface shows the page's canvas until its first frame, not black; with web views
     /// mounted it stays clear, since their holes must show through.
     private func paintCanvas() {
-        let canvas = webContainer.hasActiveMounts || seeThrough ? nil : chrome?.canvas.cgColor
+        let canvas = hasWebViews || seeThrough ? nil : chrome?.canvas.cgColor
         if metalView.layer?.backgroundColor != canvas {
             metalView.layer?.backgroundColor = canvas
         }
@@ -1396,14 +1417,18 @@ public enum GpuPages {
         let ids = (try? JSONDecoder().decode([String].self, from: Data(web_ids.toString().utf8))) ?? []
         MainActor.assumeIsolated {
             guard let view = views[token] else { return }
+            #if !LINGXIA_NO_WEBVIEW
             view.webContainer.picture(ids, scale: CGFloat(scale), backing: view.window?.backingScaleFactor ?? 1)
+            #endif
         }
     }
 
     static func dispose(token: Int64) {
         MainActor.assumeIsolated {
             guard let view = views.removeValue(forKey: token) else { return }
+            #if !LINGXIA_NO_WEBVIEW
             view.webContainer.clearAll()
+            #endif
             view.removeFromSuperview()
             // Whatever still references the view must not keep its drawables alive with it.
             view.releaseSurface()
@@ -1412,12 +1437,14 @@ public enum GpuPages {
 
     /// Draw each GPU page of `contentView`'s window over its cached bitmap, at the page's frame.
     @MainActor static func overlay(_ contentView: NSView, into rep: NSBitmapImageRep) -> String? {
+        #if !LINGXIA_NO_WEBVIEW
         // The view cache cannot read the web process's layers, even when it draws the chrome.
         @MainActor func showsWebContent(_ view: NSView) -> Bool {
             guard !view.isHidden, view.alphaValue > 0, !view.bounds.isEmpty else { return false }
             return view is WKWebView || view.subviews.contains { showsWebContent($0) }
         }
         if showsWebContent(contentView) { return "the view cache cannot capture web content" }
+        #endif
         guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
             return "the view cache has no drawing context"
         }

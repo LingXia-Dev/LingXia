@@ -56,10 +56,12 @@ public final class LxAppRuntime {
             throw LxAppRuntimeError.alreadyInitialized
         }
 
+        #if !LINGXIA_NO_WEBVIEW
         // 1. Register WKWebView runtime classes (idempotent internally).
         if isWebViewSupported() {
             WebViewManager.registerRuntimeClasses()
         }
+        #endif
 
         // 2. Native host addon (Rust FFI symbol discovery).
         LxAppCore.registerNativeHostAddonOnce()

@@ -109,6 +109,10 @@ impl IosPlatform {
             .env("LINGXIA_CARGO_TARGET_DIR", &cargo_target_dir)
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
+            .env(
+                "LINGXIA_WEBVIEW",
+                super::apple::swift_webview(native_features),
+            )
             // Clear any existing SDKROOT to ensure manifest compiles correctly
             .env_remove("SDKROOT")
             .args([
@@ -220,6 +224,7 @@ impl IosPlatform {
             project_root,
             &bundle_config,
             matches!(config.profile, BuildProfile::Release),
+            &config.native_features,
         )?;
         crate::product_i18n::write_apple_product_name_strings(
             &app_bundle,
