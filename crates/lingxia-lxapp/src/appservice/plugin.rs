@@ -121,9 +121,13 @@ pub(crate) async fn ensure_plugin_logic_loaded_by_id(
     plugin_id: &str,
     decl: &crate::lxapp::config::LxPlugin,
 ) -> JSResult<()> {
-    let locked = plugin::ensure_plugin_installed_for_lxapp(lxapp, plugin_id, decl)
-        .await
-        .map_err(lxapp_err_to_js)?;
+    // Boxed: the install's state is large, and every page creation would carry it on the
+    // Logic thread's stack, plugin or not.
+    let locked = Box::pin(plugin::ensure_plugin_installed_for_lxapp(
+        lxapp, plugin_id, decl,
+    ))
+    .await
+    .map_err(lxapp_err_to_js)?;
 
     let plugin_lx = get_or_create_plugin_lx(ctx, lxapp, plugin_id)?;
 
