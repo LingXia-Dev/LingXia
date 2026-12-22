@@ -259,8 +259,9 @@ pub(crate) use terminal_panel::install_terminal_automation_authority;
 pub(crate) use terminal_panel::{
     begin_divider_drag, begin_pane_drag, begin_terminal_selection, close_pane_at,
     divider_orientation_at, end_divider_drag, end_pane_drag, end_terminal_selection,
-    is_terminal_panel, pane_drag_handle_at, pane_hover_rect, scroll_pane_at, update_divider_drag,
-    update_pane_drag, update_terminal_selection,
+    has_terminal_link_at, is_terminal_panel, open_terminal_link_at, pane_drag_handle_at,
+    pane_hover_rect, scroll_pane_at, update_divider_drag, update_pane_drag,
+    update_terminal_selection,
 };
 
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]

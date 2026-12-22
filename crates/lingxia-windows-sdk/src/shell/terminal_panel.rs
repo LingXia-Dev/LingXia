@@ -1989,6 +1989,10 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         }
         signalled.retain(|session_id| all_sessions.contains(session_id));
         titles.retain(|session_id, _| all_sessions.contains(session_id));
+        #[cfg(feature = "shell-chrome")]
+        for &session_id in &all_sessions {
+            handle_terminal_events(panel_key, session_id);
+        }
         let housekeeping =
             last_housekeeping.is_none_or(|last: Instant| last.elapsed() >= IDLE_INTERVAL);
         if housekeeping {
@@ -2175,6 +2179,174 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             false,
             "terminal surface closed before the command completed",
         );
+    }
+}
+
+/// Acts on what a session's program asked of the desktop. A tab in the background may ask too.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn handle_terminal_events(panel_id: &str, session_id: u64) {
+    use lingxia_terminal::TerminalEventKind;
+
+    let Some(batch) = lingxia_terminal::terminal_events_drain_data(session_id) else {
+        return;
+    };
+    let mut attention = false;
+    for event in batch.events {
+        match event.kind {
+            TerminalEventKind::ClipboardStore { clipboard, text } if clipboard == "clipboard" => {
+                super::clipboard::set_clipboard_text(&text);
+            }
+            TerminalEventKind::Bell | TerminalEventKind::Notification { .. } => attention = true,
+            _ => {}
+        }
+    }
+    if attention {
+        request_attention(panel_id);
+    }
+}
+
+/// Flashes the taskbar button until the window is next in front. Silent if it already is.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn request_attention(panel_id: &str) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GA_ROOT, GetAncestor,
+        GetForegroundWindow,
+    };
+
+    let Some(hwnd) = super::terminal_grid::panel_window(panel_id) else {
+        return;
+    };
+    unsafe {
+        let root = GetAncestor(HWND(hwnd as *mut _), GA_ROOT);
+        if root.0.is_null() || GetForegroundWindow() == root {
+            return;
+        }
+        let _ = FlashWindowEx(&FLASHWINFO {
+            cbSize: size_of::<FLASHWINFO>() as u32,
+            hwnd: root,
+            dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
+            uCount: 3,
+            dwTimeout: 0,
+        });
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn terminal_link_at(panel_id: &str, x: i32, y: i32) -> Option<lingxia_terminal::TerminalLink> {
+    let (session_id, line, col) = super::terminal_grid::session_line_at(panel_id, x, y)?;
+    lingxia_terminal::terminal_links_data(session_id)?
+        .into_iter()
+        .find(|link| link.line == line && (link.start_col..link.end_col).contains(&col))
+        .filter(|link| link_target(&link.target).is_some())
+}
+
+/// What Ctrl+Click does with a link. A program chose the text, so nothing it names is run: only
+/// web and mail addresses are opened, and a file is shown in its folder.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+#[derive(Debug, PartialEq, Eq)]
+enum LinkTarget {
+    Open(String),
+    Reveal(std::path::PathBuf),
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn link_target(target: &str) -> Option<LinkTarget> {
+    let scheme = target.split_once(':').map(|(scheme, _)| scheme);
+    if scheme.is_some_and(|scheme| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    }) {
+        return Some(LinkTarget::Open(target.to_string()));
+    }
+    let decoded = lingxia_terminal::local_file_url_path(target);
+    // Rebuilt from its parts because Explorer takes only backslashes.
+    let path: std::path::PathBuf = std::path::Path::new(decoded.as_deref().unwrap_or(target))
+        .components()
+        .collect();
+    // Looking at a path on another machine would already sign in to it.
+    let local = matches!(
+        path.components().next(),
+        Some(std::path::Component::Prefix(prefix))
+            if matches!(prefix.kind(), std::path::Prefix::Disk(_))
+    );
+    (local && path.exists()).then(|| LinkTarget::Reveal(path))
+}
+
+/// Whether Ctrl+Click at this point opens something.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn has_terminal_link_at(panel_id: &str, x: i32, y: i32) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        terminal_link_at(panel_id, x, y).is_some()
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (panel_id, x, y);
+        false
+    }
+}
+
+/// Opens the link under the pointer. Returns whether there was one.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn open_terminal_link_at(panel_id: &str, x: i32, y: i32) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        let Some(target) =
+            terminal_link_at(panel_id, x, y).and_then(|link| link_target(&link.target))
+        else {
+            return false;
+        };
+        // The shell may load handlers and wait on them; the window must not.
+        thread::spawn(move || open_link_target(target));
+        true
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (panel_id, x, y);
+        false
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn open_link_target(target: LinkTarget) {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    match target {
+        LinkTarget::Open(url) => unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                &HSTRING::from(url),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            );
+        },
+        LinkTarget::Reveal(path) => {
+            // Explorer reads its own command line, where only the path is quoted.
+            let argument = if path.is_dir() {
+                format!("\"{}\"", path.display())
+            } else {
+                format!("/select,\"{}\"", path.display())
+            };
+            if let Err(error) = std::process::Command::new("explorer.exe")
+                .raw_arg(argument)
+                .spawn()
+            {
+                log::warn!("could not show {}: {error}", path.display());
+            }
+        }
     }
 }
 
@@ -3138,6 +3310,30 @@ mod tests {
     fn stable_process_title_ignores_animated_terminal_title() {
         assert_eq!(stable_tab_title(Some("codex"), Some("⠋ Working")), "codex");
         assert_eq!(stable_tab_title(Some("codex"), Some("⠙ Working")), "codex");
+    }
+
+    #[cfg(feature = "shell-chrome")]
+    #[test]
+    fn links_never_run_what_they_name() {
+        use super::{LinkTarget, link_target};
+        let url = "https://example.com/a?b=c";
+        assert_eq!(link_target(url), Some(LinkTarget::Open(url.to_string())));
+        for refused in [
+            "file://elsewhere/C:/Windows",
+            "file:////server/share/tool.exe",
+            "ms-settings:privacy",
+            r"\\server\share\tool.exe",
+            "relative/path",
+        ] {
+            assert_eq!(link_target(refused), None, "{refused}");
+        }
+        let dir = std::env::temp_dir();
+        assert_eq!(
+            link_target(&dir.to_string_lossy()),
+            Some(LinkTarget::Reveal(dir.clone()))
+        );
+        let url = format!("file:///{}", dir.to_string_lossy().replace('\\', "/"));
+        assert_eq!(link_target(&url), Some(LinkTarget::Reveal(dir)));
     }
 
     #[test]

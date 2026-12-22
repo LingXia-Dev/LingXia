@@ -33,6 +33,7 @@ pub use kitty::{
     decode_unicode_placeholder, placeholder_diacritic_index,
 };
 pub use links::{DetectedLink, LinkSource as TerminalLinkSource};
+pub use osc::local_file_url_path;
 pub use paste::{
     PasteRisk as TerminalPasteRisk, classify_paste, classify_paste_json, paste_payload,
 };

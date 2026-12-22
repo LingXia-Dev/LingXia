@@ -10030,6 +10030,15 @@ fn set_divider_cursor(vertical: bool) {
 }
 
 #[cfg(feature = "shell-chrome")]
+fn set_link_cursor() {
+    unsafe {
+        if let Ok(cursor) = WindowsAndMessaging::LoadCursorW(None, WindowsAndMessaging::IDC_HAND) {
+            let _ = WindowsAndMessaging::SetCursor(Some(cursor));
+        }
+    }
+}
+
+#[cfg(feature = "shell-chrome")]
 fn set_pane_drag_cursor() {
     unsafe {
         if let Ok(cursor) = WindowsAndMessaging::LoadCursorW(None, WindowsAndMessaging::IDC_SIZEALL)
@@ -10227,6 +10236,14 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
         {
             clear_chrome_hover(hwnd);
             set_divider_cursor(vertical);
+            return true;
+        }
+        if key_is_down(VK_CONTROL.0 as i32)
+            && let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
+            && crate::shell::is_terminal_panel(id)
+            && crate::shell::has_terminal_link_at(id, point.0, point.1)
+        {
+            set_link_cursor();
             return true;
         }
     }
@@ -10450,6 +10467,15 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                     let _ = SetCapture(hwnd);
                 }
                 set_divider_cursor(vertical);
+                return true;
+            }
+            #[cfg(feature = "shell-chrome")]
+            if key_is_down(VK_CONTROL.0 as i32)
+                && crate::shell::is_terminal_panel(&id)
+                && crate::shell::open_terminal_link_at(&id, point.0, point.1)
+            {
+                focus_host_panel(&id);
+                focus_host_window(hwnd);
                 return true;
             }
             #[cfg(feature = "shell-chrome")]

@@ -130,6 +130,13 @@ struct SessionGridState {
     scrollbar_visible_until: Option<Instant>,
 }
 
+impl SessionGridState {
+    /// Absolute line of the first visible row.
+    fn top_line(&self) -> i64 {
+        self.scrollbar.map_or(0, |bar| bar.offset as i64)
+    }
+}
+
 /// Host window and header tab-title rects recorded at the last paint of a
 /// panel's header, used to place the inline rename editor.
 #[derive(Clone, Default)]
@@ -494,6 +501,18 @@ pub(super) fn session_cell_at(
 ) -> Option<(u64, u16, u16)> {
     selection_point(panel_id, None, client_x, client_y)
         .map(|(session_id, point)| (session_id, point.col, point.row))
+}
+
+/// Session, absolute line (oldest scrollback line = 0) and column under a host-client point.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn session_line_at(
+    panel_id: &str,
+    client_x: i32,
+    client_y: i32,
+) -> Option<(u64, i64, u16)> {
+    let (session_id, point) = selection_point(panel_id, None, client_x, client_y)?;
+    let top = session_grids().get(&session_id)?.top_line();
+    Some((session_id, top + i64::from(point.row), point.col))
 }
 
 /// Image placement under a host-client point, using the renderer's exact

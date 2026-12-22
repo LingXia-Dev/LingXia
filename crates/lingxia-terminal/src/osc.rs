@@ -398,6 +398,15 @@ fn cwd_from_file_url(url: &str) -> Option<String> {
     }
 }
 
+/// The path in a `file://` URL that names this machine.
+pub fn local_file_url_path(url: &str) -> Option<String> {
+    let host = url.strip_prefix("file://")?.split('/').next()?;
+    let local = host.is_empty()
+        || host.eq_ignore_ascii_case("localhost")
+        || std::env::var("COMPUTERNAME").is_ok_and(|name| host.eq_ignore_ascii_case(&name));
+    local.then(|| cwd_from_file_url(url)).flatten()
+}
+
 pub fn percent_decode(bytes: &[u8]) -> Option<String> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
