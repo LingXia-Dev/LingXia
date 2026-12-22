@@ -1065,7 +1065,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var scrollbarVisible = false
     private var scrollbarVisibilityToken: UInt64 = 0
     private var charSize = NSSize(width: 7.2, height: 15)
-    private var lastSentSize: (cols: UInt16, rows: UInt16)?
+    private var lastSentSize: (cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16)?
     private var selectionAnchor: LingXiaTerminalGridPoint?
     private var selectionFocus: LingXiaTerminalGridPoint?
     private var scrollRowRemainder: CGFloat = 0
@@ -1158,7 +1158,8 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        setNeedsRender()
+        // Cells are whole device pixels, so another scale means other metrics.
+        recalculateGridSize()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -1235,7 +1236,6 @@ private final class LingXiaTerminalCanvasView: NSView {
         metalLayer.contentsScale = scale
         let size = bounds.size
         guard size.width > 0, size.height > 0 else { return }
-        metalLayer.drawableSize = CGSize(width: size.width * scale, height: size.height * scale)
         renderer.render(frame: frame_ ?? LingXiaTerminalGPUFrame(), context: renderContext(), in: metalLayer)
     }
 
@@ -2007,14 +2007,15 @@ private final class LingXiaTerminalCanvasView: NSView {
         let nextRows = max(4, Int((bounds.height - 2 * Self.gridInset) / charSize.height))
         let safeCols = UInt16(max(1, min(nextCols, Int(UInt16.max))))
         let safeRows = UInt16(max(1, min(nextRows, Int(UInt16.max))))
-        if lastSentSize?.cols != safeCols || lastSentSize?.rows != safeRows {
+        let cellWidth = max(1, UInt16(clamping: Int((charSize.width * backingScale).rounded())))
+        let cellHeight = max(1, UInt16(clamping: Int((charSize.height * backingScale).rounded())))
+        let size = (cols: safeCols, rows: safeRows, cellWidth: cellWidth, cellHeight: cellHeight)
+        if lastSentSize.map({ $0 != size }) ?? true {
             lxTerminalLog(
                 "canvas.resizeGrid bounds=\(String(format: "%.0fx%.0f", bounds.width, bounds.height)) char=\(String(format: "%.1fx%.1f", charSize.width, charSize.height)) cols=\(safeCols) rows=\(safeRows) scale=\(String(format: "%.1f", backingScale))"
             )
-            lastSentSize = (safeCols, safeRows)
-            let pixelWidth = UInt16(clamping: Int((charSize.width * backingScale).rounded()))
-            let pixelHeight = UInt16(clamping: Int((charSize.height * backingScale).rounded()))
-            onResize?(safeCols, safeRows, max(1, pixelWidth), max(1, pixelHeight))
+            lastSentSize = size
+            onResize?(safeCols, safeRows, cellWidth, cellHeight)
         }
         setNeedsRender()
     }
