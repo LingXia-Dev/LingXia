@@ -168,7 +168,67 @@ pub fn resolve_windows_build_dir(project_root: &Path) -> Result<PathBuf> {
 }
 
 pub fn doctor_checks() -> Vec<CheckResult> {
-    vec![host_doctor_check(), check_cargo_build()]
+    vec![
+        host_doctor_check(),
+        check_cargo_build(),
+        #[cfg(target_os = "windows")]
+        clang_cl_doctor_check(),
+    ]
+}
+
+/// `rong_quickjs_sys` builds QuickJS with clang-cl and fails without it. This looks where its
+/// build script does.
+#[cfg(target_os = "windows")]
+fn clang_cl_doctor_check() -> CheckResult {
+    const NAME: &str = "clang-cl";
+    let choice = std::env::var("RONG_QUICKJS_CC").unwrap_or_default();
+    if matches!(choice.as_str(), "msvc" | "auto") {
+        return CheckResult::pass(NAME, format!("not required (RONG_QUICKJS_CC={choice})"));
+    }
+    match find_clang_cl() {
+        Some(path) => CheckResult::pass(NAME, path.display().to_string()),
+        None => CheckResult::fail(
+            NAME,
+            "not found".to_string(),
+            Some(
+                "Install LLVM (winget install LLVM.LLVM) or Visual Studio's \"C++ Clang tools for Windows\".",
+            ),
+        ),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn find_clang_cl() -> Option<std::path::PathBuf> {
+    use std::env::{split_paths, var_os};
+    use std::path::{Path, PathBuf};
+
+    let on_path = var_os("PATH")
+        .map(|paths| split_paths(&paths).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let llvm = ["ProgramFiles", "ProgramW6432"]
+        .into_iter()
+        .filter_map(var_os)
+        .map(|dir| Path::new(&dir).join(r"LLVM\bin"));
+    let visual_studio = var_os("ProgramFiles(x86)")
+        .map(|dir| Path::new(&dir).join(r"Microsoft Visual Studio\Installer\vswhere.exe"))
+        .and_then(|vswhere| {
+            std::process::Command::new(vswhere)
+                .args(["-latest", "-products", "*", "-requires"])
+                .arg("Microsoft.VisualStudio.Component.VC.Llvm.Clang")
+                .args(["-property", "installationPath"])
+                .output()
+                .ok()
+        })
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .and_then(|out| out.lines().next().map(|line| PathBuf::from(line.trim())))
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join(r"VC\Tools\Llvm\x64\bin"));
+    on_path
+        .into_iter()
+        .chain(llvm)
+        .chain(visual_studio)
+        .map(|dir| dir.join("clang-cl.exe"))
+        .find(|path| path.is_file())
 }
 
 pub(crate) fn ensure_supported_host() -> Result<()> {

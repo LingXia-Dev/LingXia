@@ -7664,9 +7664,9 @@ dependencies = [
 
 [[package]]
 name = "rong_jscore"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa4d95f86f6c31c06b3a9bdafc937cd1493e91ee6154fd31eed03518298325cb"
+checksum = "ccd16d965324666b005827fa422e7f05748fc4ef204e49e06f285801a3fc39de"
 dependencies = [
  "rong_core",
  "rong_jscore_sys",
@@ -7776,9 +7776,9 @@ dependencies = [
 
 [[package]]
 name = "rong_quickjs_sys"
-version = "0.7.2"
+version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bfeb587507125a37f98090e640dbc594f3cc23ed8eb9ba6922496d1d7a9cb02"
+checksum = "73f655048a743a25c36ff2bf77ceb8752e178cc53c4b66412e31e531d0bab5b0"
 dependencies = [
  "bindgen",
  "cc",
