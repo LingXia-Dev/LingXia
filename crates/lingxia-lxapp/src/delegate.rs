@@ -862,6 +862,7 @@ mod back_press_tests {
     use crate::appservice::LxAppWorkers;
     use crate::lxapp::{AppSessionClass, LxApp, TestApp, register_synthetic_lxapp};
     use crate::page::LeaveGuard;
+    use crate::page::startup_test_host::{Registration, TestHost};
     use std::sync::Arc;
 
     #[test]
@@ -984,6 +985,8 @@ mod back_press_tests {
 
     struct BackFixture {
         app: TestApp,
+        // Without it a page asks for a real view, and a refused one leaves the stack.
+        _host: (Arc<TestHost>, Registration),
         _root: tempfile::TempDir,
     }
 
@@ -1000,6 +1003,7 @@ mod back_press_tests {
             );
             let appid = format!("app.lingxia.back-reset.{}", uuid::Uuid::new_v4());
             register_synthetic_lxapp(&appid);
+            let host = TestHost::install(&appid);
             let mut app = LxApp::new_with_session_class_for_test(
                 appid,
                 platform,
@@ -1024,7 +1028,11 @@ mod back_press_tests {
             *app.config.lock().unwrap() = config;
             let app = TestApp(Arc::new(app));
             app.bind_arc();
-            Self { app, _root: root }
+            Self {
+                app,
+                _host: host,
+                _root: root,
+            }
         }
 
         fn push(&self, path: &str) -> crate::page::PageInstance {
