@@ -59,6 +59,9 @@ enum TapState {
 
 /// Incrementally scans terminal output for OSC and Kitty APC sequences.
 ///
+/// Controls count only in their `ESC` form, as for the emulator: the bytes of the 8-bit forms are
+/// also parts of UTF-8 text, such as Chinese.
+///
 /// Tracks CSI and DCS/SOS/PM/APC string states so `ESC ]` bytes inside
 /// them are not misread as OSC starts. State persists across feed calls;
 /// offsets in the emitted sequences are relative to the bytes of the
@@ -108,22 +111,6 @@ impl OscTap {
                         start = index;
                         self.state = TapState::Esc;
                     }
-                    0x9b => {
-                        start = index;
-                        self.csi.clear();
-                        self.state = TapState::Csi;
-                    }
-                    0x9d => {
-                        self.buffer.clear();
-                        start = index;
-                        self.state = TapState::Osc;
-                    }
-                    0x9f => {
-                        self.buffer.clear();
-                        start = index;
-                        self.state = TapState::Apc;
-                    }
-                    0x90 | 0x98 | 0x9e => self.state = TapState::String,
                     b'\r' | b'\n' => {}
                     _ => self.erased_lines = 0,
                 },
@@ -190,7 +177,7 @@ impl OscTap {
                     }
                 }
                 TapState::Osc => match byte {
-                    0x07 | 0x9c => {
+                    0x07 => {
                         tapped.push(TappedControl::Osc(TappedOsc {
                             start,
                             end: index + 1,
@@ -226,10 +213,6 @@ impl OscTap {
                     }
                 }
                 TapState::Apc => match byte {
-                    0x9c => {
-                        push_apc(&mut tapped, start, index + 1, &mut self.buffer);
-                        self.state = TapState::Ground;
-                    }
                     0x1b => self.state = TapState::ApcEsc,
                     _ => {
                         if self.buffer.len() >= Self::MAX_APC_BODY {
@@ -659,7 +642,7 @@ mod tests {
     #[test]
     fn taps_clear_screen_in_stream_order() {
         let mut tap = OscTap::default();
-        let controls = tap.feed_controls(b"before\x1b[2Jafter\x9b2J");
+        let controls = tap.feed_controls(b"before\x1b[2Jafter\x1b[2J");
 
         assert_eq!(
             controls,
@@ -672,12 +655,31 @@ mod tests {
                 },
                 TappedControl::ClearScreen {
                     start: 15,
-                    end: 18,
+                    end: 19,
                     mode: 2,
                     erased_lines: 0,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn text_is_not_taken_for_a_control() {
+        let mut tap = OscTap::default();
+        // Together these hold every byte an 8-bit control could be.
+        let text: String = ('\u{4e00}'..'\u{9fa5}').collect();
+        for byte in 0x80..=0x9f {
+            assert!(text.as_bytes().contains(&byte));
+        }
+        assert!(tap.feed_controls(text.as_bytes()).is_empty());
+        let osc = |tap: &mut OscTap, body: &str| {
+            let mut found = tap.feed(format!("\x1b]{body}\x07").as_bytes());
+            assert_eq!(found.len(), 1);
+            found.remove(0).body
+        };
+        for body in ["7;file:///日本/说明", "2;本"] {
+            assert_eq!(osc(&mut tap, body), body.as_bytes());
+        }
     }
 
     #[test]
