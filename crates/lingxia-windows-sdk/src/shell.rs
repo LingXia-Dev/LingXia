@@ -263,6 +263,8 @@ pub(crate) use terminal_panel::{
     update_pane_drag, update_terminal_selection,
 };
 
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+pub(crate) use terminal_gpu::hide_panel as hide_terminal_surface;
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use terminal_grid::{TerminalImageHit, image_hit_at as terminal_image_hit_at};
 #[cfg(feature = "terminal-runtime")]

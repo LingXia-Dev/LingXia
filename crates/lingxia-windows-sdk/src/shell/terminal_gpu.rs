@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, HWND_TOP, PostMessageW,
     RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER, SetParent,
     SetWindowPos, ShowWindow, WM_CLOSE, WM_ERASEBKGND, WM_NCHITTEST, WNDCLASSW, WS_CHILD,
-    WS_CLIPSIBLINGS, WS_EX_NOREDIRECTIONBITMAP, WS_VISIBLE,
+    WS_CLIPSIBLINGS, WS_EX_NOREDIRECTIONBITMAP,
 };
 use windows::core::{IUnknown, Interface, PCWSTR, Result, w};
 
@@ -68,7 +68,7 @@ fn captures_for_window(window_id: usize) -> Vec<lingxia_windows_contract::Window
     registry
         .surfaces
         .values_mut()
-        .filter(|surface| surface.parent.0 as usize == window_id)
+        .filter(|surface| surface.visible && surface.parent.0 as usize == window_id)
         .filter_map(Surface::capture)
         .collect()
 }
@@ -83,6 +83,31 @@ fn register_captures() {
 /// Admit paints for a newly opened panel.
 pub(super) fn activate_panel(panel_id: &str) {
     surface_registry().activate(panel_id);
+}
+
+/// Take a hidden panel's surface off screen: a composited child covers whatever is laid out
+/// under it until its own window hides.
+pub(crate) fn hide_panel(panel_id: &str) {
+    let parent = surface_registry()
+        .surfaces
+        .get(panel_id)
+        .map(|surface| surface.parent.0 as isize);
+    let Some(parent) = parent else {
+        return;
+    };
+    let panel_id = panel_id.to_string();
+    lingxia_windows_contract::post_to_window_thread(
+        parent,
+        Box::new(move || {
+            // Shown again before this ran.
+            if crate::window_host::is_panel_visible(&panel_id) {
+                return;
+            }
+            if let Some(surface) = surface_registry().surfaces.get_mut(&panel_id) {
+                surface.hide();
+            }
+        }),
+    );
 }
 
 /// Tear down a panel's surface when the panel closes.
@@ -205,6 +230,7 @@ struct Surface {
     pipeline: TerminalPipeline,
     fonts_generation: u64,
     parent: HWND,
+    visible: bool,
     bounds: RECT,
     radii: [i32; 4],
     quads: Vec<Quad>,
@@ -219,7 +245,8 @@ struct Surface {
 unsafe impl Send for Surface {}
 
 impl Surface {
-    fn hide(&self) {
+    fn hide(&mut self) {
+        self.visible = false;
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
@@ -258,6 +285,7 @@ impl Surface {
                 pipeline,
                 fonts_generation: u64::MAX,
                 parent,
+                visible: false,
                 bounds: RECT::default(),
                 radii: [0; 4],
                 quads: Vec::new(),
@@ -464,7 +492,10 @@ impl Surface {
                     self.radii = [i32::MIN; 4];
                     needs_commit = true;
                 }
+            }
+            if !self.visible {
                 let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                self.visible = true;
             }
             if radii != self.radii {
                 self.clip.SetLeft2(0.0).map_err(|e| e.to_string())?;
@@ -847,7 +878,7 @@ fn create_surface_window(parent: HWND) -> Result<HWND> {
             WS_EX_NOREDIRECTIONBITMAP,
             SURFACE_CLASS,
             PCWSTR::null(),
-            WS_CHILD | WS_CLIPSIBLINGS | WS_VISIBLE,
+            WS_CHILD | WS_CLIPSIBLINGS,
             0,
             0,
             1,

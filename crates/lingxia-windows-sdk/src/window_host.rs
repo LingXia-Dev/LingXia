@@ -3361,6 +3361,8 @@ pub(crate) fn give_keyboard_to_host_panel(panel_id: &str) {
 pub fn hide_host_panel(panel_id: &str) -> StdResult<()> {
     mark_panel_visible(panel_id, false);
     clear_focused_host_panel(panel_id);
+    #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+    crate::shell::hide_terminal_surface(panel_id);
     sync_active_host_layout();
     Ok(())
 }
