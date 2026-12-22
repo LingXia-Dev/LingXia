@@ -267,6 +267,9 @@ private final class LingXiaTerminalShaper {
     }
 }
 
+/// The pipeline decodes atlas and image texels as sRGB, so everything is drawn into sRGB.
+private let lxTerminalSRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
 // MARK: - Shared GPU ABI records
 
 /// Mirrors `lingxia_terminal::gpu::Quad` (64 bytes).
@@ -438,7 +441,7 @@ final class LingXiaTerminalMetalRenderer {
             bitsPerComponent: 8,
             bitsPerPixel: 32,
             bytesPerRow: Int(capture.width) * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: lxTerminalSRGB,
             bitmapInfo: CGBitmapInfo(
                 rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue
@@ -532,7 +535,7 @@ final class LingXiaTerminalMetalRenderer {
                     height: height,
                     bitsPerComponent: 8,
                     bytesPerRow: bytesPerRow,
-                    space: CGColorSpaceCreateDeviceRGB(),
+                    space: lxTerminalSRGB,
                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                         | CGBitmapInfo.byteOrder32Little.rawValue
                 ) else { return false }
@@ -916,7 +919,7 @@ final class LingXiaTerminalMetalRenderer {
                 height: pixelHeight,
                 bitsPerComponent: 8,
                 bytesPerRow: bytesPerRow,
-                space: CGColorSpaceCreateDeviceRGB(),
+                space: lxTerminalSRGB,
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue
             ) else { return false }
@@ -937,7 +940,13 @@ final class LingXiaTerminalMetalRenderer {
 
         let leftPx = -Int32(penX)
         let topPx = Int32(penY) - Int32(pixelHeight)
+        // Per glyph: a color font may also carry plain ones, which come out in the white fill
+        // and must still take the text color.
         let isColor = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
+            && stride(from: 0, to: pixels.count, by: 4).contains { index in
+                let alpha = pixels[index + 3]
+                return pixels[index] != alpha || pixels[index + 1] != alpha || pixels[index + 2] != alpha
+            }
         let inserted = pixels.withUnsafeBufferPointer { buf in
             terminalGpuInsertGlyph(
                 gpuHandle,
