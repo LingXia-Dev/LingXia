@@ -195,6 +195,8 @@ internal object LxAppGesture {
                 }
                 val skipped = when {
                     !view.isShown -> "not shown"
+                    // Faded out but still laid out (a player's controls): nobody sees or presses it.
+                    view.alpha == 0f -> "transparent"
                     view is com.lingxia.lxapp.WebPage -> "a web page"
                     // Bars under a GPU page's open dialog are out of reach, as for assistive tech.
                     view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS -> "hidden from a11y"
