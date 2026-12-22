@@ -73,7 +73,73 @@ private struct LingXiaTerminalSearchResults: Decodable, Sendable {
     let cancelled: Bool
 }
 
-@MainActor
+private struct LingXiaTerminalLink: Decodable, Equatable, Sendable {
+    struct Span: Decodable, Equatable, Sendable {
+        let line: Int64
+        let startCol: Int
+        let endCol: Int
+    }
+
+    /// Opaque: handed back to open the link.
+    let target: String
+    let label: String
+    let spans: [Span]
+
+    func covers(line: Int64, col: Int) -> Bool {
+        spans.contains { $0.line == line && col >= $0.startCol && col < $0.endCol }
+    }
+}
+
+/// Where the link under the pointer goes, shown beside it: its text may say something else.
+private final class LingXiaTerminalLinkLabel: NSView {
+    private static let padding = NSSize(width: 8, height: 4)
+    private let field = NSTextField(labelWithString: "")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.borderWidth = 1
+        field.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        field.lineBreakMode = .byTruncatingMiddle
+        field.maximumNumberOfLines = 1
+        addSubview(field)
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // It must not come between the pointer and the link.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Shows `text` under `anchor`, or over it at the bottom of `area`.
+    func show(_ text: String, beside anchor: NSRect, in area: NSRect) {
+        let foreground = NSColor.lxTerminalForeground
+        layer?.backgroundColor = NSColor.lxTerminalBackground.cgColor
+        layer?.borderColor = foreground.withAlphaComponent(0.3).cgColor
+        field.textColor = foreground
+        field.stringValue = text
+        // The cell's size: the intrinsic one leaves out its insets, which cuts the text.
+        let content = field.cell?.cellSize ?? field.intrinsicContentSize
+        let margin: CGFloat = 4
+        let size = NSSize(
+            width: min(ceil(content.width) + 2 * Self.padding.width, max(0, area.width - 2 * margin)),
+            height: ceil(content.height) + 2 * Self.padding.height
+        )
+        let below = anchor.minY - margin - size.height
+        frame = NSRect(
+            x: max(margin, min(anchor.minX, area.width - margin - size.width)),
+            y: below >= margin ? below : anchor.maxY + margin,
+            width: size.width,
+            height: size.height
+        )
+        field.frame = bounds.insetBy(dx: Self.padding.width, dy: Self.padding.height)
+        isHidden = false
+    }
+}
+
 private final class LingXiaTerminalImagePreviewController: NSWindowController {
     init(image: NSImage, title: String) {
         let window = NSWindow(
@@ -451,6 +517,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     private let closeButton = LingXiaTerminalPaneCloseButton()
     private let searchBar = LingXiaTerminalSearchBar()
     private let dropOverlay = LingXiaTerminalPaneDropOverlay()
+    private let linkLabel = LingXiaTerminalLinkLabel()
     private let session: LingXiaPTYTerminalSession
     private var font = LingXiaTerminalFont.regular()
     private var dropDirection: LingXiaTerminalSplitDirection?
@@ -537,6 +604,17 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         }
         terminalView.onSearchRequested = { [weak self] in
             self?.showSearch()
+        }
+        terminalView.onFindLink = { [weak self] line, col, toOpen, completion in
+            self?.session.findLink(line: line, col: col, toOpen: toOpen, completion: completion)
+        }
+        terminalView.onLinkShown = { [weak self] label, anchor in
+            guard let self else { return }
+            if let label {
+                self.linkLabel.show(label, beside: self.convert(anchor, from: self.terminalView), in: self.bounds)
+            } else {
+                self.linkLabel.isHidden = true
+            }
         }
 
         session.onUpdate = { [weak self] frame, images in
@@ -777,9 +855,10 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     private func setupLayout() {
         addSubview(terminalView)
+        addSubview(linkLabel, positioned: .above, relativeTo: terminalView)
         dropOverlay.isHidden = true
         dropOverlay.wantsLayer = true
-        addSubview(dropOverlay, positioned: .above, relativeTo: terminalView)
+        addSubview(dropOverlay, positioned: .above, relativeTo: linkLabel)
         searchBar.isHidden = true
         addSubview(searchBar, positioned: .above, relativeTo: dropOverlay)
         dragHandle.isHidden = true
@@ -1035,6 +1114,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onResetRequested: (() -> Void)?
     var onTitleEditRequested: (() -> Void)?
     var onSearchRequested: (() -> Void)?
+    /// Finds the link in a cell (absolute line, column) and answers on the main actor.
+    var onFindLink: ((Int64, Int, Bool, @escaping @MainActor @Sendable (LingXiaTerminalLink?) -> Void) -> Void)?
+    /// The label of the link under the pointer and where its row is, or nil once there is none.
+    var onLinkShown: ((String?, NSRect) -> Void)?
     var zoomed = false
 
     var font = LingXiaTerminalFont.regular() {
@@ -1082,6 +1165,14 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var searchMatches: [LingXiaTerminalSearchMatch] = []
     private var activeSearchMatch: Int?
     private var renderScheduled = false
+    /// The link under the pointer while Command is held.
+    private var shownLink: LingXiaTerminalLink?
+    /// The cell last looked up; an answer for another one comes too late.
+    private var linkCell: (line: Int64, col: Int)?
+    /// Command was down at the press, and the pointer has not left the cell since.
+    private var linkPress: (line: Int64, col: Int)?
+    private var linkTrackingArea: NSTrackingArea?
+    nonisolated(unsafe) private var modifierMonitor: Any?
     /// Shape runs with the font's ligatures; comes from configuration.
     var ligatures = true {
         didSet { setNeedsRender() }
@@ -1191,6 +1282,10 @@ private final class LingXiaTerminalCanvasView: NSView {
             scrollbar = nil
         }
         frame_ = frame
+        // The text under a pointer at rest may be another one now.
+        if linkCell != nil {
+            updateLink(at: nil, modifiers: NSEvent.modifierFlags)
+        }
         if hasMarkedText() {
             inputContext?.invalidateCharacterCoordinates()
         }
@@ -1253,6 +1348,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         context.selectionColor = NSColor.lxTerminalSelectionBackground
         context.selectionForegroundColor = NSColor.lxTerminalSelectionForeground
         context.searchHighlights = searchHighlightSpans()
+        context.linkSpans = linkSpans()
         context.cursorColor = NSColor.lxTerminalCursor
         context.drawCursor = window?.firstResponder === self && !hasMarkedText()
         context.markedText = markedText.string.isEmpty ? nil : markedText.string
@@ -1277,6 +1373,137 @@ private final class LingXiaTerminalCanvasView: NSView {
             }
         }
         return spans
+    }
+
+    private var topLine: Int64 {
+        Int64(clamping: frame_?.scrollbarOffset ?? 0)
+    }
+
+    private func linkSpans() -> [(row: Int, startCol: Int, endCol: Int)] {
+        guard let shownLink else { return [] }
+        let top = topLine
+        return shownLink.spans.compactMap { span in
+            guard span.line >= top, span.line < top + Int64(rows) else { return nil }
+            return (row: Int(span.line - top), startCol: span.startCol, endCol: min(span.endCol, cols))
+        }
+    }
+
+    /// The cell under a point, or nil outside the grid.
+    private func linkCell(at point: NSPoint) -> (line: Int64, col: Int)? {
+        let grid = bounds.insetBy(dx: Self.gridInset, dy: Self.gridInset)
+        guard grid.contains(point) else { return nil }
+        let cell = gridPoint(for: point)
+        guard cell.col < cols else { return nil }
+        return (topLine + Int64(cell.row), cell.col)
+    }
+
+    /// Looks for the link under the pointer while Command is held; without a point, where the
+    /// pointer is now.
+    private func updateLink(at point: NSPoint?, modifiers: NSEvent.ModifierFlags) {
+        guard terminalHasLinks() else { return }
+        let point = point ?? window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
+        // Not while a selection is dragged.
+        guard modifiers.contains(.command), NSEvent.pressedMouseButtons & 1 == 0 || linkPress != nil,
+              let point, let cell = linkCell(at: point) else {
+            clearLink()
+            return
+        }
+        linkCell = cell
+        if let shownLink, !shownLink.covers(line: cell.line, col: cell.col) {
+            show(link: nil)
+        }
+        onFindLink?(cell.line, cell.col, false) { [weak self] link in
+            guard let self, let current = self.linkCell, current == cell else { return }
+            self.show(link: link)
+        }
+    }
+
+    private func show(link: LingXiaTerminalLink?) {
+        guard link != shownLink else { return }
+        shownLink = link
+        window?.invalidateCursorRects(for: self)
+        setNeedsRender()
+        let row = linkSpans().first { span in linkCell.map { $0.line == topLine + Int64(span.row) } ?? true }
+        guard let link, let row else {
+            onLinkShown?(nil, .zero)
+            return
+        }
+        onLinkShown?(link.label, rect(of: row))
+    }
+
+    private func rect(of span: (row: Int, startCol: Int, endCol: Int)) -> NSRect {
+        NSRect(
+            x: Self.gridInset + CGFloat(span.startCol) * charSize.width,
+            y: bounds.height - Self.gridInset - CGFloat(span.row + 1) * charSize.height,
+            width: CGFloat(span.endCol - span.startCol) * charSize.width,
+            height: charSize.height
+        )
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for span in linkSpans() {
+            addCursorRect(rect(of: span), cursor: .pointingHand)
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let linkTrackingArea {
+            removeTrackingArea(linkTrackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.activeInKeyWindow, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
+            owner: self
+        )
+        addTrackingArea(area)
+        linkTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        // `flagsChanged` goes to the focused view, which may be another pane.
+        guard modifierMonitor == nil, terminalHasLinks() else { return }
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.updateLink(at: nil, modifiers: event.modifierFlags)
+            return event
+        }
+        updateLink(at: nil, modifiers: event.modifierFlags)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        updateLink(at: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        stopLinks()
+    }
+
+    private func stopLinks() {
+        if let modifierMonitor {
+            NSEvent.removeMonitor(modifierMonitor)
+            self.modifierMonitor = nil
+        }
+        clearLink()
+    }
+
+    // After Command-Tab the release of Command goes to another app.
+    @objc private func clearLink() {
+        linkCell = nil
+        show(link: nil)
+    }
+
+    /// Opens the link in the cell pressed, the one shown if there is one.
+    private func openLink(at cell: (line: Int64, col: Int)) {
+        if let shownLink, shownLink.covers(line: cell.line, col: cell.col) {
+            _ = terminalOpenLink(shownLink.target)
+            return
+        }
+        onFindLink?(cell.line, cell.col, true) { link in
+            if let link {
+                _ = terminalOpenLink(link.target)
+            }
+        }
     }
 
     private func searchHighlightSpans() -> [(row: Int, startCol: Int, endCol: Int, active: Bool)] {
@@ -1524,11 +1751,17 @@ private final class LingXiaTerminalCanvasView: NSView {
         lxTerminalLog("canvas.viewDidMoveToWindow hasWindow=\(window != nil) bounds=\(String(format: "%.0fx%.0f", bounds.width, bounds.height))")
         layer?.contentsScale = backingScale
         recalculateGridSize()
+        stopLinks()
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         if let window {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(occlusionChanged),
                 name: NSWindow.didChangeOcclusionStateNotification, object: window
+            )
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(clearLink),
+                name: NSWindow.didResignKeyNotification, object: window
             )
         }
     }
@@ -1552,21 +1785,33 @@ private final class LingXiaTerminalCanvasView: NSView {
         let point = gridPoint(for: localPoint)
         selectionAnchor = point
         selectionFocus = point
+        linkPress = event.modifierFlags.contains(.command) ? linkCell(at: localPoint) : nil
         setNeedsRender()
     }
 
     override func mouseDragged(with event: NSEvent) {
         pressedImageID = nil
         selectionFocus = gridPoint(for: convert(event.locationInWindow, from: nil))
+        if selectionFocus != selectionAnchor, linkPress != nil {
+            linkPress = nil
+            clearLink()
+        }
         setNeedsRender()
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { pressedImageID = nil }
+        defer {
+            pressedImageID = nil
+            linkPress = nil
+        }
         guard selectionAnchor == selectionFocus else { return }
         selectionAnchor = nil
         selectionFocus = nil
         setNeedsRender()
+        if let linkPress, event.clickCount == 1, terminalHasLinks() {
+            openLink(at: linkPress)
+            return
+        }
         let localPoint = convert(event.locationInWindow, from: nil)
         guard let pressedID = pressedImageID,
               imageID(at: localPoint) == pressedID,
@@ -2057,6 +2302,10 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     var onExit: (() -> Void)?
 
     private let ioQueue = DispatchQueue(label: "app.lingxia.terminal.pty", qos: .userInitiated)
+    /// Of its own: looking for a file can hang on a dead network drive.
+    private let linkQueue = DispatchQueue(label: "app.lingxia.terminal.link", qos: .userInitiated)
+    @MainActor private var linkSearching = false
+    @MainActor private var nextLinkSearch: (@MainActor () -> Void)?
     private let decoder = JSONDecoder()
     private var sessionID: UInt64 = 0
     private var readTimer: DispatchSourceTimer?
@@ -2158,6 +2407,44 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             let identity = (query, caseSensitive, wholeWord)
             DispatchQueue.main.async {
                 completion(identity, results)
+            }
+        }
+    }
+
+    /// Looks for one link at a time, unless it is to be opened. Asking again meanwhile replaces a
+    /// search that has not started, which then never completes.
+    @MainActor
+    func findLink(
+        line: Int64,
+        col: Int,
+        toOpen: Bool,
+        completion: @escaping @MainActor @Sendable (LingXiaTerminalLink?) -> Void
+    ) {
+        guard toOpen || !linkSearching else {
+            nextLinkSearch = { [weak self] in
+                self?.findLink(line: line, col: col, toOpen: false, completion: completion)
+            }
+            return
+        }
+        if !toOpen {
+            linkSearching = true
+        }
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            let id = self.sessionID
+            self.linkQueue.async { [weak self] in
+                let json = id == 0 ? "" : terminalSessionLinkAt(id, line, UInt16(clamping: col)).toString()
+                let link = json.data(using: .utf8).flatMap {
+                    try? JSONDecoder().decode(LingXiaTerminalLink.self, from: $0)
+                }
+                DispatchQueue.main.async {
+                    completion(link)
+                    guard let self, !toOpen else { return }
+                    self.linkSearching = false
+                    let next = self.nextLinkSearch
+                    self.nextLinkSearch = nil
+                    next?()
+                }
             }
         }
     }

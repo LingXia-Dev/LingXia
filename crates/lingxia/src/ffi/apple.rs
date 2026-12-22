@@ -973,6 +973,15 @@ mod bridge {
             whole_word: bool,
         ) -> String;
 
+        #[swift_bridge(swift_name = "terminalHasLinks")]
+        fn terminal_has_links() -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionLinkAt")]
+        fn terminal_session_link_at(id: u64, line: i64, col: u16) -> String;
+
+        #[swift_bridge(swift_name = "terminalOpenLink")]
+        fn terminal_open_link(target: &str) -> bool;
+
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
 
@@ -3607,6 +3616,60 @@ pub fn terminal_session_search(
     {
         let _ = (id, query, case_sensitive, whole_word);
         "{}".to_string()
+    }
+}
+
+pub fn terminal_has_links() -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::has_links()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        false
+    }
+}
+
+/// The link in a cell that the host opens: its `label` and `spans`, and the `target` to hand to
+/// [`terminal_open_link`]. Empty without one. Reads the filesystem: never call it on the main
+/// thread.
+pub fn terminal_session_link_at(id: u64, line: i64, col: u16) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_link_at(id, line, col)
+            .filter(|link| crate::terminal::is_link(&link.target))
+            .and_then(|link| {
+                let target = serde_json::to_string(&link.target).ok()?;
+                Some(
+                    serde_json::json!({
+                        "target": target,
+                        "label": link.target.label(),
+                        "spans": link.spans,
+                    })
+                    .to_string(),
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, line, col);
+        String::new()
+    }
+}
+
+pub fn terminal_open_link(target: &str) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        serde_json::from_str(target).is_ok_and(|target| crate::terminal::open_link(&target))
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = target;
+        false
     }
 }
 

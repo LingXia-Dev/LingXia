@@ -341,6 +341,8 @@ struct LingXiaTerminalRenderContext {
     var inset: CGFloat = 0
     var selection: [(row: Int, startCol: Int, endCol: Int)] = []
     var searchHighlights: [(row: Int, startCol: Int, endCol: Int, active: Bool)] = []
+    /// Rows of the link under the pointer, underlined.
+    var linkSpans: [(row: Int, startCol: Int, endCol: Int)] = []
     var selectionColor: NSColor = .selectedTextBackgroundColor
     var selectionForegroundColor: NSColor = .selectedTextColor
     var cursorColor: NSColor = .white
@@ -599,6 +601,7 @@ final class LingXiaTerminalMetalRenderer {
             defaultForeground: defaultFgLinear,
             defaultBackground: defaultBgLinear
         )
+        appendLink(context: context, color: defaultFgLinear)
         appendCursor(frame: frame, context: context, defaultBackground: defaultBgLinear)
         appendMarkedText(context: context)
         let scrollbar = quads.count
@@ -698,6 +701,18 @@ final class LingXiaTerminalMetalRenderer {
                 context: context
             )
             quads.append(solid(rect: rect, color: color, scale: context.scale))
+        }
+    }
+
+    private func appendLink(context: LingXiaTerminalRenderContext, color: SIMD4<Float>) {
+        for span in context.linkSpans where span.endCol > span.startCol {
+            let rect = Self.cellRect(
+                row: span.row,
+                col: span.startCol,
+                span: span.endCol - span.startCol,
+                context: context
+            )
+            quads.append(contentsOf: underlineQuads(style: 1, rect: rect, context: context, color: color))
         }
     }
 
