@@ -2,7 +2,7 @@
   "appId": "hello-webgpu",
   "appName": "Hello WebGPU",
   "version": "0.1.0",
-  "minRuntime": "0.32.0",
+  "minRuntime": "0.40.0",
   "logic": false,
   "entry": "bench"
 }

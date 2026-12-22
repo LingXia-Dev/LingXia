@@ -1,6 +1,6 @@
 {
   "name": "@liulidesign/charts",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0",
   "license": "MIT",
   "description": "Liuli (琉璃) charts: figures and small charts for LingXia GPU pages, as TSX source components.",
   "type": "module",
@@ -51,7 +51,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@lingxia/view": ">=0.32.0 <0.33.0",
-    "@liulidesign/core": "~0.1.0-preview.1"
+    "@lingxia/view": ">=0.40.0 <0.41.0",
+    "@liulidesign/core": "~0.1.0"
   }
 }

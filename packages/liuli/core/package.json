@@ -1,6 +1,6 @@
 {
   "name": "@liulidesign/core",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0",
   "license": "MIT",
   "description": "Liuli (琉璃): LingXia's design system for GPU pages, as TSX source components.",
   "type": "module",
@@ -166,6 +166,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@lingxia/view": ">=0.32.0 <0.33.0"
+    "@lingxia/view": ">=0.40.0 <0.41.0"
   }
 }

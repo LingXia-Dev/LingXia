@@ -31,6 +31,9 @@ export const AUDIENCES = [
       'runtime', 'api', 'capability', 'webview', 'surface', 'splash', 'test',
       'update', 'upload', 'download', 'storage', 'i18n', 'theme',
       'tabbar',
+      'view', 'view-compiler', 'view-testing', 'view-android', 'view-apple', 'view-harmony',
+      'gpu', 'webgpu', 'ui', 'audio', 'network', 'error', 'permission', 'plugin',
+      'liuli', 'liuli-charts', 'charts', 'jinshu', 'gallery',
     ],
   },
   {
@@ -39,12 +42,12 @@ export const AUDIENCES = [
     scopes: [
       'app', 'sdk', 'apple', 'ios', 'macos', 'android', 'windows', 'harmony',
       'shell', 'browser', 'terminal', 'desktop', 'platform', 'media', 'device-io',
-      'config',
+      'config', 'browser-shell', 'terminal-settings', 'host', 'chrome', 'feedback',
     ],
   },
-  { id: 'native', title: 'Rust native extensions', scopes: ['native', 'control', 'automation', 'lingxia'] },
-  { id: 'tooling', title: 'CLI and CI', scopes: ['cli', 'lxdev', 'devtool', 'ci', 'release', 'skill', 'runner'] },
-  { id: 'docs', title: 'Docs and examples', scopes: ['docs', 'showcase', 'examples', 'types'] },
+  { id: 'native', title: 'Rust native extensions', scopes: ['native', 'native-codegen', 'control', 'control-protocol', 'automation', 'lingxia'] },
+  { id: 'tooling', title: 'CLI and CI', scopes: ['cli', 'dev', 'lxdev', 'devtool', 'devtools', 'build', 'install', 'ci', 'release', 'skill', 'runner'] },
+  { id: 'docs', title: 'Docs and examples', scopes: ['docs', 'showcase', 'showcase-gpu', 'showcase-web', 'jinshu-showcase', 'game', 'examples', 'types', 'website'] },
 ];
 
 const AUDIENCE_BY_SCOPE = new Map(

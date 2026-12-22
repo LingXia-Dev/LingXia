@@ -1434,7 +1434,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "lingxia-i18n"
-version = "0.32.0"
+version = "0.40.0"
 dependencies = [
  "chrono",
  "serde_json",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "lingxia-theme"
-version = "0.32.0"
+version = "0.40.0"
 dependencies = [
  "libm",
  "serde",
@@ -1463,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "lingxia-view"
-version = "0.32.0"
+version = "0.40.0"
 dependencies = [
  "fontique",
  "image",

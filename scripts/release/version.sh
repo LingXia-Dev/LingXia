@@ -381,13 +381,12 @@ manifests = (
     sorted(root.glob("examples/*/lxapp.json"))
     + sorted(root.glob("examples/*/lxapp/lxapp.json"))
     + sorted(root.glob("examples/*/browser/lxapp.json"))
+    + sorted(root.glob("examples/*/conformance/lxapp.json"))
     # The terminal settings lxapp the showcase bundles.
     + [root / "examples/lingxia-showcase/terminal-settings/lxapp.json"]
     + [root / "packages/liuli/gallery/lxapp.json"]
-    + [root / "lingxia-sdk/fixtures/hello-view/lxapp.json"]
+    + sorted(root.glob("lingxia-sdk/fixtures/*/lxapp.json"))
 )
-# jinshu-showcase is versioned by its owner.
-manifests = [m for m in manifests if "jinshu-showcase" not in m.parts]
 pattern = re.compile(r'("minRuntime"\s*:\s*")([^"]+)(")')
 for manifest in manifests:
     text = manifest.read_text()
