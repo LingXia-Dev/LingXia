@@ -380,7 +380,7 @@ impl Surface {
                 pane.session_id,
                 win_rect,
                 (metrics.cell_width as i32, metrics.line_height as i32),
-                |frame, images, view, selection, search| {
+                |frame, images, view, selection, search, link| {
                     if pane.focused || !multi {
                         background = frame.default_bg >> 8;
                     }
@@ -408,21 +408,16 @@ impl Surface {
                         })
                         .collect();
                     let gpu_view = to_gpu_view(view);
-                    let foreground_start = PaneBuilder {
+                    let mut builder = PaneBuilder {
                         quads: &mut pane_quads,
                         fonts: &mut fonts.fonts,
                         atlas: self.pipeline.atlas_mut(),
                         metrics,
                         chrome: pane_chrome,
-                    }
-                    .pane(
-                        frame,
-                        gpu_view,
-                        gpu_selection,
-                        &gpu_search,
-                        rect,
-                        dim,
-                    );
+                    };
+                    let foreground_start =
+                        builder.pane(frame, gpu_view, gpu_selection, &gpu_search, rect, dim);
+                    builder.link(link, rect, frame.default_fg >> 8);
                     self.append_pane(
                         pane.session_id,
                         frame,

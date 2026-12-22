@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 
 use super::chrome::{inset_rect, rect_height, rect_width};
 use crate::dpi::px;
-use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot, TerminalScrollbar};
+use lingxia_terminal::gpu::LinkUnderline;
+use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot, TerminalLinkSpan, TerminalScrollbar};
 use windows::Win32::Foundation::{HWND, RECT};
 
 /// Inner padding between the terminal card edge and the cell grid.
@@ -155,6 +156,8 @@ struct SessionGridState {
     geometry: Option<GridGeometry>,
     selection: Option<GridSelection>,
     search: GridSearch,
+    /// The link under the pointer, underlined.
+    link: Vec<TerminalLinkSpan>,
     scrollbar_visible_until: Option<Instant>,
 }
 
@@ -257,6 +260,14 @@ pub fn set_session_view_state(
     state.scrollbar = scrollbar;
     state.exited = exited;
     moved
+}
+
+/// Underlines a link, or none. Returns whether that changes the pane.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn set_session_link(session_id: u64, spans: Vec<TerminalLinkSpan>) -> bool {
+    session_grids()
+        .get_mut(&session_id)
+        .is_some_and(|state| std::mem::replace(&mut state.link, spans.clone()) != spans)
 }
 
 /// The grid size the store last painted, for callers deciding whether the PTY
@@ -589,6 +600,34 @@ pub(super) fn session_line_at(
     let (session_id, point) = selection_point(panel_id, None, client_x, client_y)?;
     let top = session_grids().get(&session_id)?.top_line();
     Some((session_id, top + i64::from(point.row), point.col))
+}
+
+/// The part of a link in the row under a host-client point.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn link_row_rect(
+    panel_id: &str,
+    link: &lingxia_terminal::TerminalLink,
+    client_x: i32,
+    client_y: i32,
+) -> Option<RECT> {
+    let (cell_width, line_height) = super::terminal_gpu::cell_size()?;
+    let (session_id, line, col) = session_line_at(panel_id, client_x, client_y)?;
+    let span = link
+        .spans
+        .iter()
+        .find(|span| span.line == line && (span.start_col..span.end_col).contains(&col))?;
+    let body = panel_grids().get(panel_id)?.body?;
+    let pane = super::terminal_panel::active_pane_frames(panel_id, body)
+        .into_iter()
+        .find(|pane| pane.session_id == session_id)?;
+    let grid = inset_rect(pane.rect, grid_padding(), grid_padding());
+    let row = (line - session_grids().get(&session_id)?.top_line()) as i32;
+    Some(RECT {
+        left: grid.left + i32::from(span.start_col) * cell_width,
+        top: grid.top + row * line_height,
+        right: grid.left + i32::from(span.end_col) * cell_width,
+        bottom: grid.top + (row + 1) * line_height,
+    })
 }
 
 /// Image placement under a host-client point, using the renderer's exact
@@ -1259,6 +1298,7 @@ pub(super) fn with_pane(
         PaneView,
         Option<(GridPoint, GridPoint)>,
         &[SearchHighlight],
+        &[LinkUnderline],
     ),
 ) {
     let mut grids = session_grids();
@@ -1279,6 +1319,17 @@ pub(super) fn with_pane(
     };
     if let Some(frame) = state.frame.as_ref() {
         let search = visible_search_highlights(frame, state.scrollbar, &state.search);
-        draw(frame, &state.images, view, selection, &search);
+        let top = state.top_line();
+        let link: Vec<LinkUnderline> = state
+            .link
+            .iter()
+            .filter(|span| (top..top + i64::from(frame.rows)).contains(&span.line))
+            .map(|span| LinkUnderline {
+                row: (span.line - top) as u16,
+                start_col: span.start_col,
+                end_col: span.end_col.min(frame.cols),
+            })
+            .collect();
+        draw(frame, &state.images, view, selection, &search, &link);
     }
 }

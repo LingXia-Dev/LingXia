@@ -2493,19 +2493,24 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             }
 
             update_focused_auto_title(panel_key, session_id, title);
-            any_change |=
+            let mut text_changed =
                 super::terminal_grid::set_session_view_state(session_id, scrollbar, exited);
 
             let image_generation = images.generation;
             let generations = (grid_generation, title.generation, image_generation);
             if last_generations.get(&session_id) != Some(&generations) {
-                any_change = true;
+                text_changed = true;
                 super::terminal_grid::set_session_render(
                     session_id,
                     frame.map(|frame| *frame),
                     images.changed.then_some(images),
                 );
                 last_generations.insert(session_id, generations);
+            }
+            any_change |= text_changed;
+            #[cfg(feature = "shell-chrome")]
+            if text_changed {
+                refresh_link(session_id);
             }
         }
         if panel_closed {
@@ -2606,13 +2611,16 @@ fn request_attention(panel_id: &str) {
     }
 }
 
-/// The last cell asked about, and the link found around it.
+/// The cell under the pointer while Ctrl is held, and the link found around it.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 struct LinkHover {
+    panel_id: String,
     session_id: u64,
     line: i64,
     col: u16,
-    asked: Instant,
+    /// None once the text may have changed.
+    asked: Option<Instant>,
+    /// Of a kind the host opens.
     link: Option<lingxia_terminal::TerminalLink>,
 }
 
@@ -2624,14 +2632,87 @@ fn link_hover() -> std::sync::MutexGuard<'static, Option<LinkHover>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// What the link at a point opens, as far as known. Finding out can take long, so an unknown cell
-/// is looked up in the background, after which the pointer is taken to have moved again.
-#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn known_link_at(panel_id: &str, x: i32, y: i32) -> Option<LinkTarget> {
-    /// How long an answer stands while the text or the files may change.
-    const FRESH: Duration = Duration::from_secs(2);
+/// The link under the pointer: where it goes, and its row in host client coordinates.
+#[cfg(feature = "shell-chrome")]
+#[cfg_attr(not(feature = "terminal-runtime"), allow(dead_code))]
+pub(crate) struct ShownLink {
+    pub label: String,
+    pub row: windows::Win32::Foundation::RECT,
+}
 
-    let (session_id, line, col) = super::terminal_grid::session_line_at(panel_id, x, y)?;
+/// Underlines the link at a point and returns it, as far as known. Finding out can take long, so
+/// an unknown cell is looked up in the background, after which `changed` runs on that thread.
+#[cfg(feature = "shell-chrome")]
+#[cfg_attr(not(feature = "terminal-runtime"), allow(unused_variables))]
+pub(crate) fn hover_terminal_link(
+    panel_id: &str,
+    x: i32,
+    y: i32,
+    changed: impl FnOnce() + Send + 'static,
+) -> Option<ShownLink> {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let link = known_link_at(panel_id, x, y, changed);
+        show_link(link.as_ref());
+        let link = link?;
+        Some(ShownLink {
+            label: link.target.label(),
+            row: super::terminal_grid::link_row_rect(panel_id, &link, x, y)?,
+        })
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    None
+}
+
+/// Whether anything was forgotten: the pointer left, or Ctrl was released.
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn clear_terminal_link() -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let forgotten = link_hover().take();
+        show_link(None);
+        forgotten.is_some()
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    false
+}
+
+/// Looks again for the link under a pointer at rest after the text or the scroll position of its
+/// session changed.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn refresh_link(session_id: u64) {
+    let panel_id = {
+        let mut hover = link_hover();
+        let Some(last) = hover.as_mut().filter(|last| last.session_id == session_id) else {
+            return;
+        };
+        last.asked = None;
+        last.panel_id.clone()
+    };
+    if let Some(hwnd) = super::terminal_grid::panel_window(&panel_id) {
+        crate::window_host::post_terminal_link_refresh(hwnd);
+    }
+}
+
+/// How long an answer stands while the files may change.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+const LINK_FRESH: Duration = Duration::from_secs(2);
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn known_link_at(
+    panel_id: &str,
+    x: i32,
+    y: i32,
+    changed: impl FnOnce() + Send + 'static,
+) -> Option<lingxia_terminal::TerminalLink> {
+    if !lingxia::terminal::has_links() {
+        return None;
+    }
+    let Some((session_id, line, col)) = super::terminal_grid::session_line_at(panel_id, x, y)
+    else {
+        link_hover().take();
+        return None;
+    };
     let known = {
         let mut hover = link_hover();
         let last = hover.take().filter(|last| last.session_id == session_id);
@@ -2639,28 +2720,28 @@ fn known_link_at(panel_id: &str, x: i32, y: i32) -> Option<LinkTarget> {
             .as_ref()
             .and_then(|last| last.link.clone().filter(|link| link.covers(line, col)));
         if let Some(last) = last
-            && last.asked.elapsed() < FRESH
+            && last.asked.is_some_and(|asked| asked.elapsed() < LINK_FRESH)
             && (covering.is_some() || (last.line, last.col) == (line, col))
         {
             *hover = Some(last);
-            return covering.and_then(|link| link_target(&link.target));
+            return covering;
         }
         *hover = Some(LinkHover {
+            panel_id: panel_id.to_string(),
             session_id,
             line,
             col,
-            asked: Instant::now(),
+            asked: Some(Instant::now()),
             link: covering.clone(),
         });
         covering
     };
-    let hwnd = super::terminal_grid::panel_window(panel_id);
     lingxia_terminal::terminal_find_link(
         session_id,
         line,
         col,
         Box::new(move |link| {
-            let found = link.is_some();
+            let link = link.filter(|link| lingxia::terminal::is_link(&link.target));
             {
                 let mut hover = link_hover();
                 let Some(last) = hover.as_mut().filter(|last| {
@@ -2668,76 +2749,73 @@ fn known_link_at(panel_id: &str, x: i32, y: i32) -> Option<LinkTarget> {
                 }) else {
                     return;
                 };
+                if last.link == link {
+                    return;
+                }
                 last.link = link;
             }
-            if let Some(hwnd) = hwnd
-                && found
-            {
-                lingxia_windows_contract::post_to_window_thread(
-                    hwnd,
-                    Box::new(move || repeat_mouse_move(hwnd)),
-                );
-            }
+            changed();
         }),
     );
-    known.and_then(|link| link_target(&link.target))
+    known
 }
 
-/// Handles the pointer again where it is, now that more is known about what is under it.
+/// Underlines this link and no other.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn repeat_mouse_move(hwnd: isize) {
-    use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-    use windows::Win32::Graphics::Gdi::ScreenToClient;
-    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW, WM_MOUSEMOVE};
+fn show_link(link: Option<&lingxia_terminal::TerminalLink>) {
+    static SHOWN: Mutex<Option<(u64, String)>> = Mutex::new(None);
 
-    let hwnd = HWND(hwnd as *mut _);
-    let mut point = POINT::default();
-    unsafe {
-        if GetCursorPos(&mut point).is_ok() && ScreenToClient(hwnd, &mut point).as_bool() {
-            let position = ((point.y & 0xffff) << 16) | (point.x & 0xffff);
-            let _ = PostMessageW(
-                Some(hwnd),
-                WM_MOUSEMOVE,
-                WPARAM(0),
-                LPARAM(position as isize),
-            );
-        }
-    }
-}
-
-/// What Ctrl+Click does with a link. A program chose the text, so nothing it names is run: only
-/// web and mail addresses are opened, and a file is shown in its folder.
-#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-#[derive(Debug, PartialEq, Eq)]
-enum LinkTarget {
-    Open(String),
-    Reveal(std::path::PathBuf),
-}
-
-#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn link_target(target: &lingxia_terminal::TerminalLinkTarget) -> Option<LinkTarget> {
-    use lingxia_terminal::TerminalLinkTarget;
-
-    match target {
-        TerminalLinkTarget::Url { scheme, url } => ["http", "https", "mailto"]
-            .contains(&scheme.as_str())
-            .then(|| LinkTarget::Open(url.clone())),
-        TerminalLinkTarget::File { path, .. } | TerminalLinkTarget::Directory { path } => {
-            Some(LinkTarget::Reveal(path.clone()))
-        }
-    }
-}
-
-/// Whether Ctrl+Click at this point opens something.
-#[cfg_attr(
-    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
-    allow(dead_code)
-)]
-pub(crate) fn has_terminal_link_at(panel_id: &str, x: i32, y: i32) -> bool {
-    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    let at = link.and_then(|_| {
+        let hover = link_hover();
+        hover
+            .as_ref()
+            .map(|hover| (hover.session_id, hover.panel_id.clone()))
+    });
+    let mut shown = SHOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((session_id, panel_id)) = shown.take()
+        && at.as_ref().is_none_or(|(now, _)| *now != session_id)
+        && super::terminal_grid::set_session_link(session_id, Vec::new())
     {
-        known_link_at(panel_id, x, y).is_some()
+        invalidate_panel(&panel_id);
     }
+    if let Some((session_id, panel_id)) = &at
+        && let Some(link) = link
+        && super::terminal_grid::set_session_link(*session_id, link.spans.clone())
+    {
+        invalidate_panel(panel_id);
+    }
+    *shown = at;
+}
+
+/// The session, line and column under a point.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn terminal_cell_at(panel_id: &str, x: i32, y: i32) -> Option<(u64, i64, u16)> {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    return super::terminal_grid::session_line_at(panel_id, x, y);
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (panel_id, x, y);
+        None
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn shown_link((session_id, line, col): (u64, i64, u16)) -> Option<lingxia_terminal::TerminalLink> {
+    link_hover()
+        .as_ref()
+        .filter(|last| last.session_id == session_id)
+        .and_then(|last| last.link.clone())
+        .filter(|link| link.covers(line, col))
+}
+
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn shows_terminal_link_at(panel_id: &str, x: i32, y: i32) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    return terminal_cell_at(panel_id, x, y)
+        .and_then(shown_link)
+        .is_some();
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     {
         let _ = (panel_id, x, y);
@@ -2745,74 +2823,35 @@ pub(crate) fn has_terminal_link_at(panel_id: &str, x: i32, y: i32) -> bool {
     }
 }
 
-/// Opens the link under the pointer. Returns whether there is known to be one; if that is still to
-/// be found out, it opens once found and the click counts as any other.
-#[cfg_attr(
-    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
-    allow(dead_code)
-)]
-pub(crate) fn open_terminal_link_at(panel_id: &str, x: i32, y: i32) -> bool {
+/// Opens the link in a cell. Returns whether there is known to be one; if that is still to be
+/// found out, it opens once found.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn open_terminal_link_in(cell: (u64, i64, u16)) -> bool {
     #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
     {
-        if let Some(target) = known_link_at(panel_id, x, y) {
-            // The shell may load handlers and wait on them; the window must not.
-            thread::spawn(move || open_link_target(target));
-            return true;
+        if !lingxia::terminal::has_links() {
+            return false;
         }
-        if let Some((session_id, line, col)) = super::terminal_grid::session_line_at(panel_id, x, y)
-        {
-            lingxia_terminal::terminal_find_link(
-                session_id,
-                line,
-                col,
-                Box::new(|link| {
-                    if let Some(target) = link.and_then(|link| link_target(&link.target)) {
-                        open_link_target(target);
-                    }
-                }),
-            );
+        if let Some(link) = shown_link(cell) {
+            return lingxia::terminal::open_link(&link.target);
         }
+        let (session_id, line, col) = cell;
+        lingxia_terminal::terminal_find_link(
+            session_id,
+            line,
+            col,
+            Box::new(|link| {
+                if let Some(link) = link {
+                    lingxia::terminal::open_link(&link.target);
+                }
+            }),
+        );
         false
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     {
-        let _ = (panel_id, x, y);
+        let _ = cell;
         false
-    }
-}
-
-#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn open_link_target(target: LinkTarget) {
-    use std::os::windows::process::CommandExt;
-    use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    use windows::core::{HSTRING, PCWSTR, w};
-
-    match target {
-        LinkTarget::Open(url) => unsafe {
-            ShellExecuteW(
-                None,
-                w!("open"),
-                &HSTRING::from(url),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                SW_SHOWNORMAL,
-            );
-        },
-        LinkTarget::Reveal(path) => {
-            // Explorer reads its own command line, where only the path is quoted.
-            let argument = if path.is_dir() {
-                format!("\"{}\"", path.display())
-            } else {
-                format!("/select,\"{}\"", path.display())
-            };
-            if let Err(error) = std::process::Command::new("explorer.exe")
-                .raw_arg(argument)
-                .spawn()
-            {
-                log::warn!("could not show {}: {error}", path.display());
-            }
-        }
     }
 }
 
@@ -3778,31 +3817,6 @@ mod tests {
     fn stable_process_title_ignores_animated_terminal_title() {
         assert_eq!(stable_tab_title(Some("codex"), Some("⠋ Working")), "codex");
         assert_eq!(stable_tab_title(Some("codex"), Some("⠙ Working")), "codex");
-    }
-
-    #[cfg(feature = "shell-chrome")]
-    #[test]
-    fn links_never_run_what_they_name() {
-        use super::{LinkTarget, link_target};
-        use lingxia_terminal::TerminalLinkTarget;
-
-        let url = |scheme: &str| TerminalLinkTarget::Url {
-            scheme: scheme.to_string(),
-            url: format!("{scheme}:x"),
-        };
-        assert_eq!(
-            link_target(&url("https")),
-            Some(LinkTarget::Open("https:x".to_string()))
-        );
-        assert_eq!(link_target(&url("ms-settings")), None);
-        let tool = std::path::PathBuf::from(r"C:\tools\tool.exe");
-        let target = TerminalLinkTarget::File {
-            path: tool.clone(),
-            extension: Some("exe".to_string()),
-            line: None,
-            column: None,
-        };
-        assert_eq!(link_target(&target), Some(LinkTarget::Reveal(tool)));
     }
 
     #[test]

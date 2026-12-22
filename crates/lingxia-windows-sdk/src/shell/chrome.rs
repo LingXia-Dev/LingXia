@@ -1899,6 +1899,35 @@ pub(super) fn tooltip_below(
     })
 }
 
+/// Where a terminal link goes, under its row or else over it, kept inside `client`.
+pub(crate) fn terminal_link_tooltip(
+    row: RECT,
+    text: String,
+    client: RECT,
+) -> CollapsedSidebarTooltip {
+    let (width, height) = sidebar_rail_tooltip_size(&text, client);
+    let left = row
+        .left
+        .clamp(client.left, (client.right - width).max(client.left));
+    let below = row.bottom + sidebar_rail_tooltip_gap();
+    let top = if below + height <= client.bottom {
+        below
+    } else {
+        (row.top - sidebar_rail_tooltip_gap() - height).max(client.top)
+    };
+    CollapsedSidebarTooltip {
+        anchor: row,
+        popup: RECT {
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
+        },
+        text,
+        delayed: false,
+    }
+}
+
 /// A hover label centered over a footer action, kept inside `client`.
 pub(super) fn tooltip_above(
     anchor: RECT,

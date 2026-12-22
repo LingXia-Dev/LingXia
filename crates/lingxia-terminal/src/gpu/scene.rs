@@ -61,6 +61,15 @@ pub struct SearchHighlight {
     pub active: bool,
 }
 
+/// Part of the link under the pointer, on one visible row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkUnderline {
+    pub row: u16,
+    pub start_col: u16,
+    /// Exclusive.
+    pub end_col: u16,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PaneView {
     pub scrollbar: Option<TerminalScrollbar>,
@@ -438,6 +447,22 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             thumb,
             blend_rgb(foreground, background, 38),
         );
+    }
+
+    /// Underlines the link under the pointer, over the text of [`Self::pane`].
+    pub fn link(&mut self, spans: &[LinkUnderline], rect: Rect, color: u32) {
+        for span in spans {
+            let left = (rect.left + self.chrome.padding) as f32;
+            let top = (rect.top + self.chrome.padding) as f32
+                + f32::from(span.row) * self.metrics.line_height;
+            self.solid(
+                left + f32::from(span.start_col) * self.metrics.cell_width,
+                top + self.metrics.baseline + self.metrics.underline_offset,
+                f32::from(span.end_col.saturating_sub(span.start_col)) * self.metrics.cell_width,
+                self.metrics.underline_thickness,
+                color,
+            );
+        }
     }
 
     /// A rectangle drawn as its four edges (e.g. pane drop target).

@@ -106,7 +106,8 @@ pub(crate) use chrome::{
     collapsed_sidebar_tabbar_popup_hit, navigation_bar_rect, paint_collapsed_sidebar_tabbar_popup,
     paint_navigation_bar_overlay, paint_opaque_tabbar_overlay, paint_sidebar_tooltip,
     paint_transparent_tabbar_overlay, rail_expand_hit, sidebar_rail_tooltip_radius,
-    sidebar_tabbar_popup_radius, sidebar_tooltip, top_navbar_rect, transparent_tabbar_overlay_rect,
+    sidebar_tabbar_popup_radius, sidebar_tooltip, terminal_link_tooltip, top_navbar_rect,
+    transparent_tabbar_overlay_rect,
 };
 pub(crate) use chrome::{
     collapsed_aside_handle_hit, drag_ghost_colors, main_aside_drop_rect, sidebar_resize_edge,
@@ -259,11 +260,11 @@ pub(crate) use terminal_panel::install_terminal_automation_authority;
 pub(crate) use terminal_panel::{
     MouseButton, begin_divider_drag, begin_pane_drag, begin_terminal_mouse,
     begin_terminal_selection, close_pane_at, divider_orientation_at, end_divider_drag,
-    end_pane_drag, end_terminal_mouse, end_terminal_selection, has_terminal_link_at,
-    hover_terminal_mouse, is_terminal_panel, open_terminal_link_at, pane_drag_handle_at,
-    pane_hover_rect, scroll_pane_at, select_terminal_row_on_triple_click, select_terminal_word,
-    terminal_mouse_held, update_divider_drag, update_pane_drag, update_terminal_mouse,
-    update_terminal_selection,
+    end_pane_drag, end_terminal_mouse, end_terminal_selection, hover_terminal_mouse,
+    is_terminal_panel, open_terminal_link_in, pane_drag_handle_at, pane_hover_rect, scroll_pane_at,
+    select_terminal_row_on_triple_click, select_terminal_word, shows_terminal_link_at,
+    terminal_cell_at, terminal_mouse_held, update_divider_drag, update_pane_drag,
+    update_terminal_mouse, update_terminal_selection,
 };
 
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
@@ -283,6 +284,9 @@ pub(crate) fn terminal_preview_image(
 ) -> Option<terminal_grid::TerminalPreviewImage> {
     terminal_grid::preview_image(hit)
 }
+
+#[cfg(feature = "shell-chrome")]
+pub(crate) use terminal_panel::{clear_terminal_link, hover_terminal_link};
 
 /// Registers the Windows SDK default shell.
 ///

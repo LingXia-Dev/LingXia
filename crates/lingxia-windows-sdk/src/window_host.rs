@@ -336,6 +336,8 @@ const MAIN_WINDOW_MIN_HEIGHT: i32 = lingxia_shell::MIN_MAIN_WINDOW_SIZE.1 as i32
 #[derive(Clone)]
 struct TerminalSelectionDrag {
     panel_id: String,
+    /// Pressed with Ctrl: releasing in the same cell opens its link.
+    link_cell: Option<(u64, i64, u16)>,
     #[cfg(feature = "terminal-runtime")]
     start: (i32, i32),
     #[cfg(feature = "terminal-runtime")]
@@ -10029,6 +10031,114 @@ fn set_divider_cursor(vertical: bool) {
     }
 }
 
+/// Whether Ctrl is held over this window in front. Read from the keyboard itself: while a page has
+/// the focus, this thread's key state does not follow.
+#[cfg(feature = "shell-chrome")]
+fn link_key_is_down(hwnd: HWND) -> bool {
+    unsafe {
+        GetAsyncKeyState(i32::from(VK_CONTROL.0)) < 0
+            && WindowsAndMessaging::GetForegroundWindow()
+                == WindowsAndMessaging::GetAncestor(hwnd, WindowsAndMessaging::GA_ROOT)
+    }
+}
+
+/// While Ctrl is held, marks the terminal link under `point` and shows where it goes. Returns
+/// whether there is one.
+#[cfg(feature = "shell-chrome")]
+fn sync_terminal_link(hwnd: HWND, hit: Option<&WindowsChromeHit>, point: (i32, i32)) -> bool {
+    // A captured mouse is dragging something.
+    let dragging =
+        !unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetCapture() }.is_invalid();
+    let link = match hit {
+        Some(WindowsChromeHit::Focusable { id, .. })
+            if !dragging
+                && link_key_is_down(hwnd)
+                && crate::shell::is_terminal_panel(id)
+                && !crate::shell::pane_drag_handle_at(id, point.0, point.1)
+                && crate::shell::divider_orientation_at(id, point.0, point.1).is_none() =>
+        {
+            let handle = hwnd_handle(hwnd);
+            let changed = move || post_terminal_link_refresh(handle);
+            crate::shell::hover_terminal_link(id, point.0, point.1, changed)
+        }
+        _ => {
+            forget_terminal_link(hwnd);
+            return false;
+        }
+    };
+    let Some(link) = link else {
+        maybe_destroy_sidebar_tabbar_popup(hwnd);
+        return false;
+    };
+    set_link_cursor();
+    let mut track = TRACKMOUSEEVENT {
+        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: hwnd,
+        dwHoverTime: 0,
+    };
+    unsafe {
+        let _ = TrackMouseEvent(&mut track);
+    }
+    let mut client = RECT::default();
+    if unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.is_ok() {
+        let tooltip = crate::shell::terminal_link_tooltip(link.row, link.label, client);
+        cancel_sidebar_tooltip(hwnd);
+        if let (Some(popup), Some(anchor)) = (
+            client_rect_to_screen(hwnd, tooltip.popup),
+            client_rect_to_screen(hwnd, tooltip.anchor),
+        ) {
+            let content = SidebarPopupContent::Tooltip(tooltip.text);
+            show_sidebar_popup(hwnd, popup, anchor, content, false);
+        }
+    }
+    true
+}
+
+#[cfg(feature = "shell-chrome")]
+fn forget_terminal_link(hwnd: HWND) {
+    if crate::shell::clear_terminal_link() {
+        destroy_sidebar_tabbar_popup(hwnd);
+    }
+}
+
+/// Handles the link under a pointer at rest again: Ctrl went down or up, a search ended, or the
+/// text changed.
+#[cfg(feature = "shell-chrome")]
+fn refresh_terminal_link(hwnd: HWND) {
+    let mut point = POINT::default();
+    let over_this_window = unsafe {
+        let root = |window| WindowsAndMessaging::GetAncestor(window, WindowsAndMessaging::GA_ROOT);
+        WindowsAndMessaging::GetCursorPos(&mut point).is_ok()
+            && root(WindowsAndMessaging::WindowFromPoint(point)) == root(hwnd)
+            && ScreenToClient(hwnd, &mut point).as_bool()
+    };
+    if !over_this_window {
+        forget_terminal_link(hwnd);
+        return;
+    }
+    let point = (point.x, point.y);
+    let hit = chrome_hit_for_window(hwnd, point);
+    if !sync_terminal_link(hwnd, hit.as_ref(), point)
+        && let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
+        && crate::shell::is_terminal_panel(id)
+    {
+        set_shell_drop_cursor(false);
+    }
+}
+
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn post_terminal_link_refresh(hwnd: isize) {
+    lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            let hwnd = hwnd_from_handle(hwnd);
+            let _scale = crate::dpi::enter_window_message(hwnd);
+            refresh_terminal_link(hwnd);
+        }),
+    );
+}
+
 #[cfg(feature = "shell-chrome")]
 fn set_link_cursor() {
     unsafe {
@@ -10130,6 +10240,8 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
         (Some(renderer), Some(state)) => renderer.hit_test(state, point),
         _ => None,
     };
+    #[cfg(feature = "shell-chrome")]
+    let over_link = sync_terminal_link(hwnd, hit.as_ref(), point);
     #[cfg(feature = "shell-chrome")]
     if PANE_DRAG.load(Ordering::Acquire) {
         crate::shell::update_pane_drag(point.0, point.1);
@@ -10247,12 +10359,7 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
         {
             crate::shell::hover_terminal_mouse(id, point.0, point.1);
         }
-        if key_is_down(VK_CONTROL.0 as i32)
-            && let Some(WindowsChromeHit::Focusable { id, .. }) = &hit
-            && crate::shell::is_terminal_panel(id)
-            && crate::shell::has_terminal_link_at(id, point.0, point.1)
-        {
-            set_link_cursor();
+        if over_link {
             return true;
         }
     }
@@ -10379,6 +10486,14 @@ fn finish_terminal_selection_drag(hwnd: HWND, point: Option<(i32, i32)>) -> bool
         crate::shell::update_terminal_selection(&drag.panel_id, point.0, point.1);
     }
     crate::shell::end_terminal_selection(&drag.panel_id);
+    if let (Some(point), Some(cell)) = (point, drag.link_cell)
+        && crate::shell::terminal_cell_at(&drag.panel_id, point.0, point.1) == Some(cell)
+        && crate::shell::open_terminal_link_in(cell)
+    {
+        // What opens may take the keyboard, and with it the release of Ctrl.
+        forget_terminal_link(hwnd);
+        return true;
+    }
     #[cfg(feature = "terminal-runtime")]
     if let (Some(point), Some(pressed)) = (point, drag.pressed_image)
         && crate::shell::terminal_image_hit_at(&drag.panel_id, point.0, point.1) == Some(pressed)
@@ -10478,17 +10593,17 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                 set_divider_cursor(vertical);
                 return true;
             }
+            // A link shown takes the click from a program that asked for the mouse.
+            // A quick press may have released Ctrl by now, which only the message's own state shows.
             #[cfg(feature = "shell-chrome")]
-            if key_is_down(VK_CONTROL.0 as i32)
+            let ctrl = key_is_down(VK_CONTROL.0 as i32) || link_key_is_down(hwnd);
+            #[cfg(feature = "shell-chrome")]
+            let on_link = ctrl
                 && crate::shell::is_terminal_panel(&id)
-                && crate::shell::open_terminal_link_at(&id, point.0, point.1)
-            {
-                focus_host_panel(&id);
-                focus_host_window(hwnd);
-                return true;
-            }
+                && crate::shell::shows_terminal_link_at(&id, point.0, point.1);
             #[cfg(feature = "shell-chrome")]
-            if crate::shell::is_terminal_panel(&id)
+            if !on_link
+                && crate::shell::is_terminal_panel(&id)
                 && crate::shell::begin_terminal_mouse(
                     &id,
                     point.0,
@@ -10499,7 +10614,8 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                 unsafe {
                     let _ = SetCapture(hwnd);
                 }
-            } else if crate::shell::is_terminal_panel(&id)
+            } else if !on_link
+                && crate::shell::is_terminal_panel(&id)
                 && crate::shell::select_terminal_row_on_triple_click(&id, point.0, point.1)
             {
                 // Selected whole: a drag from here would start over.
@@ -10516,6 +10632,9 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                         hwnd_handle(hwnd),
                         TerminalSelectionDrag {
                             panel_id: id.clone(),
+                            link_cell: ctrl
+                                .then(|| crate::shell::terminal_cell_at(&id, point.0, point.1))
+                                .flatten(),
                             #[cfg(feature = "terminal-runtime")]
                             start: point,
                             #[cfg(feature = "terminal-runtime")]
@@ -13018,6 +13137,8 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             WM_MOUSELEAVE | WindowsAndMessaging::WM_NCMOUSELEAVE => {
                 clear_chrome_hover(hwnd);
                 #[cfg(feature = "shell-chrome")]
+                forget_terminal_link(hwnd);
+                #[cfg(feature = "shell-chrome")]
                 sidebar_peek::cancel_hover(hwnd);
                 if chrome_interaction(hwnd).frame_button_hover.is_some() {
                     update_chrome_interaction(hwnd, |state| state.frame_button_hover = None);
@@ -13212,7 +13333,16 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_KEYUP if wparam.0 == usize::from(VK_CONTROL.0) => {
+                refresh_terminal_link(hwnd);
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
             WindowsAndMessaging::WM_KEYDOWN => {
+                #[cfg(feature = "shell-chrome")]
+                if wparam.0 == usize::from(VK_CONTROL.0) && lparam.0 & (1 << 30) == 0 {
+                    refresh_terminal_link(hwnd);
+                }
                 if is_tray_popover(hwnd) && wparam.0 == usize::from(VK_ESCAPE.0) {
                     hide_exclusive_tray_popover_hwnd(hwnd);
                     return LRESULT(0);
