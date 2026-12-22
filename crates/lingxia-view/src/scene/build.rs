@@ -859,11 +859,10 @@ impl Renderer {
                     - exact.border.right
                     - check_reserve(record))
                 .max(0.0);
+                // Here `layout`'s padding already holds its border; `exact`'s does not.
                 let painted_width = (layout.size.width
                     - layout.padding.left
                     - layout.padding.right
-                    - layout.border.left
-                    - layout.border.right
                     - check_reserve(record))
                 .max(0.0);
                 // Overflowing single-line editors retain a nonnegative text origin;

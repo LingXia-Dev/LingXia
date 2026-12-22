@@ -136,6 +136,32 @@ fn a_right_aligned_label_ends_on_its_painted_edge() {
     }
 }
 
+/// The border counts once: a bordered box's centred label sits in its middle, and a right-aligned
+/// one ends inside its right border.
+#[test]
+fn a_bordered_box_aligns_its_label_inside_its_border() {
+    let source = crate::session::tests::source(
+        "function box(id,textAlign){return h('text',{'data-testid':id,style:{width:80,borderWidth:4,textAlign}},
+            h('span',{'data-testid':id+'-run'},'29'))}
+        function render(){return h('view',{style:{alignItems:'flex-start'}},box('left','left'),box('center','center'),box('right','right'))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    for scale in [1.0, 3.0] {
+        let display = page
+            .layout((393.0 * scale) as u16, (852.0 * scale) as u16, scale)
+            .unwrap();
+        for (id, share) in [("left", 0.0), ("center", 0.5), ("right", 1.0)] {
+            let [x, _, width, _] = bounds(&display, id);
+            let [run_x, _, run_width, _] = bounds(&display, &format!("{id}-run"));
+            let wanted = x + 4.0 + (width - 8.0 - run_width) * share;
+            assert!(
+                (run_x - wanted).abs() < 0.05,
+                "at scale {scale}: the {id} label starts at {run_x}, not {wanted}"
+            );
+        }
+    }
+}
+
 /// A centred button whose centred label wraps: each line sits in the middle of the content box.
 #[test]
 fn a_wrapped_centred_label_centres_each_line() {

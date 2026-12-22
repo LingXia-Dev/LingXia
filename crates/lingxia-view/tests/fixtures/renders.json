@@ -84,10 +84,10 @@
   "text-bidi@phone-light": "bffd17749c10871a6a123b66f1804949734de05f0f159a151ad659003665a07a",
   "text-bidi@tablet-dark": "a5beb1b7ac22fd75b148c092632725b62c48a8ea8324e56388af86c498d5667a",
   "text-bidi@tablet-light": "80f8d46e2042c16dbfc3ca35dcadb4c2063aa099e0243d3016863a2f1a5772f3",
-  "text-wrap@phone-dark": "66588b75fbcdbea65a7ce4858670e86d2ef63867c335142dce8c31b6647b66f5",
-  "text-wrap@phone-light": "dff9beef0faab3e8ddc05105a90df0941c72472d6970fe97177b30323b33dd5d",
-  "text-wrap@tablet-dark": "6cdd65773dc9754352a8376f8be6ebaf9599bf618496250622d3a0d878c8e000",
-  "text-wrap@tablet-light": "e96b7c612b8577b9ecf5d81aeebf5fe770a693551f1dbed872875d681f99cf53"
+  "text-wrap@phone-dark": "8c26749ba742cae8801bcba8021f23443073d35553523f3f2aa6e2adb6e296a5",
+  "text-wrap@phone-light": "1aed1c6b025b7b52acccf827ed584be8db6313f4a13ede5e60f0612aa42ac77c",
+  "text-wrap@tablet-dark": "8d8728b7596974b09d6a0c4a38bb8bca671bd6d11869d57c9c2aa883777dc01a",
+  "text-wrap@tablet-light": "aa4c07822b5880a87fbfabf294b52565827f0c1dc1f88403eeb761a780eacc80"
  },
  "darwin-x64": {
   "animation.mid@phone-dark": "5bd18c9616bd4bc9febb721909c673e068d83bd2c81819ee6a85c83dac6b1c91",
