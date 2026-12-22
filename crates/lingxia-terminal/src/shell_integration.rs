@@ -59,7 +59,7 @@ function __lingxia_prompt_mark --on-event fish_prompt
     printf '\e]7;file://localhost%s\e\\' (string replace -a '%' '%25' -- "$PWD")
     printf '\e]133;A\e\\'
 end
-function __lingxia_output_mark --on-event fish_postexec
+function __lingxia_output_mark --on-event fish_preexec
     printf '\e]133;C\e\\'
 end
 "#;
@@ -211,7 +211,7 @@ mod tests {
         assert_eq!(args[1], "-C");
         assert!(args[2].starts_with("source "));
         let script = std::fs::read_to_string(args[2].trim_start_matches("source ")).unwrap();
-        assert!(script.contains("fish_postexec"));
+        assert!(script.contains("fish_preexec"));
     }
 
     #[test]
