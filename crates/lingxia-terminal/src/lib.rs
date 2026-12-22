@@ -59,7 +59,7 @@ use std::time::{Duration, Instant};
 pub use theme::{TerminalTheme, TerminalThemeError, parse_hex_rgb};
 
 #[cfg(windows)]
-use process_windows::process_cwd;
+use process_windows::{process_cwd, process_name};
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Arc<Mutex<TerminalSession>>>>> =
@@ -206,8 +206,8 @@ pub fn terminal_create_with_spec(cols: u16, rows: u16, spec: TerminalSessionSpec
     }
 }
 
-/// Best-effort current directory of the foreground process, falling back to
-/// the session shell. Returns `None` for a closed session or when the platform
+/// Best-effort current directory: the foreground process's, else the one the
+/// shell last reported (OSC 7), else the shell process's. Returns `None` for a closed session or when the platform
 /// cannot resolve a process directory.
 pub fn terminal_current_directory(id: u64) -> Option<std::path::PathBuf> {
     let session = session(id)?;
@@ -215,6 +215,8 @@ pub fn terminal_current_directory(id: u64) -> Option<std::path::PathBuf> {
     session
         .foreground_process_pid()
         .and_then(process_cwd)
+        // A shell on another machine reports a directory that is not here.
+        .or_else(|| session.vt.cwd().filter(|cwd| cwd.is_dir()))
         .or_else(|| session.title_state.shell_pid.and_then(process_cwd))
 }
 
@@ -1169,6 +1171,9 @@ struct TerminalSession {
     output: Receiver<Vec<u8>>,
     vt: VtScreen,
     title_state: TerminalTitleState,
+    /// The last foreground lookup and when it was made.
+    #[cfg(windows)]
+    foreground: std::cell::Cell<Option<(Instant, Option<u32>)>>,
     exit_event_sent: bool,
     /// Cached child status: `try_wait` reaps the child, so the outcome
     /// is kept here for every later reader. `Some(None)` means exited
@@ -1600,6 +1605,8 @@ impl TerminalSession {
             output: rx,
             vt,
             title_state,
+            #[cfg(windows)]
+            foreground: std::cell::Cell::new(None),
             exit_event_sent: false,
             child_status: None,
             last_frame: None,
@@ -1853,7 +1860,24 @@ impl TerminalSession {
                 .process_group_leader()
                 .and_then(|pid| u32::try_from(pid).ok())
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            /// Listing processes is too slow for every frame.
+            const LOOKUP_INTERVAL: Duration = Duration::from_millis(500);
+
+            if let Some((looked_up, pid)) = self.foreground.get()
+                && looked_up.elapsed() < LOOKUP_INTERVAL
+            {
+                return pid;
+            }
+            let pid = self
+                .title_state
+                .shell_pid
+                .and_then(process_windows::foreground_process);
+            self.foreground.set(Some((Instant::now(), pid)));
+            pid
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             None
         }
@@ -2239,7 +2263,7 @@ fn process_name(pid: u32) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux", windows)))]
 fn process_name(_pid: u32) -> Option<String> {
     None
 }

@@ -43,7 +43,8 @@ flowchart LR
 - **Process inspection & title polling**:
   - Unix inspects foreground process group and cwd via OS process APIs; Windows reads the child
     PEB `CurrentDirectory` via `NtQueryInformationProcess` + `ReadProcessMemory` (assuming matching
-    architecture).
+    architecture), and finds the foreground program among the shell's descendants in a Toolhelp
+    process snapshot, cached for 500 ms.
   - Foreground title lookup is debounced and deliberately excluded from the render-rate frame poll
     so OS process inspection never runs at 60/120 Hz.
 - **Windows ConPTY redistributable**: pinned by version with SHA-256 verification for both the
