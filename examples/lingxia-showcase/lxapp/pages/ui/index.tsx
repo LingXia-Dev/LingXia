@@ -445,7 +445,7 @@ function Options<T extends string>({
 
 /** Opens a page, a web page or another lxapp outside the main stack with `lx.nav.open`'s `placement`. */
 function Placement({ data, actions }: Pane) {
-  const content = useLocal<Content>('web');
+  const content = useLocal<Content>(data.webview ? 'web' : 'page');
   const chosen = useLocal<Placement>('aside');
   const places = placementOptions(content.value);
   // A content that cannot go where the last one went takes its first placement.
@@ -481,7 +481,7 @@ function Placement({ data, actions }: Pane) {
   return (
       <Section title={t('ui.openOutsideTheStack')}
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>
-        <Options label={t('ui.content')} data-testid="surface-content" value={content.value} onSelect={content.set} options={contentOptions()} disabled={active} />
+        {data.webview && <Options label={t('ui.content')} data-testid="surface-content" value={content.value} onSelect={content.set} options={contentOptions()} disabled={active} />}
         <Options label={t('ui.placement')} data-testid="surface-placement" value={kind} onSelect={chosen.set} options={places} disabled={active} />
         {kind === 'aside' && <Options label={t('ui.edge')} data-testid="surface-edge" value={edge.value} onSelect={edge.set} options={titled(['start', 'end', 'top', 'bottom'])} />}
         {kind === 'float' && (

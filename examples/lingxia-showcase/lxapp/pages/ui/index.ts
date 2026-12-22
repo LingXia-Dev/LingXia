@@ -64,6 +64,7 @@ let moduleCounter = 0;
 export default definePage({
   params: type<{ type?: string }>(),
   data: {
+    webview: lx.supports('webview'),
     currentType: 'navigation' as Demo,
     navTitle: null as NavTitle | null,
     instanceTag: '',

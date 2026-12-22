@@ -8,6 +8,7 @@ test('the API menu routes a choice, recovers from failed navigation and confirms
   const answers = [false, true];
   const { screen, sync } = await renderPage(t, 'api', {
     host: { info: { formFactor: 'mobile' } },
+    supports: feature => feature === 'webview',
     app: { t: key => key },
     nav: {
       async go(target) {

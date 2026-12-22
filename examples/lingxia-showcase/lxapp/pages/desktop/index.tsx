@@ -42,16 +42,22 @@ export function render({ data, actions }: View) {
           ) : null}
           <Demo id="float" title={t('desktop.float')} line={t('desktop.floatLine')} button={t('desktop.open')}
             onClick={actions.openFloat} said={data.floatMessage} />
-          <Demo id="aside" title={t('desktop.aside')} line={t('desktop.asideLine')} button={t('desktop.open')}
-            onClick={actions.openAside} />
-          <Demo id="app" title={t('desktop.app')} line={t('desktop.appLine')} button={t('desktop.open')}
-            onClick={actions.openShowcaseWeb} />
+          {data.webview ? (
+            <Demo id="aside" title={t('desktop.aside')} line={t('desktop.asideLine')} button={t('desktop.open')}
+              onClick={actions.openAside} />
+          ) : null}
+          {data.webview ? (
+            <Demo id="app" title={t('desktop.app')} line={t('desktop.appLine')} button={t('desktop.open')}
+              onClick={actions.openShowcaseWeb} />
+          ) : null}
           {data.canTab ? (
             <Demo id="tab" title={t('desktop.tab')} line={t('desktop.tabLine')} button={t('desktop.open')}
               onClick={actions.openTab} />
           ) : null}
-          <Demo id="terminal" title={t('desktop.terminal')} line={t('desktop.terminalLine')} button={t('desktop.open')}
-            onClick={actions.openTerminal} />
+          {data.terminal ? (
+            <Demo id="terminal" title={t('desktop.terminal')} line={t('desktop.terminalLine')} button={t('desktop.open')}
+              onClick={actions.openTerminal} />
+          ) : null}
           <Demo id="appearance" title={t('desktop.appearance')} line={t('desktop.appearanceLine')}
             button={env.appearance === 'dark' ? t('desktop.toLight') : t('desktop.toDark')}
             onClick={actions.switchAppearance} />

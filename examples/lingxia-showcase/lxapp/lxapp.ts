@@ -24,11 +24,12 @@ function targetOfLink(link: OpenLink): NavTarget | undefined {
 }
 
 /** Sidebar actions and the "More" menu, in this lxapp's language; re-run when it changes. */
-async function applyHostChrome(os: typeof lx.host.info.os) {
+async function applyHostChrome() {
   const t = lx.app.t;
   const language = lx.app.language.get();
-  const sidebarActions: SidebarAction[] = [
-    {
+  const sidebarActions: SidebarAction[] = [];
+  if (lx.supports('host.browser')) {
+    sidebarActions.push({
       id: 'downloads',
       placement: 'header',
       icon: 'public/sidebar-downloads.svg',
@@ -36,8 +37,10 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       onSelect: async () => {
         await lx.control.workspace.open({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' }).opened;
       },
-    },
-    {
+    });
+  }
+  if (lx.supports('webview')) {
+    sidebarActions.push({
       id: 'chat',
       placement: 'footer',
       icon: 'public/sidebar-chat.svg',
@@ -45,9 +48,9 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       onSelect: async () => {
         await lx.control.workspace.openDeclared('lingxia-showcase-web');
       },
-    },
-  ];
-  if (os === 'macos' || os === 'windows') {
+    });
+  }
+  if (lx.supports('control.terminal')) {
     sidebarActions.push({
       id: 'terminal-settings',
       placement: 'footer',
@@ -98,9 +101,8 @@ export default defineApp({
   onLaunch() {
     appState.lifecycle.launches++;
     appState.lifecycle.last = 'launch';
-    const { os } = lx.host.info;
     // A failure here reaches `onError`, as every framework-called callback's does.
-    lx.app.language.watch(() => applyHostChrome(os));
+    lx.app.language.watch(applyHostChrome);
 
     lx.app.update.onError((failure) => {
       console.warn('Update failed', failure);

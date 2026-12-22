@@ -7,7 +7,7 @@ import type { View } from './$types';
 type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; showcaseWeb(): unknown; website(): unknown; exit(): unknown };
 // An entry either opens a page (`LinkTarget`) or runs an action that decides for itself.
 type Go = LinkTarget | ((runs: Runs) => unknown);
-type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean };
+type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean; webviewOnly?: boolean };
 type Group = { id: keyof typeof groupIcons; label: MessageKey; entries: Entry[] };
 const groupIcons = { bridge: 'transfer', navigation: 'route', interface: 'window', system: 'settings', device: 'devices', media: 'images', file: 'file' } satisfies Record<string, IconName>;
 const entry = (id: string, label: MessageKey, go: Go, description?: MessageKey): Entry => ({ id, label, go, description });
@@ -34,7 +34,7 @@ export const groups: Group[] = [
       entry('api-jinshu-showcase', 'api.jinshuShowcase', r => r.open({ app: 'jinshu-showcase' })),
       entry('api-huaping-showcase', 'api.huapingShowcase', r => r.open({ app: 'huaping-showcase' })),
       entry('api-lingxia-game', 'api.lingxiaGame', r => r.open({ app: 'lingxia-game' })),
-      entry('api-showcase-web', 'api.showcaseWeb', r => r.showcaseWeb()),
+      { ...entry('api-showcase-web', 'api.showcaseWeb', r => r.showcaseWeb()), webviewOnly: true },
     ],
   },
   {
@@ -163,7 +163,7 @@ export function render({ data, actions }: View) {
                 {expanded.value[group.id] && (
                   <view className="divide-y divide-line border-t border-line">
                     {group.entries
-                      .filter(item => !item.desktopOnly || data.desktop)
+                      .filter(item => (!item.desktopOnly || data.desktop) && (!item.webviewOnly || data.webview))
                       .map(item => (
                         <EntryRow key={item.id} item={item} runs={runs}>
                           <view className="flex-row items-center gap-3">
