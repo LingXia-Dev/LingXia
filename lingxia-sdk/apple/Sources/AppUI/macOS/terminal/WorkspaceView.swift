@@ -241,6 +241,16 @@ enum LingXiaTerminalFont {
         return CTFontCreateCopyWithAttributes(withCascade(face) as CTFont, face.pointSize, &slant, nil) as NSFont
     }
 
+    static let systemMonoFamily = "SF Mono"
+
+    /// A face by family name. Stock macOS carries SF Mono only as the system monospaced font,
+    /// which no name lookup finds.
+    static func named(_ family: String, size: CGFloat) -> NSFont? {
+        if let font = NSFont(name: family, size: size) { return font }
+        guard family.caseInsensitiveCompare(systemMonoFamily) == .orderedSame else { return nil }
+        return NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
     static func bestFont(for text: String, base: NSFont) -> NSFont {
         guard !text.isEmpty else { return base }
         let cfText = text as CFString

@@ -96,7 +96,7 @@ struct LingXiaTerminalSettings: Decodable {
     /// resolves.
     func makeFont() -> NSFont {
         guard let family = resolvedFontFamily(),
-              let resolved = NSFont(name: family, size: font.size)
+              let resolved = LingXiaTerminalFont.named(family, size: font.size)
         else {
             return LingXiaTerminalFont.regular(size: font.size)
         }
