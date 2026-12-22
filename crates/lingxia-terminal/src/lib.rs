@@ -1056,6 +1056,24 @@ pub struct TerminalKeyEvent {
     pub character: Option<char>,
 }
 
+/// Called on the PTY reader thread, so it must only signal.
+pub type TerminalOutputWaker = Arc<dyn Fn() + Send + Sync>;
+
+/// Have `waker` called whenever the session has output to draw, and once when its output ends.
+pub fn terminal_set_output_waker(id: u64, waker: TerminalOutputWaker) -> bool {
+    let Some(session) = session(id) else {
+        return false;
+    };
+    let Ok(session) = session.lock() else {
+        return false;
+    };
+    let Ok(mut slot) = session.output_waker.lock() else {
+        return false;
+    };
+    *slot = Some(waker);
+    true
+}
+
 /// Whether the session's application asked for bracketed paste (mode 2004).
 pub fn terminal_bracketed_paste(id: u64) -> bool {
     session(id).is_some_and(|session| {
@@ -1160,6 +1178,7 @@ struct TerminalSession {
     /// its next frame call.
     last_frame: Option<Box<TerminalFrame>>,
     search_cancel: Arc<AtomicBool>,
+    output_waker: Arc<Mutex<Option<TerminalOutputWaker>>>,
     _reader: thread::JoinHandle<()>,
     _writer: thread::JoinHandle<()>,
 }
@@ -1540,7 +1559,15 @@ impl TerminalSession {
         // blocks, the kernel PTY buffer fills, and the child throttles
         // — correct terminal backpressure semantics.
         let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(4096);
+        let output_waker: Arc<Mutex<Option<TerminalOutputWaker>>> = Arc::default();
+        let reader_waker = Arc::clone(&output_waker);
         let reader_thread = thread::spawn(move || {
+            let wake = || {
+                let waker = reader_waker.lock().ok().and_then(|slot| slot.clone());
+                if let Some(waker) = waker {
+                    waker();
+                }
+            };
             let mut buffer = [0_u8; 8192];
             loop {
                 match reader.read(&mut buffer) {
@@ -1548,6 +1575,7 @@ impl TerminalSession {
                     Ok(n) => match tx.try_send(buffer[..n].to_vec()) {
                         Ok(()) => {}
                         Err(TrySendError::Full(chunk)) => {
+                            wake();
                             // Receiver dropped (session closed) makes
                             // this fail with disconnect, exiting the
                             // thread.
@@ -1559,7 +1587,9 @@ impl TerminalSession {
                     },
                     Err(_) => break,
                 }
+                wake();
             }
+            wake();
         });
 
         let title_state = TerminalTitleState::new(shell_pid, shell_title.clone());
@@ -1574,6 +1604,7 @@ impl TerminalSession {
             child_status: None,
             last_frame: None,
             search_cancel: Arc::new(AtomicBool::new(false)),
+            output_waker,
             _reader: reader_thread,
             _writer: writer_thread,
         })
@@ -1714,6 +1745,11 @@ impl TerminalSession {
         while let Ok(chunk) = self.output.try_recv() {
             bytes.extend_from_slice(&chunk);
             if bytes.len() >= 256 * 1024 {
+                // The reader may have nothing more to announce, so ask for the rest here.
+                let waker = self.output_waker.lock().ok().and_then(|slot| slot.clone());
+                if let Some(waker) = waker {
+                    waker();
+                }
                 break;
             }
         }

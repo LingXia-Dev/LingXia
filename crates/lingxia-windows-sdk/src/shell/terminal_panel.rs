@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(feature = "terminal-runtime")]
 use std::thread;
 #[cfg(feature = "terminal-runtime")]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 use crate::dpi::px;
@@ -1909,6 +1909,46 @@ fn take_automation_command(panel_id: &str) -> Option<u64> {
     }
 }
 
+/// Wakes a panel's poll loop when one of its sessions has output.
+#[cfg(feature = "terminal-runtime")]
+#[derive(Default)]
+struct PollSignal {
+    raised: Mutex<bool>,
+    ready: std::sync::Condvar,
+}
+
+#[cfg(feature = "terminal-runtime")]
+impl PollSignal {
+    fn raise(&self) {
+        *self
+            .raised
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        self.ready.notify_one();
+    }
+
+    /// Returns when raised, or after `timeout`.
+    fn wait(&self, timeout: Duration) {
+        let raised = self
+            .raised
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (mut raised, _) = self
+            .ready
+            .wait_timeout_while(raised, timeout, |raised| !*raised)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *raised = false;
+    }
+}
+
+/// Shortest time between two frames; output arriving within it is drawn together.
+#[cfg(feature = "terminal-runtime")]
+const FRAME_INTERVAL: Duration = Duration::from_millis(8);
+
+/// How often the loop looks at what does not signal: exits, titles, settings, automation.
+#[cfg(feature = "terminal-runtime")]
+const IDLE_INTERVAL: Duration = Duration::from_millis(80);
+
 /// Poll loop of one panel: reaps exited sessions (any pane of any tab),
 /// keeps the active tab's pane PTY grids in sync with their painted
 /// rects, tracks the focused pane's automatic title, and publishes the
@@ -1918,12 +1958,16 @@ fn take_automation_command(panel_id: &str) -> Option<u64> {
 fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
     let mut last_generations: HashMap<u64, (u64, u64, u64)> = HashMap::new();
     let mut last_active_set: Vec<u64> = Vec::new();
-    let mut refresh_tick: u32 = 0;
+    let signal = Arc::new(PollSignal::default());
+    let mut signalled: std::collections::HashSet<u64> = std::collections::HashSet::new();
+    let mut last_housekeeping: Option<Instant> = None;
+    let mut titles: HashMap<u64, lingxia_terminal::TerminalTitleView> = HashMap::new();
     let mut last_config = lingxia_terminal_config::runtime::generation();
     let mut last_visual = lingxia_terminal_config::runtime::visual_generation();
     let mut pending_automation = None;
     #[cfg(feature = "shell-chrome")]
-    let mut pending_resize: HashMap<u64, super::terminal_grid::SessionGridSize> = HashMap::new();
+    let mut pending_resize: HashMap<u64, (super::terminal_grid::SessionGridSize, Instant)> =
+        HashMap::new();
     // A cell-size change alone leaves the grid as it was, so what was sent is remembered.
     #[cfg(feature = "shell-chrome")]
     let mut applied_size: HashMap<u64, super::terminal_grid::SessionGridSize> = HashMap::new();
@@ -1941,6 +1985,23 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             };
             panel.tabs.iter().flat_map(|tab| tab.sessions()).collect()
         };
+
+        for &session_id in &all_sessions {
+            if signalled.insert(session_id) {
+                let signal = Arc::clone(&signal);
+                lingxia_terminal::terminal_set_output_waker(
+                    session_id,
+                    Arc::new(move || signal.raise()),
+                );
+            }
+        }
+        signalled.retain(|session_id| all_sessions.contains(session_id));
+        titles.retain(|session_id, _| all_sessions.contains(session_id));
+        let housekeeping =
+            last_housekeeping.is_none_or(|last: Instant| last.elapsed() >= IDLE_INTERVAL);
+        if housekeeping {
+            last_housekeeping = Some(Instant::now());
+        }
 
         // `exit` closes the pane; the last pane closes the tab; the last tab
         // closes the whole panel.
@@ -1992,7 +2053,14 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
                 }
                 break;
             }
-            let title = lingxia_terminal::terminal_title_state_data(session_id).unwrap_or_default();
+            // Reading a title inspects other processes, which must not happen for every frame.
+            if housekeeping || !titles.contains_key(&session_id) {
+                titles.insert(
+                    session_id,
+                    lingxia_terminal::terminal_title_state_data(session_id).unwrap_or_default(),
+                );
+            }
+            let title = &titles[&session_id];
             let since = super::terminal_grid::session_generation(session_id);
             let image_since = super::terminal_grid::session_image_generation(session_id);
             let update = lingxia_terminal::terminal_render_data(session_id, since, image_since);
@@ -2026,32 +2094,37 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
                         Some((size.cols, size.rows)) != grid_size
                             || applied_size.get(&session_id) != Some(size)
                     });
-                // Resize the PTY only once the desired grid held for two
-                // consecutive ticks, so divider/grow drags don't cause
-                // resize storms (converges within two ticks).
+                // Resize the PTY only once the desired grid has held for a
+                // moment, so divider/grow drags don't cause resize storms.
                 match desired {
-                    Some(target) if pending_resize.get(&session_id) == Some(&target) => {
-                        lingxia_terminal::terminal_resize_pixels(
-                            session_id,
-                            target.cols,
-                            target.rows,
-                            target.cell_width,
-                            target.cell_height,
-                        );
-                        applied_size.insert(session_id, target);
-                        pending_resize.remove(&session_id);
-                    }
-                    Some(target) => {
-                        pending_resize.insert(session_id, target);
-                    }
+                    Some(target) => match pending_resize.get(&session_id) {
+                        Some((pending, since))
+                            if *pending == target && since.elapsed() >= IDLE_INTERVAL =>
+                        {
+                            lingxia_terminal::terminal_resize_pixels(
+                                session_id,
+                                target.cols,
+                                target.rows,
+                                target.cell_width,
+                                target.cell_height,
+                            );
+                            applied_size.insert(session_id, target);
+                            pending_resize.remove(&session_id);
+                        }
+                        Some((pending, _)) if *pending == target => {}
+                        _ => {
+                            pending_resize.insert(session_id, (target, Instant::now()));
+                        }
+                    },
                     None => {
                         pending_resize.remove(&session_id);
                     }
                 }
             }
 
-            update_focused_auto_title(panel_key, session_id, &title);
-            super::terminal_grid::set_session_view_state(session_id, scrollbar, exited);
+            update_focused_auto_title(panel_key, session_id, title);
+            any_change |=
+                super::terminal_grid::set_session_view_state(session_id, scrollbar, exited);
 
             let image_generation = images.generation;
             let generations = (grid_generation, title.generation, image_generation);
@@ -2079,11 +2152,12 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         let visual_changed = visual != last_visual;
         last_visual = visual;
 
-        refresh_tick = refresh_tick.wrapping_add(1);
-        if any_change || config_changed || visual_changed || refresh_tick.is_multiple_of(25) {
+        if any_change || config_changed || visual_changed {
             invalidate_panel(panel_key);
         }
-        if let Some(snapshot) = automation_snapshot_json(panel_key) {
+        if (housekeeping || pending_automation.is_some())
+            && let Some(snapshot) = automation_snapshot_json(panel_key)
+        {
             // Hold the panel registry across publication so a close/reopen of
             // the same surface id cannot let this stale worker overwrite the
             // new workspace's snapshot after its stop flag was set.
@@ -2100,7 +2174,8 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             }
         }
         last_active_set = active_sessions;
-        thread::sleep(Duration::from_millis(80));
+        thread::sleep(FRAME_INTERVAL);
+        signal.wait(IDLE_INTERVAL);
     }
     if let Some(id) = pending_automation {
         let _ = terminal_automation_complete_command(
