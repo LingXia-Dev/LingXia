@@ -1420,27 +1420,36 @@ fn begin_terminal_search(panel_id: &str) {
     let Some((hwnd, rect)) = super::terminal_grid::search_edit_geometry(panel_id) else {
         return;
     };
-    let panel_for_change = panel_id.to_string();
-    let panel_for_nav = panel_id.to_string();
-    let panel_for_close = panel_id.to_string();
+    let panel_id = panel_id.to_string();
     lingxia_windows_contract::post_to_window_thread(
         hwnd,
         Box::new(move || {
-            super::text_input::begin_search_edit(
-                windows::Win32::Foundation::HWND(hwnd as *mut _),
+            let host = windows::Win32::Foundation::HWND(hwnd as *mut _);
+            // Bound first: focus changes run other window procedures, which may need the lock.
+            let open_here = panel_searches().contains_key(&panel_id);
+            if open_here && super::text_input::focus_search_edit(host) {
+                return;
+            }
+            let panel_for_change = panel_id.clone();
+            let panel_for_nav = panel_id.clone();
+            let panel_for_close = panel_id.clone();
+            let opened = super::text_input::begin_search_edit(
+                host,
                 rect,
                 "",
                 super::text_input::SearchEditCallbacks {
                     on_change: Arc::new(move |query, case_sensitive, whole_word| {
-                        perform_terminal_search(
+                        change_terminal_search(
                             &panel_for_change,
-                            session_id,
                             query,
                             case_sensitive,
                             whole_word,
                         );
                     }),
                     on_navigate: Arc::new(move |delta| {
+                        let Some(session_id) = active_session_id(&panel_for_nav) else {
+                            return;
+                        };
                         if let Some(line) = super::terminal_grid::navigate_search(session_id, delta)
                         {
                             lingxia_terminal::terminal_scroll_to_line(session_id, line);
@@ -1453,10 +1462,119 @@ fn begin_terminal_search(panel_id: &str) {
                         );
                     }),
                     on_close: Arc::new(move || {
-                        cancel_terminal_search(&panel_for_close, session_id);
+                        let search = panel_searches().remove(&panel_for_close);
+                        if let Some(search) = search {
+                            cancel_terminal_search(&panel_for_close, search.session_id);
+                        }
                     }),
                 },
             );
+            if opened {
+                panel_searches().insert(
+                    panel_id,
+                    PanelSearch {
+                        hwnd,
+                        session_id,
+                        query: String::new(),
+                        case_sensitive: false,
+                        whole_word: false,
+                    },
+                );
+            }
+        }),
+    );
+}
+
+/// An open search, and the pane its results are drawn in. The search belongs to the panel and
+/// follows its focused pane.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+#[derive(Clone)]
+struct PanelSearch {
+    hwnd: isize,
+    session_id: u64,
+    query: String,
+    case_sensitive: bool,
+    whole_word: bool,
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn panel_searches() -> std::sync::MutexGuard<'static, HashMap<String, PanelSearch>> {
+    static SEARCHES: OnceLock<Mutex<HashMap<String, PanelSearch>>> = OnceLock::new();
+    SEARCHES
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn change_terminal_search(panel_id: &str, query: String, case_sensitive: bool, whole_word: bool) {
+    let session_id = {
+        let mut searches = panel_searches();
+        let Some(search) = searches.get_mut(panel_id) else {
+            return;
+        };
+        search.query = query.clone();
+        search.case_sensitive = case_sensitive;
+        search.whole_word = whole_word;
+        search.session_id
+    };
+    perform_terminal_search(panel_id, session_id, query, case_sensitive, whole_word);
+}
+
+/// Moves an open search to the pane that now has focus.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn follow_terminal_search(panel_id: &str) {
+    let Some(session_id) = active_session_id(panel_id) else {
+        return;
+    };
+    let (previous, search) = {
+        let mut searches = panel_searches();
+        let Some(search) = searches.get_mut(panel_id) else {
+            return;
+        };
+        if search.session_id == session_id {
+            return;
+        }
+        let previous = std::mem::replace(&mut search.session_id, session_id);
+        (previous, search.clone())
+    };
+    cancel_terminal_search(panel_id, previous);
+    perform_terminal_search(
+        panel_id,
+        session_id,
+        search.query,
+        search.case_sensitive,
+        search.whole_word,
+    );
+}
+
+/// Keeps an open search in its corner of the panel. Runs on the UI thread, while painting.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(super) fn place_terminal_search(panel_id: &str) {
+    if !panel_searches().contains_key(panel_id) {
+        return;
+    }
+    if let Some((hwnd, rect)) = super::terminal_grid::search_edit_geometry(panel_id) {
+        super::text_input::move_search_edit(windows::Win32::Foundation::HWND(hwnd as *mut _), rect);
+    }
+}
+
+/// Closes the panel's search: its window belongs to the host and would outlive the terminal.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) fn close_terminal_search(panel_id: &str) {
+    let Some(hwnd) = panel_searches().get(panel_id).map(|search| search.hwnd) else {
+        return;
+    };
+    let panel_id = panel_id.to_string();
+    lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            if panel_searches().contains_key(&panel_id) {
+                super::text_input::close_search_edit(
+                    windows::Win32::Foundation::HWND(hwnd as *mut _),
+                    false,
+                );
+            }
         }),
     );
 }
@@ -2203,6 +2321,8 @@ fn shutdown_windows_terminal_panel_state(panel_id: &str) {
     terminal_automation_remove_workspace(panel_id);
     lingxia_windows_contract::clear_host_panel_input_handler(panel_id);
     #[cfg(feature = "shell-chrome")]
+    close_terminal_search(panel_id);
+    #[cfg(feature = "shell-chrome")]
     super::terminal_gpu::drop_panel(panel_id);
     #[cfg(feature = "shell-chrome")]
     super::terminal_grid::clear_panel(panel_id);
@@ -2843,6 +2963,8 @@ pub(super) fn rename_untitled_tabs() {}
 /// structural changes shouldn't wait for the next poll tick).
 #[cfg(feature = "terminal-runtime")]
 fn publish_active_snapshot(panel_id: &str) {
+    #[cfg(feature = "shell-chrome")]
+    follow_terminal_search(panel_id);
     let sessions: Vec<u64> = {
         let panels = windows_terminal_panels();
         let Some(tab) = panels.get(panel_id).and_then(|panel| panel.active_tab()) else {

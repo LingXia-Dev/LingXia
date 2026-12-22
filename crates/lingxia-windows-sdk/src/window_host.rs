@@ -3362,7 +3362,10 @@ pub fn hide_host_panel(panel_id: &str) -> StdResult<()> {
     mark_panel_visible(panel_id, false);
     clear_focused_host_panel(panel_id);
     #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
-    crate::shell::hide_terminal_surface(panel_id);
+    {
+        crate::shell::hide_terminal_surface(panel_id);
+        crate::shell::close_terminal_search(panel_id);
+    }
     sync_active_host_layout();
     Ok(())
 }
@@ -13073,7 +13076,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
                 if wparam.0 == usize::from(VK_ESCAPE.0)
-                    && crate::shell::text_input::close_search_edit(hwnd)
+                    && crate::shell::text_input::close_search_edit(hwnd, true)
                 {
                     suppress_next_escape_char(hwnd);
                     return LRESULT(0);

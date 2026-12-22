@@ -271,6 +271,8 @@ pub(crate) use terminal_grid::{TerminalImageHit, image_hit_at as terminal_image_
 pub(crate) use terminal_image_preview::{
     restyle as restyle_terminal_image_preview, show as show_terminal_image_preview,
 };
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+pub(crate) use terminal_panel::close_terminal_search;
 
 #[cfg(feature = "terminal-runtime")]
 pub(crate) fn terminal_preview_image(

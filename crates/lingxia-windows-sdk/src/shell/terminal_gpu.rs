@@ -60,6 +60,8 @@ pub(super) fn present(
             }
         },
     };
+    super::terminal_grid::set_panel_body(panel_id, body);
+    super::terminal_panel::place_terminal_search(panel_id);
     if let Err(error) = surface.present(parent, panel_id, body, radii, cursor) {
         log::error!("terminal GPU present failed: {error}");
         registry.surfaces.remove(panel_id);
@@ -354,7 +356,6 @@ impl Surface {
             scrollbar_max_thumb: px(SCROLLBAR_MAX_THUMB),
         };
 
-        super::terminal_grid::set_panel_body(panel_id, body);
         self.quads.clear();
         self.batches.clear();
         let panes = super::terminal_panel::active_pane_frames(panel_id, body);
