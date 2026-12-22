@@ -5,14 +5,23 @@ import { CONFORMANCE_APP_ID } from './conformance.js';
 import { press } from './press.js';
 
 /** Scrolls the list until a row it renders lazily exists, then brings it on screen: a wide
- * window fits less of the list, so a row may start below the fold. */
+ * window fits less of the list, so a row may start many screens down. A row placed by estimated
+ * heights can leave again once the rows above are measured, so the scroll goes on until it stays. */
 async function reveal(view: View, id: string) {
   const { left, top, width, height } = await view.viewport();
   const x = left + width / 2;
-  for (let step = 0; step < 20 && (await view.testId(id).count()) === 0; step++) {
+  const row = view.testId(id);
+  for (let step = 0; step < 60; step++) {
+    if ((await row.count()) > 0) {
+      try {
+        return await row.scrollIntoView({ timeout: 20_000 });
+      } catch (error) {
+        if ((await row.count()) > 0) throw error;
+      }
+    }
     await view.swipe({ from: [x, top + height * 0.7], to: [x, top + height * 0.3] });
   }
-  await view.testId(id).scrollIntoView({ timeout: 20_000 });
+  await row.scrollIntoView({ timeout: 20_000 });
 }
 
 test('a video plays in a 16:9 box and under its overlay', { start: { page: 'video' }, timeout: 90_000 }, async (t) => {
