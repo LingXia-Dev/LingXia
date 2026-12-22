@@ -1503,8 +1503,8 @@ impl VtInner {
             grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
         };
         let kind = match semantic {
-            OscSemantic::Cwd(path) => {
-                self.cwd = Some(std::path::PathBuf::from(&path));
+            OscSemantic::Cwd { path, here } => {
+                self.cwd = here.then(|| std::path::PathBuf::from(&path));
                 TerminalEventKind::Cwd { path }
             }
             OscSemantic::Progress(progress) => {

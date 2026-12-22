@@ -24,7 +24,7 @@ const BASH_INTEGRATION: &str = r#"# LingXia shell integration for bash.
 __lingxia_prompt_command() {
     local __exit_code=$?
     printf '\e]133;D;%s\e\\' "$__exit_code"
-    printf '\e]7;file://%s%s\e\\' "${HOSTNAME:-localhost}" "$PWD"
+    printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
     printf '\e]133;A\e\\'
 }
 if [[ "$PROMPT_COMMAND" != *"__lingxia_prompt_command"* ]]; then
@@ -41,7 +41,7 @@ __lingxia_orig_zdotdir="${LINGXIA_ORIGINAL_ZDOTDIR:-$HOME}"
 __lingxia_precmd() {
     local __exit_code=$?
     printf '\e]133;D;%s\e\\' "$__exit_code"
-    printf '\e]7;file://%s%s\e\\' "${HOST:-localhost}" "$PWD"
+    printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
     printf '\e]133;A\e\\'
 }
 __lingxia_preexec() {
@@ -56,7 +56,7 @@ const FISH_INTEGRATION: &str = r#"# LingXia shell integration for fish.
 function __lingxia_prompt_mark --on-event fish_prompt
     set -l __exit_code $status
     printf '\e]133;D;%s\e\\' "$__exit_code"
-    printf '\e]7;file://%s%s\e\\' (hostname) "$PWD"
+    printf '\e]7;file://localhost%s\e\\' (string replace -a '%' '%25' -- "$PWD")
     printf '\e]133;A\e\\'
 end
 function __lingxia_output_mark --on-event fish_postexec

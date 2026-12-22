@@ -292,8 +292,12 @@ pub enum OscProgress {
 /// Semantic interpretation of one OSC body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OscSemantic {
-    /// OSC 7: current working directory (file:// URL).
-    Cwd(String),
+    /// OSC 7: current working directory (file:// URL), and whether it is a directory here
+    /// rather than on another machine.
+    Cwd {
+        path: String,
+        here: bool,
+    },
     /// OSC 9;4: progress / task state.
     Progress(OscProgress),
     /// OSC 9 / 99 / 777: user-facing notification.
@@ -321,8 +325,10 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
     let code = parts.next()?;
     match code {
         b"7" => {
-            let url = std::str::from_utf8(parts.next()?).ok()?;
-            cwd_from_file_url(url).map(OscSemantic::Cwd)
+            // Shells send the path as it is, and `;` may be part of it.
+            let url = std::str::from_utf8(body.get(2..)?).ok()?;
+            let (path, here) = file_url_path(url)?;
+            Some(OscSemantic::Cwd { path, here })
         }
         b"9" => {
             let first = parts.next()?;
@@ -380,41 +386,63 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
     }
 }
 
-/// Extract the path from an OSC 7 file:// URL, percent-decoded.
-fn cwd_from_file_url(url: &str) -> Option<String> {
+/// The percent-decoded path in a `file://` URL, and whether it is on this machine.
+fn file_url_path(url: &str) -> Option<(String, bool)> {
     let rest = url.strip_prefix("file://")?;
-    // Skip the authority component; an empty or localhost authority is
-    // the common case, anything else is a remote path we keep verbatim.
-    let path_start = rest.find('/')?;
-    let path = percent_decode(&rest.as_bytes()[path_start..])?;
+    let (host, path) = rest.split_at(rest.find('/')?);
+    let path = percent_decode(path.as_bytes())?;
     // `/C:/work` names a drive path; its URL slash is not part of it.
-    match path.as_bytes() {
+    let path = match path.as_bytes() {
         [b'/', drive, b':', b'/' | b'\\', ..] | [b'/', drive, b':']
             if drive.is_ascii_alphabetic() =>
         {
-            Some(path[1..].to_string())
+            path[1..].to_string()
         }
-        _ => Some(path),
-    }
+        _ => path,
+    };
+    // On Windows only a drive path is here: WSL shares this machine's name but not its paths, and
+    // merely looking at `//server/share` signs in to that server.
+    let here =
+        is_this_machine(host) && (cfg!(not(windows)) || path.as_bytes()[1..].starts_with(b":"));
+    Some((path, here))
 }
 
-/// The path in a `file://` URL that names this machine.
+/// The path in a `file://` URL, if it names this machine.
 pub fn local_file_url_path(url: &str) -> Option<String> {
-    let host = url.strip_prefix("file://")?.split('/').next()?;
-    let local = host.is_empty()
-        || host.eq_ignore_ascii_case("localhost")
-        || std::env::var("COMPUTERNAME").is_ok_and(|name| host.eq_ignore_ascii_case(&name));
-    local.then(|| cwd_from_file_url(url)).flatten()
+    file_url_path(url).and_then(|(path, here)| here.then_some(path))
 }
 
+/// Compares only the first label: `mac` and `mac.local` are the same machine.
+fn is_this_machine(host: &str) -> bool {
+    let label = |name: &str| name.split('.').next().unwrap_or("").to_ascii_lowercase();
+    host.is_empty()
+        || host.eq_ignore_ascii_case("localhost")
+        || host_name().is_some_and(|name| label(&name) == label(host))
+}
+
+#[cfg(unix)]
+fn host_name() -> Option<String> {
+    let mut buffer = [0_u8; 256];
+    let status = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) };
+    let end = buffer.iter().position(|&byte| byte == 0)?;
+    (status == 0 && end > 0).then(|| String::from_utf8_lossy(&buffer[..end]).into_owned())
+}
+
+#[cfg(not(unix))]
+fn host_name() -> Option<String> {
+    std::env::var("COMPUTERNAME").ok()
+}
+
+/// Decodes `%XX`. A `%` that starts no escape stays: not every shell encodes its path.
 pub fn percent_decode(bytes: &[u8]) -> Option<String> {
+    let hex = |byte: Option<&u8>| byte.and_then(|&byte| char::from(byte).to_digit(16));
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let hex = bytes.get(index + 1..index + 3)?;
-            let value = u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?;
-            out.push(value);
+        if bytes[index] == b'%'
+            && let (Some(high), Some(low)) = (hex(bytes.get(index + 1)), hex(bytes.get(index + 2)))
+        {
+            out.push((high * 16 + low) as u8);
             index += 3;
         } else {
             out.push(bytes[index]);
@@ -493,19 +521,36 @@ mod tests {
 
     #[test]
     fn parses_cwd_with_percent_decoding() {
-        assert_eq!(
-            parse_osc(b"7;file://host/Users/a%20b/work"),
-            Some(OscSemantic::Cwd("/Users/a b/work".to_string()))
-        );
-        assert_eq!(
-            parse_osc(b"7;file:///C:/work"),
-            Some(OscSemantic::Cwd("C:/work".to_string()))
-        );
-        assert_eq!(
-            parse_osc(b"7;file://localhost/C%3A%5CUsers%5Cdev"),
-            Some(OscSemantic::Cwd("C:\\Users\\dev".to_string()))
-        );
+        let path = |body: &[u8]| match parse_osc(body) {
+            Some(OscSemantic::Cwd { path, .. }) => Some(path),
+            _ => None,
+        };
+        for (body, expected) in [
+            (&b"7;file://host/Users/a%20b/work"[..], "/Users/a b/work"),
+            (b"7;file:///C:/work", "C:/work"),
+            (b"7;file://localhost/C%3A%5CUsers%5Cdev", "C:\\Users\\dev"),
+            (b"7;file:///tmp/100%/a;b", "/tmp/100%/a;b"),
+            (b"7;file:///tmp/100%25", "/tmp/100%"),
+        ] {
+            assert_eq!(path(body).as_deref(), Some(expected));
+        }
         assert_eq!(parse_osc(b"7;https://nope"), None);
+    }
+
+    #[test]
+    fn a_file_url_on_another_machine_is_not_local() {
+        let local = if cfg!(windows) { "/C:/work" } else { "/work" };
+        let path = if cfg!(windows) { "C:/work" } else { "/work" };
+        for host in ["", "localhost", &host_name().unwrap_or_default()] {
+            let url = format!("file://{host}{local}");
+            assert_eq!(local_file_url_path(&url).as_deref(), Some(path), "{url}");
+        }
+        let elsewhere = format!("file://no-such-host.invalid{local}");
+        assert_eq!(local_file_url_path(&elsewhere), None);
+        #[cfg(windows)]
+        for url in ["file://localhost//server/share", "file:///home/dev"] {
+            assert_eq!(local_file_url_path(url), None, "{url}");
+        }
     }
 
     #[test]
