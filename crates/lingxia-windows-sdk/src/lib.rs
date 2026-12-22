@@ -754,10 +754,6 @@ pub fn run_message_loop() -> i32 {
                 return msg.wParam.0 as i32;
             }
             _ => unsafe {
-                #[cfg(feature = "browser-runtime")]
-                if browser_shortcut(&msg) {
-                    continue;
-                }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             },
@@ -1118,12 +1114,6 @@ fn register_generated_native_asides(asset_dir: &Path, owner_app_id: &str) -> Res
         app.register_host_native_aside_declaration(id, capability, edge);
     }
     Ok(())
-}
-
-#[cfg(all(target_os = "windows", feature = "browser-runtime"))]
-fn browser_shortcut(msg: &windows::Win32::UI::WindowsAndMessaging::MSG) -> bool {
-    msg.message == windows::Win32::UI::WindowsAndMessaging::WM_KEYDOWN
-        && browser_shortcut_key(msg.wParam.0 as u32)
 }
 
 /// Ctrl+Shift+T reopens a closed tab; Ctrl plus a letter presses the address-bar action

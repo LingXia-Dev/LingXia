@@ -12383,6 +12383,15 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 #[cfg(feature = "shell-chrome")]
                 clear_suppressed_escape_char(hwnd);
+                // A page's own window passes these keys through the accelerator callback. A
+                // terminal keeps its control keys, and a held key counts once.
+                #[cfg(feature = "browser-runtime")]
+                if lparam.0 & (1 << 30) == 0
+                    && focused_input_host_panel().is_none()
+                    && crate::browser_shortcut_key(wparam.0 as u32)
+                {
+                    return LRESULT(0);
+                }
                 if handle_host_panel_key_message(msg, wparam) {
                     return LRESULT(0);
                 }
