@@ -5,8 +5,8 @@
 //!
 //! - Multi-tab model: each tab ([`TerminalTab`]) owns a *pane tree* of PTY
 //!   sessions ([`PaneNode`]); the panel shows the ACTIVE tab's panes laid
-//!   out side by side / stacked, inactive tabs keep running. The tab id
-//!   surfaced to the chrome is the tab's focused session id.
+//!   out side by side / stacked, inactive tabs keep running. A tab keeps
+//!   one id for life, whichever pane has focus.
 //! - Split: the focused pane splits left/right/up/down into two panes
 //!   (a fresh PTY session), mirroring the macOS surface context menu.
 //! - New tab/split sessions inherit the focused pane's current directory,
@@ -26,7 +26,7 @@
 #[cfg(feature = "terminal-runtime")]
 use std::collections::HashMap;
 #[cfg(feature = "terminal-runtime")]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(feature = "terminal-runtime")]
 use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(feature = "terminal-runtime")]
@@ -300,6 +300,7 @@ fn split_rect(rect: RECT, orient: PaneOrientation, ratio: f32) -> (RECT, RECT) {
 /// wins when present.
 #[cfg(feature = "terminal-runtime")]
 struct TerminalTab {
+    id: u64,
     root: PaneNode,
     /// Session id of the focused pane (receives input and pane actions).
     focused: u64,
@@ -310,7 +311,9 @@ struct TerminalTab {
 #[cfg(feature = "terminal-runtime")]
 impl TerminalTab {
     fn new(session_id: u64) -> Self {
+        static NEXT_TAB_ID: AtomicU64 = AtomicU64::new(1);
         Self {
+            id: NEXT_TAB_ID.fetch_add(1, Ordering::Relaxed),
             root: PaneNode::Leaf(session_id),
             focused: session_id,
             custom_title: None,
@@ -471,11 +474,7 @@ pub(super) fn activate_terminal_tab(panel_id: &str, tab_id: u64) {
             let Some(panel) = panels.get_mut(panel_id) else {
                 return;
             };
-            let Some(index) = panel
-                .tabs
-                .iter()
-                .position(|tab| tab.sessions().contains(&tab_id))
-            else {
+            let Some(index) = panel.tabs.iter().position(|tab| tab.id == tab_id) else {
                 return;
             };
             panel.active = index;
@@ -492,17 +491,12 @@ pub(super) fn activate_terminal_tab(panel_id: &str, tab_id: u64) {
 pub(super) fn close_terminal_tab(panel_id: &str, tab_id: u64) {
     #[cfg(feature = "terminal-runtime")]
     {
-        // `tab_id` is a session id; find the tab that owns it.
         let session_ids = {
             let panels = windows_terminal_panels();
             let Some(panel) = panels.get(panel_id) else {
                 return;
             };
-            let Some(tab) = panel
-                .tabs
-                .iter()
-                .find(|tab| tab.sessions().contains(&tab_id))
-            else {
+            let Some(tab) = panel.tabs.iter().find(|tab| tab.id == tab_id) else {
                 return;
             };
             tab.sessions()
@@ -876,7 +870,7 @@ pub(super) fn begin_terminal_tab_rename(panel_id: &str, tab_id: u64) {
                 panel
                     .tabs
                     .iter()
-                    .find(|tab| tab.sessions().contains(&tab_id))
+                    .find(|tab| tab.id == tab_id)
                     .map(|tab| tab.display_title())
             }) else {
                 return;
@@ -1015,19 +1009,18 @@ fn toggle_read_only(panel_id: &str) {
     }
 }
 
-/// Begins an inline rename of the active tab (the focused session id is the
-/// tab id surfaced to the chrome).
+/// Begins an inline rename of the active tab.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn begin_focused_tab_rename(panel_id: &str) {
-    let focused = {
+    let tab_id = {
         let panels = windows_terminal_panels();
         panels
             .get(panel_id)
             .and_then(|panel| panel.active_tab())
-            .map(|tab| tab.focused)
+            .map(|tab| tab.id)
     };
-    if let Some(focused) = focused {
-        begin_terminal_tab_rename(panel_id, focused);
+    if let Some(tab_id) = tab_id {
+        begin_terminal_tab_rename(panel_id, tab_id);
     }
 }
 
@@ -1212,12 +1205,10 @@ fn confirm_paste(hwnd: isize, text: &str) -> bool {
 fn set_terminal_tab_custom_title(panel_id: &str, tab_id: u64, text: &str) {
     {
         let mut panels = windows_terminal_panels();
-        let Some(tab) = panels.get_mut(panel_id).and_then(|panel| {
-            panel
-                .tabs
-                .iter_mut()
-                .find(|tab| tab.sessions().contains(&tab_id))
-        }) else {
+        let Some(tab) = panels
+            .get_mut(panel_id)
+            .and_then(|panel| panel.tabs.iter_mut().find(|tab| tab.id == tab_id))
+        else {
             return;
         };
         let trimmed = text.trim();
@@ -1713,7 +1704,7 @@ fn automation_snapshot_json(panel_id: &str) -> Option<String> {
             .iter()
             .enumerate()
             .map(|(index, tab)| AutomationTabState {
-                id: tab.root.first_leaf(),
+                id: tab.id,
                 focused: tab.focused,
                 active: index == panel.active,
                 tree: AutomationPaneNode::from(&tab.root),
@@ -2986,8 +2977,7 @@ pub(crate) fn end_divider_drag() {}
 // ---- Publishing to the webview/shell layers ----
 
 /// Pushes the panel's tab strip (id/title/active) to the webview layer
-/// when it differs from the last published strip. The tab id surfaced to
-/// the chrome is the tab's focused session id.
+/// when it differs from the last published strip.
 #[cfg(feature = "terminal-runtime")]
 fn publish_tab_strip(panel_id: &str) {
     let (strip, active_title) = {
@@ -3001,7 +2991,7 @@ fn publish_tab_strip(panel_id: &str) {
             .iter()
             .enumerate()
             .map(|(index, tab)| WindowsHostPanelTab {
-                id: tab.focused,
+                id: tab.id,
                 title: tab.display_title(),
                 active: index == active,
             })
