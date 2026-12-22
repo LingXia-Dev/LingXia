@@ -2875,6 +2875,8 @@ mod tests {
             panic!("source terminal failed to start");
         }
 
+        // A shell just started may not report its directory yet, and the new session reads it once.
+        let source_ready = wait_for_directory(source, &expected);
         let inherited = create_panel_session(&fixture_id, Some(source));
         let directory_inherited = inherited != 0 && wait_for_directory(inherited, &expected);
 
@@ -2883,6 +2885,7 @@ mod tests {
             lingxia_terminal::terminal_close(inherited);
         }
         let _ = std::fs::remove_dir_all(&directory);
+        assert!(source_ready, "source never reported {expected:?}");
         assert!(
             directory_inherited,
             "new session did not inherit {expected:?}"
