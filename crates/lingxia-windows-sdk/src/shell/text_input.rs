@@ -50,6 +50,8 @@ use windows::Win32::{
 };
 use windows::core::{PCWSTR, w};
 
+use crate::dpi::px;
+
 /// Commit callback of an inline edit; receives the final text on Enter or
 /// focus loss. Runs on the host window's UI thread.
 pub type InlineEditCommit = Arc<dyn Fn(String) + Send + Sync>;
@@ -73,14 +75,6 @@ const EC_LEFTMARGIN: usize = 0x0001;
 const EC_RIGHTMARGIN: usize = 0x0002;
 #[cfg(feature = "terminal-runtime")]
 const SEARCH_OVERLAY_CLASS: PCWSTR = w!("LingXiaTerminalSearchOverlay");
-#[cfg(feature = "terminal-runtime")]
-const SEARCH_FIELD: RECT = RECT {
-    left: 12,
-    top: 9,
-    right: 157,
-    bottom: 37,
-};
-
 #[cfg(feature = "terminal-runtime")]
 struct SearchEditAppearance {
     background: COLORREF,
@@ -169,8 +163,8 @@ fn begin_inline_edit_impl(
         }
     }
 
-    let width = (rect.right - rect.left).max(48);
-    let height = (rect.bottom - rect.top).max(16);
+    let width = (rect.right - rect.left).max(px(48));
+    let height = (rect.bottom - rect.top).max(px(16));
     let text: Vec<u16> = initial_text
         .encode_utf16()
         .chain(std::iter::once(0))
@@ -336,7 +330,7 @@ pub fn begin_search_edit(
             });
         }
 
-        let margin = 10isize | (10isize << 16);
+        let margin = px(10) as isize | ((px(10) as isize) << 16);
         let _ = WindowsAndMessaging::SendMessageW(
             HWND(edit as *mut _),
             EM_SETMARGINS,
@@ -527,6 +521,8 @@ unsafe extern "system" fn search_overlay_proc(
     let edit = HWND(unsafe {
         WindowsAndMessaging::GetWindowLongPtrW(hwnd, WindowsAndMessaging::GWLP_USERDATA)
     } as *mut _);
+    let root = unsafe { WindowsAndMessaging::GetAncestor(hwnd, WindowsAndMessaging::GA_ROOT) };
+    let _scale = crate::dpi::enter_window_message(if root.0.is_null() { hwnd } else { root });
     match msg {
         WindowsAndMessaging::WM_ERASEBKGND => LRESULT(1),
         WindowsAndMessaging::WM_CTLCOLOREDIT => {
@@ -557,54 +553,30 @@ unsafe extern "system" fn search_overlay_proc(
     }
 }
 
+/// The query field.
+#[cfg(feature = "terminal-runtime")]
+const SEARCH_FIELD: usize = 0;
+
+/// One part of the search card: the field, then its buttons left to right.
 #[cfg(feature = "terminal-runtime")]
 fn search_control_rect(index: usize) -> RECT {
-    const RECTS: [RECT; 8] = [
-        SEARCH_FIELD,
-        RECT {
-            left: 163,
-            top: 9,
-            right: 195,
-            bottom: 37,
-        },
-        RECT {
-            left: 199,
-            top: 9,
-            right: 231,
-            bottom: 37,
-        },
-        RECT {
-            left: 235,
-            top: 9,
-            right: 275,
-            bottom: 37,
-        },
-        RECT {
-            left: 279,
-            top: 9,
-            right: 305,
-            bottom: 37,
-        },
-        RECT {
-            left: 307,
-            top: 9,
-            right: 333,
-            bottom: 37,
-        },
-        RECT {
-            left: 339,
-            top: 9,
-            right: 365,
-            bottom: 37,
-        },
-        RECT {
-            left: 371,
-            top: 9,
-            right: 399,
-            bottom: 37,
-        },
+    const SPANS: [(i32, i32); 8] = [
+        (12, 157),
+        (163, 195),
+        (199, 231),
+        (235, 275),
+        (279, 305),
+        (307, 333),
+        (339, 365),
+        (371, 399),
     ];
-    RECTS[index]
+    let (left, right) = SPANS[index];
+    RECT {
+        left: px(left),
+        top: px(9),
+        right: px(right),
+        bottom: px(37),
+    }
 }
 
 #[cfg(feature = "terminal-runtime")]
@@ -616,31 +588,31 @@ fn paint_search_overlay(hwnd: HWND, edit: HWND) {
         let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
     }
     let chrome = super::terminal_grid::surface_chrome();
+    let field = search_control_rect(SEARCH_FIELD);
     super::chrome::fill_round_rect_aa(
         hdc,
         client,
-        11,
+        px(11),
         blend_rgb(chrome.header, chrome.surface, 70),
     );
     super::chrome::stroke_round_rect_aa(
         hdc,
         client,
-        11,
+        px(11),
         blend_rgb(chrome.separator, chrome.text, 80),
     );
     super::chrome::fill_round_rect_aa(
         hdc,
-        SEARCH_FIELD,
-        8,
+        field,
+        px(8),
         blend_rgb(chrome.surface, chrome.header, 76),
     );
     let state = inline_edit_state(edit);
     if let Some(state) = unsafe { state.as_ref() } {
         let query_rect = RECT {
-            left: SEARCH_FIELD.left + 10,
-            top: SEARCH_FIELD.top,
-            right: SEARCH_FIELD.right - 6,
-            bottom: SEARCH_FIELD.bottom,
+            left: field.left + px(10),
+            right: field.right - px(6),
+            ..field
         };
         super::chrome::draw_text_antialiased(
             hdc,
@@ -657,7 +629,7 @@ fn paint_search_overlay(hwnd: HWND, edit: HWND) {
                 super::chrome::fill_round_rect_aa(
                     hdc,
                     rect,
-                    7,
+                    px(7),
                     blend_rgb(chrome.text, chrome.surface, 22),
                 );
             }

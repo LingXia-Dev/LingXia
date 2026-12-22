@@ -3,8 +3,10 @@
 
 mod text;
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use lingxia_terminal::gpu::{
@@ -15,9 +17,11 @@ use lingxia_terminal::gpu::{
 };
 use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot};
 
+use crate::dpi::px;
+
 use super::terminal_grid::{
-    GRID_DEFAULT_BACKGROUND, GRID_DIM_FOREGROUND_PERCENT, GRID_PADDING, PANE_DROP_TARGET_COLOR,
-    PaneView, SCROLLBAR_MARGIN, SCROLLBAR_MAX_THUMB, SCROLLBAR_MIN_THUMB, SCROLLBAR_WIDTH,
+    GRID_DEFAULT_BACKGROUND, GRID_DIM_FOREGROUND_PERCENT, PANE_DROP_TARGET_COLOR, PaneView,
+    SCROLLBAR_MARGIN, SCROLLBAR_MAX_THUMB, SCROLLBAR_MIN_THUMB, SCROLLBAR_WIDTH, grid_padding,
 };
 use text::Fonts;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -47,8 +51,8 @@ pub(super) fn present(
         return;
     }
     let surface = match registry.surfaces.entry(panel_id.to_string()) {
-        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-        std::collections::hash_map::Entry::Vacant(entry) => match Surface::new(parent) {
+        Entry::Occupied(entry) => entry.into_mut(),
+        Entry::Vacant(entry) => match Surface::new(parent) {
             Ok(surface) => entry.insert(surface),
             Err(error) => {
                 log::error!("terminal GPU surface unavailable: {error}");
@@ -152,7 +156,7 @@ pub(super) fn cell_size_exact() -> Option<(f32, f32)> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let fonts = ensure_fonts(&mut slot).ok()?;
-    let metrics = fonts.0.metrics;
+    let metrics = fonts.fonts.metrics;
     Some((metrics.cell_width, metrics.line_height))
 }
 
@@ -170,7 +174,7 @@ pub(super) fn image_id_at(
         images,
         to_gpu_view(view),
         to_gpu_rect(rect),
-        GRID_PADDING,
+        grid_padding(),
         cell,
         point,
     )
@@ -205,11 +209,21 @@ fn surface_registry() -> MutexGuard<'static, SurfaceRegistry> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-struct SharedFonts(Fonts, u64);
+/// The configured font at one display scale.
+struct SharedFonts {
+    fonts: Fonts,
+    /// Configuration generation `fonts` was built from.
+    generation: u64,
+    /// Changes whenever `fonts` does: glyph slots mean nothing across two builds.
+    revision: u64,
+}
 
-fn shared_fonts() -> &'static Mutex<Option<SharedFonts>> {
-    static FONTS: OnceLock<Mutex<Option<SharedFonts>>> = OnceLock::new();
-    FONTS.get_or_init(|| Mutex::new(None))
+/// Fonts by chrome scale in thousandths. Windows on two monitors keep one each.
+type FontsByScale = HashMap<u32, SharedFonts>;
+
+fn shared_fonts() -> &'static Mutex<FontsByScale> {
+    static FONTS: OnceLock<Mutex<FontsByScale>> = OnceLock::new();
+    FONTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 struct CachedImage {
@@ -217,6 +231,12 @@ struct CachedImage {
     width: u32,
     height: u32,
     texture: TextureId,
+}
+
+struct ControlTextures {
+    scale: f64,
+    close_icon: Option<TextureId>,
+    close_background: TextureId,
 }
 
 /// One panel's composited surface: child window, DirectComposition tree, and shared `wgpu` surface.
@@ -228,7 +248,7 @@ struct Surface {
     clip: IDCompositionRectangleClip,
     gpu_surface: GpuSurface,
     pipeline: TerminalPipeline,
-    fonts_generation: u64,
+    fonts_revision: u64,
     parent: HWND,
     visible: bool,
     bounds: RECT,
@@ -237,8 +257,8 @@ struct Surface {
     batches: Vec<DrawBatch>,
     images: HashMap<(u64, u32), CachedImage>,
     image_generations: HashMap<u64, u64>,
-    close_icon: Option<TextureId>,
-    close_background: Option<TextureId>,
+    /// Split-control textures and the scale they were drawn at.
+    controls: Option<ControlTextures>,
     background: u32,
 }
 
@@ -283,7 +303,7 @@ impl Surface {
                 clip,
                 gpu_surface,
                 pipeline,
-                fonts_generation: u64::MAX,
+                fonts_revision: u64::MAX,
                 parent,
                 visible: false,
                 bounds: RECT::default(),
@@ -292,8 +312,7 @@ impl Surface {
                 batches: Vec::new(),
                 images: HashMap::new(),
                 image_generations: HashMap::new(),
-                close_icon: None,
-                close_background: None,
+                controls: None,
                 background: GRID_DEFAULT_BACKGROUND,
             })
         }
@@ -315,24 +334,24 @@ impl Surface {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let fonts = ensure_fonts(&mut slot).map_err(|e| e.to_string())?;
-        if fonts.1 != self.fonts_generation {
+        if fonts.revision != self.fonts_revision {
             self.pipeline.reset_glyphs();
-            self.fonts_generation = fonts.1;
+            self.fonts_revision = fonts.revision;
         } else {
             self.pipeline.prepare_frame();
         }
-        let metrics = fonts.0.metrics;
+        let metrics = fonts.fonts.metrics;
         let chrome_colors = lingxia_terminal_config::runtime::current_chrome();
         let pane_chrome = PaneChrome {
             cursor: chrome_colors.cursor,
             selection_background: chrome_colors.selection_background,
             selection_foreground: chrome_colors.selection_foreground,
-            padding: GRID_PADDING,
+            padding: grid_padding(),
             dim_percent: GRID_DIM_FOREGROUND_PERCENT,
-            scrollbar_width: SCROLLBAR_WIDTH,
-            scrollbar_margin: SCROLLBAR_MARGIN,
-            scrollbar_min_thumb: SCROLLBAR_MIN_THUMB,
-            scrollbar_max_thumb: SCROLLBAR_MAX_THUMB,
+            scrollbar_width: px(SCROLLBAR_WIDTH),
+            scrollbar_margin: px(SCROLLBAR_MARGIN),
+            scrollbar_min_thumb: px(SCROLLBAR_MIN_THUMB),
+            scrollbar_max_thumb: px(SCROLLBAR_MAX_THUMB),
         };
 
         super::terminal_grid::set_panel_body(panel_id, body);
@@ -390,7 +409,7 @@ impl Surface {
                     let gpu_view = to_gpu_view(view);
                     let foreground_start = PaneBuilder {
                         quads: &mut pane_quads,
-                        fonts: &mut fonts.0,
+                        fonts: &mut fonts.fonts,
                         atlas: self.pipeline.atlas_mut(),
                         metrics,
                         chrome: pane_chrome,
@@ -431,12 +450,12 @@ impl Surface {
             let start = self.quads.len();
             let mut builder = PaneBuilder {
                 quads: &mut self.quads,
-                fonts: &mut fonts.0,
+                fonts: &mut fonts.fonts,
                 atlas: self.pipeline.atlas_mut(),
                 metrics,
                 chrome: pane_chrome,
             };
-            builder.outline(rect, 2.0, PANE_DROP_TARGET_COLOR);
+            builder.outline(rect, px(2) as f32, PANE_DROP_TARGET_COLOR);
             if self.quads.len() > start {
                 self.batches.push(DrawBatch {
                     range: start..self.quads.len(),
@@ -544,18 +563,33 @@ impl Surface {
         color: u32,
         cursor: Option<(i32, i32)>,
     ) {
-        if self.close_icon.is_none() {
-            self.close_icon = upload_design_icon_texture(
-                &mut self.pipeline,
-                crate::WindowsDesignIcon::CloseX,
-                16,
-            );
+        let scale = crate::dpi::chrome_scale();
+        if self
+            .controls
+            .as_ref()
+            .is_none_or(|controls| controls.scale != scale)
+        {
+            if let Some(stale) = self.controls.take() {
+                for texture in stale.close_icon.into_iter().chain([stale.close_background]) {
+                    self.pipeline.remove_texture(texture);
+                }
+            }
+            self.controls = Some(ControlTextures {
+                scale,
+                close_icon: upload_design_icon_texture(
+                    &mut self.pipeline,
+                    crate::WindowsDesignIcon::CloseX,
+                    px(16) as u32,
+                ),
+                close_background: upload_circle_texture(&mut self.pipeline, px(24) as u32),
+            });
         }
-        if self.close_background.is_none() {
-            self.close_background = Some(upload_circle_texture(&mut self.pipeline, 24));
-        }
-        let icon = self.close_icon;
-        let close_background = self.close_background;
+        let Some(controls) = self.controls.as_ref() else {
+            return;
+        };
+        let icon = controls.close_icon;
+        let close_background = controls.close_background;
+        let dot = px(3) as f32;
         let solid_uv = self.pipeline.solid_uv();
         for pane in panes
             .iter()
@@ -565,12 +599,12 @@ impl Surface {
             let center_x = (handle.left + handle.right) as f32 / 2.0 - body.left as f32;
             let y = (handle.top + handle.bottom) as f32 / 2.0 - body.top as f32;
             let start = self.quads.len();
-            for offset in [-7.0, 0.0, 7.0] {
+            for offset in [px(-7), 0, px(7)] {
                 self.quads.push(solid_quad(
-                    center_x + offset - 1.5,
-                    y - 1.5,
-                    3.0,
-                    3.0,
+                    center_x + offset as f32 - dot / 2.0,
+                    y - dot / 2.0,
+                    dot,
+                    dot,
                     color,
                     solid_uv,
                 ));
@@ -581,8 +615,8 @@ impl Surface {
                 linear: false,
             });
             let close = super::terminal_panel::pane_close_button_rect(pane.rect);
-            if let Some(texture) = close_background {
-                let size = 24.0;
+            {
+                let size = px(24) as f32;
                 let x = (close.left + close.right) as f32 / 2.0 - body.left as f32 - size / 2.0;
                 let y = (close.top + close.bottom) as f32 / 2.0 - body.top as f32 - size / 2.0;
                 let hovered = cursor.is_some_and(|(x, y)| {
@@ -597,12 +631,12 @@ impl Surface {
                 });
                 self.batches.push(DrawBatch {
                     range: start..start + 1,
-                    texture: Some(texture),
+                    texture: Some(close_background),
                     linear: true,
                 });
             }
             if let Some(texture) = icon {
-                let size = 14.0;
+                let size = px(14) as f32;
                 let x = (close.left + close.right) as f32 / 2.0 - body.left as f32 - size / 2.0;
                 let y = (close.top + close.bottom) as f32 / 2.0 - body.top as f32 - size / 2.0;
                 let start = self.quads.len();
@@ -679,7 +713,7 @@ impl Surface {
             images,
             view,
             rect,
-            GRID_PADDING,
+            grid_padding(),
             (metrics.cell_width, metrics.line_height),
         );
         for placement in placements.iter().filter(|placement| placement.z_index < 0) {
@@ -826,39 +860,63 @@ fn upload_circle_texture(pipeline: &mut TerminalPipeline, size: u32) -> TextureI
     pipeline.upload_bgra_texture(size, size, &bgra, false)
 }
 
-fn ensure_fonts(slot: &mut Option<SharedFonts>) -> Result<&mut SharedFonts> {
+/// The configured font at the current chrome scale. A point size is authored at 96 DPI, like
+/// the rest of the chrome, and the grid is laid out in physical pixels.
+fn ensure_fonts(cache: &mut FontsByScale) -> Result<&mut SharedFonts> {
+    /// A window dragged across monitors leaves its old scales behind.
+    const MAX_SCALES: usize = 4;
+    static REVISION: AtomicU64 = AtomicU64::new(0);
+
     let config = lingxia_terminal_config::runtime::current_config();
     let generation = lingxia_terminal_config::runtime::generation();
-    let size = if (4.0..=96.0).contains(&config.font.size) {
+    let points = if (4.0..=96.0).contains(&config.font.size) {
         config.font.size
     } else {
         13.0
     };
-    match slot {
-        Some(fonts) if fonts.1 == generation => {}
-        Some(fonts) => {
-            if fonts.0.reload(
-                &config.font.family,
-                size,
-                config.font.line_height,
-                config.font.ligatures,
-            )? {
-                log::info!("terminal font: {} {size}pt", fonts.0.family());
+    let scale = crate::dpi::chrome_scale();
+    let size = points * scale as f32;
+    let key = (scale * 1000.0).round() as u32;
+    let next_revision = || REVISION.fetch_add(1, Ordering::Relaxed);
+
+    if cache.len() >= MAX_SCALES && !cache.contains_key(&key) {
+        cache.clear();
+    }
+    match cache.entry(key) {
+        Entry::Occupied(entry) => {
+            let shared = entry.into_mut();
+            if shared.generation != generation {
+                if shared.fonts.reload(
+                    &config.font.family,
+                    size,
+                    config.font.line_height,
+                    config.font.ligatures,
+                )? {
+                    log::info!(
+                        "terminal font: {} {points}pt x{scale}",
+                        shared.fonts.family()
+                    );
+                }
+                shared.generation = generation;
+                shared.revision = next_revision();
             }
-            fonts.1 = generation;
+            Ok(shared)
         }
-        None => {
+        Entry::Vacant(entry) => {
             let fonts = Fonts::new(
                 &config.font.family,
                 size,
                 config.font.line_height,
                 config.font.ligatures,
             )?;
-            log::info!("terminal font: {} {size}pt", fonts.family());
-            *slot = Some(SharedFonts(fonts, generation));
+            log::info!("terminal font: {} {points}pt x{scale}", fonts.family());
+            Ok(entry.insert(SharedFonts {
+                fonts,
+                generation,
+                revision: next_revision(),
+            }))
         }
     }
-    Ok(slot.as_mut().expect("populated above"))
 }
 
 const SURFACE_CLASS: PCWSTR = w!("LingXiaTerminalSurface");

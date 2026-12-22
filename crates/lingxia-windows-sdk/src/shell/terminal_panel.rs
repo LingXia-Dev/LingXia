@@ -34,6 +34,8 @@ use std::thread;
 #[cfg(feature = "terminal-runtime")]
 use std::time::Duration;
 
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+use crate::dpi::px;
 #[cfg(feature = "terminal-runtime")]
 use lingxia_terminal::TerminalSnapshot;
 use lingxia_windows_contract::WindowsPanelPosition;
@@ -64,10 +66,12 @@ pub(super) enum SplitDir {
     Down,
 }
 
-/// Pixel thickness of the gap between two sibling panes - a thin hairline
+/// Thickness of the gap between two sibling panes - a thin hairline
 /// divider in the iTerm style (the grab area is widened separately for drag).
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-pub(super) const PANE_DIVIDER: i32 = 1;
+fn pane_divider() -> i32 {
+    px(1)
+}
 
 /// How a split node arranges its two children.
 #[cfg(feature = "terminal-runtime")]
@@ -237,7 +241,7 @@ fn remove_leaf(node: PaneNode, target: u64) -> Option<PaneNode> {
 }
 
 /// Lays `node` out within `rect`, pushing `(session_id, rect)` for each
-/// leaf. Sibling panes are separated by a [`PANE_DIVIDER`]-wide gap.
+/// leaf. Sibling panes are separated by a [`pane_divider`]-wide gap.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn layout_node(node: &PaneNode, rect: RECT, out: &mut Vec<(u64, RECT)>) {
     match node {
@@ -262,19 +266,19 @@ fn split_rect(rect: RECT, orient: PaneOrientation, ratio: f32) -> (RECT, RECT) {
     let ratio = ratio.clamp(0.05, 0.95);
     match orient {
         PaneOrientation::Cols => {
-            let usable = (rect.right - rect.left - PANE_DIVIDER).max(0);
+            let usable = (rect.right - rect.left - pane_divider()).max(0);
             let first_w = (usable as f32 * ratio).round() as i32;
             let mid = rect.left + first_w;
             (
                 RECT { right: mid, ..rect },
                 RECT {
-                    left: mid + PANE_DIVIDER,
+                    left: mid + pane_divider(),
                     ..rect
                 },
             )
         }
         PaneOrientation::Rows => {
-            let usable = (rect.bottom - rect.top - PANE_DIVIDER).max(0);
+            let usable = (rect.bottom - rect.top - pane_divider()).max(0);
             let first_h = (usable as f32 * ratio).round() as i32;
             let mid = rect.top + first_h;
             (
@@ -283,7 +287,7 @@ fn split_rect(rect: RECT, orient: PaneOrientation, ratio: f32) -> (RECT, RECT) {
                     ..rect
                 },
                 RECT {
-                    top: mid + PANE_DIVIDER,
+                    top: mid + pane_divider(),
                     ..rect
                 },
             )
@@ -2283,13 +2287,13 @@ pub(super) fn focused_session(_panel_id: &str) -> Option<u64> {
 /// heavy over terminal content.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 pub(super) fn pane_drag_handle_rect(rect: RECT) -> RECT {
-    let width = 44.min((rect.right - rect.left).max(0));
+    let width = px(44).min((rect.right - rect.left).max(0));
     let left = rect.left + ((rect.right - rect.left - width) / 2).max(0);
     RECT {
         left,
-        top: rect.top + 2,
+        top: rect.top + px(2),
         right: left + width,
-        bottom: (rect.top + 14).min(rect.bottom),
+        bottom: (rect.top + px(14)).min(rect.bottom),
     }
 }
 
@@ -2297,25 +2301,23 @@ pub(super) fn pane_drag_handle_rect(rect: RECT) -> RECT {
 /// of the centered drag handle so each control has one unambiguous action.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 pub(super) fn pane_close_button_rect(rect: RECT) -> RECT {
-    const SIZE: i32 = 24;
-    const INSET: i32 = 4;
+    let (size, inset) = (px(24), px(4));
     RECT {
-        left: (rect.right - INSET - SIZE).max(rect.left),
-        top: (rect.top + INSET).min(rect.bottom),
-        right: (rect.right - INSET).max(rect.left),
-        bottom: (rect.top + INSET + SIZE).min(rect.bottom),
+        left: (rect.right - inset - size).max(rect.left),
+        top: (rect.top + inset).min(rect.bottom),
+        right: (rect.right - inset).max(rect.left),
+        bottom: (rect.top + inset + size).min(rect.bottom),
     }
 }
 
 /// Top-edge reveal zone for a split pane's drag and close controls.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 pub(super) fn pane_controls_hover_rect(rect: RECT) -> RECT {
-    const HEIGHT: i32 = 32;
     RECT {
         left: rect.left,
         top: rect.top,
         right: rect.right,
-        bottom: (rect.top + HEIGHT).min(rect.bottom),
+        bottom: (rect.top + px(32)).min(rect.bottom),
     }
 }
 
@@ -2615,9 +2617,11 @@ fn active_divider() -> std::sync::MutexGuard<'static, Option<ActiveDivider>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Extra grab tolerance (px) around the thin divider gap.
+/// Extra grab tolerance around the thin divider gap.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-const DIVIDER_GRAB: i32 = 3;
+fn divider_grab() -> i32 {
+    px(3)
+}
 
 /// Collects each split's draggable divider as `(hit_rect, vertical, bounds,
 /// path)` over the laid-out tree.
@@ -2639,17 +2643,17 @@ fn collect_dividers(
         let vertical = matches!(orient, PaneOrientation::Cols);
         let hit = if vertical {
             RECT {
-                left: r1.right - DIVIDER_GRAB,
+                left: r1.right - divider_grab(),
                 top: rect.top,
-                right: r2.left + DIVIDER_GRAB,
+                right: r2.left + divider_grab(),
                 bottom: rect.bottom,
             }
         } else {
             RECT {
                 left: rect.left,
-                top: r1.bottom - DIVIDER_GRAB,
+                top: r1.bottom - divider_grab(),
                 right: rect.right,
-                bottom: r2.top + DIVIDER_GRAB,
+                bottom: r2.top + divider_grab(),
             }
         };
         out.push((hit, vertical, rect, path.clone()));

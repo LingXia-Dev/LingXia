@@ -19,11 +19,14 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::chrome::{inset_rect, rect_height, rect_width};
+use crate::dpi::px;
 use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot, TerminalScrollbar};
 use windows::Win32::Foundation::{HWND, RECT};
 
 /// Inner padding between the terminal card edge and the cell grid.
-pub(super) const GRID_PADDING: i32 = 8;
+pub(super) fn grid_padding() -> i32 {
+    px(8)
+}
 
 /// Fallback surface color, for a pane that has no frame yet. Once one
 /// arrives it carries the scheme's own defaults, so there is nothing to fall
@@ -45,6 +48,7 @@ pub(super) const PANE_DROP_TARGET_COLOR: u32 = 0x4b9cff;
 /// Keep the overlay visible briefly after the latest wheel gesture.
 const SCROLLBAR_VISIBLE_FOR: Duration = Duration::from_millis(900);
 
+// At 96 DPI.
 pub(super) const SCROLLBAR_WIDTH: i32 = 3;
 pub(super) const SCROLLBAR_MARGIN: i32 = 2;
 pub(super) const SCROLLBAR_MIN_THUMB: i32 = 12;
@@ -361,14 +365,14 @@ pub(super) fn search_edit_geometry(panel_id: &str) -> Option<(isize, RECT)> {
     let panel = panels.get(panel_id)?;
     let hwnd = panel.header.as_ref()?.hwnd;
     let body = panel.body?;
-    let width = rect_width(&body).clamp(320, 410);
+    let width = rect_width(&body).clamp(px(320), px(410));
     Some((
         hwnd,
         RECT {
-            left: body.right - width - 12,
-            top: body.top + 10,
-            right: body.right - 12,
-            bottom: (body.top + 56).min(body.bottom),
+            left: body.right - width - px(12),
+            top: body.top + px(10),
+            right: body.right - px(12),
+            bottom: (body.top + px(56)).min(body.bottom),
         },
     ))
 }
@@ -405,7 +409,7 @@ pub(crate) fn focused_cursor_rect(panel_id: &str) -> Option<RECT> {
     let painted = state.frame.as_ref()?;
     let geometry = state.geometry?;
     cursor_rect_for_grid(
-        inset_rect(frame.rect, GRID_PADDING, GRID_PADDING),
+        inset_rect(frame.rect, grid_padding(), grid_padding()),
         painted.cursor.col,
         painted.cursor.row,
         painted.cols,
@@ -466,7 +470,7 @@ fn selection_point(
                 && client_y < frame.rect.bottom
         })?,
     };
-    let grid = inset_rect(frame.rect, GRID_PADDING, GRID_PADDING);
+    let grid = inset_rect(frame.rect, grid_padding(), grid_padding());
     let grids = session_grids();
     let painted = grids.get(&frame.session_id)?.frame.as_ref()?;
     let relative_x = (client_x - grid.left).clamp(0, rect_width(&grid).max(0));
@@ -828,8 +832,8 @@ pub fn desired_panel_grid_size(panel_id: &str) -> Option<(u16, u16)> {
     grid_size_from_geometry(GridGeometry {
         cell_width,
         line_height,
-        grid_width: rect_width(&inset_rect(body, GRID_PADDING, GRID_PADDING)),
-        grid_height: rect_height(&inset_rect(body, GRID_PADDING, GRID_PADDING)),
+        grid_width: rect_width(&inset_rect(body, grid_padding(), grid_padding())),
+        grid_height: rect_height(&inset_rect(body, grid_padding(), grid_padding())),
     })
 }
 
@@ -1020,8 +1024,8 @@ pub(super) fn with_pane(
     state.geometry = Some(GridGeometry {
         cell_width: cell.0.max(1),
         line_height: cell.1.max(1),
-        grid_width: (rect.right - rect.left) - 2 * GRID_PADDING,
-        grid_height: (rect.bottom - rect.top) - 2 * GRID_PADDING,
+        grid_width: (rect.right - rect.left) - 2 * grid_padding(),
+        grid_height: (rect.bottom - rect.top) - 2 * grid_padding(),
     });
     let selection = state.selection.and_then(GridSelection::normalized);
     let view = PaneView {
